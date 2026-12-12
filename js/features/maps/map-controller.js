@@ -1,5 +1,5 @@
 import { visits, navigation } from './route-model.js';
-import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=2';
+import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=3';
 import { renderMap } from './map-renderer.js';
 
 function node(parent, tag, text = '', className = '') {

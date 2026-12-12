@@ -81,3 +81,17 @@ test('reject redirects without forwarding the key and accept bounded requests wi
     assert.equal((await worker.fetch(request('a'.repeat(2500)),env,{})).status,400);
     assert.equal(network.mock.callCount(),1);
 });
+
+test('prefer a single building to nearby businesses, never collapse distant matches', () => {
+    const building = { ...a, label: 'Test 1, A' };
+    const shop = { ...a, label: 'Sklep, Test 1, A', point:[52.0001,21] };
+    assert.equal(exactMatch('A, Test 1', [shop, building]), building);
+    assert.equal(exactMatch('A, Test 1', [shop, {...building,point:[53,21]}]), null);
+    assert.ok(exactMatch('A, Test 1', [shop,{...shop,label:'PP, Test 1, A'}]));
+    assert.equal(exactMatch('A, Test 11', [shop, building]), null);
+});
+test('recognize formal street names while retaining the house number', () => {
+    const street = { ...a, street:'Doktora Stanisława Rybickiego' };
+    assert.equal(exactMatch('A, Stanisława Rybickiego 1', [street]), street);
+    assert.equal(exactMatch('A, Stanisława Rybickiego 1A', [street]), null);
+});

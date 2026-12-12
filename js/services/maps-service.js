@@ -1,6 +1,6 @@
 import { endpoint } from '../config/maps.js';
 import { cache } from '../storage/maps-db.js';
-import { exactMatch, segments } from '../features/maps/route-model.js';
+import { exactMatch, segments } from '../features/maps/route-model.js?v=3';
 
 const version = 'geoapify:drive:v1:';
 export const confirmPoint = (key, candidate) => cache(version + key, { selected: candidate });

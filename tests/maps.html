@@ -56,7 +56,7 @@ if (location.search === '?live') {
             return;
         }
         output.textContent = '';
-        const { mount } = await import('../js/features/maps/map-controller.js?v=2');
+        const { mount } = await import('../js/features/maps/map-controller.js?v=3');
         instance?.destroy();
         root.innerHTML = '<div class="table-container"><table id="preview-table"><tbody></tbody></table></div><section class="qe-map-panel"></section>';
         const body = root.querySelector('tbody'), panel = root.querySelector('section');
@@ -90,7 +90,7 @@ if (location.search === '?live') {
         parent.postMessage({ width: innerWidth, mapsTest }, location.origin);
     };
     try {
-        const { mount } = await import('../js/features/maps/map-controller.js?v=2');
+        const { mount } = await import('../js/features/maps/map-controller.js?v=3');
         const root = document.createElement('div');
         root.id = 'preview-container';
         root.dataset.mapMode = 'split';

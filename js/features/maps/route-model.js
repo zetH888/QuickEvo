@@ -17,12 +17,28 @@ export function visits({ headerMap: h, rows }, lab) {
 export function exactMatch(key, candidates) {
     const fold = s => normalize(s).replace(/ł/g, 'l').normalize('NFD')
         .replace(/\p{M}/gu, '').replace(/[^\p{L}\d/-]+/gu, ' ').trim();
+    const query = fold(key);
     const matches = candidates.filter(c => {
         if (!c.city || !c.street || !c.house || !(c.confidence >= 0.9)) return false;
-        const street = fold(c.street + ' ' + c.house), city = fold(c.city);
-        return [city + ' ' + street, street + ' ' + city].includes(fold(key));
+        const city = fold(c.city);
+        const street = fold(c.street);
+        const short = street.replace(/^doktora /, '').replace(/^aleja jerzego waszyngtona$/, 'waszyngtona');
+        return [street, short].some(name => {
+            const address = name + ' ' + fold(c.house);
+            return [city + ' ' + address, address + ' ' + city].includes(query);
+        });
     });
-    return matches.length === 1 ? matches[0] : null;
+    if (matches.length <= 1) return matches[0] ?? null;
+    // Many POIs may occupy one building. Never merge across streets or remote entrances.
+    if (!matches.every(c => c.label && c.point && fold(c.street) === fold(matches[0].street))) return null;
+    const distance = (a, b) => Math.hypot((a.point[0] - b.point[0]) * 111320,
+        (a.point[1] - b.point[1]) * 111320 * Math.cos(a.point[0] * Math.PI / 180));
+    const buildings = matches.filter(c => fold(c.label).startsWith(fold(c.street + ' ' + c.house) + ' '));
+    if (buildings.length === 1 && matches.every(c => distance(c, buildings[0]) < 100)) return buildings[0];
+    if (matches.some(a => matches.some(b => distance(a, b) > 65))) return null;
+    // Pick an actual result near the centre, never invent a coordinate.
+    const score = a => matches.reduce((sum, b) => sum + distance(a, b), 0);
+    return matches.sort((a, b) => score(a) - score(b))[0];
 }
 
 // Split at unknown visits. Preserve repeated visits even when no drive is needed.
