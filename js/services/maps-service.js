@@ -1,0 +1,58 @@
+import { endpoint } from '../config/maps.js';
+import { cache } from '../storage/maps-db.js';
+import { exactMatch, segments } from '../features/maps/route-model.js';
+
+const version = 'geoapify:drive:v1:';
+export const confirmPoint = (key, candidate) => cache(version + key, { selected: candidate });
+
+async function post(path, data, signal) {
+    if (!endpoint) throw Error('Mapa czeka na konfigurację usługi Cloudflare.');
+    const res = await fetch(endpoint + path, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data), signal: AbortSignal.any([signal, AbortSignal.timeout(20000)])
+    });
+    if (!res.ok) throw Error(res.status === 429 ? 'Limit zapytań mapy. Spróbuj później.' : 'Usługa map jest niedostępna.');
+    return res.json();
+}
+
+export async function resolveRoute(list, signal, progress, read = cache, call = post) {
+    const locations = new Map();
+    const lines = [];
+    let failure = '';
+    async function lookup(path, data, key, ttl) {
+        const saved = await read(version + key);
+        if (saved?.selected || saved?.expires > Date.now()) return saved;
+        signal.throwIfAborted();
+        if (failure) return {};
+        try {
+            const value = await call(path, data, signal);
+            signal.throwIfAborted();
+            value.expires = Date.now() + ttl;
+            await read(version + key, value);
+            return value;
+        } catch (e) {
+            signal.throwIfAborted();
+            failure = e.name === 'Error' ? e.message : 'Brak połączenia z usługą map.';
+            return {};
+        }
+    }
+    for (const v of list) {
+        signal.throwIfAborted();
+        progress('Adres ' + v.number + ' z ' + list.length);
+        if (!v.key || v.point) continue;
+        if (!locations.has(v.key)) {
+            const found = await lookup('/address', { address: v.key }, v.key, 86400000 * 30);
+            const candidates = found.candidates || [];
+            const selected = found.selected || exactMatch(v.key, candidates);
+            locations.set(v.key, { candidates, point: selected?.point });
+        }
+        Object.assign(v, locations.get(v.key));
+    }
+    progress('Wyznaczanie przejazdu…');
+    const parts = segments(list);
+    for (const points of parts) {
+        const line = await lookup('/route', { points }, 'route:' + JSON.stringify(points), 86400000 * 7);
+        if (line.geometry) lines.push(line);
+    }
+    return { lines, failure, complete: list.every(v => v.point) && lines.length === parts.length };
+}

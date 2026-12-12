@@ -2,7 +2,7 @@
  * Nazwa i wersja bazy danych IndexedDB.
  */
 const DOCS_DB_NAME = 'quickevo_docs_v2';
-const DOCS_DB_VERSION = 2;
+const DOCS_DB_VERSION = 3;
 const DOCS_DB_STORE = 'files';
 const DOCS_DB_OPEN_TIMEOUT_MS = 6000;
 
@@ -33,11 +33,16 @@ export function openDocsDb() {
             }, docsDbConfig.openTimeoutMs) ?? 0;
             req.onblocked = () => { try { docsDbConfig.onBlocked?.(); } catch { } };
             req.onupgradeneeded = () => {
+                if (!req.result.objectStoreNames.contains('maps')) req.result.createObjectStore('maps');
                 if (!req.result.objectStoreNames.contains(docsDbConfig.storeName)) {
                     req.result.createObjectStore(docsDbConfig.storeName, { keyPath: 'name' });
                 }
             };
-            req.onsuccess = () => { try { globalThis.clearTimeout?.(timeout); } catch { } resolve(req.result); };
+            req.onsuccess = () => {
+                globalThis.clearTimeout?.(timeout);
+                req.result.onversionchange = () => { req.result.close(); docsDbPromise = null; };
+                resolve(req.result);
+            };
             req.onerror = () => { try { globalThis.clearTimeout?.(timeout); } catch { } docsDbPromise = null; reject(req.error); };
         } catch (err) { reject(err); }
     });
@@ -136,10 +141,11 @@ export async function docsPutBlob(fileName, blob, { driveModifiedAt, sourceKind,
 export async function docsClearFilesStore() {
     const db = await openDocsDb();
     await new Promise((resolve, reject) => {
-        const tx = db.transaction(docsDbConfig.storeName, 'readwrite');
-        const req = tx.objectStore(docsDbConfig.storeName).clear();
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
+        const tx = db.transaction([docsDbConfig.storeName, 'maps'], 'readwrite');
+        tx.objectStore('maps').clear();
+        tx.objectStore(docsDbConfig.storeName).clear();
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
     });
 }
 

@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalize, exactMatch, segments, visits, navigation } from '../js/features/maps/route-model.js';
+import { resolveRoute } from '../js/services/maps-service.js';
+import worker, { plan, sanitize } from '../worker/maps.mjs';
+
+const model = { headerMap: { ADRES: 0, NAZWA_PLACOWKI: 1, GODZ: 2 },
+    rows: ['A, ul. Test 1', 'B, Park 2', 'A, Test 1'].map((addr, i) =>
+        ({ originalRowIndex: i * 2, cells: [addr, 'P', String(i)] })) };
+const make = () => visits(model, () => false);
+const a = { city: 'A', street: 'Test', house: '1', point: [52, 21], confidence: 1 };
+const b = { city: 'B', street: 'Park', house: '2', point: [52, 20], confidence: 1 };
+test('shared address, distinct visits and original row numbers', () => {
+    const list = make();
+    assert.equal(list[0].key, list[2].key);
+    assert.deepEqual(list.map(v => v.row), [0, 2, 4]);
+    assert.deepEqual(list.map(v => v.time), ['0', '1', '2']);
+    assert.ok(navigation(list).includes('waypoints'));
+});
+test('ambiguous, incomplete and wrong building require review', () => {
+    for (const options of [[a, a], [{ ...a, confidence: 0.6 }], [b], [{ ...a, house: '' }]]) {
+        assert.equal(exactMatch(normalize('A, Test 1'), options), null);
+    }
+});
+test('unknown stops break routing, consecutive stops and chunks retain order', () => {
+    const list = [a,a,b,{},a,b].map(v => ({point:v.point}));
+    assert.deepEqual(segments(list), [[a.point,b.point],[a.point,b.point]]);
+    const long = segments(Array.from({ length: 42 }, (_, i) => i % 2 ? a : b));
+    assert.deepEqual(long.map(s => s.length), [20,20,4]);
+    assert.deepEqual(long[1][0], long[0].at(-1));
+});
+test('cold cache, warm cache, changed order, changed times', async () => {
+    const db = new Map(), calls = [];
+    const read = (k,v) => v ? db.set(k,v) : db.get(k);
+    const call = async (path, data) => {
+        calls.push(path);
+        return data.points ? {geometry:{}} : {candidates:[data.address.startsWith('a') ? a : b]};
+    };
+    const run = list => resolveRoute(list, new AbortController().signal, () => {}, read, call);
+    assert.ok((await run(make())).complete);
+    assert.deepEqual(calls, ['/address','/address','/route']);
+    await run(make().map(v => ({...v, time:'12:00'})));
+    assert.equal(calls.length, 3);
+    const [x,y,z] = make();
+    await run([x,z,y]);
+    assert.equal(calls.length, 4);
+    assert.equal(calls.at(-1), '/route');
+});
+test('stop on quota error and respect cancellation', async () => {
+    let count = 0;
+    const c = new AbortController();
+    const run = () => resolveRoute(make(), c.signal, () => {}, () => {}, async () => { count++; throw Error('429'); });
+    assert.equal((await run()).complete, false);
+    assert.equal(count, 1);
+    c.abort();
+    await assert.rejects(run(), { name: 'AbortError' });
+});
+test('worker restricts origin, rejects bad coordinates and strips metadata', async () => {
+    const req = points => new Request('https://maps.test/route', { method:'POST',
+        headers:{'Content-Type':'application/json','Content-Length':'100'},body:JSON.stringify({points}) });
+    assert.equal((await worker.fetch(req([]),{APP_ORIGIN:'https://app.test'})).status,403);
+    assert.equal(await plan(req([[0,0],a.point])),undefined);
+    assert.equal((await plan(req([a.point,b.point]))).route,true);
+    const result = sanitize({results:[{lat:52,lon:21,secret:'private'}]});
+    assert.ok(!JSON.stringify(result).includes('private'));
+});

@@ -1,0 +1,15 @@
+name = "quickevo-maps"
+main = "maps.mjs"
+compatibility_date = "2026-01-15"
+workers_dev = true
+
+[vars]
+APP_ORIGIN = "https://zeth888.github.io"
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]

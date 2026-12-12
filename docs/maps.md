@@ -1,0 +1,73 @@
+# Mapy QuickEvo
+
+## Konfiguracja
+
+1. Utwórz projekt w [Geoapify](https://myprojects.geoapify.com/). Użyj dedykowanego klucza.
+2. Z katalogu repozytorium wykonaj poniższe polecenia. Zweryfikuj konto i domenę w Cloudflare.
+   Sekret podaj tylko w interaktywnym monicie Wrangler lub w panelu Workera.
+
+```sh
+cd worker
+npx wrangler@4 login
+npx wrangler@4 deploy
+npx wrangler@4 secret put GEOAPIFY_API_KEY
+```
+
+3. Wpisz potwierdzony adres HTTPS Workera bez końcowego ukośnika jako
+   `endpoint` w `js/config/maps.js`. W `index.html` sprawdź ten sam origin w
+   `img-src` i `connect-src`. Wstępny adres quickevo-maps.zrth888.workers.dev
+   wymaga weryfikacji. W `worker/wrangler.toml` APP_ORIGIN musi odpowiadać originowi
+   Pages bez ścieżki. Po zmianie TOML powtórz deploy. Opublikuj frontend.
+4. Sprawdź najpierw adres testowy, potem trasę miejską i międzymiastową. Zweryfikuj
+   licznik kredytów, widoczność atrybucji, dystans, kolejność i brak sekretu w żądaniach klienta.
+   Wyłączenie usługi wymaga wyczyszczenia endpointu i wyłączenia Workera.
+
+## Granice danych
+
+Mapa używa tego samego tableModel i pierwszego arkusza co tabela. Numer wizyty wynika
+z kolejności danych. originalRowIndex wiąże ją z wierszem. Ten sam adres może należeć
+do różnych placówek i wizyt. Nie łącz placówek wyłącznie na podstawie współrzędnych.
+Zachowaj profil drive, kolejność oraz legs do przyszłych porównań. Warianty optymalizacji
+muszą zachować okna czasowe, obowiązkowe laboratoria i zależności kolejności w osobnym scenariuszu.
+
+Dopiero po otwarciu widoku mapy Worker otrzymuje tekst pola adresowego, współrzędne
+i indeksy kafelków. Nie wpisuj danych poufnych w pole adresu. Nazwy, godziny, uwagi,
+kontakty i pliki nie są częścią żądań. Kliknięcie nawigacji przekazuje wybrane
+współrzędne lub adresy do Google Maps. Dłuższe trasy są dzielone co cztery odcinki.
+Nie ma automatycznego zapisu do Drive.
+
+IndexedDB quickevo_docs_v2 w wersji 3 dodaje magazyn maps bez usuwania files.
+Zamknij starsze karty przed migracją. Cache jest lokalny dla originu i profilu
+przeglądarki, współdzielony w tym profilu. Wyniki adresowe są ważne 30 dni,
+wybory ręczne do wyczyszczenia, geometria 7 dni. Klucz geometrii uwzględnia profil
+i uporządkowane współrzędne. docsClearFilesStore czyści oba magazyny.
+Worker korzysta z lokalnego dla centrum danych Cache API, kluczy SHA-256 i TTL
+24 h dla wyników JSON. Dla kafelków respektuje Cache-Control dostawcy.
+Cache nie zapewnia pełnej pracy offline. Nie ma gwarancji globalnego trafienia w cache.
+
+## Limity i dostęp
+
+Jeden Durable Object SQLite rezerwuje odstępy 220 ms i budżet 2700 kredytów
+szacunkowych na dzień UTC (1 za adres, 0,25 za kafelek, rezerwa 2 za odcinek).
+To oszacowanie, a nie gwarancja wysokości faktury. Monitoruj konto i dopłaty
+za długie przejazdy. Standardowy profil ma limit 20 punktów na pojedyncze żądanie
+aplikacji, kolejne fragmenty współdzielą końcowy punkt. Routing ograniczony do rejonu Polski.
+Brak automatycznej zmiany planu. Sprawdź bieżące
+[limity](https://www.geoapify.com/pricing/), [regulamin](https://www.geoapify.com/terms-and-conditions/)
+i [koszty Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+CORS ogranicza przeglądarki do originu Pages, nie uwierzytelnia użytkowników.
+Poza przeglądarką można wykorzystać publiczny limit. Przed szerszym udostępnieniem
+rozważ uwierzytelnianie i reguły ograniczania ruchu. Nie loguj danych zapytań ani klucza.
+
+Podkład osm-bright-smooth i usługi Geoapify. Zachowaj widoczne odnośniki
+[Geoapify](https://www.geoapify.com/) i [© OpenStreetMap](https://www.openstreetmap.org/copyright).
+Leaflet 1.9.4 jest dołączony z licencją BSD-2-Clause w vendor/leaflet.
+
+## Testy
+
+- Node 24, z katalogu głównego uruchom `node --test tests/maps.test.mjs`.
+- Otwórz `tests/maps.html` przez HTTP. Test w ramkach 390 i 1280 px wykorzystuje
+  fikcyjne dane, prawdziwy Leaflet, bez żądań Geoapify.
+- Po wdrożeniu sprawdź w narzędziach sieciowych brak zapytań przy synchronizacji,
+  ponownym otwarciu (poza kafelkami), zmianie uwag i godzin. Sprawdź też brak
+  budynku, dwie wizyty pod tym samym adresem, zmianę kolejności, 429 i utratę sieci.

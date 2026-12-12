@@ -24,6 +24,18 @@ QuickEvo to aplikacja webowa działająca w całości po stronie klienta w przeg
 
 ***
 
+## Mapy tras
+
+Podgląd pierwszego arkusza oferuje tryby **Tabela**, **Mapa** i **Widok dzielony**.
+Kliknij numer, aby wyświetlić wizytę. Przy wspólnym adresie wybierz godzinę.
+Nierozpoznane miejsca sprawdzisz na liście punktów. Niepełna trasa nie ma sumarycznego
+czasu ani dystansu. Czas jazdy nie uwzględnia obsługi placówek. Nawigacja zewnętrzna
+otwiera Google Maps, przy dłuższych trasach w kolejnych częściach.
+
+**Aktywacja wymaga własnego Workera i sekretu Geoapify.** Przy pustym adresie
+usługi dostępne są tabela, lista i odnośniki do nawigacji zewnętrznej.
+[Instalacja, prywatność i testy](docs/maps.md).
+
 ## Architektura
 
 - **Client-Side Only** — cała logika biznesowa działa w przeglądarce użytkownika bez użycia własnego backendu.

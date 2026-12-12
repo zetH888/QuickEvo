@@ -1,0 +1,72 @@
+import '../../../vendor/leaflet/leaflet.js';
+import { endpoint } from '../../config/maps.js';
+
+const L = globalThis.L;
+if (!document.querySelector('#qe-leaflet-css')) {
+    const css = document.createElement('link');
+    css.id = 'qe-leaflet-css';
+    css.rel = 'stylesheet';
+    css.href = new URL('../../../vendor/leaflet/leaflet.css', import.meta.url).href;
+    document.head.append(css);
+}
+
+export function renderMap(canvas, select, warn) {
+    const map = L.map(canvas, { minZoom: 5, maxZoom: 19 }).setView([52, 19], 6);
+    const overlay = L.layerGroup().addTo(map);
+    const resize = () => map.invalidateSize({ pan: false });
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    const credit = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Powered by <a href="https://www.geoapify.com/">Geoapify</a>';
+    map.attributionControl.addAttribution(credit);
+    let tiles, bounds;
+    const markers = new Map();
+    function fit() {
+        if (bounds?.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16, animate: false });
+    }
+    function draw(list, lines, withTiles) {
+        map.closePopup();
+        overlay.clearLayers();
+        markers.clear();
+        bounds = L.latLngBounds([]);
+        for (const { geometry } of lines) {
+            const color = getComputedStyle(canvas).getPropertyValue('--primary-color').trim();
+            const road = L.geoJSON(geometry, { style: { color, weight: 5, opacity: .94 } }).addTo(overlay);
+            bounds.extend(road.getBounds());
+        }
+        const groups = new Map();
+        for (const v of list.filter(v => v.point)) {
+            const id = v.point.join(',');
+            if (!groups.has(id)) groups.set(id, []);
+            groups.get(id).push(v);
+            bounds.extend(v.point);
+        }
+        fit();
+        if (withTiles && endpoint && !tiles && groups.size) {
+            tiles = L.tileLayer(endpoint + '/tile/{z}/{x}/{y}.png', {
+                maxZoom: 19, crossOrigin: 'anonymous', updateWhenIdle: true, keepBuffer: 1
+            }).on('tileerror', warn).addTo(map);
+        }
+        for (const group of groups.values()) {
+            const lab = group.some(v => v.lab);
+            const numbers = group.map(v => v.number).join('·');
+            const icon = L.divIcon({ className: 'qe-map-pin' + (lab ? ' lab' : ''),
+                iconSize: [Math.max(44, numbers.length * 8 + 14), 44],
+                html: (lab ? 'LAB<br>' : '') + numbers });
+            const marker = L.marker(group[0].point, { icon, title: 'Wizyty ' + numbers })
+                .on('click', () => select(group[0], group)).addTo(overlay);
+            for (const v of group) markers.set(v, marker);
+        }
+    }
+    function focus(v, content) {
+        for (const marker of markers.values()) {
+            const active = marker === markers.get(v);
+            marker.getElement()?.classList.toggle('active', active);
+            marker.setZIndexOffset(active ? 1000 : 0);
+        }
+        map.closePopup();
+        if (!v.point) return;
+        map.setView(v.point, Math.max(14, map.getZoom()), { animate: false });
+        L.popup({ offset: [0, -20], maxWidth: 260 }).setLatLng(v.point).setContent(content).openOn(map);
+    }
+    return { resize, draw, focus, fit, destroy() { observer.disconnect(); map.remove(); } };
+}
