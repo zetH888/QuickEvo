@@ -64,3 +64,20 @@ test('worker restricts origin, rejects bad coordinates and strips metadata', asy
     const result = sanitize({results:[{lat:52,lon:21,secret:'private'}]});
     assert.ok(!JSON.stringify(result).includes('private'));
 });
+
+test('reject redirects without forwarding the key and accept bounded requests without a declared length', async t => {
+    const env = { APP_ORIGIN: 'https://app.test', GEOAPIFY_API_KEY: 'test-only',
+        QUOTA: { idFromName: () => 'quota', get: () => ({ fetch: async () => new Response(null) }) } };
+    const original = globalThis.caches;
+    globalThis.caches = { default: { match: async () => undefined } };
+    t.after(() => { if (original) globalThis.caches = original; else delete globalThis.caches; });
+    const network = t.mock.method(globalThis, 'fetch', async () => Response.redirect('https://example.org/',302));
+    const request = address => new Request('https://maps.test/address', { method:'POST',
+        headers:{Origin:env.APP_ORIGIN,'Content-Type':'application/json'}, body:JSON.stringify({address}) });
+    const res = await worker.fetch(request('Test 123'), env, {});
+    assert.equal(res.status, 502);
+    assert.deepEqual(await res.json(), {stage:'geoapify', code:302});
+    assert.equal(network.mock.calls[0].arguments[1].redirect, 'manual');
+    assert.equal((await worker.fetch(request('a'.repeat(2500)),env,{})).status,400);
+    assert.equal(network.mock.callCount(),1);
+});

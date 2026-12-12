@@ -87,7 +87,8 @@ export default {
             stage = 'geoapify';
             const url = new URL(job.url);
             url.searchParams.set('apiKey', env.GEOAPIFY_API_KEY);
-            const upstream = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(9500) });
+            // The pinned Workers runtime supports manual redirect handling. Never forward the key.
+            const upstream = await fetch(url.href, { redirect: 'manual', signal: AbortSignal.timeout(9500) });
             if (!upstream.ok) return upstream.status === 429 ? empty(429) : fail(upstream.status);
             stage = 'response';
             if (job.tile && !upstream.headers.get('content-type')?.startsWith('image/png')) return empty(502);
