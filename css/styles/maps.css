@@ -14,16 +14,16 @@
 }
 .qe-map-panel .leaflet-popup-content { max-height:35dvh; overflow:auto; white-space:pre-line }
 .qe-map-panel .leaflet-popup-content a { color:var(--primary-color); display:block; line-height:44px }
-.qe-map-pin { display:grid; place-items:center; background:var(--bg-color); color:var(--primary-color);
+.qe-map-canvas .qe-map-pin { display:flex; align-items:center; justify-content:center; text-align:center; box-sizing:border-box; background:var(--bg-color); color:var(--primary-color);
     border:2px solid currentColor; border-radius:24px; font:bold 14px/1 system-ui; box-shadow:0 2px 6px #0005 }
-.qe-map-pin.lab { border-radius:10px; border-width:3px; font-size:12px }
-.qe-map-pin.active { background:var(--primary-color); color:var(--bg-color); outline:3px solid var(--bg-color) }
+.qe-map-canvas .qe-map-pin.lab { border-radius:10px; border-width:3px; font-size:12px }
+.qe-map-canvas .qe-map-pin.active { background:var(--primary-color); color:var(--bg-color); outline:3px solid var(--bg-color) }
 #preview-table tr.map-active td { background:var(--highlight-color); box-shadow:inset 0 -2px var(--primary-color) }
 [data-map-mode=split] tbody tr { cursor:pointer }
 .qe-map-list { max-height:32dvh; overflow:auto; overscroll-behavior:contain }
 .qe-map-list > div { display:grid; gap:4px; margin:4px 0 }
 .qe-map-list button { text-align:left }
-.qe-map-panel summary { width:100%; justify-content:center }
+.qe-map-panel summary { box-sizing:border-box; width:100%; justify-content:center }
 .qe-map-panel summary::after { content:' ▴'; margin-left:8px }
 .qe-map-panel details[open] summary::after { content:' ▾' }
 .qe-map-panel [role=status] { font-weight:600; padding:6px 0 }
