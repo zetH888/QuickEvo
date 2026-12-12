@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuickEvo • test widoku mapy</title>
-<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/style.css?maps=2">
 <style>
 body {display:block;box-sizing:border-box;width:min(1440px,100%);margin:auto;padding:clamp(10px,2vw,28px)}
 h1 {font-size:1.35rem;margin:0 0 12px}
@@ -131,6 +131,7 @@ if (location.search === '?live') {
         check(innerWidth === Number(location.search.slice(1)), 'nieprawidłowa szerokość ramki');
         check(panel.clientWidth >= innerWidth * .4, 'zbyt wąski panel mapy');
         check(root.querySelectorAll('.qe-map-pin').length === 3, 'liczba markerów');
+        check(getComputedStyle(root.querySelector('.qe-map-pin')).display === 'flex', 'wyrównanie numerów');
         root.querySelector('.qe-map-pin.lab').click();
         check(body.rows[0].classList.contains('map-active'), 'marker → tabela');
         root.querySelectorAll('.leaflet-popup-content button')[1].click();
