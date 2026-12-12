@@ -2,6 +2,7 @@ name = "quickevo-maps"
 main = "maps.mjs"
 compatibility_date = "2026-01-15"
 workers_dev = true
+preview_urls = false
 
 [vars]
 APP_ORIGIN = "https://zeth888.github.io"

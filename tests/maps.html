@@ -9,7 +9,42 @@
 <output>Uruchamianie…</output>
 <script type="module">
 const output = document.querySelector('output');
-if (!location.search) {
+if (location.search === '?live') {
+    document.querySelector('p').textContent = 'Test połączenia z Geoapify. Wpisz po jednym publicznym adresie na wiersz. Po uruchomieniu adresy i współrzędne trafią do Workera oraz Geoapify. Wyniki zostaną zapisane w lokalnym cache QuickEvo.';
+    output.textContent = '';
+    const input = document.createElement('textarea');
+    input.rows = 5;
+    input.cols = 36;
+    input.placeholder = 'Miejscowość, ulica i numer';
+    input.setAttribute('aria-label', 'Adresy testowe');
+    const run = document.createElement('button');
+    run.textContent = 'Sprawdź trasę';
+    run.className = 'btn-secondary';
+    const root = document.createElement('div');
+    root.id = 'preview-container';
+    root.dataset.mapMode = 'split';
+    document.body.append(input, run, root);
+    let instance;
+    run.onclick = async () => {
+        const addresses = input.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        if (!addresses.length || addresses.length > 40) {
+            output.textContent = 'Podaj od 1 do 40 adresów.';
+            return;
+        }
+        output.textContent = '';
+        const { mount } = await import('../js/features/maps/map-controller.js');
+        instance?.destroy();
+        root.innerHTML = '<div class="table-container"><table id="preview-table"><tbody></tbody></table></div><section class="qe-map-panel"></section>';
+        const body = root.querySelector('tbody'), panel = root.querySelector('section');
+        const model = {headerMap:{ ADRES:0 }, rows: addresses.map((address, i) => {
+            const row = body.insertRow();
+            row.insertCell().textContent = String(i + 1);
+            row.insertCell().textContent = address;
+            return { originalRowIndex: i, cells:[address] };
+        })};
+        instance = mount({ panel, body, model });
+    };
+} else if (!location.search) {
     const reports = new Map();
     window.onmessage = event => {
         if (event.origin !== location.origin || !event.data?.mapsTest) return;

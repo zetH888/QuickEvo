@@ -15,8 +15,7 @@ npx wrangler@4 secret put GEOAPIFY_API_KEY
 
 3. Wpisz potwierdzony adres HTTPS Workera bez końcowego ukośnika jako
    `endpoint` w `js/config/maps.js`. W `index.html` sprawdź ten sam origin w
-   `img-src` i `connect-src`. Wstępny adres quickevo-maps.zrth888.workers.dev
-   wymaga weryfikacji. W `worker/wrangler.toml` APP_ORIGIN musi odpowiadać originowi
+   `img-src` i `connect-src`. Domena produkcyjna QuickEvo to quickevo-maps.zrth888.workers.dev. W `worker/wrangler.toml` APP_ORIGIN musi odpowiadać originowi
    Pages bez ścieżki. Po zmianie TOML powtórz deploy. Opublikuj frontend.
 4. Sprawdź najpierw adres testowy, potem trasę miejską i międzymiastową. Zweryfikuj
    licznik kredytów, widoczność atrybucji, dystans, kolejność i brak sekretu w żądaniach klienta.
@@ -68,6 +67,7 @@ Leaflet 1.9.4 jest dołączony z licencją BSD-2-Clause w vendor/leaflet.
 - Node 24, z katalogu głównego uruchom `node --test tests/maps.test.mjs`.
 - Otwórz `tests/maps.html` przez HTTP. Test w ramkach 390 i 1280 px wykorzystuje
   fikcyjne dane, prawdziwy Leaflet, bez żądań Geoapify.
+- Test ręczny w `tests/maps.html?live` używa produkcyjnego Workera i zużywa kredyty. Podawaj wyłącznie publiczne adresy bez uwag i nazwisk.
 - Po wdrożeniu sprawdź w narzędziach sieciowych brak zapytań przy synchronizacji,
   ponownym otwarciu (poza kafelkami), zmianie uwag i godzin. Sprawdź też brak
   budynku, dwie wizyty pod tym samym adresem, zmianę kolejności, 429 i utratę sieci.
