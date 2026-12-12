@@ -18,6 +18,8 @@ if (!location.search) {
     };
     for (const width of [390, 1280]) {
         const f = document.createElement('iframe');
+        // Keep the intended viewport even when the host page uses flex layout.
+        f.style.cssText = 'display:block;border:0;flex:none;max-width:none;width:' + width + 'px';
         f.width = width;
         f.height = 820;
         f.src = '?' + width;
@@ -48,6 +50,7 @@ if (!location.search) {
         });
         await new Promise(resolve => setTimeout(resolve, 300));
         function check(ok, name) { if (!ok) throw Error(name); }
+        check(innerWidth === Number(location.search.slice(1)), 'nieprawidłowa szerokość ramki');
         check(root.querySelectorAll('.qe-map-pin').length === 3, 'liczba markerów');
         root.querySelector('.qe-map-pin.lab').click();
         check(body.rows[0].classList.contains('map-active'), 'marker → tabela');
