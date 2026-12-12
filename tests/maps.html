@@ -20,6 +20,30 @@ if (location.search === '?live') {
     const run = document.createElement('button');
     run.textContent = 'Sprawdź trasę';
     run.className = 'btn-secondary';
+    const diagnostic = document.createElement('button');
+    diagnostic.className = 'btn-secondary';
+    diagnostic.textContent = 'Sprawdź połączenie';
+    diagnostic.onclick = async () => {
+        const { endpoint } = await import('../js/config/maps.js');
+        if (!endpoint) { output.textContent = 'Brak adresu usługi'; return; }
+        diagnostic.disabled = true;
+        try {
+            const start = performance.now();
+            const r = await fetch(endpoint + '/address', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ address: 'Warszawa, Plac Defilad 1' }),
+                signal: AbortSignal.timeout(20000)
+            });
+            const info = await r.json().catch(() => ({}));
+            const parts = ['HTTP ' + r.status, Math.round(performance.now()-start) + ' ms'];
+            if (['cache','geoapify','quota','response'].includes(info.stage)) parts.push(info.stage);
+            if (Number.isInteger(info.code)) parts.push(String(info.code));
+            if (Array.isArray(info.candidates)) parts.push('Wyniki: ' + info.candidates.length);
+            output.textContent = parts.join(' · ');
+        } catch { output.textContent = 'Brak odpowiedzi HTTP'; }
+        finally { diagnostic.disabled = false; }
+    };
+    document.body.append(diagnostic);
     const root = document.createElement('div');
     root.id = 'preview-container';
     root.dataset.mapMode = 'split';
@@ -32,7 +56,7 @@ if (location.search === '?live') {
             return;
         }
         output.textContent = '';
-        const { mount } = await import('../js/features/maps/map-controller.js');
+        const { mount } = await import('../js/features/maps/map-controller.js?v=2');
         instance?.destroy();
         root.innerHTML = '<div class="table-container"><table id="preview-table"><tbody></tbody></table></div><section class="qe-map-panel"></section>';
         const body = root.querySelector('tbody'), panel = root.querySelector('section');
@@ -66,7 +90,7 @@ if (location.search === '?live') {
         parent.postMessage({ width: innerWidth, mapsTest }, location.origin);
     };
     try {
-        const { mount } = await import('../js/features/maps/map-controller.js');
+        const { mount } = await import('../js/features/maps/map-controller.js?v=2');
         const root = document.createElement('div');
         root.id = 'preview-container';
         root.dataset.mapMode = 'split';
