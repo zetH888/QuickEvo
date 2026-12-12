@@ -11,7 +11,13 @@ async function post(path, data, signal) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data), signal: AbortSignal.any([signal, AbortSignal.timeout(20000)])
     });
-    if (!res.ok) throw Error(res.status === 429 ? 'Limit zapytań mapy. Spróbuj później.' : 'Usługa map jest niedostępna.');
+    if (res.status === 429) throw Error('Limit zapytań mapy. Spróbuj później.');
+    if (!res.ok) {
+        const { stage, code } = await res.json().catch(() => ({}));
+        const detail = ['quota', 'cache', 'geoapify', 'response'].includes(stage)
+            ? ' · ' + stage + (Number.isInteger(code) && code ? ' ' + code : '') : '';
+        throw Error('Usługa map jest niedostępna (HTTP ' + res.status + detail + ').');
+    }
     return res.json();
 }
 

@@ -109,7 +109,7 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             const min = Math.round(lines.reduce((s, l) => s + l.time, 0) / 60);
             const missing = list.filter(v => !v.point).length;
             const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + min + ' min jazdy';
-            status.textContent = [list.length + ' wizyt', complete ? stats : 'Trasa niepełna',
+            status.textContent = [list.length + ' ' + ({one:'wizyta', few:'wizyty'}[new Intl.PluralRules('pl').select(list.length)] || 'wizyt'), complete ? stats : 'Trasa niepełna',
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
             drawer.open = missing > 0 || (mobile() && panel.parentElement.dataset.mapMode === 'split');
             controls(complete);

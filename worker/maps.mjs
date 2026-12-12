@@ -28,8 +28,20 @@ export async function plan(request) {
         return { url: 'https://maps.geoapify.com/v1/tile/osm-bright-smooth/' + path.slice(6), units: 1, tile: true };
     }
     if (request.method !== 'POST' || !request.headers.get('Content-Type')?.startsWith('application/json')
-        || Number(request.headers.get('Content-Length') || Infinity) > 2048) return;
-    const { address, points } = await request.json();
+        || Number(request.headers.get('Content-Length')) > 2048) return;
+    // HTTP/2 proxies can omit Content-Length. Bound the actual stream as well.
+    const reader = request.body?.getReader();
+    if (!reader) return;
+    const bytes = new Uint8Array(2048);
+    let offset = 0;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (offset + value.length > bytes.length) { await reader.cancel(); return; }
+        bytes.set(value, offset);
+        offset += value.length;
+    }
+    const { address, points } = JSON.parse(new TextDecoder().decode(bytes.subarray(0, offset)));
     if (path === '/address' && typeof address === 'string' && address.length >= 3 && address.length <= 180) {
         const query = new URLSearchParams({ text: address, filter: 'countrycode:pl', lang: 'pl', limit: '4', format: 'json' });
         return { url: 'https://api.geoapify.com/v1/geocode/search?' + query, units: 4 };
@@ -60,19 +72,24 @@ export default {
         if (!env.GEOAPIFY_API_KEY) return empty(503);
         const job = await plan(request).catch(() => null);
         if (!job) return empty(400);
+        let stage = 'cache';
+        const fail = code => Response.json({ stage, code }, { status: 502, headers: cors });
         try {
             const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(job.url));
             const id = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
             const key = new Request(new URL('/cache/v1/' + id, request.url));
             const cached = await caches.default.match(key);
             if (cached) return cached;
+            stage = 'quota';
             const quota = env.QUOTA.get(env.QUOTA.idFromName('geoapify'));
             const permit = await quota.fetch('https://quota/' + job.units);
             if (!permit.ok) return empty(429);
+            stage = 'geoapify';
             const url = new URL(job.url);
             url.searchParams.set('apiKey', env.GEOAPIFY_API_KEY);
             const upstream = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(9500) });
-            if (!upstream.ok) return empty(upstream.status === 429 ? 429 : 502);
+            if (!upstream.ok) return upstream.status === 429 ? empty(429) : fail(upstream.status);
+            stage = 'response';
             if (job.tile && !upstream.headers.get('content-type')?.startsWith('image/png')) return empty(502);
             const body = job.tile ? upstream.body : JSON.stringify(sanitize(await upstream.json(), job.route));
             const response = new Response(body, { headers: { ...cors,
@@ -81,6 +98,6 @@ export default {
             } });
             ctx.waitUntil(caches.default.put(key, response.clone()).catch(() => {}));
             return response;
-        } catch { return empty(502); }
+        } catch { return fail(0); }
     }
 };
