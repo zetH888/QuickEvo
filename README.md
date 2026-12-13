@@ -16,6 +16,9 @@
 
 Przeglądarkowe narzędzie do synchronizacji, wyszukiwania i podglądu tras z plików Excel (.xlsx, .xls) oraz CSV, z obsługą grafiku kierowców i Google Drive jako jedynego źródła danych.
 
+- [QuickEvo](https://zeth888.github.io/QuickEvo/)
+- [QuickEvo v2](https://zeth888.github.io/QuickEvo/v2/)
+
 ***
 
 ## Krótki opis

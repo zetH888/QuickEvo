@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalize, exactMatch, segments, visits, filterVisits, navigation, routeStages, navigationParts } from '../js/features/maps/route-model.js';
 import { resolveRoute } from '../js/services/maps-service.js';
-import { exactMatch as exactMatchV2 } from './v2/js/features/maps/route-model.js';
+import { exactMatch as exactMatchV2 } from '../v2/js/features/maps/route-model.js';
 import worker, { plan, sanitize } from '../worker/maps.mjs';
 
 const model = { headerMap: { ADRES: 0, NAZWA_PLACOWKI: 1, GODZ: 2 },

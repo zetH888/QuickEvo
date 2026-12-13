@@ -1,5 +1,4 @@
-// The Pages preview reuses the site's public client configuration without
-// republishing file or folder IDs. Never execute the production entry point.
+// Reuse the root application's client configuration without executing its entry point.
 export function readSourceConfig(source) {
     const keys = ['ROUTES_FOLDER_ID', 'DRIVE_SCHEDULE_FOLDER_ID',
         'DRIVE_DRIVER_CONTACTS_FILE_ID', 'DRIVE_DRIVER_REGISTRATIONS_FILE_ID'];
@@ -13,9 +12,7 @@ export function readSourceConfig(source) {
 }
 
 export async function getDriveSources(signal) {
-    const base = new URL('./', document.baseURI);
-    const preview = base.pathname.endsWith('/tests/v2/');
-    const url = new URL(preview ? '../../js/entry/app.js' : 'drive-config.local.js', base);
+    const url = new URL('../../../js/entry/app.js', import.meta.url);
     const response = await fetch(url, { signal, mode:'same-origin', redirect:'error', cache:'no-cache' });
     if (!response.ok) throw new Error('Nie udało się odczytać konfiguracji Dysku. Ponów próbę.');
     return readSourceConfig(await response.text());
