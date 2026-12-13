@@ -1,4 +1,4 @@
-import { visits } from '../../features/maps/route-model.js?v=7';
+import { visits } from '../../features/maps/route-model.js?v=8';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 
 const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
@@ -197,7 +197,7 @@ export function attachViews(view, body, model, selected) {
         pending = true;
         panel.textContent = 'Ładowanie mapy…';
         try {
-            const module = await import('../../features/maps/map-controller.js?v=mobile' + (++attempts));
+            const module = await import('../../features/maps/map-controller.js?v=address-' + (++attempts));
             if (disposed || !['map','split'].includes(mode)) return;
             panel.replaceChildren();
             current = module.mount({ panel, body, model, selected, onSelect:select, updateSummary });

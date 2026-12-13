@@ -4,7 +4,6 @@
     const TRIM_CHUNK = 750;
     const INITIAL_RENDER_LIMIT = 600;
     const APPEND_BATCH_LIMIT = 120;
-    const MIN_DESKTOP_WIDTH = 769;
 
     const state = {
         mounted: false,
@@ -12,7 +11,6 @@
         entries: [],
         lastRenderedIndex: 0,
         renderScheduled: false,
-        lastFocusedBeforeOpen: null,
         pendingClearConfirmUntil: 0,
         pendingClearDbConfirmUntil: 0,
         pendingClearRndConfirmUntil: 0,
@@ -22,16 +20,9 @@
     };
 
     const dom = {
-        host: null,
-        root: null,
-        wrap: null,
-        fab: null,
-        panel: null,
-        closeBtn: null,
         clearBtn: null,
         clearDbBtn: null,
         clearRndBtn: null,
-        matrixToggleBtn: null,
         countEl: null,
         list: null,
         toast: null
@@ -44,97 +35,6 @@
     function now() { return Date.now(); }
     function clamp(n, a, b) { return Math.min(b, Math.max(a, n)); }
     function raf(fn) { return window.requestAnimationFrame(fn); }
-    function isDesktopViewport() { try { return window.innerWidth >= MIN_DESKTOP_WIDTH; } catch { return false; } }
-
-    /**
-     * Zwraca aktywny element HTML.
-     *
-     * @returns {HTMLElement | null}
-     */
-    function getActiveHtmlElement() {
-        return document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    }
-
-    /**
-     * Sprawdza, czy element moze przejac fokus po zamknieciu panelu.
-     *
-     * @param {unknown} element
-     * @returns {element is HTMLElement}
-     */
-    function isRestorableFocusTarget(element) {
-        return element instanceof HTMLElement
-            && element.isConnected
-            && !element.hasAttribute('disabled')
-            && element.getAttribute('aria-hidden') !== 'true';
-    }
-
-    /**
-     * Bezpiecznie ustawia fokus na wskazanym elemencie.
-     *
-     * @param {HTMLElement | null | undefined} element
-     * @returns {boolean}
-     */
-    function focusElementSafely(element) {
-        if (!isRestorableFocusTarget(element)) return false;
-        try {
-            element.focus({ preventScroll: true });
-            return document.activeElement === element;
-        } catch {
-            return false;
-        }
-    }
-
-    /**
-     * Awaryjnie przenosi fokus na body.
-     *
-     * @returns {boolean}
-     */
-    function focusBodySafely() {
-        const body = document.body;
-        if (!(body instanceof HTMLElement)) return false;
-        const previousTabIndex = body.getAttribute('tabindex');
-        body.setAttribute('tabindex', '-1');
-        let focused = false;
-        try {
-            body.focus({ preventScroll: true });
-            focused = document.activeElement === body;
-        } catch {
-            focused = false;
-        }
-        if (previousTabIndex == null) body.removeAttribute('tabindex');
-        else body.setAttribute('tabindex', previousTabIndex);
-        return focused;
-    }
-
-    /**
-     * Ustawia stan inert panelu, jesli przegladarka wspiera ten atrybut.
-     *
-     * @param {boolean} inert
-     * @returns {void}
-     */
-    function setPanelInert(inert) {
-        if (!(dom.panel instanceof HTMLElement)) return;
-        try {
-            if ('inert' in dom.panel) dom.panel.inert = Boolean(inert);
-        } catch { }
-    }
-
-    /**
-     * Przenosi fokus poza panel debuggera przed jego ukryciem.
-     *
-     * @returns {void}
-     */
-    function moveFocusOutsidePanel() {
-        const activeElement = getActiveHtmlElement();
-        if (!activeElement || !dom.panel?.contains(activeElement)) return;
-        const restoreTarget = isRestorableFocusTarget(state.lastFocusedBeforeOpen)
-            ? state.lastFocusedBeforeOpen
-            : (isRestorableFocusTarget(dom.fab) ? dom.fab : null);
-        if (restoreTarget && !dom.panel.contains(restoreTarget) && focusElementSafely(restoreTarget)) return;
-        try { activeElement.blur?.(); } catch { }
-        focusBodySafely();
-    }
-
     function normalizeLevel(level) {
         const lvl = String(level || 'INFO').toUpperCase();
         if (lvl === 'ERROR' || lvl === 'WARN' || lvl === 'INFO') return lvl;
@@ -205,28 +105,15 @@
         return act ? (act + ' ' + suffix) : suffix;
     }
 
+    const settings = document.getElementById('settings');
+    const details = document.getElementById('settings-debugger');
+
     function ensureMounted() {
         if (state.mounted) return;
-        if (!isDesktopViewport()) return;
+        const host = document.getElementById('qe-debugger');
+        if (!host) return;
+        host.attachShadow({ mode: 'closed' }).appendChild(buildTemplate());
         state.mounted = true;
-
-        dom.host = document.createElement('div');
-        dom.host.id = 'qe-debugger';
-        dom.host.style.position = 'fixed';
-        dom.host.style.top = 'calc(12px + env(safe-area-inset-top))';
-        dom.host.style.right = 'calc(12px + env(safe-area-inset-right))';
-        dom.host.style.left = 'auto';
-        dom.host.style.zIndex = '10050';
-        dom.host.style.pointerEvents = 'auto';
-        dom.host.style.contain = 'layout';
-        dom.host.style.isolation = 'isolate';
-
-        const root = dom.host.attachShadow({ mode: 'closed' });
-        dom.root = root;
-        root.appendChild(buildTemplate());
-
-        document.body.appendChild(dom.host);
-        setOpen(false);
         syncCount();
     }
 
@@ -235,42 +122,25 @@
         const style = document.createElement('style');
         style.textContent = `
 :host{font-family:inherit; color:inherit}
-.wrap{position:relative; pointer-events:auto; font-family:inherit}
-.fab{pointer-events:auto; display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:14px; border:1px solid var(--border-color); background:var(--card-bg); background-clip: padding-box; box-shadow:none; filter:drop-shadow(0 10px 18px rgba(0,0,0,0.35)); color:var(--text-color); cursor:pointer; -webkit-tap-highlight-color:transparent; user-select:none; overflow:hidden; transform:translateZ(0); backface-visibility:hidden; will-change:transform; transition:transform 160ms ease, background 200ms ease, border-color 200ms ease, filter 200ms ease}
-.fab:active{transform:translateY(1px) translateZ(0)}
-.fab:focus-visible{outline:2px solid var(--primary-color); outline-offset:3px}
-.fab svg{width:22px; height:22px; fill:var(--primary-color)}
-
-.panel{pointer-events:auto; position:absolute; top:0; right:0; left:auto; margin-top:54px; width:min(520px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); max-height:min(62vh, 520px); display:flex; flex-direction:column; gap:0; background:var(--card-gradient); border:1px solid var(--border-color); border-radius:14px; box-shadow:var(--shadow); overflow:hidden; transform-origin:top right; transform:translateY(-6px) scale(0.98); opacity:0; visibility:hidden; transition:opacity 180ms ease, transform 180ms ease, visibility 180ms linear}
-.wrap[data-open="true"] .panel{opacity:1; visibility:visible; transform:translateY(0) scale(1)}
-
-.header{position:relative; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 10px 8px 12px; border-bottom:1px solid var(--border-color); background:rgba(0,0,0,0)}
+.panel{display:grid; gap:8px; padding:8px 0 0}
+.header{display:grid; gap:8px}
 .title{display:flex; align-items:center; gap:8px; min-width:0}
 .titleName{font-weight:800; letter-spacing:0.2px; color:var(--text-color); white-space:nowrap; line-height:1}
 .count{font-weight:700; font-size:0.82rem; color:var(--secondary-text); line-height:1}
 
-.actions{display:flex; align-items:center; gap:8px}
-.matrix-toggle-dot{appearance:none; width:12px; height:12px; border-radius:999px; padding:0; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; transform:translateZ(0); --led-bright:#ff2e2e; --led-dim:#8d1616; --led-border-bright:rgba(255,46,46,0.55); --led-border-dim:rgba(255,46,46,0.22); --led-glow-bright:rgba(255,46,46,0.55); --led-glow-dim:rgba(255,46,46,0.14); border:1px solid var(--led-border-dim); background:var(--led-dim); box-shadow:0 0 0 1px rgba(0,0,0,0.45) inset, 0 0 10px var(--led-glow-dim); transition:filter 200ms ease, transform 120ms ease; animation:qe-led-blip 800ms steps(1,end) infinite}
-.matrix-toggle-dot:hover{filter:brightness(1.08)}
-.matrix-toggle-dot:active{transform:translateY(1px)}
-.matrix-toggle-dot:focus-visible{outline:2px solid var(--primary-color); outline-offset:3px}
-.matrix-toggle-dot[data-active="true"]{--led-bright:#00ff41; --led-dim:#0a7f2a; --led-border-bright:rgba(0,255,65,0.58); --led-border-dim:rgba(0,255,65,0.22); --led-glow-bright:rgba(0,255,65,0.62); --led-glow-dim:rgba(0,255,65,0.16)}
-
-@keyframes qe-led-blip{
-  0%, 74.999%{background:var(--led-dim); border-color:var(--led-border-dim); box-shadow:0 0 0 1px rgba(0,0,0,0.45) inset, 0 0 10px var(--led-glow-dim)}
-  75%, 100%{background:var(--led-bright); border-color:var(--led-border-bright); box-shadow:0 0 0 1px rgba(0,0,0,0.45) inset, 0 0 12px var(--led-glow-bright)}
-}
-.btn{appearance:none; border:1px solid var(--border-color); background:var(--state-hover); color:var(--text-color); border-radius:10px; padding:6px 10px; cursor:pointer; font-weight:800; line-height:1; display:inline-flex; align-items:center; gap:6px; transition:background 140ms ease, border-color 140ms ease, transform 120ms ease}
+.actions{display:flex; flex-wrap:wrap; gap:6px}
+.btn{appearance:none; border:1px solid var(--border-color); background:var(--state-hover); color:var(--text-color); border-radius:10px; padding:6px 10px; min-height:44px; cursor:pointer; font-weight:800; line-height:1; display:inline-flex; align-items:center; gap:6px; transition:background 140ms ease, border-color 140ms ease, transform 120ms ease}
 .btn:hover{background:var(--state-active)}
 .btn:active{transform:translateY(1px)}
 .btn:focus-visible{outline:2px solid var(--primary-color); outline-offset:2px}
 .btn svg{width:16px; height:16px; fill:currentColor}
 .btn--ghost{background:transparent}
+.btn[aria-pressed="true"]{border-color:var(--primary-color); color:var(--primary-color)}
 .btn--danger{border-color:rgba(255, 107, 107, 0.5)}
 .btn--danger:hover{background:rgba(255, 107, 107, 0.14)}
 
-.list{padding:10px 10px 12px 10px; overflow:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:8px}
-.row{display:grid; grid-template-columns:90px 62px 1fr; gap:10px; align-items:start; padding:8px 10px; border-radius:12px; background:var(--state-hover); border:1px solid var(--grid-border)}
+.list{max-height:min(34dvh, 360px); overflow:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:8px}
+.row{display:grid; grid-template-columns:auto auto minmax(0, 1fr); gap:8px; align-items:start; padding:8px 10px; border-radius:12px; background:var(--state-hover); border:1px solid var(--grid-border)}
 .time{font-variant-numeric:tabular-nums; font-weight:800; color:var(--secondary-text)}
 .level{font-weight:900; letter-spacing:0.2px}
 .level[data-lvl="INFO"]{color:var(--primary-color)}
@@ -278,50 +148,22 @@
 .level[data-lvl="ERROR"]{color:var(--state-error)}
 .msg{color:var(--text-color); word-break:break-word; white-space:pre-wrap}
 
-.toast{position:absolute; top:54px; right:0; left:auto; margin-top:6px; padding:8px 10px; border-radius:12px; border:1px solid var(--border-color); background:var(--card-bg); box-shadow:var(--shadow); color:var(--text-color); font-weight:800; opacity:0; transform:translateY(-4px); pointer-events:none; transition:opacity 160ms ease, transform 160ms ease}
-.toast[data-show="true"]{opacity:1; transform:translateY(0)}
-
-@media (max-width: 520px){
-  .panel{max-height:min(62vh, 460px)}
-  .row{grid-template-columns:82px 56px 1fr; gap:8px}
-}
-
-@media (min-width: 769px){
-  .panel{width:min(590px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))}
-}
+.toast{margin:0; color:var(--secondary-text); font-size:.85rem}
+.toast:empty{height:0; margin-top:-8px}
 
 @media (prefers-reduced-motion: reduce){
-  .fab, .panel, .toast, .btn, .matrix-toggle-dot{transition:none !important}
-  .matrix-toggle-dot{animation:none !important}
+  .btn{transition:none !important}
 }
 
 @media (forced-colors: active){
-  .fab, .panel, .btn, .row, .toast{border:2px solid ButtonText !important}
+  .btn, .row{border:2px solid ButtonText !important}
   .msg, .titleName, .count, .time, .btn{color:ButtonText !important}
 }
 `;
 
-        const wrap = document.createElement('div');
-        wrap.className = 'wrap';
-        wrap.setAttribute('data-open', 'false');
-        dom.wrap = wrap;
-
-        const fab = document.createElement('button');
-        fab.className = 'fab';
-        fab.type = 'button';
-        fab.setAttribute('aria-label', 'Otwórz debugger');
-        fab.setAttribute('aria-expanded', 'false');
-        fab.innerHTML = bugIconSvg();
-        dom.fab = fab;
-
         const panel = document.createElement('section');
         panel.className = 'panel';
-        panel.setAttribute('aria-label', 'Debugger');
-        panel.setAttribute('aria-hidden', 'true');
-        try {
-            if ('inert' in panel) panel.inert = true;
-        } catch { }
-        dom.panel = panel;
+        panel.setAttribute('aria-label', 'Narzędzia debugera');
 
         const header = document.createElement('div');
         header.className = 'header';
@@ -331,7 +173,7 @@
 
         const titleName = document.createElement('div');
         titleName.className = 'titleName';
-        titleName.textContent = 'Debugger';
+        titleName.textContent = 'Logi';
 
         const count = document.createElement('div');
         count.className = 'count';
@@ -346,32 +188,30 @@
 
         const matrixToggleBtn = document.createElement('button');
         matrixToggleBtn.type = 'button';
-        matrixToggleBtn.className = 'matrix-toggle-dot';
-        matrixToggleBtn.setAttribute('aria-label', 'Przełącz motyw Matrix');
-        matrixToggleBtn.dataset.active = (window.QE_MatrixTheme?.isActive?.() ?? window.isMatrixThemeActive) ? 'true' : 'false';
-        dom.matrixToggleBtn = matrixToggleBtn;
-
-        title.insertBefore(matrixToggleBtn, titleName);
+        matrixToggleBtn.className = 'btn btn--ghost';
+        matrixToggleBtn.textContent = 'Motyw Matrix';
+        const matrixActive = window.QE_MatrixTheme?.isActive?.() ?? window.isMatrixThemeActive;
+        matrixToggleBtn.setAttribute('aria-pressed', String(Boolean(matrixActive)));
 
         const clearBtn = document.createElement('button');
         clearBtn.className = 'btn btn--danger';
         clearBtn.type = 'button';
         clearBtn.setAttribute('aria-label', 'Wyczyść logi');
-        clearBtn.innerHTML = trashIconSvg() + '<span>Wyczyść</span>';
+        clearBtn.innerHTML = trashIconSvg() + '<span>Wyczyść logi</span>';
         dom.clearBtn = clearBtn;
 
         const clearDbBtn = document.createElement('button');
         clearDbBtn.className = 'btn btn--danger';
         clearDbBtn.type = 'button';
         clearDbBtn.setAttribute('aria-label', 'Wyczyść bazę IndexedDB (store files)');
-        clearDbBtn.innerHTML = dbIconSvg() + '<span>clear db</span>';
+        clearDbBtn.innerHTML = dbIconSvg() + '<span>Wyczyść pliki lokalne</span>';
         dom.clearDbBtn = clearDbBtn;
 
         const clearRndBtn = document.createElement('button');
         clearRndBtn.className = 'btn btn--danger';
         clearRndBtn.type = 'button';
         clearRndBtn.setAttribute('aria-label', 'Wyczyść losowe rekordy z IndexedDB (store files)');
-        clearRndBtn.innerHTML = diceIconSvg() + '<span>clear rnd</span>';
+        clearRndBtn.innerHTML = diceIconSvg() + '<span>Usuń losowe 20%</span>';
         dom.clearRndBtn = clearRndBtn;
 
         const welcomeToggleBtn = document.createElement('button');
@@ -380,18 +220,11 @@
         dom.welcomeToggleBtn = welcomeToggleBtn;
         updateWelcomeToggleButton();
 
-        const closeBtn = document.createElement('button');
-        closeBtn.className = 'btn btn--ghost';
-        closeBtn.type = 'button';
-        closeBtn.setAttribute('aria-label', 'Zwiń debugger');
-        closeBtn.innerHTML = closeIconSvg();
-        dom.closeBtn = closeBtn;
-
+        actions.appendChild(matrixToggleBtn);
         actions.appendChild(welcomeToggleBtn);
         actions.appendChild(clearBtn);
         actions.appendChild(clearDbBtn);
         actions.appendChild(clearRndBtn);
-        actions.appendChild(closeBtn);
 
         header.appendChild(title);
         header.appendChild(actions);
@@ -404,69 +237,43 @@
 
         const toast = document.createElement('div');
         toast.className = 'toast';
-        toast.setAttribute('data-show', 'false');
         toast.setAttribute('aria-live', 'polite');
         dom.toast = toast;
 
-        panel.appendChild(header);
-        panel.appendChild(list);
+        panel.append(header, toast, list);
+        frag.append(style, panel);
 
-        wrap.appendChild(fab);
-        wrap.appendChild(panel);
-        wrap.appendChild(toast);
-
-        frag.appendChild(style);
-        frag.appendChild(wrap);
-
-        fab.addEventListener('click', () => setOpen(!state.open));
-        closeBtn.addEventListener('click', () => setOpen(false));
         welcomeToggleBtn.addEventListener('click', () => toggleWelcomeScreenSetting());
         clearBtn.addEventListener('click', onClearClick);
         clearDbBtn.addEventListener('click', onClearDbClick);
         clearRndBtn.addEventListener('click', onClearRndClick);
         list.addEventListener('scroll', () => scheduleRender(), { passive: true });
 
-        matrixToggleBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            const next = window.QE_MatrixTheme?.toggle?.();
-            if (typeof next === 'boolean') matrixToggleBtn.dataset.active = next ? 'true' : 'false';
+        matrixToggleBtn.addEventListener('click', () => {
+            window.QE_MatrixTheme?.toggle?.();
         });
         window.addEventListener('qe:matrix-theme-changed', (ev) => {
             const next = Boolean(ev && ev.detail && ev.detail.active);
-            if (dom.matrixToggleBtn) dom.matrixToggleBtn.dataset.active = next ? 'true' : 'false';
-        }, { passive: true });
-
-        document.addEventListener('keydown', (e) => {
-            if (!state.open) return;
-            if (e.key === 'Escape') setOpen(false);
+            matrixToggleBtn.setAttribute('aria-pressed', String(next));
         }, { passive: true });
 
         return frag;
     }
 
+    function updateVisibility() {
+        const open = Boolean(settings?.open && details?.open);
+        if (state.open === open) return;
+        state.open = open;
+        if (!open) return;
+        ensureMounted();
+        render({ forceFull: true });
+    }
+
     function setOpen(open) {
-        const previousOpen = state.open;
-        state.open = Boolean(open);
-        if (!dom.wrap || !dom.fab || !dom.panel) return;
-
-        if (state.open && !previousOpen) {
-            const activeElement = getActiveHtmlElement();
-            if (activeElement && !dom.panel.contains(activeElement)) state.lastFocusedBeforeOpen = activeElement;
-        }
-        if (!state.open && previousOpen) moveFocusOutsidePanel();
-
-        dom.wrap.setAttribute('data-open', state.open ? 'true' : 'false');
-        dom.panel.setAttribute('aria-hidden', state.open ? 'false' : 'true');
-        setPanelInert(!state.open);
-        dom.fab.setAttribute('aria-expanded', state.open ? 'true' : 'false');
-        dom.fab.setAttribute('aria-label', state.open ? 'Zwiń debugger' : 'Otwórz debugger');
-
-        if (state.open) {
-            if (dom.list) dom.list.scrollTop = dom.list.scrollHeight;
-            state.lastRenderedIndex = Math.max(0, state.entries.length - INITIAL_RENDER_LIMIT);
-            dom.list?.replaceChildren();
-            scheduleRender({ forceFull: true });
-        }
+        if (!settings || !details) return;
+        if (open && !settings.open) settings.showModal();
+        details.open = open;
+        updateVisibility();
     }
 
     function syncCount() {
@@ -478,8 +285,7 @@
         if (!dom.toast) return;
         window.clearTimeout(state.toastTimer);
         dom.toast.textContent = String(text || '');
-        dom.toast.setAttribute('data-show', 'true');
-        state.toastTimer = window.setTimeout(() => dom.toast && dom.toast.setAttribute('data-show', 'false'), 1600);
+        state.toastTimer = window.setTimeout(() => { dom.toast.textContent = ''; }, 1600);
     }
 
     function onClearClick() {
@@ -508,7 +314,7 @@
             dom.clearDbBtn.innerHTML = checkIconSvg() + '<span>Potwierdź</span>';
             dom.clearDbBtn.setAttribute('aria-label', 'Potwierdź czyszczenie IndexedDB (store files)');
         } else {
-            dom.clearDbBtn.innerHTML = dbIconSvg() + '<span>clear db</span>';
+            dom.clearDbBtn.innerHTML = dbIconSvg() + '<span>Wyczyść pliki lokalne</span>';
             dom.clearDbBtn.setAttribute('aria-label', 'Wyczyść bazę IndexedDB (store files)');
         }
     }
@@ -519,7 +325,7 @@
             dom.clearRndBtn.innerHTML = checkIconSvg() + '<span>Potwierdź</span>';
             dom.clearRndBtn.setAttribute('aria-label', 'Potwierdź losowe czyszczenie IndexedDB (store files)');
         } else {
-            dom.clearRndBtn.innerHTML = diceIconSvg() + '<span>clear rnd</span>';
+            dom.clearRndBtn.innerHTML = diceIconSvg() + '<span>Usuń losowe 20%</span>';
             dom.clearRndBtn.setAttribute('aria-label', 'Wyczyść losowe rekordy z IndexedDB (store files)');
         }
     }
@@ -608,7 +414,7 @@
             dom.clearBtn.innerHTML = checkIconSvg() + '<span>Potwierdź</span>';
             dom.clearBtn.setAttribute('aria-label', 'Potwierdź czyszczenie logów');
         } else {
-            dom.clearBtn.innerHTML = trashIconSvg() + '<span>Wyczyść</span>';
+            dom.clearBtn.innerHTML = trashIconSvg() + '<span>Wyczyść logi</span>';
             dom.clearBtn.setAttribute('aria-label', 'Wyczyść logi');
         }
     }
@@ -619,13 +425,13 @@
         return (el.scrollHeight - el.scrollTop - el.clientHeight) <= t;
     }
 
-    function scheduleRender(opts = {}) {
+    function scheduleRender() {
         if (!state.open) return;
         if (state.renderScheduled) return;
         state.renderScheduled = true;
         raf(() => {
             state.renderScheduled = false;
-            render(opts);
+            render();
         });
     }
 
@@ -650,7 +456,7 @@
         state.lastRenderedIndex = start + maxAppend;
 
         if (state.lastRenderedIndex < state.entries.length) scheduleRender();
-        if (stick) dom.list.scrollTop = dom.list.scrollHeight;
+        if (forceFull || stick) dom.list.scrollTop = dom.list.scrollHeight;
     }
 
     function renderRow(entry) {
@@ -687,7 +493,6 @@
     }
 
     function push(action, payload, level) {
-        ensureMounted();
         const entry = {
             ts: now(),
             level: normalizeLevel(level),
@@ -702,14 +507,13 @@
     }
 
     function clear() {
-        ensureMounted();
         state.entries = [];
         state.lastRenderedIndex = 0;
         if (dom.list) dom.list.replaceChildren();
         syncCount();
     }
 
-    function toggle() { setOpen(!state.open); }
+    function toggle() { setOpen(!settings?.open || !details?.open); }
     function open() { setOpen(true); }
     function close() { setOpen(false); }
 
@@ -721,14 +525,6 @@
         open();
         const t2 = performance.now();
         return { count: n, pushMs: Math.round((t1 - t0) * 100) / 100, openMs: Math.round((t2 - t1) * 100) / 100 };
-    }
-
-    function bugIconSvg() {
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 8h-2.17A6 6 0 0 0 15 5.34V4a1 1 0 1 0-2 0v.54a6.2 6.2 0 0 0-2 0V4a1 1 0 1 0-2 0v1.34A6 6 0 0 0 6.17 8H4a1 1 0 1 0 0 2h1.26a6.2 6.2 0 0 0 0 4H4a1 1 0 1 0 0 2h2.17A6 6 0 0 0 9 18.66V20a1 1 0 1 0 2 0v-.54a6.2 6.2 0 0 0 2 0V20a1 1 0 1 0 2 0v-1.34A6 6 0 0 0 17.83 16H20a1 1 0 1 0 0-2h-1.26a6.2 6.2 0 0 0 0-4H20a1 1 0 1 0 0-2Zm-7 10.5c-.33.05-.67.05-1 0V17a1 1 0 1 0-2 0v1.2A4 4 0 0 1 8 14.42V14h8v.42A4 4 0 0 1 13 18.5ZM16 12H8v-.42A4 4 0 0 1 10 7.8V9a1 1 0 1 0 2 0V7.5c.33-.05.67-.05 1 0V9a1 1 0 1 0 2 0V7.8A4 4 0 0 1 16 11.58V12Z"/></svg>`;
-    }
-
-    function closeIconSvg() {
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.3 5.71a1 1 0 0 0-1.41 0L12 10.59 7.11 5.7A1 1 0 0 0 5.7 7.11L10.59 12l-4.9 4.89a1 1 0 1 0 1.41 1.42L12 13.41l4.89 4.9a1 1 0 0 0 1.42-1.41L13.41 12l4.9-4.89a1 1 0 0 0-.01-1.4Z"/></svg>`;
     }
 
     function trashIconSvg() {
@@ -751,7 +547,7 @@
         if (!dom.welcomeToggleBtn) return;
         const skip = isSkipWelcomeActive();
         dom.welcomeToggleBtn.setAttribute('aria-label', skip ? 'Włącz ekran powitalny' : 'Wyłącz ekran powitalny');
-        dom.welcomeToggleBtn.innerHTML = welcomeIconSvg() + `<span>Welcome: ${skip ? 'WYŁ' : 'WŁ'}</span>`;
+        dom.welcomeToggleBtn.innerHTML = welcomeIconSvg() + `<span>Ekran powitalny: ${skip ? 'WYŁ' : 'WŁ'}</span>`;
         dom.welcomeToggleBtn.style.borderColor = skip ? 'rgba(255, 107, 107, 0.45)' : 'rgba(0, 255, 65, 0.45)';
     }
 
@@ -799,13 +595,9 @@
         }
     }
 
-    function boot() {
-        expose();
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => ensureMounted(), { once: true });
-        else ensureMounted();
-    }
-
-    const params = new URLSearchParams(location.search);
-    if (params.get('dev') === '1' || /^(1|true)$/i.test(params.get('test'))) boot();
-    else window.logAction = () => {};
+    details?.addEventListener('toggle', updateVisibility);
+    settings?.addEventListener('close', () => {
+        if (!settings.open) setOpen(false);
+    });
+    expose();
 })();

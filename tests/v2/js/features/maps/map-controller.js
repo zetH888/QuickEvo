@@ -1,6 +1,6 @@
-import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=7';
+import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=8';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
-import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=6';
+import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=7';
 import { renderMap } from './map-renderer.js?v=6';
 
 const labTokens = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
@@ -326,14 +326,17 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             if (details) node(entry, 'small', details);
             buttons.set(v, entry);
             if (!v.point) {
-                for (const c of v.candidates || []) {
-                    button(item, 'Wybierz · ' + c.label, async () => {
+                const candidates = v.candidates || [];
+                const options = candidates.length ? node(item, 'details', '', 'map-address-options') : item;
+                if (candidates.length) node(options, 'summary', 'Sprawdź lokalizację (' + candidates.length + ')');
+                for (const c of candidates) {
+                    button(options, c.label, async () => {
                         await confirmPoint(v.key, c);
                         for (const other of list) if (other.key === v.key) other.point = c.point;
                         refresh();
                     });
                 }
-                if (v.address) link(item, 'Sprawdź adres ↗', [v]);
+                if (v.address) link(options, 'Sprawdź adres ↗', [v]);
             }
         }
         filterList();

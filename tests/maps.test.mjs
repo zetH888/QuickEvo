@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalize, exactMatch, segments, visits, filterVisits, navigation, routeStages, navigationParts } from '../js/features/maps/route-model.js';
 import { resolveRoute } from '../js/services/maps-service.js';
+import { exactMatch as exactMatchV2 } from './v2/js/features/maps/route-model.js';
 import worker, { plan, sanitize } from '../worker/maps.mjs';
 
 const model = { headerMap: { ADRES: 0, NAZWA_PLACOWKI: 1, GODZ: 2 },
@@ -110,6 +111,21 @@ test('recognize formal street names while retaining the house number', () => {
     const street = { ...a, street:'Doktora Stanisława Rybickiego' };
     assert.equal(exactMatch('A, Stanisława Rybickiego 1', [street]), street);
     assert.equal(exactMatch('A, Stanisława Rybickiego 1A', [street]), null);
+});
+
+test('v2 matches Polish postal formatting and abbreviations without guessing a building', () => {
+    const candidate = { ...a, city: 'Warszawa', street: 'Plac Bankowy', house: '12A', label: 'Plac Bankowy 12A, Warszawa' };
+    for (const address of ['00-095 Warszawa, pl. Bankowy 12 A', 'pl. Bankowy 12A, 00‑095 Warszawa, Polska',
+        'Warszawa, Plac Bankowy 12a, 00-095']) {
+        assert.equal(exactMatchV2(address, [candidate]), candidate);
+    }
+    for (const address of ['Warszawa, pl. Bankowy 12', 'Warszawa, pl. Bankowy 12B',
+        'Warszawa, pl. Bankowy 12A/2', 'Łódź, pl. Bankowy 12A', 'Warszawa, al. Bankowy 12A']) {
+        assert.equal(exactMatchV2(address, [candidate]), null);
+    }
+    const address = 'pl. Bankowy 12A, 00-095 Warszawa';
+    assert.equal(exactMatchV2(address, [{ ...candidate, confidence: 0.89 }]), null);
+    assert.equal(exactMatchV2(address, [candidate, { ...candidate, point: [52.01, 21] }]), null);
 });
 
 test('valid times select visits without changing source numbering', () => {

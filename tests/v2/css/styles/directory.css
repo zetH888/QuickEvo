@@ -16,7 +16,8 @@
     content:''; flex:1; height:1px; background:var(--border-color)
 }
 #routes-view .qe-tile-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(60px,1fr)); gap:7px }
-#routes-view .qe-tile { padding:3px; min-height:46px; border-radius:11px; font-size:.96rem; width:100%; overflow-wrap:anywhere; color:var(--primary-color) }
+#routes-view .qe-tile { padding:3px; min-height:46px; border-radius:11px; font-size:.96rem; width:100%; overflow-wrap:anywhere; color:var(--qe-tile-color) }
+.light-theme #routes-view .qe-tile { color:color-mix(in srgb, var(--qe-tile-color) 72%, var(--text-color)) }
 #routes-view .variant-count { font-size:.68rem; border-radius:7px; top:-4px; right:-3px; padding:2px 4px }
 #routes-view .status { grid-column:1/-1; text-align:left; color:var(--secondary-text); font-size:.84rem; margin:0 }
 #route-dashboard { max-width:none }
@@ -25,6 +26,8 @@
 .route-cards { grid-template-columns:repeat(auto-fill,minmax(min(145px,100%),1fr)); gap:6px }
 #picker-items { gap:5px }
 #route-picker .directory-filter { position:sticky; top:0; background:var(--bg-color); padding-block:4px; z-index:2 }
+#settings-debugger { border-top:1px solid var(--border-color) }
+#settings-debugger > summary { cursor:pointer; padding:12px 0; min-height:44px; box-sizing:border-box }
 #results-list .results-category-body,#results-list .results-category-body-inner,#results-list .results-category { margin:0; padding:0; gap:6px }
 #results-list .result-group-header { padding:0 10px; background:var(--highlight-color) }
 #results-list .result-place { padding:6px 10px }
@@ -97,6 +100,8 @@
 .qe-map-list button small { grid-column:2; font-size:.79rem }
 .qe-map-list .is-lab small { color:var(--state-success,var(--primary-color)) }
 .qe-map-list .is-missing { border-left:3px solid var(--state-warning) }
+.qe-map-list .map-address-options summary { display:list-item; color:var(--secondary-text); font-size:.82rem }
+.qe-map-list .map-address-options[open] > :is(button,a) { width:100%; margin-top:4px }
 .qe-map-panel .qe-map-stage { padding:4px 8px; font-size:.85rem }
 .qe-map-panel .qe-map-stage-links a { color:var(--primary-color); padding:0 8px }
 @media(max-height:480px) {

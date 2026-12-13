@@ -74,17 +74,24 @@ export function navigationParts(visits) {
 
 export function exactMatch(key, candidates) {
     const fold = s => normalize(s).replace(/ł/g, 'l').normalize('NFD')
-        .replace(/\p{M}/gu, '').replace(/[^\p{L}\d/-]+/gu, ' ').trim();
-    const query = fold(key);
+        .replace(/\p{M}/gu, '').replace(/[–—‑]/g, '-').replace(/[^\p{L}\d/-]+/gu, ' ').trim();
+    const streetName = s => s.replace(/^al /, 'aleja ').replace(/^pl /, 'plac ')
+        .replace(/^gen /, 'generala ').replace(/^dr /, 'doktora ');
+    const query = fold(key).replace(/(?:^| )\d{2}-\d{3}(?= |$)/g, ' ')
+        .replace(/ +polska *$/, '').replace(/ +/g, ' ').trim();
     const matches = candidates.filter(c => {
         if (!c.city || !c.street || !c.house || !(c.confidence >= 0.9)) return false;
         const city = fold(c.city);
-        const street = fold(c.street);
+        const street = streetName(fold(c.street));
         const short = street.replace(/^doktora /, '').replace(/^aleja jerzego waszyngtona$/, 'waszyngtona');
-        return [street, short].some(name => {
-            const address = name + ' ' + fold(c.house);
-            return [city + ' ' + address, address + ' ' + city].includes(query);
-        });
+        const house = fold(c.house).replace(/^(\d+) ([a-z])$/, '$1$2');
+        const spacedHouse = house.replace(/^(\d+)([a-z])$/, '$1 $2');
+        const streets = [street, short, street.replace(/^aleja /, 'al ').replace(/^plac /, 'pl ')
+            .replace(/^generala /, 'gen ').replace(/^doktora /, 'dr ')];
+        return streets.some(name => [house, spacedHouse].some(number => {
+            const address = name + ' ' + number;
+            return query === city + ' ' + address || query === address + ' ' + city;
+        }));
     });
     if (matches.length <= 1) return matches[0] ?? null;
     // Many POIs may occupy one building. Never merge across streets or remote entrances.

@@ -11,7 +11,7 @@
     <!-- Style aplikacji (bez parametrów wersji w URL) -->
     <link rel="stylesheet" href="css/style.css?v=99815c4">
     <link rel="stylesheet" href="css/matrix.css">
-    <link rel="stylesheet" href="css/styles/directory.css?v=stops-2">
+    <link rel="stylesheet" href="css/styles/directory.css?v=route-address-debugger">
     <script type="module" src="js/ui/directory.js"></script>
     <!-- Flagi developerskie (np. warunkowe doładowanie testów) -->
     <script src="js/entry/dev-flags.js"></script>
@@ -107,6 +107,10 @@
                 </div>
                 <button id="settings-sync" type="button">Synchronizuj lub zmień konto</button>
                 <p id="sync-date" class="v2-caption"></p>
+                <details id="settings-debugger">
+                    <summary>Debugger</summary>
+                    <div id="qe-debugger"></div>
+                </details>
                 <p class="v2-caption">QuickEvo v2 · Podgląd testowy<br>Dane tras są zapisywane lokalnie, osobno dla każdego konta.</p>
             </dialog>
             <dialog id="route-picker" class="v2-dialog" aria-labelledby="picker-heading">
@@ -329,8 +333,8 @@
     </div>
     <!-- Logika aplikacji (bez parametrów wersji w URL) -->
     <script src="js/ui/theme/MatrixThemeToggle.js"></script>
-    <script src="js/devtools/qe-debugger.js"></script>
+    <script src="js/devtools/qe-debugger.js?v=settings"></script>
     <script src="js/config/route-codes.js"></script>
-    <script type="module" src="js/entry/app.js?v=99815c4"></script>
+    <script type="module" src="js/entry/app.js?v=route-address"></script>
 </body>
 </html>
