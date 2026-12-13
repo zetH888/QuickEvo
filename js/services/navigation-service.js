@@ -115,8 +115,34 @@ export function createNavigationService(cfg = {}) {
         );
     }
 
+    function restoreLocation() {
+        const hash = windowRef.location?.hash || '';
+        const state = historyRef.state;
+        let dest;
+        if (hash === '#routes' || hash === '#drivers') dest = { view:hash.slice(1) };
+        else if (/^#schedule\/\d{4}-\d{2}$/.test(hash)) {
+            const ym = hash.slice(10);
+            dest = state?.ym === ym ? state : { view:'schedule', ym };
+        } else if (hash.startsWith('#preview/')) {
+            let file;
+            try { file = decodeURIComponent(hash.slice(9)); } catch { /* malformed link */ }
+            if (file && canOpenPreview(file)) {
+                dest = state?.view === 'preview' && state.fileName === file
+                    ? state : { view:'preview', fileName:file, direct:true };
+            }
+        } else if (hash === '#search' && state?.search) dest = state;
+        if (!dest) {
+            replaceHome();
+            return;
+        }
+        safeReplaceState(historyRef, dest, hash, () => {});
+        handlePopstate({ state:dest });
+    }
+
+
     function handleBackToSearchClick() {
         const st = historyRef.state || {};
+        if (st.direct) { replaceHome(); onShowSearchView({ source:'direct' }); return; }
         if (st?.view === 'preview' || st?.view === 'schedule') { try { historyRef.back(); } catch { onShowSearchView({ source: 'back_button_fallback' }); } }
         else onShowSearchView({ source: 'back_button' });
     }
@@ -130,11 +156,14 @@ export function createNavigationService(cfg = {}) {
     function handlePopstate(e) {
         const state = e?.state || historyRef.state || {};
         if (state?.view === 'preview') {
+            // Allow the active route to switch its own map without losing the list, filters or scroll.
+            if (windowRef.dispatchEvent && !windowRef.dispatchEvent(new CustomEvent('qe:preview-history', { detail:state, cancelable:true }))) return;
             if (!canOpenPreview(state?.fileName)) {
                 onShowHome({ source: 'popstate_preview_missing_data', search: false });
                 return;
             }
             onShowPreview({ fileName: state.fileName, rowIndex: state.rowIndex, contextIsoDate: state.contextIsoDate, skipPush: true, source: 'popstate' });
+            if (state.fullMap) windowRef.document?.querySelector('.qe-map-tabs [value=map]')?.click();
             return;
         }
 
@@ -203,7 +232,7 @@ export function createNavigationService(cfg = {}) {
     }
 
     return Object.freeze({
-        attach,
+        attach, restoreLocation,
         detach,
         replaceHome,
         pushHome,

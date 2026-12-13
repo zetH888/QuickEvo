@@ -1,3 +1,4 @@
+import { attachViews } from './route-views.js';
 import { normalizeText } from '../../core/utils.js';
 
 export function createPreviewController(cfg) {
@@ -188,8 +189,8 @@ export function createPreviewController(cfg) {
         renderHeader(tableModel?.headers);
         disposeMap?.();
         const active = renderBody(tableModel, highlightRowIndex);
-        if (tableModel?.headerMap?.ADRES != null && tableBody?.rows?.length && filePreviewView) {
-            disposeMap = attachMaps(filePreviewView, tableBody, tableModel, highlightRowIndex);
+        if (tableModel?.headerMap && tableBody?.rows?.length && filePreviewView) {
+            disposeMap = attachViews(filePreviewView, tableBody, tableModel, highlightRowIndex);
         }
         return active;
     }
@@ -200,68 +201,3 @@ export function createPreviewController(cfg) {
 }
 
 // Keep the default preview independent of Leaflet, storage and network access.
-function attachMaps(view, body, model, selected) {
-    const root = view.querySelector('#preview-container');
-    const table = body.closest('.table-container');
-    if (!root || !table) return;
-    const tabs = document.createElement('div');
-    tabs.className = 'qe-map-tabs';
-    const panel = document.createElement('section');
-    panel.className = 'qe-map-panel';
-    table.before(tabs);
-    table.after(panel);
-    let current, pending, disposed;
-    const observer = new MutationObserver(() => {
-        if (view.classList.contains('view-hidden')) dispose();
-    });
-    observer.observe(view, { attributes: true, attributeFilter: ['class'] });
-    function dispose() {
-        if (disposed) return;
-        disposed = true;
-        observer.disconnect();
-        current?.destroy();
-        current = null;
-        delete root.dataset.mapMode;
-        tabs.remove();
-        panel.remove();
-    }
-    function switchMode(mode) {
-        root.dataset.mapMode = mode;
-        for (const b of tabs.children) b.setAttribute('aria-pressed', String(mode === b.value));
-        if (mode === 'table') {
-            current?.destroy();
-            current = null;
-            panel.replaceChildren();
-            return;
-        }
-        if (current) return current.resize();
-        if (pending) return;
-        pending = true;
-        panel.textContent = 'Ładowanie mapy…';
-        import('../../features/maps/map-controller.js?v=8').then(({ mount }) => {
-            pending = false;
-            if (disposed || root.dataset.mapMode === 'table') return;
-            panel.replaceChildren();
-            current = mount({ panel, body, model, selected, onSelect: row => { selected = row; } });
-        }).catch(() => {
-            pending = false;
-            if (disposed || root.dataset.mapMode === 'table') return;
-            const retry = document.createElement('button');
-            retry.type = 'button';
-            retry.className = 'btn-secondary';
-            retry.textContent = 'Ponów ładowanie mapy';
-            retry.onclick = () => switchMode(mode);
-            panel.replaceChildren('Nie udało się załadować mapy. ', retry);
-        });
-    }
-    for (const [mode, label] of [['table', 'Tabela'], ['map', 'Mapa'], ['split', 'Widok dzielony']]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.value = mode;
-        button.textContent = label;
-        button.onclick = () => switchMode(mode);
-        tabs.append(button);
-    }
-    switchMode('table');
-    return dispose;
-}

@@ -525,6 +525,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             });
 
             await cfg.finalizeImport(summary, before);
+            if (!summary.errors) cfg.onSyncSuccess?.();
             cfg.setLoadingStatusText('Synchronizacja zakończona');
             cfg.setUploadStatusText('Google Drive: synchronizacja zakończona.');
             cfg.setLoadingProgress(100, '100%');
@@ -571,13 +572,6 @@ export function createDriveUnifiedSyncApplication(cfg) {
             return;
         }
 
-        const folderIdRoutes = String(cfg.getFolderIdRoutes() || '').trim();
-        const folderIdSchedule = String(cfg.getFolderIdSchedule() || '').trim();
-        const driverContactsFileId = String(cfg.getDriverContactsFileId?.() || '').trim();
-        const driverRegistrationsFileId = String(cfg.getDriverRegistrationsFileId?.() || '').trim();
-        if (!folderIdRoutes) throw new Error('drive-unified-sync-application: brak folderIdRoutes');
-        if (!folderIdSchedule) throw new Error('drive-unified-sync-application: brak folderIdSchedule');
-
         const sessionId = ++connectSeq;
         const abortController = new AbortController();
         const session = {
@@ -594,17 +588,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
         };
         connectSession = session;
 
-        try {
-            cfg.logAction?.('sync', {
-                phase: 'start',
-                folderIdRoutes,
-                folderIdSchedule,
-                driverContactsFileId,
-                driverRegistrationsFileId,
-                source: source || 'unknown',
-                mode: 'manual'
-            });
-        } catch { }
+        try { cfg.logAction?.('sync', { phase:'start', source:source || 'unknown', mode:'manual' }); } catch { }
 
         try {
             cfg.showModal('Google Drive', cfg.buildConnectingModalHtml('Łączenie z Google Drive...'), [
@@ -613,6 +597,17 @@ export function createDriveUnifiedSyncApplication(cfg) {
             cfg.setLoadingStatusText('Łączenie z Google Drive...');
 
             const token = await api.getAccessToken();
+            if (session.cancelled) return;
+            await cfg.loadSources?.(abortController.signal);
+            if (session.cancelled) return;
+            const folderIdRoutes = String(cfg.getFolderIdRoutes() || '').trim();
+            const folderIdSchedule = String(cfg.getFolderIdSchedule() || '').trim();
+            const driverContactsFileId = String(cfg.getDriverContactsFileId?.() || '').trim();
+            const driverRegistrationsFileId = String(cfg.getDriverRegistrationsFileId?.() || '').trim();
+            if (!folderIdRoutes) throw new Error('drive-unified-sync-application: brak folderIdRoutes');
+            if (!folderIdSchedule) throw new Error('drive-unified-sync-application: brak folderIdSchedule');
+
+            await cfg.selectProfile?.(token, abortController.signal);
             if (session.cancelled) return;
 
             cfg.showModal('Google Drive', cfg.buildConnectingModalHtml('Przeszukiwanie folderów na Google Drive...'), [
@@ -634,6 +629,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             if (session.cancelled) return;
 
             if (changed.length === 0) {
+                cfg.onSyncSuccess?.();
                 cfg.setLoadingStatusText('Dane aktualne.');
                 cfg.showModal('Google Drive', cfg.buildNoChangesModalHtml(), [
                     { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }

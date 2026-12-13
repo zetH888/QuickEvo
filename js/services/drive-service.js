@@ -56,14 +56,9 @@ const ALLOWED_EXTENSIONS = ['.xlsx', '.xls'];
  * @type {Map<string, Promise<void>>}
  */
 const scriptPromises = new Map();
-
-/**
- * Cache pobierania plików (w ramach pojedynczej sesji uruchomienia aplikacji).
- * Używane do ograniczenia nadmiarowych pobrań w trybie diff.
- *
- * @type {Map<string, ArrayBuffer>}
- */
-const downloadCache = new Map();
+// Only reuse downloads inside one user-initiated synchronization.
+let downloads = new Map();
+let sessionToken;
 
 /** @type {any|null} */
 let tokenClient = null;
@@ -162,6 +157,8 @@ function requestAccessToken(prompt) {
                         settleOnce(reject, err);
                         return;
                     }
+                    downloads = new Map();
+                    sessionToken = token;
                     accessToken = token;
                     const expiresIn = Number(resp?.expires_in || 0);
                     accessTokenExpiresAt = Date.now() + Math.max(0, expiresIn - 60) * 1000;
@@ -226,7 +223,9 @@ function parseDriveModifiedAt(isoString) {
 export async function downloadFileArrayBuffer(fileId, token, { signal } = {}) {
     const safeId = String(fileId || '').trim();
     if (!safeId) throw new Error('Brak fileId');
-    if (downloadCache.has(safeId)) return downloadCache.get(safeId);
+    if (sessionToken !== token) { sessionToken = token; downloads = new Map(); }
+    const cache = downloads;
+    if (cache.has(safeId)) return cache.get(safeId);
 
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`;
     const res = await fetch(url, {
@@ -244,7 +243,7 @@ export async function downloadFileArrayBuffer(fileId, token, { signal } = {}) {
         throw err;
     }
     const ab = await res.arrayBuffer();
-    downloadCache.set(safeId, ab);
+    cache.set(safeId, ab);
     return ab;
 }
 

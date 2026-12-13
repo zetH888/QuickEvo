@@ -1,5 +1,5 @@
 (function () {
-    const STORAGE_KEY = 'matrixThemeActive';
+    const STORAGE_KEY = 'qe.mobile.v2:matrixThemeActive';
     const BODY_CLASS = 'matrix-theme';
     const CANVAS_CLASS = 'matrix-rain-canvas';
     const MIN_DESKTOP_WIDTH = 769;

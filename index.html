@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <base href="./">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://esm.sh https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://quickevo-maps.zrth888.workers.dev data: blob: https://*.googleusercontent.com https://*.gstatic.com; connect-src 'self' https://quickevo-maps.zrth888.workers.dev https://esm.sh https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; child-src https://accounts.google.com; worker-src 'self' blob:; font-src 'self' data:;">
-    <title>QuickEvo - Wyszukiwarka Tras</title>
+    <title>QuickEvo v2 · Trasy</title>
+    <meta name="robots" content="noindex,nofollow">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Cdefs%3E%3CradialGradient%20id%3D%27g%27%20cx%3D%2735%27%20cy%3D%2730%27%20r%3D%2780%27%3E%3Cstop%20offset%3D%270%25%27%20stop-color%3D%27%230066cc%27/%3E%3Cstop%20offset%3D%27100%25%27%20stop-color%3D%27%230066cc%27%20stop-opacity%3D%270.35%27/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2746%27%20fill%3D%27url(%23g)%27/%3E%3Ctext%20x%3D%2750%27%20y%3D%2762%27%20text-anchor%3D%27middle%27%20font-family%3D%27Segoe%20UI%2C%20Arial%2C%20sans-serif%27%20font-size%3D%2742%27%20font-weight%3D%27800%27%20fill%3D%27%23ffffff%27%3EQE%3C/text%3E%3C/svg%3E">
     <!-- Style aplikacji (bez parametrów wersji w URL) -->
-    <link rel="stylesheet" href="css/style.css?maps=8">
+    <link rel="stylesheet" href="css/style.css?v=mobile-2">
     <link rel="stylesheet" href="css/matrix.css">
     <!-- Flagi developerskie (np. warunkowe doładowanie testów) -->
     <script src="js/entry/dev-flags.js"></script>
@@ -57,51 +58,60 @@
     <div id="app-shell" class="container app-shell app-shell-hidden" aria-hidden="true">
         <header>
             <div class="header-top">
-                <div class="header-left">
-                    <div class="logo">
-                        <a id="home-link" class="home-link" href="./" aria-label="QuickEvo - strona główna">
-                            <div id="app-header-logo" class="app-header-logo" aria-label="QuickEvo"></div>
-                        </a>
-                    </div>
-                    <nav class="primary-nav" aria-label="Główna nawigacja">
-                        <button id="nav-routes-button" class="primary-nav-button" type="button">
-                            <svg class="primary-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/>
-                            </svg>
-                            <span class="primary-nav-label">TRASY</span>
-                        </button>
-                        <button id="nav-drivers-button" class="primary-nav-button" type="button">
-                            <svg class="primary-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
-                            </svg>
-                            <span class="primary-nav-label">PRACOWNICY</span>
-                        </button>
-                        <button id="nav-schedule-button" class="primary-nav-button" type="button">
-                            <svg class="primary-nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M19 4h-2V2h-2v2H9V2H7v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/>
-                            </svg>
-                            <span class="primary-nav-label">GRAFIK</span>
-                        </button>
-                    </nav>
+                <div class="logo">
+                    <a id="home-link" class="home-link" href="./" aria-label="QuickEvo — strona główna"><div id="app-header-logo" class="app-header-logo"></div></a>
+                    <span class="version-mark">v2</span>
                 </div>
+                <div class="route-heading">
+                    <button id="back-to-search" class="v2-icon" type="button" aria-label="Powrót"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+                    <strong id="route-title"></strong>
+                </div>
+                <nav class="primary-nav" aria-label="Główna nawigacja">
+                    <button id="nav-search-button" class="primary-nav-button is-active" aria-current="page" type="button">
+                        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>Szukaj
+                    </button>
+                    <button id="nav-routes-button" class="primary-nav-button" type="button">
+                        <svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M9 5h8a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h8"/></svg>Trasy
+                    </button>
+                    <button id="nav-map-button" class="primary-nav-button" type="button">
+                        <svg viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zm6-3v15m6 3V6"/></svg>Mapa
+                    </button>
+                    <button id="nav-drivers-button" class="primary-nav-button" type="button">
+                        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.4 3.4 0 0 1 0 6m2 4q4 1 4 5"/></svg>Ludzie
+                    </button>
+                    <button id="nav-schedule-button" class="primary-nav-button" type="button">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 15h2m4 0h2"/></svg>Grafik
+                    </button>
+                </nav>
                 <div class="toolbar">
-                    <!-- Grupa akcji synchronizacji z Google Drive -->
-                    <div class="toolbar-group toolbar-group--imports" role="group" aria-label="Synchronizacja z Google Drive">
-                        <button id="import-google-drive-button" class="tool-btn" type="button" aria-label="Google Drive — synchronizuj folder" data-tooltip="Synchronizuj z Google Drive">
-                            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M9.5 3h5L22 16l-3.2 5H5.2L2 16l7.5-13zm1.16 2L5.26 14h3.71l3.19-9zm2.49 0L16.34 14h3.71L14.65 5h-1.5zM8.97 16H4.38l1.9 3h12.44l1.9-3H8.97z"></path>
-                            </svg>
-                        </button>
-                    </div>
-                    <div class="theme-switch-container" data-tooltip="Zmień motyw">
-                        <label class="theme-btn" for="theme-toggle">
-                            <input type="checkbox" id="theme-toggle" checked class="hidden-checkbox">
-                            <span id="theme-icon">🌙</span>
-                        </label>
-                    </div>
+                    <button id="import-google-drive-button" class="v2-icon" type="button" aria-label="Synchronizuj z Dyskiem Google" title="Synchronizuj z Dyskiem Google">
+                        <svg viewBox="0 0 24 24"><path d="M21 5v6h-6M3 19v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 5M3 13l3 5a8.5 8.5 0 0 0 14-3"/></svg><span id="sync-state">Synchronizuj</span>
+                    </button>
+                    <button id="route-star" class="v2-icon" type="button" aria-pressed="false" aria-label="Ulubiona trasa" title="Ulubiona trasa">
+                        <svg viewBox="0 0 24 24"><path d="m12 2.5 3 6.2 6.8 1-4.9 4.7 1.2 6.7-6.1-3.2-6.1 3.2 1.2-6.7-4.9-4.7 6.8-1z"/></svg>
+                    </button>
+                    <button id="settings-open" class="v2-icon" type="button" aria-label="Ustawienia" aria-haspopup="dialog" title="Ustawienia">
+                        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
                 </div>
             </div>
-            <!-- Pasek postępu synchronizacji z Google Drive wyświetlany na pełną szerokość bezpośrednio pod nagłówkiem -->
+            <dialog id="settings" class="v2-dialog" aria-labelledby="settings-heading">
+                <form method="dialog" class="dialog-heading"><h2 id="settings-heading">Ustawienia</h2><button class="v2-icon" aria-label="Zamknij">×</button></form>
+                <div class="theme-switch-container">
+                    <label class="theme-btn" for="theme-toggle">
+                        <span id="theme-icon" hidden></span>Ciemny motyw
+                        <input type="checkbox" id="theme-toggle" checked>
+                    </label>
+                </div>
+                <button id="settings-sync" type="button">Synchronizuj lub zmień konto</button>
+                <p id="sync-date" class="v2-caption"></p>
+                <p class="v2-caption">QuickEvo v2 · Podgląd testowy<br>Dane tras są zapisywane lokalnie, osobno dla każdego konta.</p>
+            </dialog>
+            <dialog id="route-picker" class="v2-dialog" aria-labelledby="picker-heading">
+                <form method="dialog" class="dialog-heading"><h2 id="picker-heading">Wybierz trasę</h2><button class="v2-icon" aria-label="Zamknij">×</button></form>
+                <div id="picker-items"></div>
+            </dialog>
+
             <div id="upload-progress-container" class="hidden">
                 <span id="upload-status">Wysyłanie...</span>
                 <progress id="upload-progress" class="upload-progress" max="100" value="0"></progress>
@@ -116,7 +126,7 @@
                             <span id="qe-ghost-prefix" class="qe-ghost-prefix"></span><span id="qe-ghost-suffix" class="qe-ghost-suffix"></span>
                         </div>
                         <button id="qe-ghost-hint" class="qe-ghost-hint" type="button" aria-label="Pokaż następną podpowiedź" title="Następna podpowiedź" tabindex="-1">↑↓</button>
-                        <input type="text" id="search-input" placeholder="Szukaj..." autocomplete="off">
+                        <input type="text" id="search-input" placeholder="Szukaj trasy lub placówki" aria-label="Szukaj trasy, placówki lub adresu" autocomplete="off">
                         <div class="search-sort-switch" aria-label="Tryb sortowania wyników wyszukiwania">
                             <span class="search-sort-switch-label" aria-hidden="true">A‑Z</span>
                             <label class="switch">
@@ -129,6 +139,7 @@
                     <div id="status-indicator" class="status">Ładowanie...</div>
                 </div>
 
+                <div id="route-dashboard"></div>
                 <div id="results-info" class="results-info"></div>
                 <div id="results-list" class="results-list"></div>
             </div>
@@ -161,9 +172,7 @@
             </div>
 
             <div id="file-preview-view" class="view-transition view-hidden">
-                <div class="preview-actions">
-                    <button id="back-to-search" class="btn-secondary">← Powrót</button>
-                </div>
+    
                 <div id="preview-container">
                     <h2 id="preview-filename"></h2>
                     <div id="preview-meta" class="preview-meta hidden"></div>
@@ -320,6 +329,6 @@
     <script src="js/ui/theme/MatrixThemeToggle.js"></script>
     <script src="js/devtools/qe-debugger.js"></script>
     <script src="js/config/route-codes.js"></script>
-    <script type="module" src="js/entry/app.js?maps=8"></script>
+    <script type="module" src="js/entry/app.js?v=mobile-2"></script>
 </body>
 </html>

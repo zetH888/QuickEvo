@@ -59,9 +59,9 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
         if (removedCount > 0) summaryParts.push(`<strong>${escapeHtml(removedCount)}</strong> do usuniecia lokalnie`);
 
         const summaryText = summaryParts.length > 0
-            ? `Wykryto ${summaryParts.join(' oraz ')} plik(ow).`
-            : `Wykryto <strong>${escapeHtml(safeList.length)}</strong> plik(ow) zmienionych od ostatniej synchronizacji.`;
-        const questionText = removedCount > 0 ? 'Zastosowac wykryte zmiany?' : 'Nadpisac zmienione pliki?';
+            ? `Wykryto ${summaryParts.join(' oraz ')} plików.`
+            : `Wykryto <strong>${escapeHtml(safeList.length)}</strong> plików zmienionych od ostatniej synchronizacji.`;
+        const questionText = removedCount > 0 ? 'Zastosować wykryte zmiany?' : 'Nadpisać zmienione pliki?';
 
         const items = safeList.map((f, index) => {
             const rawName = String(f?.name || '').trim();
@@ -89,7 +89,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
                 ? `<div class="qe-drive-kv"><span class="qe-drive-k">Poprzednio</span><span class="qe-drive-v qe-drive-v--prev">${prev}</span></div>`
                 : `<div class="qe-drive-kv is-muted"><span class="qe-drive-k">Poprzednio</span><span class="qe-drive-v qe-drive-v--prev">Brak danych</span></div>`;
             const nextRow = isDeletedOnDrive
-                ? `<div class="qe-drive-kv is-muted"><span class="qe-drive-k">Na Dysku</span><span class="qe-drive-v qe-drive-v--next">Plik usuniety</span></div>`
+                ? `<div class="qe-drive-kv is-muted"><span class="qe-drive-k">Na Dysku</span><span class="qe-drive-v qe-drive-v--next">Wymaga usunięcia lokalnie</span></div>`
                 : (next
                     ? `<div class="qe-drive-kv"><span class="qe-drive-k">Na Dysku</span><span class="qe-drive-v qe-drive-v--next">${next}</span></div>`
                     : `<div class="qe-drive-kv is-muted"><span class="qe-drive-k">Na Dysku</span><span class="qe-drive-v qe-drive-v--next">Brak danych</span></div>`);

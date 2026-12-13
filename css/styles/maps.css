@@ -86,6 +86,5 @@
     [data-map-mode=split] > .table-container { display:none }
     .qe-map-tabs button { flex:1; justify-content:center; padding:5px; font-size:.83rem }
     .qe-map-panel .qe-map-stops[open] .qe-map-list { max-height:29dvh }
-    .qe-map-panel:has(.qe-map-stops[open]) .qe-map-canvas { height:45dvh }
     .qe-map-tools { font-size:.85rem }
 }

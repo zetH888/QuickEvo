@@ -6,6 +6,9 @@
  * Wykorzystuje IndexedDB do przechowywania plików i Web Workers (opcjonalnie) do przetwarzania.
  */
 
+import { profileKey, driveProfile, activateProfile } from '../storage/profile.js';
+import { createDashboard } from '../ui/route-dashboard.js';
+import { getDriveSources } from '../services/drive-sources.js';
 import * as utils from '../core/utils.js';
 import * as searchEngine from '../core/search-engine.js';
 import * as state from '../core/state.js';
@@ -161,21 +164,6 @@ let predictiveGhostController = null;
  * Pozwala bezpiecznie nakładać się kilku procesom (np. import tras + import grafiku) bez ryzyka przedwczesnego odblokowania UI.
  */
 let googleDriveSyncBusyLocks = 0;
-
-/**
- * Stały folder Google Drive z plikami grafiku.
- */
-const DRIVE_SCHEDULE_FOLDER_ID = '1yxiZyFK7fgOjEhC6cvbn_U4l9gLO9QBp';
-
-/**
- * Stały identyfikator pliku Google Drive z kontaktami kierowców.
- */
-const DRIVE_DRIVER_CONTACTS_FILE_ID = '1wYHgVlI1t9tWFouu_d99dYFCbX3UI_GO';
-
-/**
- * Stały identyfikator pliku Google Drive z rejestracjami pojazdów kierowców.
- */
-const DRIVE_DRIVER_REGISTRATIONS_FILE_ID = '100oLcUKgm4wKjUQnxVJmHVaF1vp8R6vb';
 
 /**
  * Typ źródła pliku kontaktów kierowców zapisywany w IndexedDB.
@@ -600,7 +588,7 @@ function ensurePredictiveGhostController() {
 // FUNKCJE INICJALIZACYJNE
 //////////////////////////////////////////////////
 
-const SKIP_WELCOME_STORAGE_KEY = 'qe_skip_welcome';
+const SKIP_WELCOME_STORAGE_KEY = 'qe.mobile.v2:qe_skip_welcome';
 
 /**
  * Sprawdza, czy włączona jest opcja automatycznego pomijania ekranu powitalnego (localStorage).
@@ -621,6 +609,7 @@ function shouldSkipWelcomeScreen() {
 async function init() {
     ensureFetchPolyfill();
     setupTheme();
+    setupMobileShell();
     setupEventListeners();
     setupLoadingContinueHandlers();
     setupResultsListLayoutObservers();
@@ -704,6 +693,7 @@ function finalizeBoot() {
         bootWatchdogTimer = null;
     }
     loadingProgressDone = true;
+    refreshDashboard();
     prepareManualContinue();
     const totalMs = Math.round(performance.now() - loadingStartedAt);
     logAction('boot', { phase: 'done', ms: totalMs });
@@ -873,6 +863,7 @@ function setupSyncListeners() {
  * Konfiguruje obsługę nawigacji w aplikacji.
  */
 function setupNavigationListeners() {
+    history.scrollRestoration = 'manual';
     ensureNavigationService().attach({ backToSearchBtn, homeLink });
     if (scheduleButton) {
         scheduleButton.addEventListener('click', async () => {
@@ -921,6 +912,7 @@ function ensureNavigationApplication() {
         setSearchInputValue: (value) => {
             const val = String(value ?? '');
             if (searchInput) searchInput.value = val;
+            refreshDashboard();
             if (debouncedPredictiveRef?.cancel) debouncedPredictiveRef.cancel();
             const ghost = ensurePredictiveGhostController();
             if (val.trim()) {
@@ -932,6 +924,7 @@ function ensureNavigationApplication() {
         performSearch: (q) => performSearch(String(q || '')),
         getIsSearchEnabled: () => Boolean(isSearchEnabled),
         clearSearchUi: () => {
+            refreshDashboard();
             clearResults();
             statusIndicator.textContent = 'Dane gotowe.';
             statusIndicator.classList.remove('status--hint');
@@ -942,7 +935,7 @@ function ensureNavigationApplication() {
             requestResultsScrollRestore({ reason: String(source || '') });
         },
         onPageshowRestore: () => requestResultsScrollRestore({ reason: 'pageshow' }),
-        canOpenPreview: (fileName) => Boolean(fullFileData && fullFileData[String(fileName || '')]),
+        canOpenPreview: (fileName) => Object.hasOwn(fullFileData, String(fileName || '')),
         isHomeState: () => Boolean(history.state && history.state.view === 'home' && !history.state.search && !searchInput.value),
         shouldIgnoreHomeClick: (e) => Boolean(e?.metaKey || e?.ctrlKey || e?.shiftKey || e?.altKey),
         onScrollTop: () => {
@@ -1087,9 +1080,9 @@ async function loadAllFiles({ fullReload, showProgress } = { fullReload: false, 
         const routeRecords = await getRouteFileRecords();
         refreshRouteMetaIndex(routeRecords);
         const spreadsheetFiles = routeRecords.map(r => String(r?.name ?? '')).filter(Boolean);
+        if (fullReload) resetAppData();
         dataStore.rebuildRouteFileIndex(routeRecords);
         fileCountSpan.textContent = String(routeRecords.length);
-        if (fullReload) resetAppData();
         const filesToLoad = fullReload ? spreadsheetFiles : spreadsheetFiles.filter((fileName) => !dataStore.hasLoadedFile(fileName));
         if (showProgress) updateLoadingProgressStart(filesToLoad.length);
 
@@ -1945,9 +1938,9 @@ async function refreshAppDataAndActiveViewInPlace() {
 
         // 2. Odświeżenie widoków Trasy lub Pracownicy w miejscu
         if (activeView === 'routes') {
-            showRoutesView({ skipPush: true, source: 'auto_refresh' });
+            await openRoutesView({ skipPush: true, source: 'auto_refresh' });
         } else if (activeView === 'drivers') {
-            showDriversView({ skipPush: true, source: 'auto_refresh' });
+            await openDriversView({ skipPush: true, source: 'auto_refresh' });
         }
 
         // 3. Wyniki wyszukiwania
@@ -1990,17 +1983,63 @@ async function finalizeImportedFiles(summary, before) {
 // OBSŁUGA IMPORTU GRAFIKU Z GOOGLE DRIVE
 //////////////////////////////////////////////////
 
+async function switchDriveProfile(token, signal) {
+    const id = await driveProfile(token, signal);
+    signal.throwIfAborted();
+    if (isLoading) throw new Error('Zaczekaj na zakończenie wczytywania plików.');
+    if (!activateProfile(id)) return;
+
+    primaryNavTransitionToken++;
+    clearTimeout(qePredictiveAcceptWriteTimer);
+    qePredictiveAcceptWriteTimer = null;
+    qePredictiveAcceptStats = null;
+    cancelResultsScrollRestore();
+    pendingResultsScrollRestore = null;
+    lastHomeResetTs = 0;
+    resetToInitialState({ source: 'account' });
+    ensureNavigationService().replaceHome();
+    lastScheduleViewState = null;
+    lastPreviewState = null;
+    scheduleController?.resetViewState();
+    scheduleController?.setAvailableMonthsList([]);
+    scheduleService = driverContactsService = driverRegistrationsService = null;
+    for (const id of ['drivers-grid', 'schedule-table-body', 'schedule-table-header',
+        'routes-standard-grid', 'routes-evening-grid', 'routes-weekend-grid']) {
+        document.getElementById(id)?.replaceChildren();
+    }
+    searchApplication = searchOrchestrator = null;
+    searchCache.clear();
+    predictiveSuggestionsCache.clear();
+    resetAppData();
+    setSearchEnabled(false);
+    fileCountSpan.textContent = '0';
+    searchResultsSortMode = storageGet(SEARCH_RESULTS_SORT_MODE_STORAGE_KEY) === SEARCH_RESULTS_SORT_MODE_TIME
+        ? SEARCH_RESULTS_SORT_MODE_TIME : SEARCH_RESULTS_SORT_MODE_ALPHANUM;
+    if (searchSortToggle) searchSortToggle.checked = searchResultsSortMode === SEARCH_RESULTS_SORT_MODE_TIME;
+    refreshDashboard();
+    await loadAllFiles({ fullReload: true, showProgress: true });
+    setSearchEnabled(allData.length > 0);
+    refreshDashboard();
+}
+
+
 function ensureDriveUnifiedSyncApplication() {
     if (driveUnifiedSyncApplication) return driveUnifiedSyncApplication;
 
-    const ROUTES_FOLDER_ID = '160zp1FaiqfCM-RTF55YKHlG6y_5CCpo-';
+    let sources;
 
     driveUnifiedSyncApplication = createDriveUnifiedSyncApplication({
         getApi: () => qeGetDriveService(),
-        getFolderIdRoutes: () => ROUTES_FOLDER_ID,
-        getFolderIdSchedule: () => DRIVE_SCHEDULE_FOLDER_ID,
-        getDriverContactsFileId: () => DRIVE_DRIVER_CONTACTS_FILE_ID,
-        getDriverRegistrationsFileId: () => DRIVE_DRIVER_REGISTRATIONS_FILE_ID,
+        selectProfile: switchDriveProfile,
+        onSyncSuccess() {
+            storageSet('syncAt', String(Date.now()));
+            refreshDashboard();
+        },
+        async loadSources(signal) { sources = await getDriveSources(signal); },
+        getFolderIdRoutes: () => sources.ROUTES_FOLDER_ID,
+        getFolderIdSchedule: () => sources.DRIVE_SCHEDULE_FOLDER_ID,
+        getDriverContactsFileId: () => sources.DRIVE_DRIVER_CONTACTS_FILE_ID,
+        getDriverRegistrationsFileId: () => sources.DRIVE_DRIVER_REGISTRATIONS_FILE_ID,
         parseScheduleMetaStrictXlsx: (name) => ensureScheduleService().parseScheduleFileNameYearMonthStrictXlsx(name),
         toTitleCase,
         maxImportBytes: MAX_IMPORT_BYTES,
@@ -2635,6 +2674,8 @@ function applyResultsScrollRestoreOnce() {
     const rowEl = findResultRowElement(pendingResultsScrollRestore.fileName, pendingResultsScrollRestore.rowIndex);
     if (!rowEl) return false;
 
+    const details = rowEl.closest('details');
+    if (details) details.open = true;
     clearActiveResultRow();
     try { rowEl.classList.add('result-row--active'); } catch { }
 
@@ -2655,6 +2696,9 @@ function applyResultsScrollRestoreOnce() {
     try { resultsList.scrollTop = desiredScrollTop; } catch { }
 
     try {
+        if (Number.isFinite(pendingResultsScrollRestore.viewportY)) {
+            window.scrollBy({top:rowEl.getBoundingClientRect().top - pendingResultsScrollRestore.viewportY, behavior:'instant'});
+        }
         const afterRowRect = rowEl.getBoundingClientRect();
         const afterContainerRect = resultsList.getBoundingClientRect();
         const margin = 10;
@@ -2730,6 +2774,7 @@ function capturePendingResultsScrollRestore(anchorEl, { fileName, rowIndex } = {
         rowIndex: idx,
         scrollTop,
         rowOffsetTop,
+        viewportY: anchorEl?.getBoundingClientRect().top,
         ts: Date.now()
     };
 
@@ -2801,6 +2846,7 @@ function showFilePreview(fileName, highlightRowIndex, options = {}) {
     const scrollToTop = opts.scrollToTop === true;
 
     trackVisibleView('preview');
+    rememberRoute(fileName);
     if (scheduleView) scheduleView.classList.add('view-hidden');
     if (routesView) routesView.classList.add('view-hidden');
     if (driversView) driversView.classList.add('view-hidden');
@@ -2813,7 +2859,8 @@ function showFilePreview(fileName, highlightRowIndex, options = {}) {
     });
     
     // Jeśli zażądano przewinięcia, wykonaj scroll strony na samą górę.
-    if (scrollToTop) scrollDocumentToTop();
+    if (scrollToTop || !Number.isInteger(highlightRowIndex)) scrollDocumentToTop();
+    if (opts.map) document.querySelector('.qe-map-tabs [value=map]')?.click();
 }
 
 function ensurePreviewApplication() {
@@ -2952,6 +2999,8 @@ function ensureResultsCategoryController() {
 function ensureResultsRenderer() {
     if (resultsRenderer) return resultsRenderer;
     resultsRenderer = createResultsRenderer({
+        getModel: name => fullFileData[name],
+        category: name => toTitleCase(getRouteCategoriesForFile(name)[0]),
         formatRouteNameForResults,
         extractRouteCodeFromFileName,
         getDriverForRouteOnDate,
@@ -3220,7 +3269,7 @@ function ensureLoadingApplication() {
     if (loadingApplication) return loadingApplication;
     loadingApplication = createLoadingApplication({
         stopLoadingScreen,
-        replaceHome: () => ensureNavigationService().replaceHome({ search: false }),
+        replaceHome: () => ensureNavigationService().restoreLocation(),
         getDomReadyTs: () => DOM_READY_TS,
         now: () => performance.now(),
         setTimeout: (fn, ms) => window.setTimeout(fn, ms),
@@ -3228,7 +3277,7 @@ function ensureLoadingApplication() {
         showAppShell: () => { if (appShell) { appShell.classList.remove('app-shell-hidden'); appShell.setAttribute('aria-hidden', 'false'); } },
         focusSearchIfEnabled: () => {
             // Automatyczny focus tylko na desktopie, aby zapobiec wyskakiwaniu klawiatury na mobilce
-            if (isSearchEnabled && !isMobileViewport()) searchInput.focus();
+            if (isSearchEnabled && !isMobileViewport() && getCurrentViewKey() === 'search') searchInput.focus();
         }
     });
     return loadingApplication;
@@ -3239,6 +3288,7 @@ let isNavResizeListenerAdded = false;
 
 function setPrimaryNavActive(activeKey) {
     const items = [
+        { key: 'search', el: document.getElementById('nav-search-button') },
         { key: 'routes', el: navRoutesButton },
         { key: 'drivers', el: navDriversButton },
         { key: 'schedule', el: navScheduleButton }
@@ -3316,7 +3366,9 @@ function trackVisibleView(nextView) {
     }
 
     currentViewEnteredFrom = prev;
+    if (next !== prev && next !== 'preview') window.scrollTo({ top:0, behavior:'instant' });
     currentVisibleView = next || prev || 'home';
+    appShell.dataset.view = currentVisibleView;
 }
 
 /**
@@ -3339,39 +3391,39 @@ function goHome() {
     if (routesView) routesView.classList.add('view-hidden');
     if (driversView) driversView.classList.add('view-hidden');
     if (searchView) searchView.classList.remove('view-hidden');
-    setPrimaryNavActive(null);
-    // Automatyczny focus pola wyszukiwania tylko na ekranie desktopowym
+    setPrimaryNavActive('search');
+    refreshDashboard();
+
     if (isSearchEnabled && !isMobileViewport()) searchInput.focus();
     requestResultsScrollRestore({ reason: 'go_home' });
 }
 
-function renderTileGrid(containerEl, items, { emptyText = 'Brak danych.', passive = false } = {}) {
-    if (!containerEl) return;
-    clearElement(containerEl);
-
-    const list = Array.isArray(items) ? items : [];
-    if (list.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'status status--hint';
-        empty.textContent = String(emptyText || 'Brak danych.');
-        containerEl.appendChild(empty);
-        return;
-    }
-
-    for (const item of list) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = passive ? 'qe-tile is-passive' : 'qe-tile';
-        const variantRaw = String(item?.variant ?? '').trim().toUpperCase();
-        const variant = variantRaw.replace(/[^A-Z0-9_-]/g, '');
-        if (variant) btn.classList.add(`qe-tile--${variant}`);
-        btn.textContent = String(item?.label ?? '');
-        btn.setAttribute('role', 'listitem');
-        const fileName = String(item?.fileName ?? '').trim();
-        if (fileName) btn.dataset.fileName = fileName;
-        containerEl.appendChild(btn);
-    }
+let dashboard;
+function setupMobileShell() {
+    dashboard = createDashboard({
+        getRoutes: () => fullFileData,
+        read: storageGet, write: storageSet,
+        open: (file, options) => showFilePreview(file, null, options),
+        sync: () => googleDriveButton.click(),
+        today: () => openScheduleView({ source:'today', ym:buildTodayIsoDate().slice(0,7), selectedIsoDate:buildTodayIsoDate() }),
+        hasSchedule: async () => {
+            const month = buildTodayIsoDate().slice(0, 7);
+            return (await docsListFiles()).some(f => parseScheduleFileNameYearMonth(f.name)?.key === month);
+        },
+        search: () => {
+            primaryNavTransitionToken++;
+            goHome();
+            const query = searchInput.value.trim();
+            ensureNavigationService().replaceHome({ search:query.length >= 3, query });
+            window.scrollTo({ top:0, behavior:'instant' });
+            if (isSearchEnabled) searchInput.focus({ preventScroll:true });
+        }
+    });
 }
+function refreshDashboard() { dashboard?.refresh(); }
+function rememberRoute(name) { dashboard?.remember(name); }
+
+
 
 /**
  * Kopiuje tekst do schowka, korzystając z nowoczesnego API lub fallbacku
@@ -4263,9 +4315,9 @@ async function renderRoutesView() {
     evening.sort(eveningCmp);
     weekend.sort(weekendCmp);
 
-    renderTileGrid(routesStandardGrid, standard, { emptyText: 'Brak tras standardowych.' });
-    renderTileGrid(routesEveningGrid, evening, { emptyText: 'Brak tras wieczorowych.' });
-    renderTileGrid(routesWeekendGrid, weekend, { emptyText: 'Brak tras na soboty i święta.' });
+    dashboard.tiles(routesStandardGrid, standard, 'Brak tras standardowych.');
+    dashboard.tiles(routesEveningGrid, evening, 'Brak tras wieczorowych.');
+    dashboard.tiles(routesWeekendGrid, weekend, 'Brak tras na soboty i święta.');
 }
 
 async function renderDriversView() {
@@ -4445,7 +4497,9 @@ async function openDriversView({ skipPush = false, source = '', transitionToken 
  */
 function openRouteFromSchedule(routeCode, isoDate) {
     const code = normalizeRouteCodeForLookup(routeCode);
-    const fileName = routeFileIndexByCode.get(code);
+    const files = Object.keys(fullFileData).filter(f => normalizeRouteCodeForLookup(extractRouteCodeFromFileName(f)) === code);
+    if (files.length > 1) return dashboard.choose(files, { contextIsoDate:isoDate, title:'Trasa ' + code + ' · warianty' });
+    const fileName = files[0] || routeFileIndexByCode.get(code);
     if (!fileName) return;
     
     // Otwieramy podgląd trasy z przekazaniem parametru przewinięcia strony na samą górę
@@ -4474,7 +4528,7 @@ function showScheduleShell() {
  * @param {{ ym?: string, selectedIsoDate?: (string|null), skipPush?: boolean, source?: string }} opts
  */
 async function openScheduleView({ ym, selectedIsoDate, skipPush = false, source = '', transitionToken = 0 } = {}) {
-    const restoreScheduleState = shouldRestoreScheduleView();
+    const restoreScheduleState = source !== 'today' && shouldRestoreScheduleView();
     showScheduleShell();
     if (scheduleSubtitle) scheduleSubtitle.textContent = 'Ładowanie grafiku...';
 
@@ -4631,6 +4685,7 @@ resultsList.addEventListener('click', (e) => {
         }
         return;
     }
+    if (!e.target.closest('.group-link')) return;
     const group = e.target.closest('.result-group');
     if (group) {
         const index = parseInt(group.dataset.index), groupData = currentResults[index];
@@ -4684,17 +4739,21 @@ function ensureFetchPolyfill() {
 /**
  * Pobiera wartość z localStorage.
  */
+function settingKey(key) {
+    return key === 'theme' || key === 'matrixThemeActive' ? 'qe.mobile.v2:' + key : profileKey(key);
+}
+
 function storageGet(key) {
-    try { return window.localStorage.getItem(key); } catch { }
-    return memoryStorage.get(key) || null;
+    try { return window.localStorage.getItem(settingKey(key)); } catch { }
+    return memoryStorage.get(settingKey(key)) || null;
 }
 
 /**
  * Zapisuje wartość w localStorage.
  */
 function storageSet(key, value) {
-    try { window.localStorage.setItem(key, value); return; } catch { }
-    memoryStorage.set(key, String(value));
+    try { window.localStorage.setItem(settingKey(key), value); return; } catch { }
+    memoryStorage.set(settingKey(key), String(value));
 }
 
 /**
@@ -4800,7 +4859,7 @@ try {
     });
     Object.defineProperty(window, 'QE_DevTools', { value: api, writable: false, configurable: false });
 } catch {
-    window.QE_DevTools = { clearFilesStore: qeDevClearDbFilesStore, clearRandomFiles: qeDevClearRandomFiles };
+    if (window.QE_Debugger) window.QE_DevTools = { clearFilesStore: qeDevClearDbFilesStore, clearRandomFiles: qeDevClearRandomFiles };
 }
 
 /**
@@ -4913,7 +4972,7 @@ function qePredictiveFuzzyNormalizeText(text) {
 function qeLoadPredictiveAcceptStats() {
     const map = new Map();
     let raw = '';
-    try { raw = String(localStorage.getItem(QE_PREDICT_ACCEPT_STORAGE_KEY) || ''); } catch { raw = ''; }
+    try { raw = String(storageGet(QE_PREDICT_ACCEPT_STORAGE_KEY) || ''); } catch { raw = ''; }
     if (!raw) return map;
     try {
         const obj = JSON.parse(raw);
@@ -4951,7 +5010,7 @@ function qeSchedulePredictiveAcceptStatsWrite() {
         try {
             const map = qePredictiveAcceptStats || new Map();
             const obj = Object.fromEntries(Array.from(map.entries()));
-            localStorage.setItem(QE_PREDICT_ACCEPT_STORAGE_KEY, JSON.stringify(obj));
+            storageSet(QE_PREDICT_ACCEPT_STORAGE_KEY, JSON.stringify(obj));
         } catch { }
     }, 250);
 }

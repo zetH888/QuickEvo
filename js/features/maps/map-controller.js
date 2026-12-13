@@ -26,7 +26,7 @@ function link(parent, text, list) {
     return a;
 }
 
-function addFilters(panel, { hasTime, hasLabs, onApply }) {
+function addFilters(panel, { hasTime, hasLabs, onApply, timedOnly }) {
     const details = node(panel, 'details', '', 'qe-map-filters');
     node(details, 'summary', 'Filtry punktów');
     const form = node(details, 'form', '', 'qe-map-filter-fields');
@@ -39,7 +39,7 @@ function addFilters(panel, { hasTime, hasLabs, onApply }) {
         return input;
     }
 
-    const timed = hasTime ? checkbox('Tylko z poprawną godziną', true) : null;
+    const timed = hasTime ? checkbox('Tylko z poprawną godziną', timedOnly) : null;
     const addressed = checkbox('Tylko z wpisanym adresem', false);
     let kind;
     if (hasLabs) {
@@ -58,45 +58,88 @@ function addFilters(panel, { hasTime, hasLabs, onApply }) {
     };
 }
 
-export function mount({ panel, body, model, selected, onSelect }, resolve = resolveRoute) {
+export function mount({ panel, body, model, selected, onSelect, updateSummary }, resolve = resolveRoute) {
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
     const allVisits = visits(model, facility => getLabLabel(facility, labTokens));
     const stages = routeStages(allVisits);
     const hasTime = model.headerMap.GODZ != null;
-    let { included: list, omitted } = filterVisits(allVisits, { timed: hasTime });
-    const toolbar = node(panel, 'div', '', 'qe-map-toolbar');
-    addFilters(toolbar, { hasTime, hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
+    const timedOnly = hasTime && !filterVisits(allVisits, { timed:true }).omitted.some(o => o.visit.row === selected);
+    let { included: list, omitted } = filterVisits(allVisits, { timed: timedOnly });
+    const sheet = node(panel, 'section', '', 'map-sheet');
+    sheet.setAttribute('aria-label', 'Punkty, kółka i filtry');
+    const handle = button(sheet, 'Punkty, kółka i filtry  ↓', () => setSheet(false));
+    handle.className = 'sheet-handle';
+    let expanded = false, brief = 'Punkty', dragStart;
+    function setSheet(open) {
+        expanded = open;
+        sheet.classList.toggle('is-open',open);
+        updateSummary?.(brief,open);
+        if (open) handle.focus({ preventScroll:true });
+        else if (sheet.contains(document.activeElement)) panel.parentElement?.querySelector('.full-summary')?.focus();
+    }
+    function announce(text) {
+        brief = text;
+        updateSummary?.(brief,expanded);
+    }
+    function swipe(el, opening) {
+        el.addEventListener('pointerdown', e => {
+            dragStart = e.clientY;
+            el.setPointerCapture(e.pointerId);
+        });
+        el.addEventListener('pointerup', e => {
+            if ((e.clientY - dragStart) * (opening ? -1 : 1) > 24) setSheet(opening);
+        });
+    }
+    swipe(handle, false);
+    const toolbar = node(sheet, 'div', '', 'qe-map-toolbar');
+
+    addFilters(toolbar, { hasTime, timedOnly, hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
         const next = filterVisits(allVisits, options);
         const same = next.included.length === list.length && next.included.every((visit, index) => visit === list[index]);
         omitted = next.omitted;
         showOmitted();
         if (same) return;
+        const previous = active;
         highlight(null);
+        active = previous;
         list = next.included;
         updateRowFocus();
         map.draw([], [], false);
         showItems();
         refresh();
     } });
-    if (!hasTime) node(panel, 'small', 'Brak rozpoznanej kolumny z godziną. Filtr godzin jest niedostępny.', 'qe-map-note');
+    if (!hasTime) node(sheet, 'small', 'Brak rozpoznanej kolumny z godziną. Filtr godzin jest niedostępny.', 'qe-map-note');
     const status = node(toolbar, 'div');
     status.setAttribute('role', 'status');
     const frame = node(panel, 'div', '', 'qe-map-frame');
+    panel.prepend(frame);
     const canvas = node(frame, 'div', '', 'qe-map-canvas');
     const loading = node(frame, 'div', '', 'qe-map-loading');
     loading.setAttribute('aria-hidden', 'true');
     node(loading, 'span', '', 'qe-map-spinner');
     const phase = node(loading, 'span');
-    const warning = node(panel, 'div');
-    const tools = node(panel, 'div', '', 'qe-map-tools');
-    const navigationStages = node(panel, 'section', '', 'qe-map-stages');
+    const warning = node(sheet, 'div');
+    const handles = button(frame, '⌃  Punkty', () => setSheet(true));
+    handles.className = 'map-grip';
+    swipe(handles,true);
+    const fitButton = button(frame,'⛶', () => map.fit());
+    fitButton.className = 'map-fit';
+    fitButton.setAttribute('aria-label','Pokaż całą trasę');
+    const retry = button(frame,'Ponów', () => { retry.hidden = true; map.reloadTiles(); refresh(); });
+    retry.className = 'map-retry';
+    retry.hidden = true;
+    const notice = node(frame, 'div', '', 'map-notice');
+    notice.setAttribute('role','status');
+    const tools = node(sheet, 'div', '', 'qe-map-tools');
+    const navigationStages = node(sheet, 'section', '', 'qe-map-stages');
     navigationStages.setAttribute('aria-label', 'Etapy nawigacji');
-    const drawer = node(panel, 'details', '', 'qe-map-stops');
+    const drawer = node(sheet, 'details', '', 'qe-map-stops');
     const summary = node(drawer, 'summary');
     const items = node(drawer, 'div', '', 'qe-map-list');
-    const excluded = node(panel, 'details', '', 'qe-map-omitted');
+    const excluded = node(sheet, 'details', '', 'qe-map-omitted');
     const excludedSummary = node(excluded, 'summary');
     const excludedList = node(excluded, 'ul');
+    drawer.open = true;
     let routeLoading = '', tilesLoading = false, tileDeadline;
     const tileWarning = 'Podkład mapy wczytuje się zbyt długo. Punkty i przebieg są dostępne, gdy trasa jest gotowa.';
     function updateLoading() {
@@ -106,6 +149,8 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
         frame.setAttribute('aria-busy', String(Boolean(message)));
     }
     const map = renderMap(canvas, select, () => {
+        retry.hidden = false;
+        notice.textContent = 'Błąd podkładu';
         warning.textContent = 'Nie udało się pobrać części podkładu mapy.';
     }, busy => {
         clearTimeout(tileDeadline);
@@ -115,6 +160,8 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
             tileDeadline = setTimeout(() => {
                 tilesLoading = false;
                 warning.textContent = tileWarning;
+                retry.hidden = false;
+                notice.textContent = 'Brak podkładu';
                 updateLoading();
             }, 12000);
         }
@@ -123,7 +170,6 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
     const buttons = new Map();
     const lifetime = new AbortController();
     let job, active = list.find(v => v.row === selected);
-    const mobile = () => matchMedia('(max-width:900px)').matches;
     const label = v => v.number + ' – ' + (v.address || 'Brak adresu');
     const visitDetails = v => [v.time, v.lab ? 'LAB' : '', v.facility].filter(Boolean).join(' · ');
     const countLabel = () => list.length + ' z ' + allVisits.length;
@@ -145,7 +191,7 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
         const entry = buttons.get(v);
         if (drawer.open && entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
         if (!v.point) drawer.open = true;
-        if (mobile() && v.point) drawer.open = false;
+        if (v.point && expanded) setSheet(false);
         const content = document.createElement('div');
         if (group.length > 1) {
             for (const visit of group) button(content, visit.number + ' · ' + (visit.time || '–'), () => select(visit, group));
@@ -162,11 +208,12 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
         excludedSummary.textContent = 'Pominięte punkty (' + omitted.length + ')';
         excludedList.replaceChildren();
         for (const { visit, reason } of omitted) {
-            node(excludedList, 'li', label(visit) + ' · ' + reason);
+            node(excludedList, 'li', [label(visit), visitDetails(visit), reason].filter(Boolean).join(' · '));
         }
     }
 
     function showItems() {
+        const scroll = items.scrollTop;
         items.replaceChildren();
         buttons.clear();
         drawer.hidden = !list.length;
@@ -190,6 +237,7 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
             }
         }
         if (active) highlight(active);
+        items.scrollTop = scroll;
     }
     function controls(complete) {
         tools.replaceChildren();
@@ -229,9 +277,14 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
         job = new AbortController();
         const signal = job.signal;
         tools.replaceChildren();
+        notice.textContent = '';
+        warning.textContent = '';
+        retry.hidden = true;
+        announce('Punkty · ' + list.length);
         navigationStages.replaceChildren();
         if (!list.length) {
             routeLoading = '';
+            notice.textContent = 'Brak punktów · sprawdź filtry';
             updateLoading();
             status.textContent = 'Brak punktów spełniających filtry (' + countLabel() + ').';
             return;
@@ -247,7 +300,6 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
             const result = await resolve(list, signal, progress);
             if (signal.aborted) return;
             const { complete, lines, failure } = result;
-            warning.textContent = '';
             showItems();
             map.draw(list, lines, resolve === resolveRoute);
             const km = lines.reduce((s, l) => s + l.distance, 0) / 1000;
@@ -258,12 +310,16 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
             status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
-            drawer.open = missing > 0 || (mobile() && panel.parentElement.dataset.mapMode === 'split');
-            if (active?.point) select(active);
+            announce('Punkty · ' + list.length);
+            retry.hidden = complete;
+            if (!complete) notice.textContent = 'Trasa niepełna' + (missing ? ' · Bez lokalizacji: ' + missing : '');
+            if (active?.point && list.includes(active) && !expanded && panel.offsetWidth) select(active);
             controls(complete);
         } catch {
             if (signal.aborted) return;
             status.textContent = 'Błąd wyświetlania mapy. Tabela jest nadal dostępna.';
+            notice.textContent = 'Błąd mapy';
+            retry.hidden = false;
             controls(false);
         } finally {
             if (!signal.aborted) {
@@ -297,9 +353,21 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
     refresh();
     return {
         resize() {
-            if (mobile()) drawer.open = panel.parentElement.dataset.mapMode === 'split';
+            setSheet(false);
             updateRowFocus();
             map.resize();
+        },
+        toggleSheet() { setSheet(!expanded); },
+        closeSheet() { if (!expanded) return false; setSheet(false); return true; },
+        suspend() { updateRowFocus(); },
+        pick(row) {
+            const visit = allVisits.find(v => v.row === row);
+            if (!visit) return;
+            if (list.includes(visit)) select(visit);
+            else {
+                highlight(visit);
+                notice.textContent = 'Wybrana wizyta poza filtrem';
+            }
         },
         destroy() {
             if (lifetime.signal.aborted) return;

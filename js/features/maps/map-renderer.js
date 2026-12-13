@@ -13,7 +13,9 @@ if (!document.querySelector('#qe-leaflet-css')) {
 export function renderMap(canvas, select, warn, onTileLoading) {
     const map = L.map(canvas, { minZoom: 5, maxZoom: 19 }).setView([52, 19], 6);
     const overlay = L.layerGroup().addTo(map);
-    const resize = () => map.invalidateSize({ pan: false });
+    const resize = () => {
+        if (canvas.clientWidth && canvas.clientHeight) map.invalidateSize({ pan:true, animate:false });
+    };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     const credit = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Powered by <a href="https://www.geoapify.com/">Geoapify</a>';
@@ -63,7 +65,7 @@ export function renderMap(canvas, select, warn, onTileLoading) {
             badge.textContent = numbers;
             const size = Math.max(34, numbers.length * 7 + 16);
             const icon = L.divIcon({ className: 'qe-map-pin' + (lab ? ' lab' : ''),
-                iconSize: [size, 34], html: badge });
+                iconSize: [Math.max(44,size), 44], html: badge });
             const address = group[0].address || 'Brak adresu';
             const marker = L.marker(group[0].point, { icon, title: numbers + ' – ' + address })
                 .on('click', () => select(group[0], group)).addTo(overlay);
@@ -80,6 +82,7 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         }
     }
     function focus(v, content) {
+        resize();
         for (const marker of markers.values()) {
             const active = marker === markers.get(v);
             marker.getElement()?.classList.toggle('active', active);
@@ -90,5 +93,5 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         map.setView(v.point, Math.max(14, map.getZoom()), { animate: false });
         L.popup({ offset: [0, -12], maxWidth: 260 }).setLatLng(v.point).setContent(content).openOn(map);
     }
-    return { resize, draw, focus, fit, destroy() { observer.disconnect(); map.remove(); } };
+    return { resize, draw, focus, fit, reloadTiles: () => tiles?.redraw(), destroy() { observer.disconnect(); map.remove(); } };
 }

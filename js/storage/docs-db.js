@@ -1,7 +1,4 @@
-/**
- * Nazwa i wersja bazy danych IndexedDB.
- */
-const DOCS_DB_NAME = 'quickevo_docs_v2';
+import { databaseName } from './profile.js';
 const DOCS_DB_VERSION = 3;
 const DOCS_DB_STORE = 'files';
 const DOCS_DB_OPEN_TIMEOUT_MS = 6000;
@@ -10,7 +7,7 @@ const DOCS_DB_OPEN_TIMEOUT_MS = 6000;
 let docsDbPromise = null;
 
 const docsDbConfig = {
-    dbName: DOCS_DB_NAME,
+    get dbName() { return databaseName(); },
     dbVersion: DOCS_DB_VERSION,
     storeName: DOCS_DB_STORE,
     openTimeoutMs: DOCS_DB_OPEN_TIMEOUT_MS
@@ -20,6 +17,11 @@ const docsDbConfig = {
  * Otwiera połączenie z IndexedDB.
  */
 export function openDocsDb() {
+    const dbName = databaseName();
+    if (docsDbPromise && docsDbPromise.dbName !== dbName) {
+        docsDbPromise.then(db => db.close(), () => {});
+        docsDbPromise = null;
+    }
     if (docsDbPromise) return docsDbPromise;
     const pending = new Promise((resolve, reject) => {
         const req = indexedDB.open(docsDbConfig.dbName, docsDbConfig.dbVersion);
@@ -62,6 +64,7 @@ export function openDocsDb() {
             reject(req.error);
         };
     });
+    pending.dbName = dbName;
     docsDbPromise = pending;
     pending.catch(() => {
         if (docsDbPromise === pending) docsDbPromise = null;

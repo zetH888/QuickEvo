@@ -5,7 +5,7 @@
  */
 (function earlyBootWelcomeCheck() {
     try {
-        if (localStorage.getItem('qe_skip_welcome') === 'true') {
+        if (localStorage.getItem('qe.mobile.v2:qe_skip_welcome') === 'true') {
             document.documentElement.classList.add('qe-skip-welcome');
         }
     } catch { }

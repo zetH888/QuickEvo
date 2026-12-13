@@ -744,7 +744,7 @@
     }
 
     function isSkipWelcomeActive() {
-        try { return localStorage.getItem('qe_skip_welcome') === 'true'; } catch { return false; }
+        try { return localStorage.getItem('qe.mobile.v2:qe_skip_welcome') === 'true'; } catch { return false; }
     }
 
     function updateWelcomeToggleButton() {
@@ -759,7 +759,7 @@
         try {
             const current = isSkipWelcomeActive();
             const next = !current;
-            localStorage.setItem('qe_skip_welcome', next ? 'true' : 'false');
+            localStorage.setItem('qe.mobile.v2:qe_skip_welcome', next ? 'true' : 'false');
             if (next) {
                 document.documentElement.classList.add('qe-skip-welcome');
             } else {
@@ -805,5 +805,7 @@
         else ensureMounted();
     }
 
-    boot();
+    const params = new URLSearchParams(location.search);
+    if (params.get('dev') === '1' || /^(1|true)$/i.test(params.get('test'))) boot();
+    else window.logAction = () => {};
 })();

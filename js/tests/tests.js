@@ -200,8 +200,8 @@ const QuickEvoTests = {
 
             const matrix = [
                 ['IMIE I NAZWISKO', 1, 2, 3, 4],
-                [' jan---kowalski (-2) ', '12/H', 'Z', 'S - 5', 'H Z'],
-                ['Anna Nowak', '12 / *P', 'REN', 'Dk', '']
+                [' przykład---drugi (-2) ', '12/H', 'Z', 'S - 5', 'H Z'],
+                ['Fikcja Pierwsza', '12 / *P', 'REN', 'Dk', '']
             ];
 
             const service = createScheduleService({
@@ -247,16 +247,16 @@ const QuickEvoTests = {
             await service.parseScheduleSpreadsheet(null, 'WARSZAWA MAJ 2026.csv');
 
             const d1 = service.getDriverNamesForRouteOnDate('12', new Date(2026, 4, 1));
-            this.assert(Array.isArray(d1) && d1.length === 2 && d1[0] === 'Anna Nowak' && d1[1] === 'Jan Kowalski', "Zwraca posortowanych kierowców dla trasy 12 (1 maja)");
+            this.assert(Array.isArray(d1) && d1.length === 2 && d1[0] === 'Fikcja Pierwsza' && d1[1] === 'Przykład Drugi', "Zwraca posortowanych kierowców dla trasy 12 (1 maja)");
 
             const h = service.getDriverNamesForRouteOnDate('H', new Date(2026, 4, 1));
-            this.assert(Array.isArray(h) && h.length === 1 && h[0] === 'Jan Kowalski', "Obsługuje trasę H z komórki 12/H (wieczorek)");
+            this.assert(Array.isArray(h) && h.length === 1 && h[0] === 'Przykład Drugi', "Obsługuje trasę H z komórki 12/H (wieczorek)");
 
             const s5 = service.getDriverNamesForRouteOnDate('S-5', new Date(2026, 4, 3));
-            this.assert(Array.isArray(s5) && s5.length === 1 && s5[0] === 'Jan Kowalski', "Obsługuje sobotę S-5 (3 maja)");
+            this.assert(Array.isArray(s5) && s5.length === 1 && s5[0] === 'Przykład Drugi', "Obsługuje sobotę S-5 (3 maja)");
 
             const ren = service.getDriverNamesForRouteOnIsoDate('REN', '2026-05-02');
-            this.assert(Array.isArray(ren) && ren.length === 1 && ren[0] === 'Anna Nowak', 'Trasa bez pliku na dysku nadal bierze udział w przypisaniu kierowcy');
+            this.assert(Array.isArray(ren) && ren.length === 1 && ren[0] === 'Fikcja Pierwsza', 'Trasa bez pliku na dysku nadal bierze udział w przypisaniu kierowcy');
 
             const zOnly = service.getDriverNamesForRouteOnIsoDate('Z', '2026-05-02');
             this.assert(zOnly === null, 'Kod informacyjny Z nie tworzy przypisania trasy');
@@ -280,29 +280,29 @@ const QuickEvoTests = {
             const day1Assignments = service.listDayAssignments('2026-05-01');
             this.assert(Array.isArray(day1Assignments) && day1Assignments.length === 2, "listDayAssignments zwraca przypisania dla dnia (trasa -> kierowcy)");
             if (Array.isArray(day1Assignments) && day1Assignments.length === 2) {
-                this.assert(day1Assignments[0].routeCode === '12' && day1Assignments[0].driverNames.join(',') === 'Anna Nowak,Jan Kowalski', "listDayAssignments zwraca kierowców dla trasy 12 (YYYY-MM-DD)");
-                this.assert(day1Assignments[1].routeCode === 'H' && day1Assignments[1].driverNames.join(',') === 'Jan Kowalski', "listDayAssignments zwraca kierowców dla trasy H (YYYY-MM-DD)");
+                this.assert(day1Assignments[0].routeCode === '12' && day1Assignments[0].driverNames.join(',') === 'Fikcja Pierwsza,Przykład Drugi', "listDayAssignments zwraca kierowców dla trasy 12 (YYYY-MM-DD)");
+                this.assert(day1Assignments[1].routeCode === 'H' && day1Assignments[1].driverNames.join(',') === 'Przykład Drugi', "listDayAssignments zwraca kierowców dla trasy H (YYYY-MM-DD)");
             }
 
             const day2Assignments = service.listDayAssignments('2026-05-02');
             this.assert(Array.isArray(day2Assignments) && day2Assignments.length === 1, "listDayAssignments pomija komórki z samym kodem informacyjnym");
             if (Array.isArray(day2Assignments) && day2Assignments.length === 1) {
-                this.assert(day2Assignments[0].routeCode === 'REN' && day2Assignments[0].driverNames.join(',') === 'Anna Nowak', "listDayAssignments zachowuje trasę bez pliku na dysku");
+                this.assert(day2Assignments[0].routeCode === 'REN' && day2Assignments[0].driverNames.join(',') === 'Fikcja Pierwsza', "listDayAssignments zachowuje trasę bez pliku na dysku");
             }
 
             const day4Assignments = service.listDayAssignments('2026-05-04');
             this.assert(Array.isArray(day4Assignments) && day4Assignments.length === 1, "listDayAssignments obsługuje komórkę mieszaną trasa + kod informacyjny");
             if (Array.isArray(day4Assignments) && day4Assignments.length === 1) {
-                this.assert(day4Assignments[0].routeCode === 'H' && day4Assignments[0].driverNames.join(',') === 'Jan Kowalski', "listDayAssignments w komórce mieszanej liczy wyłącznie prawdziwą trasę");
+                this.assert(day4Assignments[0].routeCode === 'H' && day4Assignments[0].driverNames.join(',') === 'Przykład Drugi', "listDayAssignments w komórce mieszanej liczy wyłącznie prawdziwą trasę");
             }
 
             const d1Iso = service.getDriverNamesForRouteOnIsoDate('12', '2026-05-01');
-            this.assert(Array.isArray(d1Iso) && d1Iso.join(',') === 'Anna Nowak,Jan Kowalski', "getDriverNamesForRouteOnIsoDate zwraca kierowców dla trasy i daty ISO");
+            this.assert(Array.isArray(d1Iso) && d1Iso.join(',') === 'Fikcja Pierwsza,Przykład Drugi', "getDriverNamesForRouteOnIsoDate zwraca kierowców dla trasy i daty ISO");
 
             const monthTable = service.getMonthScheduleTable(2026, 5);
             this.assert(Boolean(monthTable && Array.isArray(monthTable.days) && Array.isArray(monthTable.rows)), "getMonthScheduleTable zwraca strukturę tabeli grafiku");
             if (monthTable && Array.isArray(monthTable.rows) && monthTable.rows.length === 2) {
-                this.assert(monthTable.rows[0].driverName === 'Jan Kowalski', "getMonthScheduleTable zachowuje kolejność kierowców z pliku");
+                this.assert(monthTable.rows[0].driverName === 'Przykład Drugi', "getMonthScheduleTable zachowuje kolejność kierowców z pliku");
                 const cell = monthTable.rows[0]?.cells?.[1];
                 const tokens = Array.isArray(cell?.tokens) ? cell.tokens : [];
                 const markerZ = tokens.find(t => t?.kind === 'marker' && t?.code === 'Z');
@@ -332,13 +332,14 @@ const QuickEvoTests = {
             this.assert(typeof createDriverContactsService === 'function', "driver-contacts-service jest dostępny przez import");
             if (typeof createDriverContactsService !== 'function') return;
 
+            // Artificial contact names and non-routable test numbers only.
             const matrix = [
                 ['', 'PRACOWNIK', 'NR TELEFONU'],
-                ['', ' Marek---Klimczak (-2) ', '668-166-321', 'kierownik transportu'],
-                ['', 'Karolak Cezary', '516-539-711', 'koordynator'],
-                ['', 'Cezary Karolak', '600-111-222', 'koordynator floty'],
-                ['', '  Grzegorz   Robert ', '668-026-300', 'dyspozytor'],
-                ['', 'Łukasz Żółć', 601684984, 'pryw'],
+                ['', ' Test---Alfa (-2) ', '000-000-001', 'kierownik transportu'],
+                ['', 'Beta Test', '000-000-002', 'koordynator'],
+                ['', 'Test Beta', '000-000-003', 'koordynator floty'],
+                ['', '  Test   Gamma ', '000-000-004', 'dyspozytor'],
+                ['', 'Zażółć Gęślą', 100000000, 'pryw'],
                 ['', '', ''],
                 ['', 'PRACOWNIK', 'NR TELEFONU']
             ];
@@ -353,32 +354,32 @@ const QuickEvoTests = {
 
             await service.loadDriverContactsFiles({ fullReload: true });
 
-            const c1 = service.getContactForDriverName('marek klimczak');
-            this.assert(Array.isArray(c1?.phones) && String(c1?.phones?.[0]?.phoneDisplay || '') === '668-166-321', 'Dopasowuje kontakt kierowcy po znormalizowanej nazwie');
+            const c1 = service.getContactForDriverName('test alfa');
+            this.assert(Array.isArray(c1?.phones) && String(c1?.phones?.[0]?.phoneDisplay || '') === '000-000-001', 'Dopasowuje kontakt kierowcy po znormalizowanej nazwie');
             this.assert(String(c1?.roleCategory || '') === 'kierownik', 'Rozpoznaje rolę kierownika z trzeciej kolumny');
 
-            const c1b = service.getContactForDriverName('Marek Klimczak (-2)');
-            this.assert(Array.isArray(c1b?.phones) && String(c1b?.phones?.[0]?.phoneDisplay || '') === '668-166-321', 'Ignoruje dopiski w nawiasach podczas dopasowania kontaktu');
+            const c1b = service.getContactForDriverName('Test Alfa (-2)');
+            this.assert(Array.isArray(c1b?.phones) && String(c1b?.phones?.[0]?.phoneDisplay || '') === '000-000-001', 'Ignoruje dopiski w nawiasach podczas dopasowania kontaktu');
 
-            const c2 = service.getContactForDriverName('Grzegorz Robert');
-            this.assert(Array.isArray(c2?.phones) && String(c2?.phones?.[0]?.phoneDisplay || '') === '668-026-300', 'Ignoruje nadmiarowe spacje podczas dopasowania kontaktu');
+            const c2 = service.getContactForDriverName('Test Gamma');
+            this.assert(Array.isArray(c2?.phones) && String(c2?.phones?.[0]?.phoneDisplay || '') === '000-000-004', 'Ignoruje nadmiarowe spacje podczas dopasowania kontaktu');
 
-            const c3 = service.getContactForDriverName('Lukasz Zolc');
-            this.assert(Array.isArray(c3?.phones) && String(c3?.phones?.[0]?.phoneHref || '') === 'tel:601684984', 'Buduje poprawny link tel: dla numeru z pliku kontaktów');
+            const c3 = service.getContactForDriverName('Zazolc Gesla');
+            this.assert(Array.isArray(c3?.phones) && String(c3?.phones?.[0]?.phoneHref || '') === 'tel:100000000', 'Buduje poprawny link tel: dla numeru z pliku kontaktów');
 
-            const c4 = service.getContactForDriverName('Cezary Karolak');
+            const c4 = service.getContactForDriverName('Test Beta');
             this.assert(Array.isArray(c4?.phones) && c4.phones.length === 2, 'Zwraca wiele numerów dla jednego kierowcy');
             this.assert(Array.isArray(c4?.matchedKeys) && c4.matchedKeys.length >= 1, 'Zwraca informacje o dopasowanych wariantach klucza');
 
-            const c5 = service.getContactForDriverName('Karolak Cezary');
+            const c5 = service.getContactForDriverName('Beta Test');
             this.assert(Array.isArray(c5?.phones) && c5.phones.length === 2, 'Dopasowuje kierowcę również po odwróconej kolejności imienia i nazwiska');
 
             const roleContacts = service.getContactsByRole('koordynator');
             this.assert(Array.isArray(roleContacts) && roleContacts.length === 1, 'Grupuje kontakty specjalne po kategorii roli');
-            this.assert(String(roleContacts?.[0]?.driverName || '') === 'Karolak Cezary', 'Zwraca nazwę kontaktu specjalnego dla roli koordynatora');
+            this.assert(String(roleContacts?.[0]?.driverName || '') === 'Beta Test', 'Zwraca nazwę kontaktu specjalnego dla roli koordynatora');
 
             service.invalidateDriverContactsFile('kontakty.xlsx');
-            const c6 = service.getContactForDriverName('Marek Klimczak');
+            const c6 = service.getContactForDriverName('Test Alfa');
             this.assert(c6 === null, 'Unieważnienie cache czyści indeks kontaktów kierowców');
         } catch (e) {
             this.assert(false, "Nie udało się przetestować driver-contacts-service");
@@ -415,15 +416,15 @@ const QuickEvoTests = {
             };
 
             const matrixMaySheet = buildRegistrationMatrix(31, [
-                { name: 'Jan Kowalski', days: { 31: 'OLD-531' } }
+                { name: 'Przykład Drugi', days: { 31: 'OLD-531' } }
             ]);
             const matrixJuneSheet = buildRegistrationMatrix(30, [
-                { name: 'Jan Kowalski', days: { 2: 'WX 2222B', 30: 'WX 3030J' } },
-                { name: 'Nowak Anna', days: { 2: 'WW 9876K' } },
-                { name: 'Anna   Nowak', days: { 3: 'WW 1234N' } }
+                { name: 'Przykład Drugi', days: { 2: 'TEST-B', 30: 'TEST-J' } },
+                { name: 'Pierwsza Fikcja', days: { 2: 'TEST-K' } },
+                { name: 'Fikcja   Pierwsza', days: { 3: 'TEST-N' } }
             ]);
             const matrixJulySheet = buildRegistrationMatrix(31, [
-                { name: ' Jan  Kowalski ', days: { 4: 'WX 4444D' } }
+                { name: ' Przykład  Drugi ', days: { 4: 'TEST-D' } }
             ]);
 
             const service = createDriverRegistrationsService({
@@ -444,32 +445,32 @@ const QuickEvoTests = {
 
             await service.loadDriverRegistrationsFiles({ fullReload: true });
 
-            const janLatestExact = service.getRegistrationForDriverNameOnIsoDate('Jan Kowalski', '2026-07-04');
-            this.assert(janLatestExact === 'WX 4444D', 'Dla niepustej komórki w ostatnim arkuszu zwraca dokładną rejestrację z tego dnia');
+            const przykładLatestExact = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-07-04');
+            this.assert(przykładLatestExact === 'TEST-D', 'Dla niepustej komórki w ostatnim arkuszu zwraca dokładną rejestrację z tego dnia');
 
-            const janExact = service.getRegistrationForDriverName('Jan Kowalski');
-            this.assert(janExact === 'WX 3030J', 'Pobieranie bez jawnej daty korzysta z bieżącego dnia i po pustym zakresie schodzi do starszego arkusza');
+            const przykładExact = service.getRegistrationForDriverName('Przykład Drugi');
+            this.assert(przykładExact === 'TEST-J', 'Pobieranie bez jawnej daty korzysta z bieżącego dnia i po pustym zakresie schodzi do starszego arkusza');
 
-            const janLatestFallback = service.getRegistrationForDriverNameOnIsoDate('Jan Kowalski', '2026-07-05');
-            this.assert(janLatestFallback === 'WX 4444D', 'W ostatnim arkuszu cofa się od wskazanego dnia do pierwszego dnia tego arkusza');
+            const przykładLatestFallback = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-07-05');
+            this.assert(przykładLatestFallback === 'TEST-D', 'W ostatnim arkuszu cofa się od wskazanego dnia do pierwszego dnia tego arkusza');
 
-            const janCrossSheetFallback = service.getRegistrationForDriverNameOnIsoDate('Jan Kowalski', '2026-07-03');
-            this.assert(janCrossSheetFallback === 'WX 3030J', 'Gdy ostatni arkusz jest pusty w badanym zakresie, schodzi do poprzedniego arkusza i zaczyna od końca jego miesiąca');
+            const przykładCrossSheetFallback = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-07-03');
+            this.assert(przykładCrossSheetFallback === 'TEST-J', 'Gdy ostatni arkusz jest pusty w badanym zakresie, schodzi do poprzedniego arkusza i zaczyna od końca jego miesiąca');
 
-            const janCrossMonthFallback = service.getRegistrationForDriverNameOnIsoDate('Jan Kowalski', '2026-07-01');
-            this.assert(janCrossMonthFallback === 'WX 3030J', 'Starszy arkusz jest przeszukiwany od końca miesiąca także wtedy, gdy wskazany dzień w ostatnim arkuszu to początek miesiąca');
+            const przykładCrossMonthFallback = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-07-01');
+            this.assert(przykładCrossMonthFallback === 'TEST-J', 'Starszy arkusz jest przeszukiwany od końca miesiąca także wtedy, gdy wskazany dzień w ostatnim arkuszu to początek miesiąca');
 
-            const annaCurrent = service.getRegistrationForDriverNameOnIsoDate('Anna Nowak', '2026-07-03');
-            this.assert(annaCurrent === 'WW 1234N', 'Scala warianty tej samej osoby i znajduje rejestrację po przejściu do starszego arkusza');
+            const fikcjaCurrent = service.getRegistrationForDriverNameOnIsoDate('Fikcja Pierwsza', '2026-07-03');
+            this.assert(fikcjaCurrent === 'TEST-N', 'Scala warianty tej samej osoby i znajduje rejestrację po przejściu do starszego arkusza');
 
-            const annaOlderVariant = service.getRegistrationForDriverNameOnIsoDate('Anna Nowak', '2026-07-01');
-            this.assert(annaOlderVariant === 'WW 1234N', 'Dla starszego arkusza bierze ostatnią znaną niepustą komórkę, a nie tylko dni nieprzekraczające dnia wejściowego');
+            const fikcjaOlderVariant = service.getRegistrationForDriverNameOnIsoDate('Fikcja Pierwsza', '2026-07-01');
+            this.assert(fikcjaOlderVariant === 'TEST-N', 'Dla starszego arkusza bierze ostatnią znaną niepustą komórkę, a nie tylko dni nieprzekraczające dnia wejściowego');
 
-            const janDeepHistory = service.getRegistrationForDriverNameOnIsoDate('Jan Kowalski', '2026-01-01');
-            this.assert(janDeepHistory === 'WX 3030J', 'Historia rejestracji jest przeszukiwana od najnowszego arkusza do najstarszego niezależnie od miesiąca wskazanej daty');
+            const przykładDeepHistory = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-01-01');
+            this.assert(przykładDeepHistory === 'TEST-J', 'Historia rejestracji jest przeszukiwana od najnowszego arkusza do najstarszego niezależnie od miesiąca wskazanej daty');
 
             service.invalidateDriverRegistrationsFile('rejestracje.xlsx');
-            const afterInvalidate = service.getRegistrationForDriverNameOnIsoDate('Jan Kowalski', '2026-06-03');
+            const afterInvalidate = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-06-03');
             this.assert(afterInvalidate === '', 'Unieważnienie cache czyści indeks rejestracji kierowców');
         } catch (e) {
             this.assert(false, "Nie udało się przetestować driver-registrations-service");
@@ -917,7 +918,7 @@ const QuickEvoTests = {
                 buildConnectingModalHtml: (stage) => String(stage ?? ''),
                 buildNoChangesModalHtml: () => 'NO_CHANGES',
                 buildDeletionConfirmationModalHtml: (files) => `DELETE_CONFIRM:${files.map(f => String(f?.name || '')).join(',')}`,
-                buildChangesModalHtml: (changed) => changed.map(f => `${String(f?.name || '')}|${String(f?.changeReason || '')}`).join('\n'),
+                buildChangesModalHtml: ctx.driveChangesModal.createDriveChangesModalController().buildChangesModalHtml,
                 showModal: (title, content, actions) => { modals.push({ title, content, actions }); },
                 hideModal: () => { },
                 setLoadingStatusText: () => { },
@@ -943,8 +944,12 @@ const QuickEvoTests = {
 
             await app.start({ source: 'toolbar' });
             const changesModal = modals[modals.length - 1];
-            this.assert(String(changesModal?.content || '').includes('TRASA 2.xlsx|Plik usunięty z Google Drive|Wymaga usunięcia lokalnie'), "Modal zmian zawiera trasę wymagającą lokalnego usunięcia");
-            this.assert(String(changesModal?.content || '').includes('WARSZAWA MAJ 2026.xlsx|Plik usunięty z Google Drive|Wymaga usunięcia lokalnie'), "Modal zmian zawiera grafik wymagający lokalnego usunięcia");
+            const modal = new DOMParser().parseFromString(changesModal.content, 'text/html');
+            for (const name of ['TRASA 2.xlsx','WARSZAWA MAJ 2026.xlsx']) {
+                const row = [...modal.querySelectorAll('.qe-drive-change')].find(el => el.querySelector('.qe-drive-change-name')?.textContent === name);
+                this.assert(row?.querySelector('.qe-drive-chip--deleted')?.textContent === 'Plik usunięty z Google Drive' &&
+                    row?.querySelector('.qe-drive-v--next')?.textContent === 'Wymaga usunięcia lokalnie', 'Modal zmian wskazuje lokalne usunięcie ' + name);
+            }
 
             const openDeleteConfirm = changesModal?.actions?.[0]?.onClick;
             this.assert(typeof openDeleteConfirm === 'function', "Główna akcja w modalu zmian jest dostępna");
@@ -1008,7 +1013,7 @@ const QuickEvoTests = {
                 formatFileName: (x) => String(x || ''),
                 getRouteCategoriesFromFileName: () => [],
                 extractRouteCodeFromFileName: () => '12',
-                getDriverForRouteOnDate: () => ['Jan Kowalski'],
+                getDriverForRouteOnDate: () => ['Przykład Drugi'],
                 buildDriverBadgesHtml: (names, opts = {}) => {
                     const safe = Array.isArray(names) ? String(names[0] || '') : '';
                     if (!safe) return '';
@@ -1026,9 +1031,9 @@ const QuickEvoTests = {
 
             const badge = previewFileName.querySelector('.result-driver-badge');
             this.assert(Boolean(badge), "Wyświetla badge kierowcy w nagłówku podglądu");
-            this.assert(String(badge?.textContent || '').trim() === 'Jan Kowalski', "Badge kierowcy zawiera poprawną nazwę");
+            this.assert(String(badge?.textContent || '').trim() === 'Przykład Drugi', "Badge kierowcy zawiera poprawną nazwę");
             if (badge instanceof HTMLElement) badge.click();
-            this.assert(clickedDrivers[0] === 'Jan Kowalski', "Kliknięcie badge'a kierowcy wywołuje nawigację do widoku kierowców");
+            this.assert(clickedDrivers[0] === 'Przykład Drugi', "Kliknięcie badge'a kierowcy wywołuje nawigację do widoku kierowców");
 
             root.remove();
         } catch (e) {
