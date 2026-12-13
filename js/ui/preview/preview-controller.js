@@ -1,25 +1,5 @@
 import { normalizeText } from '../../core/utils.js';
 
-const routeColumns = [
-    ['NR_POL', 'Nr pół', 'shelf'],
-    ['GODZ', 'Godz.', 'time'],
-    ['ADRES', 'Adres', 'address'],
-    ['NAZWA_PLACOWKI', 'Nazwa placówki', 'facility'],
-    ['UWAGI', 'Uwagi', 'notes']
-];
-
-export function getStandardRouteColumns(model) {
-    const indexes = routeColumns.map(([key]) => model?.headerMap?.[key]);
-    if (new Set(indexes).size !== indexes.length || indexes.some(index =>
-        !Number.isInteger(index) || index < 0 || !model.headers?.[index])) return null;
-
-    const used = new Set(indexes);
-    if (model.rows?.some(({ cells }) => cells?.some((value, index) =>
-        !used.has(index) && String(value ?? '').trim()))) return null;
-
-    return routeColumns.map(([, label, field], i) => ({ index: indexes[i], label, field }));
-}
-
 export function createPreviewController(cfg) {
     const searchView = cfg?.searchView || null;
     const filePreviewView = cfg?.filePreviewView || null;
@@ -144,19 +124,17 @@ export function createPreviewController(cfg) {
         }
     }
 
-    function renderHeader(headers, columns) {
+    function renderHeader(headers) {
         if (!tableHeader) return;
-        const displayed = columns ?? (headers ?? []).map(label => ({ label }));
-        for (const { label, field } of displayed) {
+        const safeHeaders = Array.isArray(headers) ? headers : [];
+        for (const h of safeHeaders) {
             const th = document.createElement('th');
-            th.scope = 'col';
-            th.textContent = label || '';
-            if (field) th.dataset.routeField = field;
+            th.textContent = h || '';
             tableHeader.appendChild(th);
         }
     }
 
-    function renderBody(tableModel, highlightRowIndex, columns) {
+    function renderBody(tableModel, highlightRowIndex) {
         if (!tableBody) return null;
         const rows = Array.isArray(tableModel?.rows) ? tableModel.rows : [];
         const headers = Array.isArray(tableModel?.headers) ? tableModel.headers : [];
@@ -168,14 +146,15 @@ export function createPreviewController(cfg) {
                 highlightedRowEl = tr;
             }
             const cells = Array.isArray(rowObj?.cells) ? rowObj.cells : [];
-            const displayed = columns ?? Array.from(cells, (_, index) => ({ index }));
-            for (const { index, field } of displayed) {
+            for (let cellIdx = 0; cellIdx < cells.length; cellIdx++) {
+                const cell = cells[cellIdx];
                 const td = document.createElement('td');
-                td.textContent = String(cells[index] ?? '');
-                if (field) td.dataset.routeField = field;
-                const header = normalizeText(String(headers[index] ?? ''));
-                if (field === 'facility' || (!field && (index === tableModel?.headerMap?.NAZWA_PLACOWKI ||
-                    header.includes('nazwa') || header.includes('placowk')))) td.classList.add('facility-column');
+                td.textContent = (cell === null || cell === undefined) ? '' : String(cell);
+                const header = headers[cellIdx];
+                if (header) {
+                    const h = normalizeText(String(header));
+                    if (h.includes('nazwa') || h.includes('placowk')) td.classList.add('facility-column');
+                }
                 tr.appendChild(td);
             }
             tableBody.appendChild(tr);
@@ -184,7 +163,7 @@ export function createPreviewController(cfg) {
         return highlightedRowEl;
     }
 
-    let disposeMap, formatNotice;
+    let disposeMap;
     function showSearch() {
         disposeMap?.();
         if (filePreviewView) filePreviewView.classList.add('view-hidden');
@@ -204,22 +183,11 @@ export function createPreviewController(cfg) {
         renderFileName(fileName, { contextIsoDate });
         updateMeta(tableModel?.metaLines);
 
-        disposeMap?.();
-        const columns = getStandardRouteColumns(tableModel);
-        const tableContainer = tableBody?.closest('.table-container');
-        tableContainer?.classList.toggle('qe-route-standard', Boolean(columns));
-        if (tableContainer && !formatNotice) {
-            formatNotice = document.createElement('p');
-            formatNotice.className = 'qe-route-format-note';
-            formatNotice.textContent = 'Niestandardowy format trasy';
-            tableContainer.before(formatNotice);
-        }
-        if (formatNotice) formatNotice.hidden = Boolean(columns);
-
         clearElement(tableHeader);
         clearElement(tableBody);
-        renderHeader(tableModel?.headers, columns);
-        const active = renderBody(tableModel, highlightRowIndex, columns);
+        renderHeader(tableModel?.headers);
+        disposeMap?.();
+        const active = renderBody(tableModel, highlightRowIndex);
         if (tableModel?.headerMap?.ADRES != null && tableBody?.rows?.length && filePreviewView) {
             disposeMap = attachMaps(filePreviewView, tableBody, tableModel, highlightRowIndex);
         }
@@ -270,7 +238,7 @@ function attachMaps(view, body, model, selected) {
         if (pending) return;
         pending = true;
         panel.textContent = 'Ładowanie mapy…';
-        import('../../features/maps/map-controller.js?v=7').then(({ mount }) => {
+        import('../../features/maps/map-controller.js?v=8').then(({ mount }) => {
             pending = false;
             if (disposed || root.dataset.mapMode === 'table') return;
             panel.replaceChildren();

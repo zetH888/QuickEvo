@@ -12,7 +12,7 @@ export { createWelcomeProgressRenderer } from './loading/welcome-progress-render
 export { createLogoRenderer } from './loading/logo-renderer.js';
 
 export { createModalController } from './preview/modal-controller.js';
-export { createPreviewController } from './preview/preview-controller.js?v=7';
+export { createPreviewController } from './preview/preview-controller.js?v=8';
 export { highlightLabsInPreviewTableDom } from './preview/preview-labs-highlight.js';
 
 export { createScheduleController } from './schedule-controller.js';

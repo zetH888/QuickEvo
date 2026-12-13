@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalize, exactMatch, segments, visits, filterVisits, navigation, routeStages, navigationParts } from '../js/features/maps/route-model.js';
-import { getStandardRouteColumns } from '../js/ui/preview/preview-controller.js';
 import { resolveRoute } from '../js/services/maps-service.js';
 import worker, { plan, sanitize } from '../worker/maps.mjs';
 
@@ -34,15 +33,6 @@ test('each navigation part starts at the preceding part’s destination', () => 
     assert.deepEqual(navigationParts([]), []);
 });
 
-test('standard route columns tolerate shuffled headers and preserve unfamiliar data via fallback', () => {
-    const route = { headers: ['Godz.', 'NR. PÓŁ', 'Uwagi', 'Placówka', 'Adres', ''],
-        headerMap: { GODZ: 0, NR_POL: 1, UWAGI: 2, NAZWA_PLACOWKI: 3, ADRES: 4 },
-        rows: [{ cells: ['–', '', '', 'Laboratorium', 'Adres', ''] }] };
-    assert.deepEqual(getStandardRouteColumns(route).map(column => column.index), [1, 0, 4, 3, 2]);
-    route.rows[0].cells[5] = 'Dodatkowe dane';
-    assert.equal(getStandardRouteColumns(route), null);
-    assert.equal(getStandardRouteColumns(model), null);
-});
 test('ambiguous, incomplete and wrong building require review', () => {
     for (const options of [[a, a], [{ ...a, confidence: 0.6 }], [b], [{ ...a, house: '' }]]) {
         assert.equal(exactMatch(normalize('A, Test 1'), options), null);

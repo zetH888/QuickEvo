@@ -258,7 +258,7 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
             status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
-            drawer.open = missing > 0;
+            drawer.open = missing > 0 || (mobile() && panel.parentElement.dataset.mapMode === 'split');
             if (active?.point) select(active);
             controls(complete);
         } catch {
@@ -297,6 +297,7 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
     refresh();
     return {
         resize() {
+            if (mobile()) drawer.open = panel.parentElement.dataset.mapMode === 'split';
             updateRowFocus();
             map.resize();
         },
