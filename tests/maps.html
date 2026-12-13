@@ -133,7 +133,7 @@ if (location.search === '?live') {
         f.style.cssText = 'display:block;border:0;flex:none;max-width:none;width:' + width + 'px';
         f.width = width;
         f.height = 820;
-        f.src = '?' + width;
+        f.src = '?width=' + width + '&maps=5';
         document.body.append(f);
     }
 } else {
@@ -188,7 +188,7 @@ if (location.search === '?live') {
         await new Promise(resolve => setTimeout(resolve, 300));
         check(root.querySelector('.qe-map-loading').hidden, 'koniec ładowania');
         check(root.querySelector('.qe-map-pin.lab .qe-map-facility')?.textContent === 'Laboratorium', 'nazwa placówki przy markerze');
-        check(innerWidth === Number(location.search.slice(1)), 'nieprawidłowa szerokość ramki');
+        check(innerWidth === Number(new URLSearchParams(location.search).get('width') ?? location.search.slice(1)), 'nieprawidłowa szerokość ramki');
         check(panel.clientWidth >= innerWidth * .4, 'zbyt wąski panel mapy');
         check(root.querySelectorAll('.qe-map-pin').length === 3, 'liczba markerów');
         check(getComputedStyle(root.querySelector('.qe-map-pin')).display === 'flex', 'wyrównanie numerów');
