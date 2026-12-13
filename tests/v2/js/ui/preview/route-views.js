@@ -60,12 +60,14 @@ export function attachViews(view, body, model, selected) {
         if (history.state?.view === 'preview') history.replaceState({ ...history.state, rowIndex:row }, '');
     }
     // Preserve each source row as the shared scroll and selection anchor.
+    let stopCount = 0;
     function showStops() {
         const points = visits(model, facility => getLabLabel(facility, labs));
         if (!points.length) return;
         const byRow = new Map(points.map(v => [v.row, v]));
         table.classList.add('stop-list');
-        hint.textContent = 'Punkty trasy · ' + points.length;
+        stopCount = points.length;
+        hint.hidden = true;
         for (const source of model.rows) {
             const row = rows.get(source.originalRowIndex);
             const v = byRow.get(source.originalRowIndex);
@@ -80,13 +82,23 @@ export function attachViews(view, body, model, selected) {
             face.addEventListener('keydown', e => e.stopPropagation());
             const clock = add(face,'span','','stop-clock');
             clock.setAttribute('aria-label', 'Punkt ' + v.number + ', ' + (v.time || 'bez godziny'));
-            add(clock,'strong',v.time || '—');
+            if (v.time) add(clock,'strong',v.time);
+            else {
+                row.classList.add('on-call');
+                clock.title = 'Na telefon';
+                clock.setAttribute('aria-label','Punkt ' + v.number + ', na telefon');
+                clock.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4c0 1-1 2-3 2C10 21 3 14 2 6c0-2 1-3 2-3Z"/></svg>';
+            }
             add(clock,'small',String(v.number).padStart(2,'0'));
             const copy = add(face,'span','','stop-copy');
             add(copy,'strong',v.lab || v.facility || 'Bez nazwy');
             add(copy,'span',v.address || 'Brak adresu');
-            if (v.notes) add(copy,'small',v.notes);
+            if (v.notes && (v.time || !/^na telefon$/i.test(v.notes))) add(copy,'small',v.notes);
             const fields = add(details,'dl');
+            if (!v.time) {
+                add(fields,'dt','Rodzaj wizyty');
+                add(fields,'dd','Na telefon');
+            }
             source.cells.forEach((value,i) => {
                 if (value == null || !String(value).trim()) return;
                 add(fields,'dt',model.headers[i] || 'Kolumna ' + (i+1));
@@ -141,7 +153,7 @@ export function attachViews(view, body, model, selected) {
     });
     observer.observe(view, { attributes:true, attributeFilter:['class'] });
     const resize = new ResizeObserver(() => {
-        hint.hidden = !table.classList.contains("stop-list") && table.scrollWidth <= table.clientWidth + 1;
+        hint.hidden = stopCount > 0 || table.scrollWidth <= table.clientWidth + 1;
     });
     resize.observe(table);
     resize.observe(body);
@@ -236,7 +248,7 @@ export function attachViews(view, body, model, selected) {
         }
         selectionChanged = false;
     }
-    for (const [key,label] of [['table',table.classList.contains('stop-list') ? 'Trasa' : 'Tabela'],['map','Mapa'],['timeline','Oś czasu'],['split','Podziel']]) {
+    for (const [key,label] of [['table',stopCount ? 'Trasa · ' + stopCount : 'Tabela'],['map','Mapa'],['timeline','Oś czasu'],['split','Podziel']]) {
         if (!canMap && ['map','split'].includes(key)) continue;
         const b = action(tabs,label,() => switchMode(key));
         b.value = key;

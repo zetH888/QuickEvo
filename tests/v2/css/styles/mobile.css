@@ -223,13 +223,13 @@ body.light-theme #preview-table th { color:white }
 
 /* Route stops keep the original tr anchors for search, split view and map. */
 #file-preview-view .stop-list {
-    margin:6px 0 16px; border:0; background:none; box-shadow:none; border-radius:0;
+    margin:1px 0 12px; border:0; background:none; box-shadow:none; border-radius:0;
 }
 .stop-list #preview-table, .stop-list #table-body { display:block; min-width:0; border:0 }
 .stop-list #preview-table thead, .stop-list #table-body td:not(.stop-card),
 .stop-list #table-body .stop-card::after, .stop-card summary::-webkit-details-marker { display:none }
 .stop-list #table-body tr {
-    display:block; border:1px solid var(--border-color); margin:0 0 8px; border-radius:16px;
+    display:block; border:1px solid var(--border-color); margin:0 0 4px; border-radius:11px;
     background:var(--card-bg); --ink:var(--primary-color);
 }
 .stop-list #table-body tr.highlight-lab {
@@ -250,12 +250,12 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
 .stop-list #table-body td.stop-card {
     display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;
     white-space:normal; overflow-wrap:anywhere; color:var(--text-color); background:none; border:0;
-    padding:0; line-height:1.35; font-weight:400; box-shadow:none; text-align:left; animation:none;
+    padding:0; line-height:1.2; font-weight:400; box-shadow:none; text-align:left; animation:none;
 }
 .stop-list #table-body td.stop-info { display:block; padding:12px; color:var(--secondary-text); white-space:pre-line }
 .stop-card summary {
-    display:grid; grid-template-columns:66px minmax(0,1fr) 12px; gap:9px; align-items:center;
-    padding:13px 3px 13px 6px; list-style:none; cursor:pointer; min-height:74px; box-sizing:border-box;
+    display:grid; grid-template-columns:61px minmax(0,1fr) 10px; gap:7px; align-items:center;
+    padding:5px 0 5px 5px; list-style:none; cursor:pointer; min-height:52px; box-sizing:border-box;
 }
 .stop-card summary::after {
     content:""; width:6px; height:6px; border:solid var(--secondary-text); border-width:0 1.6px 1.6px 0;
@@ -263,7 +263,7 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
 }
 .stop-card [open] summary::after { transform:rotate(225deg); margin-top:4px }
 .stop-clock {
-    display:grid; gap:4px; justify-items:center; font-variant-numeric:tabular-nums;
+    display:grid; gap:1px; justify-items:center; font-variant-numeric:tabular-nums;
     color:var(--primary-color); border-right:1px solid var(--border-color); padding-right:5px;
 }
 .stop-clock strong { font-size:1.1rem; letter-spacing:-.03em }
@@ -272,15 +272,15 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
     content:""; width:7px; height:7px; border:2px solid var(--ink); border-radius:50%; box-sizing:border-box;
 }
 .highlight-lab .stop-clock small::before { border-radius:1px; transform:rotate(45deg); background:var(--ink) }
-.stop-copy { display:grid; gap:3px; font-size:.84rem; color:var(--secondary-text) }
-.stop-copy strong { font-size:.96rem; color:var(--text-color); letter-spacing:-.01em }
+.stop-copy { display:flex; flex-wrap:wrap; gap:2px 6px; font-size:.84rem; color:var(--secondary-text) }
+.stop-copy strong { flex-basis:100%; font-size:.93rem; color:var(--text-color); letter-spacing:-.01em }
 .highlight-lab .stop-copy strong { color:var(--ink); letter-spacing:.025em; font-size:.88rem }
-.stop-copy small { color:var(--text-color); font-size:.8rem; white-space:pre-line; padding-left:7px; border-left:2px solid var(--state-warning) }
+.stop-copy small { color:var(--text-color); font-size:.8rem; white-space:pre-line; padding-left:5px; border-left:2px solid var(--state-warning) }
 .stop-card button.stop-pin {
-    align-self:start; margin:15px 3px 0 0; width:44px; height:44px; border-radius:13px; padding:0;
+    align-self:start; margin:4px 0 0; width:44px; height:44px; border-radius:13px; padding:0;
     display:grid; place-items:center; background:none; color:var(--primary-color); border:none; cursor:pointer;
 }
-.stop-pin svg { width:21px; height:21px }
+.stop-pin svg { width:19px; height:19px }
 .stop-card button.stop-pin:hover { background:var(--highlight-color) }
 .stop-card :is(summary,button):focus-visible { outline:2px solid var(--primary-color); outline-offset:-3px; border-radius:12px }
 .stop-card dl {
@@ -291,9 +291,20 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
 .stop-card dt { color:var(--secondary-text) }
 .stop-card dd { margin:0; white-space:pre-line }
 .stop-list { container-type:inline-size }
+.stop-copy > * { min-width:0; max-width:100% }
+.stop-list #table-body tr.on-call:not(.highlighted-row,.map-active) { background:var(--grid-row) }
+.on-call .stop-card summary { min-height:44px; padding-block:3px }
+.on-call .stop-clock { display:flex; align-items:center; justify-content:center; gap:5px; color:var(--secondary-text) }
+.on-call .stop-clock small::before { display:none }
+.on-call .stop-copy { font-size:.8rem; gap:1px 5px }
+.on-call .stop-copy strong { font-size:.82rem; font-weight:600 }
+.on-call .stop-pin { margin:0 }
+.on-call .stop-pin svg { width:16px; height:16px }
+.stop-card details:not([open]) + .stop-pin { align-self:center; margin:0 }
+
 @container (min-width:680px) {
-    .stop-card summary { grid-template-columns:112px minmax(0,1fr) 20px; gap:18px }
+    .stop-card summary { min-height:48px; grid-template-columns:112px minmax(0,1fr) 20px; gap:18px }
     .stop-clock { display:flex; align-items:center; justify-content:space-evenly; flex-direction:row-reverse }
-    .stop-copy { grid-template-columns:1fr 1.25fr 1fr; gap:16px; align-items:center }
+    .stop-copy { display:grid; grid-template-columns:1fr 1.25fr 1fr; gap:16px; align-items:center }
     .stop-card dl { margin-left:136px; grid-template-columns:170px minmax(0,1fr) }
 }
