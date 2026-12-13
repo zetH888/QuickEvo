@@ -249,6 +249,26 @@ async function main() {
                 const stop = $('.highlighted-row .stop-card');
                 assert.ok(await stop.isVisible());
                 assert.ok(await $('.stop-list').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+                if (width === 360) {
+                    const visibleStops = await page.evaluate(() => {
+                        const top = document.querySelector('.qe-map-tabs').getBoundingClientRect().bottom;
+                        const bottom = document.querySelector('.primary-nav').getBoundingClientRect().top;
+                        return [...document.querySelectorAll('.stop-card summary')].filter(el => {
+                            const rect = el.getBoundingClientRect();
+                            return rect.top >= top && rect.bottom <= bottom;
+                        }).length;
+                    });
+                    console.log(theme, 'fully visible stops', visibleStops);
+                    assert.ok(visibleStops >= 7);
+                    const extra = $('.on-call summary');
+                    assert.equal(await extra.count(),1);
+                    assert.ok((await extra.boundingBox()).height < (await stop.locator('summary').boundingBox()).height);
+                    await extra.click();
+                    assert.match(await $('.on-call dl').innerText(),/Na telefon/);
+                    await extra.click();
+                    assert.ok(await $('.stop-pin, .stop-card summary').evaluateAll(nodes =>
+                        nodes.every(el => el.offsetHeight >= 44 && el.offsetWidth >= 44)));
+                }
                 if (width === 360 || width === 1280) await snapshot(page,theme+'-stops'+width);
                 if (width === 360) {
                     await stop.locator('summary').click();
