@@ -11,6 +11,8 @@
     <!-- Style aplikacji (bez parametrów wersji w URL) -->
     <link rel="stylesheet" href="css/style.css?v=mobile-2">
     <link rel="stylesheet" href="css/matrix.css">
+    <link rel="stylesheet" href="css/styles/directory.css">
+    <script type="module" src="js/ui/directory.js"></script>
     <!-- Flagi developerskie (np. warunkowe doładowanie testów) -->
     <script src="js/entry/dev-flags.js"></script>
 </head>
@@ -150,11 +152,11 @@
                 </div>
                 <div class="routes-sections" aria-label="Lista tras — podział na sekcje">
                     <section class="routes-section routes-section--left" aria-label="Trasy standardowe">
-                        <h3 class="qe-view-subtitle">Standard</h3>
+                        <h3 class="qe-view-subtitle">Standardowe</h3>
                         <div id="routes-standard-grid" class="qe-tile-grid" role="list"></div>
                     </section>
                     <section class="routes-section routes-section--right" aria-label="Trasy wieczorowe">
-                        <h3 class="qe-view-subtitle">Wieczorki</h3>
+                        <h3 class="qe-view-subtitle">Wieczorne</h3>
                         <div id="routes-evening-grid" class="qe-tile-grid" role="list"></div>
                     </section>
                     <section class="routes-section routes-section--bottom" aria-label="Trasy na soboty i święta">

@@ -168,9 +168,7 @@ async function verifyDrive(page, data) {
     console.log('PASS simulated Drive import, accounts A/B/A and no changes');
 }
 
-async function verifyLateReply(page,data) {
-    const $ = sel => page.locator(sel);
-    await $('#nav-map-button').click();
+async function clearMapCache(page) {
     await page.evaluate(async () => {
         const { openDocsDb } = await import('./js/storage/docs-db.js?v=6');
         const db = await openDocsDb();
@@ -179,6 +177,12 @@ async function verifyLateReply(page,data) {
         tx.objectStore('maps').clear();
         await new Promise(resolve => tx.oncomplete=resolve);
     });
+}
+
+async function verifyLateReply(page,data) {
+    const $ = sel => page.locator(sel);
+    await $('#nav-map-button').click();
+    await clearMapCache(page);
     data.mode='slow';
     const before = data.calls;
     await $('#picker-items button').first().click();
@@ -213,6 +217,7 @@ async function main() {
         assert.equal(data.calls,0);
         await $('#search-input').fill('dzika');
         await $('.result-row').first().waitFor();
+        await snapshot(page,'search');
         if (baseline) {
             await $('.result-row').nth(1).click();
             await $('.qe-map-tabs [value=map]').click();
@@ -290,6 +295,22 @@ async function main() {
         }
         await page.setViewportSize({width:390,height:844});
         await $('.qe-map-tabs [value=map]').click();
+        await $('.map-names').click();
+        assert.equal(await $('.qe-map-facility').first().isVisible(), false);
+        await $('.map-names').click();
+        await $('.visit-rail button').last().click();
+        assert.match(await $('.leaflet-popup').innerText(),/Trzecia/);
+        await $('.visit-rail button').first().click();
+        assert.match(await $('.leaflet-popup').innerText(),/Druga/);
+        await $('.map-grip').click();
+        await $('.point-filter input').fill('jasna');
+        assert.equal(await $('.qe-map-list>div:visible').count(),1);
+        await $('.point-filter input').fill('');
+        await $('.point-filter button').click();
+        assert.equal(await $('.qe-map-list>div:visible').count(),1);
+        await snapshot(page,'missing');
+        await $('.point-filter button').click();
+        await $('.sheet-handle').click();
         await $('.full-summary').click();
         assert.equal(await $('.qe-map-list>div').count(),7);
         assert.equal(await $('.qe-map-omitted li').count(),1);
@@ -320,6 +341,10 @@ async function main() {
         await $('#nav-routes-button').click();
         await $('#routes-standard-grid .qe-tile').first().waitFor();
         assert.equal(await $('#routes-standard-grid .qe-tile').count(),3);
+        await snapshot(page,'routes');
+        await $('#routes-view input').fill('38');
+        assert.equal(await $('#routes-standard-grid .qe-tile:visible').count(),1);
+        await $('#routes-view input').fill('');
         for (const [code,variants] of [['38',['CMP','Laboratoria','Medicover']],['37',['A','B']]]) {
             for (let i=0;i<variants.length;i++) {
                 await $('.qe-tile[aria-label^="Trasa '+code+' "]').click();
@@ -341,11 +366,18 @@ async function main() {
         await snapshot(page,'schedule');
         await $('#nav-drivers-button').click();
         await $('#drivers-grid').getByText(/Testowa/i).first().waitFor();
+        await $('#drivers-view input').first().fill('Testowa Ala');
+        assert.equal(await $('.qe-driver-tile:visible').count(),1);
+        await $('#drivers-view input').first().fill('zzz');
+        assert.equal(await $('.qe-driver-tile:visible').count(),0);
+        await $('#drivers-view input').first().fill('');
         await snapshot(page,'drivers');
         await $('#nav-map-button').click();
+        await clearMapCache(page);
         data.mode='error';
         await $('#picker-items button').nth(1).click();
         await $('.map-retry').waitFor();
+        await $('.map-empty').waitFor();
         data.mode='ok';
         await $('.map-retry').click();
         await $('.qe-map-pin').first().waitFor();
