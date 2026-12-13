@@ -1,3 +1,5 @@
+import { parseTimeString } from '../../core/utils.js?v=5';
+
 export const normalize = value => String(value ?? '').normalize('NFC').trim()
     .toLocaleLowerCase('pl').replace(/\bul(?:ica)?\.?\s+/g, '')
     .replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ');
@@ -12,6 +14,21 @@ export function visits({ headerMap: h, rows }, lab) {
             time, facility, notes: get('UWAGI'), lab: lab(facility, row) });
     }
     return result;
+}
+
+export function filterVisits(visits, { timed, addressed, kind } = {}) {
+    const included = [], omitted = [];
+    for (const visit of visits) {
+        let reason;
+        if (timed && !visit.time) reason = 'Brak godziny';
+        else if (timed && !parseTimeString(visit.time)) reason = 'Godzina do sprawdzenia (' + visit.time + ')';
+        else if (addressed && !visit.address) reason = 'Brak adresu';
+        else if (kind === 'labs' && !visit.lab) reason = 'Placówka poza filtrem laboratoriów';
+        else if (kind === 'other' && visit.lab) reason = 'Laboratorium poza filtrem';
+        if (reason) omitted.push({ visit, reason });
+        else included.push(visit);
+    }
+    return { included, omitted };
 }
 
 export function exactMatch(key, candidates) {

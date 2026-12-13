@@ -176,7 +176,7 @@ export function pad2(value) {
  * @returns {string | null}
  */
 export function parseTimeString(value) {
-    const match = String(value).trim().match(/^(\d{1,2})[:.](\d{2})(?::\d{2})?(?:[.,]\d+)?$/);
+    const match = String(value).trim().match(/^(\d{1,2})[:.](\d{2})(?::[0-5]\d)?(?:[.,]\d+)?$/);
     if (!match) return null;
     const hours = Number(match[1]), minutes = Number(match[2]);
     if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;

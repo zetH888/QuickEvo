@@ -9,7 +9,7 @@
 import * as utils from '../core/utils.js';
 import * as searchEngine from '../core/search-engine.js';
 import * as state from '../core/state.js';
-import * as excelProcessor from '../core/excel-processor.js';
+import * as excelProcessor from '../core/excel-processor.js?v=5';
 import { buildRouteFileIndex, createDataStore, extractRouteCodeFromFileName, normalizeRouteCodeForLookup } from '../core/data-store.js';
 import { getAppDomRefs } from '../core/dom-refs.js';
 import { buildSimpleXlsxDiff } from '../core/simple-xlsx-diff.js';
@@ -26,7 +26,7 @@ import { createScheduleService } from '../services/schedule-service.js';
 import { createSearchOrchestrator } from '../features/search/search-orchestrator.js';
 import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME, sortSearchResultGroups } from '../features/search/search-results-sort.js';
 import { createNavigationService } from '../services/navigation-service.js';
-import { createImportSummaryRenderer, createLogoRenderer, createModalController, createPreviewController, createResultsCategoryController, createResultsRenderer, createScheduleController, createWelcomeProgressRenderer, highlightLabsInPreviewTableDom, prepareResultsListDom, updateResultsCountInfoDom } from '../ui/ui-components.js';
+import { createImportSummaryRenderer, createLogoRenderer, createModalController, createPreviewController, createResultsCategoryController, createResultsRenderer, createScheduleController, createWelcomeProgressRenderer, highlightLabsInPreviewTableDom, prepareResultsListDom, updateResultsCountInfoDom } from '../ui/ui-components.js?v=5';
 import { createDriveChangesModalController } from '../ui/drive/drive-changes-modal.js';
 import { createXlsxDiffModalController } from '../ui/drive/xlsx-diff-modal.js';
 import { createWelcomeLoadingOverlayController } from '../ui/loading/welcome-loading-overlay-controller.js';

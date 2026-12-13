@@ -22,7 +22,7 @@
  * - normalizeMatrix — wyrównanie macierzy do prostokąta.
  */
 
-import { fuzzyNormalizeText, formatCellValue, parseTimeString } from './utils.js';
+import { fuzzyNormalizeText, formatCellValue, parseTimeString } from './utils.js?v=5';
 import * as XLSX from 'https://esm.sh/xlsx@0.18.5';
 
 /**
@@ -201,7 +201,10 @@ function formatCellContent(cell, idx, headerMap) {
         return isNaN(val) ? '' : val;
     }
     const formatted = formatCellValue(cell);
-    if (idx === headerMap['GODZ']) return (formatted === '' || formatted === '-') ? '-' : formatted;
+    if (idx === headerMap.GODZ) {
+        if (cell === 0) return '00:00';
+        return formatted || '-';
+    }
     return formatted;
 }
 

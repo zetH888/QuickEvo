@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, exactMatch, segments, visits, navigation } from '../js/features/maps/route-model.js';
+import { normalize, exactMatch, segments, visits, filterVisits, navigation } from '../js/features/maps/route-model.js';
 import { resolveRoute } from '../js/services/maps-service.js';
 import worker, { plan, sanitize } from '../worker/maps.mjs';
 
@@ -94,4 +94,37 @@ test('recognize formal street names while retaining the house number', () => {
     const street = { ...a, street:'Doktora Stanisława Rybickiego' };
     assert.equal(exactMatch('A, Stanisława Rybickiego 1', [street]), street);
     assert.equal(exactMatch('A, Stanisława Rybickiego 1A', [street]), null);
+});
+
+test('valid times select visits without changing source numbering', () => {
+    const times = ['', '–', 'x', '00:00', '08:00–09:00', '12:00:99', '14:45'];
+    const source = {headerMap:{ ADRES:0, GODZ:1 }, rows:times.map((time,i) =>
+        ({originalRowIndex:i, cells:['Adres ' + i,time]}))};
+    const all = visits(source, () => false);
+    const { included, omitted } = filterVisits(all, { timed:true });
+    assert.deepEqual(included.map(v => v.number), [4,7]);
+    assert.deepEqual(omitted.map(r => r.reason), ['Brak godziny', 'Brak godziny',
+        'Godzina do sprawdzenia (x)', 'Godzina do sprawdzenia (08:00–09:00)',
+        'Godzina do sprawdzenia (12:00:99)']);
+    assert.equal(filterVisits(all).included.length, times.length);
+});
+
+test('progress counts selected visits separately from source numbers', async () => {
+    const included = Array.from({length:16}, (_,i) => ({
+        number: i === 15 ? 25 : i + 1,
+        point: a.point
+    }));
+    const messages = [];
+    await resolveRoute(included, new AbortController().signal, message => messages.push(message));
+    assert.deepEqual(messages.slice(-2), ['Geokodowanie 16/16 · punkt nr 25', 'Wyznaczanie przejazdu…']);
+});
+
+test('a replaced map job stops before assigning coordinates from a superseded lookup', async () => {
+    const controller = new AbortController();
+    const [visit] = make();
+    await assert.rejects(resolveRoute([visit], controller.signal, () => {}, async () => {
+        controller.abort();
+        return { selected:a };
+    }), { name:'AbortError' });
+    assert.equal(visit.point, undefined);
 });

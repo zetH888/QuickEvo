@@ -1,6 +1,6 @@
 import { endpoint } from '../config/maps.js';
 import { cache } from '../storage/maps-db.js';
-import { exactMatch, segments } from '../features/maps/route-model.js?v=3';
+import { exactMatch, segments } from '../features/maps/route-model.js?v=5';
 
 const version = 'geoapify:drive:v1:';
 export const confirmPoint = (key, candidate) => cache(version + key, { selected: candidate });
@@ -42,9 +42,9 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
             return {};
         }
     }
-    for (const v of list) {
+    for (const [index, v] of list.entries()) {
         signal.throwIfAborted();
-        progress('Adres ' + v.number + ' z ' + list.length);
+        progress('Geokodowanie ' + (index + 1) + '/' + list.length + ' · punkt nr ' + v.number);
         if (!v.key || v.point) continue;
         if (!locations.has(v.key)) {
             const found = await lookup('/address', { address: v.key }, v.key, 86400000 * 30);
@@ -52,8 +52,10 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
             const selected = found.selected || exactMatch(v.key, candidates);
             locations.set(v.key, { candidates, point: selected?.point });
         }
+        signal.throwIfAborted();
         Object.assign(v, locations.get(v.key));
     }
+    signal.throwIfAborted();
     progress('Wyznaczanie przejazdu…');
     const parts = segments(list);
     for (const points of parts) {

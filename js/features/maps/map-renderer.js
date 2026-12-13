@@ -10,7 +10,7 @@ if (!document.querySelector('#qe-leaflet-css')) {
     document.head.append(css);
 }
 
-export function renderMap(canvas, select, warn) {
+export function renderMap(canvas, select, warn, onTileLoading) {
     const map = L.map(canvas, { minZoom: 5, maxZoom: 19 }).setView([52, 19], 6);
     const overlay = L.layerGroup().addTo(map);
     const resize = () => map.invalidateSize({ pan: false });
@@ -19,15 +19,20 @@ export function renderMap(canvas, select, warn) {
     const credit = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Powered by <a href="https://www.geoapify.com/">Geoapify</a>';
     map.attributionControl.addAttribution(credit);
     let tiles, bounds;
+    let showLabels = false;
     const markers = new Map();
     function fit() {
-        if (bounds?.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16, animate: false });
+        if (bounds?.isValid()) {
+            const right = showLabels ? Math.min(150, Math.round(canvas.clientWidth / 3)) : 40;
+            map.fitBounds(bounds, { paddingTopLeft: [40, 40], paddingBottomRight: [right, 40], maxZoom: 16, animate: false });
+        }
     }
     function draw(list, lines, withTiles) {
         map.closePopup();
         overlay.clearLayers();
         markers.clear();
         bounds = L.latLngBounds([]);
+        showLabels = list.some(visit => visit.point && visit.facility);
         for (const { geometry } of lines) {
             const color = getComputedStyle(canvas).getPropertyValue('--primary-color').trim();
             const road = L.geoJSON(geometry, { style: { color, weight: 5, opacity: .94 } }).addTo(overlay);
@@ -44,19 +49,33 @@ export function renderMap(canvas, select, warn) {
         if (withTiles && endpoint && !tiles && groups.size) {
             tiles = L.tileLayer(endpoint + '/tile/{z}/{x}/{y}.png', {
                 maxZoom: 19, crossOrigin: 'anonymous', updateWhenIdle: true, keepBuffer: 1
-            }).on('tileerror', warn).addTo(map);
+            }).on({
+                loading: () => onTileLoading(true),
+                load: () => onTileLoading(false),
+                tileerror: warn
+            }).addTo(map);
         }
         for (const group of groups.values()) {
             const lab = group.some(v => v.lab);
             const numbers = group.map(v => v.number).join('·');
             const badge = document.createElement('span');
+            badge.className = 'qe-map-number';
             badge.textContent = numbers;
             const size = Math.max(34, numbers.length * 7 + 16);
             const icon = L.divIcon({ className: 'qe-map-pin' + (lab ? ' lab' : ''),
                 iconSize: [size, 34], html: badge });
-            const address = group[0].address || group[0].facility || 'Punkt';
+            const address = group[0].address || 'Brak adresu';
             const marker = L.marker(group[0].point, { icon, title: numbers + ' – ' + address })
                 .on('click', () => select(group[0], group)).addTo(overlay);
+            const names = [...new Set(group.map(v => v.facility).filter(Boolean))];
+            if (names.length) {
+                const name = document.createElement('span');
+                name.className = 'qe-map-facility';
+                name.style.insetInlineStart = (size / 2 + Math.max(12, numbers.length * 3.5 + 6)) + 'px';
+                name.textContent = names.join(' · ');
+                name.title = name.textContent;
+                marker.getElement().append(name);
+            }
             for (const v of group) markers.set(v, marker);
         }
     }

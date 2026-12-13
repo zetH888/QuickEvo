@@ -23,7 +23,7 @@ export async function readRoute(name) {
     if (!blob) throw Error('Brak pliku. Zsynchronizuj QuickEvo i odśwież listę.');
     let model;
     try {
-        const { parseTableModelFromSource } = await import('../js/core/excel-processor.js');
+        const { parseTableModelFromSource } = await import('../js/core/excel-processor.js?v=5');
         model = await parseTableModelFromSource(blob, name);
     } catch { throw Error('Nie udało się odczytać arkusza. Sprawdź połączenie i plik trasy.'); }
     if (model.headerMap?.ADRES == null || !model.rows.some(r => String(r.cells[model.headerMap.ADRES] ?? '').trim())) {

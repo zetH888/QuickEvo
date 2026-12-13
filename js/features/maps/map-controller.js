@@ -1,6 +1,6 @@
-import { visits, navigation } from './route-model.js';
-import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=3';
-import { renderMap } from './map-renderer.js?v=4';
+import { visits, navigation, filterVisits } from './route-model.js?v=5';
+import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=5';
+import { renderMap } from './map-renderer.js?v=5';
 
 function node(parent, tag, text = '', className = '') {
     const el = document.createElement(tag);
@@ -35,7 +35,7 @@ function addFilters(panel, { hasTime, hasLabs, onApply }) {
         return input;
     }
 
-    const timed = hasTime ? checkbox('Tylko z wpisaną godziną', true) : null;
+    const timed = hasTime ? checkbox('Tylko z poprawną godziną', true) : null;
     const addressed = checkbox('Tylko z wpisanym adresem', false);
     let kind;
     if (hasLabs) {
@@ -50,10 +50,7 @@ function addFilters(panel, { hasTime, hasLabs, onApply }) {
     apply.type = 'submit';
     form.onsubmit = event => {
         event.preventDefault();
-        onApply(visit => (!timed?.checked || Boolean(visit.time))
-            && (!addressed.checked || Boolean(visit.address))
-            && (kind?.value !== 'labs' || Boolean(visit.lab))
-            && (kind?.value !== 'other' || !visit.lab));
+        onApply({ timed: timed?.checked, addressed: addressed.checked, kind: kind?.value });
     };
 }
 
@@ -61,25 +58,49 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
     const allVisits = visits(model, (_, row) => rows.get(row)?.classList.contains('highlight-lab'));
     const hasTime = model.headerMap.GODZ != null;
-    let list = hasTime ? allVisits.filter(visit => visit.time) : allVisits;
-    addFilters(panel, { hasTime, hasLabs: allVisits.some(visit => visit.lab), onApply: predicate => {
-        const next = allVisits.filter(predicate);
-        if (next.length === list.length && next.every((visit, index) => visit === list[index])) return;
+    let { included: list, omitted } = filterVisits(allVisits, { timed: hasTime });
+    addFilters(panel, { hasTime, hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
+        const next = filterVisits(allVisits, options);
+        const same = next.included.length === list.length && next.included.every((visit, index) => visit === list[index]);
+        omitted = next.omitted;
+        showOmitted();
+        if (same) return;
         highlight(null);
-        list = next;
+        list = next.included;
         map.draw([], [], false);
         showItems();
         refresh();
     } });
+    if (!hasTime) node(panel, 'small', 'Brak rozpoznanej kolumny z godziną. Filtr godzin jest niedostępny.', 'qe-map-note');
     const status = node(panel, 'div');
     status.setAttribute('role', 'status');
-    const canvas = node(panel, 'div', '', 'qe-map-canvas');
+    const frame = node(panel, 'div', '', 'qe-map-frame');
+    const canvas = node(frame, 'div', '', 'qe-map-canvas');
+    const loading = node(frame, 'div', '', 'qe-map-loading');
+    loading.setAttribute('aria-hidden', 'true');
+    node(loading, 'span', '', 'qe-map-spinner');
+    const phase = node(loading, 'span');
     const warning = node(panel, 'div');
     const drawer = node(panel, 'details', '', 'qe-map-stops');
     const summary = node(drawer, 'summary');
     const items = node(drawer, 'div', '', 'qe-map-list');
+    const excluded = node(panel, 'details', '', 'qe-map-omitted');
+    const excludedSummary = node(excluded, 'summary');
+    const excludedList = node(excluded, 'ul');
     const tools = node(panel, 'div', '', 'qe-map-tools');
-    const map = renderMap(canvas, select, () => { warning.textContent = 'Nie udało się pobrać części podkładu mapy.'; });
+    let routeLoading = '', tilesLoading = false;
+    function updateLoading() {
+        const message = routeLoading || (tilesLoading ? 'Wczytywanie podkładu…' : '');
+        loading.hidden = !message;
+        phase.textContent = message;
+        frame.setAttribute('aria-busy', String(Boolean(message)));
+    }
+    const map = renderMap(canvas, select, () => {
+        warning.textContent = 'Nie udało się pobrać części podkładu mapy.';
+    }, busy => {
+        tilesLoading = busy;
+        updateLoading();
+    });
     const buttons = new Map();
     const lifetime = new AbortController();
     let job, active = list.find(v => v.row === selected);
@@ -113,6 +134,15 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
         if (v.point || v.address) link(content, 'Nawiguj ↗', [v]);
         map.focus(v, content);
     }
+    function showOmitted() {
+        excluded.hidden = !omitted.length;
+        excludedSummary.textContent = 'Pominięte punkty (' + omitted.length + ')';
+        excludedList.replaceChildren();
+        for (const { visit, reason } of omitted) {
+            node(excludedList, 'li', label(visit) + ' · ' + reason);
+        }
+    }
+
     function showItems() {
         items.replaceChildren();
         buttons.clear();
@@ -157,11 +187,20 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
         const signal = job.signal;
         tools.replaceChildren();
         if (!list.length) {
+            routeLoading = '';
+            updateLoading();
             status.textContent = 'Brak punktów spełniających filtry (' + countLabel() + ').';
             return;
         }
+        const progress = message => {
+            if (signal.aborted) return;
+            routeLoading = message;
+            status.textContent = message;
+            updateLoading();
+        };
+        progress('Ładowanie mapy…');
         try {
-            const result = await resolve(list, signal, message => { status.textContent = message; });
+            const result = await resolve(list, signal, progress);
             if (signal.aborted) return;
             const { complete, lines, failure } = result;
             warning.textContent = '';
@@ -173,13 +212,19 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + min + ' min jazdy';
             status.textContent = [list.length + ' ' + ({one:'wizyta', few:'wizyty'}[new Intl.PluralRules('pl').select(list.length)] || 'wizyt'), complete ? stats : 'Trasa niepełna',
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
-            if (list.length < allVisits.length) status.textContent += ' · Punkty ' + countLabel();
+            const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
+            status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
             drawer.open = missing > 0 || (mobile() && panel.parentElement.dataset.mapMode === 'split');
             controls(complete);
         } catch {
             if (signal.aborted) return;
             status.textContent = 'Błąd wyświetlania mapy. Tabela jest nadal dostępna.';
             controls(false);
+        } finally {
+            if (!signal.aborted) {
+                routeLoading = '';
+                updateLoading();
+            }
         }
     }
     body.addEventListener('click', e => {
@@ -187,6 +232,7 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
         const visit = list.find(v => rows.get(v.row) === e.target.closest('tr'));
         if (visit) select(visit);
     }, { signal: lifetime.signal });
+    showOmitted();
     showItems();
     refresh();
     return {
