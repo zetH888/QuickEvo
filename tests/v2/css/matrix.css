@@ -1,0 +1,272 @@
+.matrix-theme {
+    --primary-color: #00ff41;
+    --bg-color: #000000;
+    --text-color: #00ff41;
+    --card-bg: rgba(0, 0, 0, 0.86);
+    --border-color: #00ff41;
+    --highlight-color: rgba(0, 255, 65, 0.14);
+    --accent-color: #00ff41;
+    --secondary-text: rgba(0, 255, 65, 0.72);
+    --shadow: 0 0 18px rgba(0, 255, 65, 0.12);
+    --bg-gradient: none;
+    --card-gradient: linear-gradient(180deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.80) 100%);
+    --grid-border: rgba(0, 255, 65, 0.22);
+    --grid-row: rgba(0, 255, 65, 0.06);
+    --grid-col: rgba(0, 255, 65, 0.04);
+    --grid-row-col: rgba(0, 255, 65, 0.08);
+    --overlay-bg: rgba(0, 0, 0, 0.78);
+
+    --state-hover: rgba(0, 255, 65, 0.08);
+    --state-active: rgba(0, 255, 65, 0.14);
+    --state-error: #ff3b3b;
+    --state-success: #00ff41;
+    --state-warning: #ffd000;
+
+    --progress-track: rgba(0, 0, 0, 0.92);
+    --progress-track-border: rgba(0, 255, 65, 0.55);
+    --progress-fill-start: #00ff41;
+    --progress-fill-end: #00ff41;
+    --progress-glint: rgba(0, 255, 65, 0.35);
+    --qe-ghost-suffix-color: rgba(0, 255, 65, 0.44);
+
+    /* Soft Containers: wyniki wyszukiwania (sekcje/grupy/wiersze) */
+    --qe-soft-separator: rgba(0, 255, 65, 0.14);
+    --qe-soft-group-bg: rgba(0, 255, 65, 0.035);
+    --qe-soft-group-border: rgba(0, 255, 65, 0.16);
+    --qe-soft-group-shadow: 0 18px 48px rgba(0, 0, 0, 0.78);
+    --qe-soft-row-hover: rgba(0, 255, 65, 0.05);
+    --qe-soft-row-active: rgba(0, 255, 65, 0.07);
+
+    /* Badge LAB: obrys bez tła (dla spójności z dark/light) */
+    --qe-lab-badge-bg: transparent;
+    --qe-lab-badge-text: rgba(255, 255, 255, 0.92);
+    --qe-lab-badge-border: rgba(255, 255, 255, 0.32);
+
+    background: #000000 !important;
+    background-image: none !important;
+    color: #00ff41;
+    font-family: "Courier New", Courier, monospace;
+}
+
+.matrix-theme #search-input {
+    background: transparent !important;
+    border: 0 !important;
+    text-shadow: none !important;
+}
+
+
+.matrix-theme .search-input-wrap {
+    border: 1px solid #00ff41;
+}
+
+.matrix-theme ::selection {
+    background: rgba(0, 255, 65, 0.28);
+    color: #00ff41;
+}
+
+.matrix-theme a {
+    color: #00ff41;
+}
+
+.matrix-theme button,
+.matrix-theme input,
+.matrix-theme select,
+.matrix-theme textarea,
+.matrix-theme progress {
+    font-family: inherit !important;
+    border: 1px solid #00ff41 !important;
+    color: #00ff41 !important;
+    text-shadow: 0 0 2px #00ff41;
+}
+
+.matrix-theme input::placeholder,
+.matrix-theme textarea::placeholder {
+    color: rgba(0, 255, 65, 0.60);
+}
+
+.matrix-theme button,
+.matrix-theme input,
+.matrix-theme select,
+.matrix-theme textarea {
+    background: rgba(0, 0, 0, 0.72) !important;
+}
+
+.matrix-theme button,
+.matrix-theme input,
+.matrix-theme select,
+.matrix-theme textarea,
+.matrix-theme .result-group,
+.matrix-theme .result-row,
+.matrix-theme .table-container,
+.matrix-theme .preview-meta,
+.matrix-theme .btn-secondary {
+    transition: transform 300ms ease, background-color 300ms ease, border-color 300ms ease, color 300ms ease, box-shadow 300ms ease, text-shadow 300ms ease, filter 300ms ease;
+}
+
+.matrix-theme .matrix-rain-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.9;
+}
+
+.matrix-theme .app-header-logo,
+.matrix-theme #welcome-graphic {
+    position: relative;
+    filter: drop-shadow(0 0 10px rgba(0, 255, 65, 0.26));
+    animation: qeMatrixGlitch 3.6s infinite;
+}
+
+.matrix-theme .app-header-logo::after,
+.matrix-theme #welcome-graphic::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.18;
+    background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 255, 65, 0.0) 0px,
+        rgba(0, 255, 65, 0.0) 2px,
+        rgba(0, 255, 65, 0.18) 3px
+    );
+    mix-blend-mode: screen;
+    animation: qeMatrixScan 1.8s linear infinite;
+}
+
+.matrix-theme .app-header-logo:hover,
+.matrix-theme #welcome-graphic:hover {
+    filter: drop-shadow(0 0 14px rgba(0, 255, 65, 0.36)) brightness(1.05);
+}
+
+.matrix-theme #welcome-text,
+.matrix-theme #loading-status-text,
+.matrix-theme .loading-subtitle {
+    color: rgba(0, 255, 65, 0.82) !important;
+    text-shadow: 0 0 4px rgba(0, 255, 65, 0.35);
+    font-family: "Courier New", Courier, monospace;
+}
+
+.matrix-theme .loading-progress-bar {
+    border-color: rgba(0, 255, 65, 0.65) !important;
+}
+
+.matrix-theme .loading-progress-meta {
+    color: rgba(0, 255, 65, 0.72) !important;
+}
+
+.matrix-theme .highlight {
+    background-color: rgba(0, 255, 65, 0.22) !important;
+    box-shadow: inset 0 0 0 1px rgba(0, 255, 65, 0.26);
+}
+
+.matrix-theme .result-group {
+    position: relative;
+    overflow: hidden;
+    background: var(--qe-soft-group-bg) !important;
+    border-color: var(--qe-soft-group-border) !important;
+    box-shadow: var(--qe-soft-group-shadow) !important;
+}
+
+.matrix-theme .result-group::before {
+    /* Ujednolicenie: bez neonowych „scanlines” w wynikach */
+    content: none;
+}
+
+.matrix-theme .result-row:hover {
+    transform: none;
+    background-color: var(--qe-soft-row-hover) !important;
+    box-shadow: none !important;
+}
+
+.matrix-theme .result-row {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+.matrix-theme .result-row--phonepoint {
+    margin-left: 22px;
+    padding: 8px 12px;
+    padding-left: 28px;
+    font-weight: 400;
+    opacity: 0.76;
+    background: rgba(0, 0, 0, 0.50) !important;
+    border-color: rgba(0, 255, 65, 0.12) !important;
+}
+
+.matrix-theme .result-row--phonepoint .result-content {
+    font-size: 0.88rem;
+}
+
+.matrix-theme .result-row--phonepoint .result-time-icon {
+    transform: translateY(0.5px) scale(0.92);
+    opacity: 0.62;
+}
+
+.matrix-theme .result-route-name {
+    color: rgba(255, 255, 255, 0.92) !important;
+    text-shadow: none;
+}
+
+.matrix-theme .result-time-icon {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 2px rgba(0, 255, 65, 0.35));
+}
+
+.matrix-theme .icon,
+.matrix-theme button .icon {
+    fill: currentColor;
+}
+
+.matrix-theme .btn-secondary:hover,
+.matrix-theme .result-group:hover {
+    animation: qeMatrixFlicker 850ms linear both;
+}
+
+.matrix-theme .table-container,
+.matrix-theme .preview-meta {
+    box-shadow: 0 0 0 1px rgba(0, 255, 65, 0.16), 0 0 18px rgba(0, 255, 65, 0.08);
+}
+
+.matrix-theme .theme-switch-container {
+    position: relative;
+}
+
+/* Blokada przełącznika dark/light, gdy aktywny jest motyw MATRIX® (bez tooltipów/komunikatów). */
+.matrix-theme .theme-switch-container.matrix-theme-locked {
+    cursor: not-allowed;
+    opacity: 0.85;
+}
+
+.matrix-theme .theme-switch-container.matrix-theme-locked .switch,
+.matrix-theme .theme-switch-container.matrix-theme-locked .slider,
+.matrix-theme .theme-switch-container.matrix-theme-locked #theme-icon {
+    cursor: not-allowed !important;
+}
+
+@keyframes qeMatrixScan {
+    0% { transform: translateY(-10%); }
+    100% { transform: translateY(10%); }
+}
+
+@keyframes qeMatrixGlitch {
+    0% { transform: translate3d(0,0,0); }
+    92% { transform: translate3d(0,0,0); }
+    93% { transform: translate3d(1px,0,0) skewX(-1deg); }
+    94% { transform: translate3d(-1px,0,0) skewX(1deg); }
+    95% { transform: translate3d(0,0,0); }
+    100% { transform: translate3d(0,0,0); }
+}
+
+@keyframes qeMatrixFlicker {
+    0% { filter: brightness(1); }
+    10% { filter: brightness(1.12); }
+    16% { filter: brightness(0.96); }
+    28% { filter: brightness(1.18); }
+    36% { filter: brightness(1.02); }
+    52% { filter: brightness(1.16); }
+    66% { filter: brightness(0.98); }
+    100% { filter: brightness(1.06); }
+}
