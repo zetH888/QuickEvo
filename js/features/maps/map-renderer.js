@@ -49,10 +49,13 @@ export function renderMap(canvas, select, warn) {
         for (const group of groups.values()) {
             const lab = group.some(v => v.lab);
             const numbers = group.map(v => v.number).join('·');
+            const badge = document.createElement('span');
+            badge.textContent = numbers;
+            const size = Math.max(34, numbers.length * 7 + 16);
             const icon = L.divIcon({ className: 'qe-map-pin' + (lab ? ' lab' : ''),
-                iconSize: [Math.max(44, numbers.length * 8 + 14), 44],
-                html: (lab ? 'LAB<br>' : '') + numbers });
-            const marker = L.marker(group[0].point, { icon, title: 'Wizyty ' + numbers })
+                iconSize: [size, 34], html: badge });
+            const address = group[0].address || group[0].facility || 'Punkt';
+            const marker = L.marker(group[0].point, { icon, title: numbers + ' – ' + address })
                 .on('click', () => select(group[0], group)).addTo(overlay);
             for (const v of group) markers.set(v, marker);
         }
@@ -66,7 +69,7 @@ export function renderMap(canvas, select, warn) {
         map.closePopup();
         if (!v.point) return;
         map.setView(v.point, Math.max(14, map.getZoom()), { animate: false });
-        L.popup({ offset: [0, -20], maxWidth: 260 }).setLatLng(v.point).setContent(content).openOn(map);
+        L.popup({ offset: [0, -12], maxWidth: 260 }).setLatLng(v.point).setContent(content).openOn(map);
     }
     return { resize, draw, focus, fit, destroy() { observer.disconnect(); map.remove(); } };
 }

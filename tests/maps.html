@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuickEvo • test widoku mapy</title>
-<link rel="stylesheet" href="../css/style.css?maps=2">
+<link rel="stylesheet" href="../css/style.css?maps=3">
 <style>
 body {display:block;box-sizing:border-box;width:min(1440px,100%);margin:auto;padding:clamp(10px,2vw,28px)}
 h1 {font-size:1.35rem;margin:0 0 12px}
@@ -92,7 +92,7 @@ if (location.search === '?live') {
         try {
             const model = await getModel();
             if (id !== sequence) return;
-            const { mount } = await import('../js/features/maps/map-controller.js?v=3');
+            const { mount } = await import('../js/features/maps/map-controller.js?v=4');
             if (id !== sequence) return;
             form.open = false;
             label.textContent = name;
@@ -142,18 +142,18 @@ if (location.search === '?live') {
         parent.postMessage({ width: innerWidth, mapsTest }, location.origin);
     };
     try {
-        const { mount } = await import('../js/features/maps/map-controller.js?v=3');
+        const { mount } = await import('../js/features/maps/map-controller.js?v=4');
         const root = document.createElement('div');
         root.id = 'preview-container';
         root.dataset.mapMode = 'split';
         root.innerHTML = '<div class="table-container"><table id="preview-table"><tbody></tbody></table></div><section class="qe-map-panel"></section>';
         document.body.append(root);
         const body = root.querySelector('tbody'), panel = root.querySelector('section');
-        const model = {headerMap:{ ADRES:0, GODZ:1 }, rows:['A','B','C','A'].map((name,i) => {
+        const model = {headerMap:{ ADRES:0, GODZ:1 }, rows:['A','B','C','A','D'].map((name,i) => {
             const row = body.insertRow();
             if (name === 'A') row.className = 'highlight-lab';
             row.insertCell().textContent = name;
-            return { originalRowIndex: i, cells:[name, (12+i) + ':00'] };
+            return { originalRowIndex: i, cells:[name, i === 4 ? '–' : (12+i) + ':00'] };
         })};
         const { initPicker, renderRows } = await import('./route-picker.js');
         const fixture = document.createElement('section');
@@ -173,7 +173,7 @@ if (location.search === '?live') {
             rows:[{originalRowIndex:4,cells:['A','12:00','Dzika Laboratorium']}]});
         if (!sample.querySelector('.highlight-lab') || !sample.textContent.includes('12:00')) throw Error('godzina lub LAB');
         const instance = mount({ panel, body, model }, async list => {
-            for (const v of list) v.point = [52, {A:20,B:21,C:22}[v.address]];
+            for (const v of list) v.point = [52, {A:20,B:21,C:22,D:23}[v.address]];
             return {complete:true,lines:[]};
         });
         await new Promise(resolve => setTimeout(resolve, 300));
@@ -191,11 +191,29 @@ if (location.search === '?live') {
             check(body.rows[1].classList.contains('map-active'), 'tabela → marker');
         } else {
             check(!body.offsetWidth, 'mobilna tabela');
-            root.querySelector('details').open = true;
+            root.querySelector('.qe-map-stops').open = true;
             root.querySelectorAll('.qe-map-list button')[2].click();
             check(body.rows[2].classList.contains('map-active'), 'lista → marker');
         }
         check(panel.clientWidth <= innerWidth && panel.clientWidth > 0, 'szerokość');
+        const badge = root.querySelector('.qe-map-pin > span');
+        check(badge.getBoundingClientRect().height <= 23, 'rozmiar numeru');
+        check(!root.querySelector('[title="5 – D"]'), 'pomijanie punktu bez godziny');
+        const filterForm = root.querySelector('.qe-map-filter-fields');
+        const [timed, addressed] = filterForm.querySelectorAll('input');
+        timed.checked = false;
+        filterForm.requestSubmit();
+        await Promise.resolve();
+        check(root.querySelector('[title="5 – D"]'), 'przywrócenie punktu bez godziny');
+        filterForm.querySelector('select').value = 'labs';
+        filterForm.requestSubmit();
+        await Promise.resolve();
+        check(root.querySelectorAll('.qe-map-pin').length === 1, 'filtrowanie laboratoriów');
+        filterForm.querySelector('select').value = 'other';
+        addressed.checked = true;
+        filterForm.requestSubmit();
+        await Promise.resolve();
+        check(root.querySelectorAll('.qe-map-pin').length === 3, 'filtrowanie pozostałych placówek');
         instance.destroy();
         check(!root.querySelector('.leaflet-pane'), 'sprzątanie');
         report('OK');

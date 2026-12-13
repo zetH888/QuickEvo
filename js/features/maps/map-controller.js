@@ -1,6 +1,6 @@
 import { visits, navigation } from './route-model.js';
 import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=3';
-import { renderMap } from './map-renderer.js';
+import { renderMap } from './map-renderer.js?v=4';
 
 function node(parent, tag, text = '', className = '') {
     const el = document.createElement(tag);
@@ -22,15 +22,61 @@ function link(parent, text, list) {
     a.rel = 'noopener noreferrer';
 }
 
+function addFilters(panel, { hasTime, hasLabs, onApply }) {
+    const details = node(panel, 'details', '', 'qe-map-filters');
+    node(details, 'summary', 'Filtry punktów');
+    const form = node(details, 'form', '', 'qe-map-filter-fields');
+    function checkbox(text, checked) {
+        const label = node(form, 'label');
+        const input = node(label, 'input');
+        input.type = 'checkbox';
+        input.checked = checked;
+        label.append(text);
+        return input;
+    }
+
+    const timed = hasTime ? checkbox('Tylko z wpisaną godziną', true) : null;
+    const addressed = checkbox('Tylko z wpisanym adresem', false);
+    let kind;
+    if (hasLabs) {
+        const label = node(form, 'label', 'Placówki ');
+        kind = node(label, 'select');
+        kind.add(new Option('Wszystkie', 'all'));
+        kind.add(new Option('Tylko laboratoria', 'labs'));
+        kind.add(new Option('Bez laboratoriów', 'other'));
+    }
+
+    const apply = node(form, 'button', 'Zastosuj');
+    apply.type = 'submit';
+    form.onsubmit = event => {
+        event.preventDefault();
+        onApply(visit => (!timed?.checked || Boolean(visit.time))
+            && (!addressed.checked || Boolean(visit.address))
+            && (kind?.value !== 'labs' || Boolean(visit.lab))
+            && (kind?.value !== 'other' || !visit.lab));
+    };
+}
+
 export function mount({ panel, body, model, selected }, resolve = resolveRoute) {
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
-    const list = visits(model, (_, row) => rows.get(row)?.classList.contains('highlight-lab'));
+    const allVisits = visits(model, (_, row) => rows.get(row)?.classList.contains('highlight-lab'));
+    const hasTime = model.headerMap.GODZ != null;
+    let list = hasTime ? allVisits.filter(visit => visit.time) : allVisits;
+    addFilters(panel, { hasTime, hasLabs: allVisits.some(visit => visit.lab), onApply: predicate => {
+        const next = allVisits.filter(predicate);
+        if (next.length === list.length && next.every((visit, index) => visit === list[index])) return;
+        highlight(null);
+        list = next;
+        map.draw([], [], false);
+        showItems();
+        refresh();
+    } });
     const status = node(panel, 'div');
     status.setAttribute('role', 'status');
     const canvas = node(panel, 'div', '', 'qe-map-canvas');
     const warning = node(panel, 'div');
-    const drawer = node(panel, 'details');
-    node(drawer, 'summary', 'Punkty (' + list.length + ')');
+    const drawer = node(panel, 'details', '', 'qe-map-stops');
+    const summary = node(drawer, 'summary');
     const items = node(drawer, 'div', '', 'qe-map-list');
     const tools = node(panel, 'div', '', 'qe-map-tools');
     const map = renderMap(canvas, select, () => { warning.textContent = 'Nie udało się pobrać części podkładu mapy.'; });
@@ -38,7 +84,9 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
     const lifetime = new AbortController();
     let job, active = list.find(v => v.row === selected);
     const mobile = () => matchMedia('(max-width:900px)').matches;
-    const label = v => [v.number + '.', v.time, v.lab ? 'LAB' : '', v.facility, v.address || 'Brak adresu'].filter(Boolean).join(' ');
+    const label = v => v.number + ' – ' + (v.address || 'Brak adresu');
+    const visitDetails = v => [v.time, v.lab ? 'LAB' : '', v.facility].filter(Boolean).join(' · ');
+    const countLabel = () => list.length + ' z ' + allVisits.length;
     function highlight(v) {
         active = v;
         for (const item of list) {
@@ -59,15 +107,24 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             for (const visit of group) button(content, visit.number + ' · ' + (visit.time || '–'), () => select(visit, group));
         }
         node(content, 'strong', label(v));
+        const details = visitDetails(v);
+        if (details) node(content, 'div', details);
         if (v.notes) node(content, 'div', v.notes);
         if (v.point || v.address) link(content, 'Nawiguj ↗', [v]);
         map.focus(v, content);
     }
     function showItems() {
         items.replaceChildren();
+        buttons.clear();
+        drawer.hidden = !list.length;
+        summary.textContent = 'Punkty (' + countLabel() + ')';
         for (const v of list) {
             const item = node(items, 'div');
-            buttons.set(v, button(item, label(v) + (v.point ? '' : ' · do sprawdzenia'), () => select(v)));
+            const entry = button(item, '', () => select(v));
+            node(entry, 'span', label(v));
+            const details = [visitDetails(v), v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
+            if (details) node(entry, 'small', details);
+            buttons.set(v, entry);
             if (!v.point) {
                 for (const c of v.candidates || []) {
                     button(item, 'Wybierz · ' + c.label, async () => {
@@ -89,7 +146,7 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             // Mobile Google Maps URLs allow three intermediate waypoints.
             for (let i = 0; i < Math.max(1, list.length - 1); i += 4) {
                 const part = list.slice(i, i + 5);
-                link(tools, list.length <= 5 ? (complete ? 'Nawiguj ↗' : 'Sprawdź adresy w Google Maps ↗') : 'Nawiguj ' + (i + 1) + '–' + part.at(-1).number + ' ↗', part);
+                link(tools, list.length <= 5 ? (complete ? 'Nawiguj ↗' : 'Sprawdź adresy w Google Maps ↗') : 'Nawiguj ' + part[0].number + '–' + part.at(-1).number + ' ↗', part);
             }
         }
     }
@@ -99,10 +156,15 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
         job = new AbortController();
         const signal = job.signal;
         tools.replaceChildren();
+        if (!list.length) {
+            status.textContent = 'Brak punktów spełniających filtry (' + countLabel() + ').';
+            return;
+        }
         try {
             const result = await resolve(list, signal, message => { status.textContent = message; });
             if (signal.aborted) return;
             const { complete, lines, failure } = result;
+            warning.textContent = '';
             showItems();
             map.draw(list, lines, resolve === resolveRoute);
             const km = lines.reduce((s, l) => s + l.distance, 0) / 1000;
@@ -111,6 +173,7 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + min + ' min jazdy';
             status.textContent = [list.length + ' ' + ({one:'wizyta', few:'wizyty'}[new Intl.PluralRules('pl').select(list.length)] || 'wizyt'), complete ? stats : 'Trasa niepełna',
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
+            if (list.length < allVisits.length) status.textContent += ' · Punkty ' + countLabel();
             drawer.open = missing > 0 || (mobile() && panel.parentElement.dataset.mapMode === 'split');
             controls(complete);
         } catch {

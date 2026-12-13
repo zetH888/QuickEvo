@@ -236,7 +236,7 @@ function attachMaps(view, body, model, selected) {
         if (pending) return;
         pending = true;
         panel.textContent = 'Ładowanie mapy…';
-        import('../../features/maps/map-controller.js?v=3').then(({ mount }) => {
+        import('../../features/maps/map-controller.js?v=4').then(({ mount }) => {
             pending = false;
             if (disposed || root.dataset.mapMode === 'table') return;
             panel.replaceChildren();
