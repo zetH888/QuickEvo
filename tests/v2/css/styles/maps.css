@@ -4,7 +4,7 @@
     font:inherit; font-size:.9rem; color:var(--text-color); background:var(--card-bg);
     border:1px solid var(--border-color); border-radius:10px; text-decoration:none;
 }
-.qe-map-tabs button[aria-pressed=true], .qe-map-panel button[aria-current=true],
+.qe-map-tabs button[aria-pressed=true], .qe-map-panel button:is([aria-current=true],[aria-pressed=true]),
 .qe-map-panel button:hover { color:var(--primary-color); border-color:currentColor; background:var(--highlight-color) }
 .qe-map-panel { min-width:0; overflow-wrap:anywhere; position:relative }
 [data-map-mode=table] .qe-map-panel, [data-map-mode=map] > .table-container { display:none }
@@ -88,3 +88,12 @@
     .qe-map-panel .qe-map-stops[open] .qe-map-list { max-height:29dvh }
     .qe-map-tools { font-size:.85rem }
 }
+
+.qe-map-road { stroke:var(--primary-color) }
+:is(.dark-theme,.matrix-theme) .qe-map-canvas .leaflet-tile {
+    filter:invert(1) hue-rotate(180deg) saturate(.72) brightness(.87);
+}
+:is(.dark-theme,.matrix-theme) .qe-map-panel .leaflet-control-attribution {
+    background:var(--bg-color); color:var(--secondary-text);
+}
+:is(.dark-theme,.matrix-theme) .qe-map-panel .leaflet-control-attribution a { color:var(--primary-color) }

@@ -21,7 +21,7 @@ async function post(path, data, signal) {
     return res.json();
 }
 
-export async function resolveRoute(list, signal, progress, read = cache, call = post) {
+export async function resolveRoute(list, signal, progress, { groups = [{ visits: list }], read = cache, call = post } = {}) {
     const locations = new Map();
     const lines = [];
     let failure = '';
@@ -57,10 +57,13 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
     }
     signal.throwIfAborted();
     progress('Wyznaczanie przejazdu…');
-    const parts = segments(list);
-    for (const points of parts) {
-        const line = await lookup('/route', { points }, 'route:' + JSON.stringify(points), 86400000 * 7);
-        if (line.geometry) lines.push(line);
+    let expectedLines = 0;
+    for (const { stage, visits } of groups) {
+        for (const points of segments(visits)) {
+            expectedLines++;
+            const line = await lookup('/route', { points }, 'route:' + JSON.stringify(points), 86400000 * 7);
+            if (line.geometry) lines.push({ ...line, stage });
+        }
     }
-    return { lines, failure, complete: list.every(v => v.point) && lines.length === parts.length };
+    return { lines, failure, complete: list.every(v => v.point) && lines.length === expectedLines };
 }

@@ -82,9 +82,8 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         bounds = L.latLngBounds([]);
 
         for (const { geometry } of lines) {
-            const color = getComputedStyle(canvas).getPropertyValue('--primary-color').trim();
             L.geoJSON(geometry, { interactive:false, style:{ color:'#102136', weight:8, opacity:.55 } }).addTo(overlay);
-            const road = L.geoJSON(geometry, { interactive:false, style: { color, weight: 5, opacity: .94 } }).addTo(overlay);
+            const road = L.geoJSON(geometry, { interactive:false, style: { className: 'qe-map-road', weight: 5, opacity: .94 } }).addTo(overlay);
             bounds.extend(road.getBounds());
         }
         const groups = new Map();
@@ -115,7 +114,7 @@ export function renderMap(canvas, select, warn, onTileLoading) {
                 iconSize: [Math.max(44,size), 44], html: badge });
             const address = group[0].address || 'Brak adresu';
             const marker = L.marker(group[0].point, { icon, title: numbers + ' – ' + address })
-                .on('click', () => select(group[0], group)).addTo(overlay);
+                .on('click', () => select(group[0])).addTo(overlay);
             const names = [...new Set(group.map(v => v.facility).filter(Boolean))];
             if (names.length) {
                 const name = document.createElement('span');

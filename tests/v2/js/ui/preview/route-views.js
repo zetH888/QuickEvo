@@ -197,7 +197,7 @@ export function attachViews(view, body, model, selected) {
         pending = true;
         panel.textContent = 'Ładowanie mapy…';
         try {
-            const module = await import('../../features/maps/map-controller.js?v=address-' + (++attempts));
+            const module = await import('../../features/maps/map-controller.js?v=map-laps-' + (++attempts));
             if (disposed || !['map','split'].includes(mode)) return;
             panel.replaceChildren();
             current = module.mount({ panel, body, model, selected, onSelect:select, updateSummary });

@@ -1,7 +1,7 @@
 import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=8';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
-import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=7';
-import { renderMap } from './map-renderer.js?v=6';
+import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=map-laps';
+import { renderMap } from './map-renderer.js?v=map-laps';
 
 const labTokens = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
 
@@ -62,6 +62,12 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
     const allVisits = visits(model, facility => getLabLabel(facility, labTokens));
     const stages = routeStages(allVisits);
+    const titles = { approach: 'Dojazd', transfer: 'Przejazd między kółkami', onward: 'Dalsza trasa', whole: 'Cała trasa' };
+    let lap = 0;
+    for (const stage of stages) {
+        stage.title = stage.kind === 'lap' ? 'Kółko ' + ++lap + ' · ' + stage.visits[0].lab : titles[stage.kind];
+        if (stage.kind === 'transfer' && lap === 0) stage.title = 'Dojazd do kółka';
+    }
     const hasTime = model.headerMap.GODZ != null;
     const timed = filterVisits(allVisits, { timed:true });
     const timedOnly = hasTime && timed.included.length > 0 && !timed.omitted.some(o => o.visit.row === selected);
@@ -136,7 +142,10 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     const next = button(rail, '›', () => step(1));
     next.setAttribute('aria-label', 'Następny punkt');
     function step(delta) {
-        const visit = list[list.indexOf(active) + delta];
+        const index = list.indexOf(active);
+        const visit = index < 0 && delta > 0
+            ? groups.find(({ stage }) => stage === activeStage)?.visits[0] ?? list[0]
+            : list[index + delta];
         if (visit) select(visit);
     }
     function syncRail() {
@@ -144,13 +153,15 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         prev.disabled = i <= 0;
         next.disabled = i >= list.length - 1;
         handles.replaceChildren();
-        node(handles, 'strong', i < 0 ? 'Punkty · ' + list.length :
+        const visibleCount = groups.find(({ stage }) => stage === activeStage)?.visits.length ?? list.length;
+        node(handles, 'strong', i < 0 ? 'Punkty · ' + visibleCount :
             '#' + active.number + '  ·  ' + (active.time || 'Na telefon'));
-        node(handles, 'small', i < 0 ? 'Lista i filtry' : active.lab || active.facility || active.address || 'Brak adresu');
+        node(handles, 'small', i < 0 ? activeStage?.title || 'Lista i filtry' :
+            [activeStage?.title, active.lab || active.facility || active.address || 'Brak adresu'].filter(Boolean).join(' · '));
     }
     handles.className = 'map-grip';
     swipe(handles,true);
-    const fitButton = button(frame,'⛶', () => map.fit());
+    const fitButton = button(frame, '⛶', showFullRoute);
     const names = button(frame, 'Aa', () => {
         const visible = names.getAttribute('aria-pressed') !== 'true';
         names.setAttribute('aria-pressed', String(visible));
@@ -258,6 +269,31 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     const lifetime = new AbortController();
     let focusOnShow = false;
     let job, active = list.find(v => v.row === selected);
+    let groups = [], activeStage, routeLines = [];
+    function stageFor(visit) {
+        if (!list.includes(visit)) return;
+        // A shared lab stays in the current stage until a point beyond it is selected.
+        if (activeStage?.visits.includes(visit)) return activeStage;
+        return groups.find(({ stage, visits }) => stage.kind !== 'whole' && visits.includes(visit))?.stage;
+    }
+    function drawRoute() {
+        const group = groups.find(({ stage }) => stage === activeStage);
+        map.draw(group?.visits ?? list, group ? routeLines.filter(line => line.stage === activeStage) : routeLines, resolve === resolveRoute);
+    }
+    function setStage(stage) {
+        if (activeStage === stage) return;
+        activeStage = stage;
+        drawRoute();
+        syncRail();
+        for (const choice of navigationStages.querySelectorAll('.qe-map-stage-choice')) {
+            choice.setAttribute('aria-pressed', String(stages[Number(choice.dataset.stage)] === stage));
+        }
+    }
+    function showFullRoute() {
+        setStage(undefined);
+        map.fit();
+    }
+
     navigationStages.before(drawer);
     const label = v => v.number + ' – ' + (v.address || 'Brak adresu');
     const visitDetails = v => [v.time, v.lab ? 'LAB' : '', v.facility].filter(Boolean).join(' · ');
@@ -271,7 +307,8 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             buttons.get(item)?.setAttribute('aria-current', String(item === v));
         }
     }
-    function select(v, group = list.filter(item => item === v || v.point && String(item.point) === String(v.point))) {
+    function select(v) {
+        setStage(stageFor(v));
         highlight(v);
         onSelect?.(v.row);
         const row = rows.get(v.row);
@@ -284,10 +321,12 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         if (!v.point) openList(v);
         if (v.point && expanded) setSheet(false);
         const content = document.createElement('div');
+        const visible = groups.find(({ stage }) => stage === activeStage)?.visits ?? list;
+        const group = visible.filter(item => item === v || v.point && String(item.point) === String(v.point));
         if (group.length > 1) {
             const times = node(content, 'div', '', 'popup-times');
             for (const visit of group) {
-                const b = button(times, visit.number + ' · ' + (visit.time || 'Tel.'), () => select(visit, group));
+                const b = button(times, visit.number + ' · ' + (visit.time || 'Tel.'), () => select(visit));
                 b.setAttribute('aria-current', String(visit === v));
             }
         }
@@ -346,22 +385,29 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     }
     function controls(complete) {
         tools.replaceChildren();
-        button(tools, 'Pokaż całą trasę', map.fit);
+        button(tools, 'Pokaż całą trasę', showFullRoute);
         if (!complete) button(tools, 'Ponów', refresh);
         navigationStages.replaceChildren();
         const shown = new Set(list);
-        const labels = { approach: 'Dojazd', transfer: 'Przejazd między kółkami', onward: 'Dalsza trasa', whole: 'Cała trasa' };
-        let lap = 0;
-        for (const stage of stages) {
+        for (const { stage } of groups) {
             const start = stage.visits[0], end = stage.visits.at(-1);
-            let title = labels[stage.kind];
-            if (stage.kind === 'lap') title = 'Kółko ' + ++lap + ' · ' + start.lab;
-            if (stage.kind === 'transfer' && lap === 0) title = 'Dojazd do kółka';
-            if (!stage.visits.some(v => shown.has(v))) continue;
+            const { title } = stage;
             const stops = stage.visits.filter(v => shown.has(v) || (stage.kind !== 'whole' &&
                 (v === start || v === end) && v.lab));
             const group = node(navigationStages, 'div', '', 'qe-map-stage');
             node(group, 'strong', title);
+            if (stage.kind !== 'whole') {
+                const choice = button(group, 'Pokaż na mapie', () => {
+                    if (stage !== activeStage && !stage.visits.includes(active)) highlight(null);
+                    setStage(stage);
+                    map.fit();
+                    if (expanded) setSheet(false);
+                });
+                choice.className = 'qe-map-stage-choice';
+                choice.dataset.stage = stages.indexOf(stage);
+                choice.setAttribute('aria-label', 'Pokaż na mapie · ' + title);
+                choice.setAttribute('aria-pressed', String(stage === activeStage));
+            }
             const missing = stops.filter(v => !v.point && !v.address);
             if (missing.length) {
                 node(group, 'small', 'Brak adresu · ' + missing.map(v => v.facility || 'punkt ' + v.number).join(', '));
@@ -381,6 +427,12 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         job?.abort();
         job = new AbortController();
         const signal = job.signal;
+        const shown = new Set(list);
+        groups = stages.map(stage => ({ stage, visits: stage.visits.filter(v => shown.has(v)) }))
+            .filter(group => group.visits.length);
+        if (!groups.some(({ stage }) => stage === activeStage)) activeStage = undefined;
+        routeLines = [];
+        syncRail();
         tools.replaceChildren();
         empty.hidden = true;
         notice.textContent = '';
@@ -401,7 +453,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             // Show resolved pins while waiting for the road geometry.
             if (!previewed && message.startsWith('Wyznaczanie') && list.some(v => v.point)) {
                 previewed = true;
-                map.draw(list, [], resolve === resolveRoute);
+                drawRoute();
                 showItems();
             }
             routeLoading = message;
@@ -410,11 +462,11 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         };
         progress('Ładowanie mapy…');
         try {
-            const result = await resolve(list, signal, progress);
+            const { complete, lines, failure } = await resolve(list, signal, progress, { groups });
             if (signal.aborted) return;
-            const { complete, lines, failure } = result;
+            routeLines = lines;
             showItems();
-            map.draw(list, lines, resolve === resolveRoute);
+            drawRoute();
             const km = lines.reduce((s, l) => s + l.distance, 0) / 1000;
             const min = Math.round(lines.reduce((s, l) => s + l.time, 0) / 60);
             const missing = list.filter(v => !v.point).length;

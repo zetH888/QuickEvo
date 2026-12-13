@@ -1,4 +1,4 @@
-import { attachViews } from './route-views.js?v=address';
+import { attachViews } from './route-views.js?v=map-laps';
 import { normalizeText } from '../../core/utils.js';
 
 export function createPreviewController(cfg) {
