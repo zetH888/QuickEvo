@@ -13,10 +13,7 @@ const docsDbConfig = {
     dbName: DOCS_DB_NAME,
     dbVersion: DOCS_DB_VERSION,
     storeName: DOCS_DB_STORE,
-    openTimeoutMs: DOCS_DB_OPEN_TIMEOUT_MS,
-    onBlocked: () => {
-        try { globalThis.alert?.('Zamknij inne karty z tą aplikacją.'); } catch { }
-    }
+    openTimeoutMs: DOCS_DB_OPEN_TIMEOUT_MS
 };
 
 /**
@@ -24,29 +21,52 @@ const docsDbConfig = {
  */
 export function openDocsDb() {
     if (docsDbPromise) return docsDbPromise;
-    docsDbPromise = new Promise((resolve, reject) => {
-        try {
-            const req = indexedDB.open(docsDbConfig.dbName, docsDbConfig.dbVersion);
-            const timeout = globalThis.setTimeout?.(() => {
-                docsDbPromise = null;
-                reject(new Error('Timeout otwierania IndexedDB'));
-            }, docsDbConfig.openTimeoutMs) ?? 0;
-            req.onblocked = () => { try { docsDbConfig.onBlocked?.(); } catch { } };
-            req.onupgradeneeded = () => {
-                if (!req.result.objectStoreNames.contains('maps')) req.result.createObjectStore('maps');
-                if (!req.result.objectStoreNames.contains(docsDbConfig.storeName)) {
-                    req.result.createObjectStore(docsDbConfig.storeName, { keyPath: 'name' });
-                }
+    const pending = new Promise((resolve, reject) => {
+        const req = indexedDB.open(docsDbConfig.dbName, docsDbConfig.dbVersion);
+        let expired = false;
+        let upgradeBlocked = false;
+        const timeout = setTimeout(() => {
+            expired = true;
+            const message = upgradeBlocked
+                ? 'Inna karta blokuje aktualizację bazy QuickEvo. Zamknij pozostałe karty QuickEvo i ponów.'
+                : 'Baza QuickEvo nie odpowiedziała w ciągu 6 sekund. Ponów próbę.';
+            reject(new Error(message));
+        }, docsDbConfig.openTimeoutMs);
+        req.onblocked = () => { upgradeBlocked = true; };
+        req.onupgradeneeded = () => {
+            if (expired) {
+                req.transaction.abort();
+                return;
+            }
+            if (!req.result.objectStoreNames.contains('maps')) req.result.createObjectStore('maps');
+            if (!req.result.objectStoreNames.contains(docsDbConfig.storeName)) {
+                req.result.createObjectStore(docsDbConfig.storeName, { keyPath: 'name' });
+            }
+        };
+        req.onsuccess = () => {
+            clearTimeout(timeout);
+            const db = req.result;
+            if (expired) {
+                db.close();
+                return;
+            }
+            const forget = () => {
+                if (docsDbPromise === pending) docsDbPromise = null;
             };
-            req.onsuccess = () => {
-                globalThis.clearTimeout?.(timeout);
-                req.result.onversionchange = () => { req.result.close(); docsDbPromise = null; };
-                resolve(req.result);
-            };
-            req.onerror = () => { try { globalThis.clearTimeout?.(timeout); } catch { } docsDbPromise = null; reject(req.error); };
-        } catch (err) { reject(err); }
+            db.onversionchange = () => { db.close(); forget(); };
+            db.onclose = forget;
+            resolve(db);
+        };
+        req.onerror = () => {
+            clearTimeout(timeout);
+            reject(req.error);
+        };
     });
-    return docsDbPromise;
+    docsDbPromise = pending;
+    pending.catch(() => {
+        if (docsDbPromise === pending) docsDbPromise = null;
+    });
+    return pending;
 }
 
 /**

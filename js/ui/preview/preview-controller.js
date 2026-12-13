@@ -216,9 +216,11 @@ function attachMaps(view, body, model, selected) {
     });
     observer.observe(view, { attributes: true, attributeFilter: ['class'] });
     function dispose() {
+        if (disposed) return;
         disposed = true;
         observer.disconnect();
         current?.destroy();
+        current = null;
         delete root.dataset.mapMode;
         tabs.remove();
         panel.remove();
@@ -236,14 +238,20 @@ function attachMaps(view, body, model, selected) {
         if (pending) return;
         pending = true;
         panel.textContent = 'Ładowanie mapy…';
-        import('../../features/maps/map-controller.js?v=5').then(({ mount }) => {
+        import('../../features/maps/map-controller.js?v=6').then(({ mount }) => {
             pending = false;
             if (disposed || root.dataset.mapMode === 'table') return;
             panel.replaceChildren();
             current = mount({ panel, body, model, selected });
         }).catch(() => {
             pending = false;
-            panel.textContent = 'Nie udało się załadować mapy. Naciśnij Mapa, aby ponowić.';
+            if (disposed || root.dataset.mapMode === 'table') return;
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn-secondary';
+            retry.textContent = 'Ponów ładowanie mapy';
+            retry.onclick = () => switchMode(mode);
+            panel.replaceChildren('Nie udało się załadować mapy. ', retry);
         });
     }
     for (const [mode, label] of [['table', 'Tabela'], ['map', 'Mapa'], ['split', 'Widok dzielony']]) {

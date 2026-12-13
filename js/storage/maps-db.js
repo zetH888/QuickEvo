@@ -1,4 +1,4 @@
-import { openDocsDb } from './docs-db.js';
+import { openDocsDb } from './docs-db.js?v=6';
 
 // Cache failures must never block the file preview.
 export async function cache(key, value) {

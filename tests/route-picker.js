@@ -1,5 +1,5 @@
 import { visits } from '../js/features/maps/route-model.js';
-import { docsListFiles, docsGetBlob, docsGetFileRecord } from '../js/storage/docs-db.js';
+import { docsListFiles, docsGetBlob, docsGetFileRecord } from '../js/storage/docs-db.js?v=6';
 import { createScheduleService } from '../js/services/schedule-service.js';
 import { fuzzyNormalizeText } from '../js/core/utils.js';
 import { getLabLabel } from '../js/core/search-engine.js';
@@ -79,11 +79,9 @@ export function initPicker(container, open, list = docsListFiles) {
             if (id !== version) return;
             files = result;
             populate();
-        } catch {
+        } catch (error) {
             if (id !== version) return;
-            files = [];
-            populate();
-            info.textContent = 'Nie udało się odczytać bazy QuickEvo. Sprawdź dostęp przeglądarki do IndexedDB.';
+            info.textContent = error?.message || 'Nie udało się odczytać bazy QuickEvo. Odśwież listę.';
         } finally { if (id === version) reload.disabled = false; }
     }
     filter.oninput = populate;

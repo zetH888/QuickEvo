@@ -1,5 +1,5 @@
 import { visits, navigation, filterVisits } from './route-model.js?v=5';
-import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=5';
+import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=6';
 import { renderMap } from './map-renderer.js?v=5';
 
 function node(parent, tag, text = '', className = '') {
@@ -88,7 +88,8 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
     const excludedSummary = node(excluded, 'summary');
     const excludedList = node(excluded, 'ul');
     const tools = node(panel, 'div', '', 'qe-map-tools');
-    let routeLoading = '', tilesLoading = false;
+    let routeLoading = '', tilesLoading = false, tileDeadline;
+    const tileWarning = 'Podkład mapy wczytuje się zbyt długo. Punkty i przebieg są dostępne, gdy trasa jest gotowa.';
     function updateLoading() {
         const message = routeLoading || (tilesLoading ? 'Wczytywanie podkładu…' : '');
         loading.hidden = !message;
@@ -98,7 +99,16 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
     const map = renderMap(canvas, select, () => {
         warning.textContent = 'Nie udało się pobrać części podkładu mapy.';
     }, busy => {
+        clearTimeout(tileDeadline);
         tilesLoading = busy;
+        if (!busy && warning.textContent === tileWarning) warning.textContent = '';
+        if (busy) {
+            tileDeadline = setTimeout(() => {
+                tilesLoading = false;
+                warning.textContent = tileWarning;
+                updateLoading();
+            }, 12000);
+        }
         updateLoading();
     });
     const buttons = new Map();
@@ -241,6 +251,8 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             map.resize();
         },
         destroy() {
+            if (lifetime.signal.aborted) return;
+            clearTimeout(tileDeadline);
             lifetime.abort();
             job?.abort();
             highlight(null);

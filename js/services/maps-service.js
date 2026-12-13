@@ -1,5 +1,5 @@
 import { endpoint } from '../config/maps.js';
-import { cache } from '../storage/maps-db.js';
+import { cache } from '../storage/maps-db.js?v=6';
 import { exactMatch, segments } from '../features/maps/route-model.js?v=5';
 
 const version = 'geoapify:drive:v1:';

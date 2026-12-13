@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuickEvo • test widoku mapy</title>
-<link rel="stylesheet" href="../css/style.css?maps=5">
+<link rel="stylesheet" href="../css/style.css?maps=6">
 <style>
 body {display:block;box-sizing:border-box;width:min(1440px,100%);margin:auto;padding:clamp(10px,2vw,28px)}
 h1 {font-size:1.35rem;margin:0 0 12px}
@@ -24,6 +24,8 @@ iframe {margin:14px 0}
 a {color:var(--primary-color)}
 #preview-table td {white-space:normal;overflow-wrap:anywhere}
 #route-label {font-size:1.04rem;display:block;margin:10px 0}
+.route-retry {min-height:44px;margin-bottom:12px}
+.route-retry[hidden] {display:none}
 @media(max-width:850px){.route-tools {grid-template-columns:repeat(2,minmax(0,1fr))}.route-tools :is(input,select){grid-column:1/-1}}
 </style>
 <h1><span>QuickEvo</span> · Test widoku mapy</h1>
@@ -81,30 +83,46 @@ if (location.search === '?live') {
     const label = document.createElement('strong');
     label.id = 'route-label';
     label.setAttribute('role','status');
-    document.body.append(picker, form, label, root);
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn-secondary route-retry';
+    retry.textContent = 'Ponów wczytywanie trasy';
+    retry.hidden = true;
+    document.body.append(picker, form, label, retry, root);
     let instance, sequence = 0;
     async function draw(name, getModel) {
         const id = ++sequence;
-        instance?.destroy();
-        instance = null;
-        root.replaceChildren();
+        retry.hidden = true;
+        retry.onclick = () => draw(name, getModel);
         label.textContent = 'Wczytywanie · ' + name;
+        let timer;
         try {
-            const model = await getModel();
+            const [{ mount }, model] = await Promise.race([
+                Promise.all([import('../js/features/maps/map-controller.js?v=6'), getModel()]),
+                new Promise((_, reject) => {
+                    timer = setTimeout(() => reject(Error('Nie udało się wczytać trasy w ciągu 15 sekund.')), 15000);
+                })
+            ]);
             if (id !== sequence) return;
-            const { mount } = await import('../js/features/maps/map-controller.js?v=5');
-            if (id !== sequence) return;
+            const next = document.createElement('div');
+            next.innerHTML = '<div class="table-container"><table id="preview-table"><tbody></tbody></table></div><section class="qe-map-panel"></section>';
+            const body = next.querySelector('tbody'), panel = next.querySelector('section');
+            renderRows(body, model);
+            instance?.destroy();
+            instance = null;
+            root.replaceChildren(...next.children);
+            instance = mount({ panel, body, model });
             form.open = false;
             label.textContent = name;
-            root.innerHTML = '<div class="table-container"><table id="preview-table"><tbody></tbody></table></div><section class="qe-map-panel"></section>';
-            const body = root.querySelector('tbody'), panel = root.querySelector('section');
-            renderRows(body, model);
-            instance = mount({ panel, body, model });
-        } catch (e) {
-            if (id === sequence) label.textContent = 'Błąd · ' + e.message;
+        } catch (error) {
+            if (id !== sequence) return;
+            label.textContent = 'Nie udało się wczytać · ' + name + ' · ' + (error?.message || 'Spróbuj ponownie.');
+            retry.hidden = false;
+        } finally {
+            clearTimeout(timer);
         }
     }
-    const { initPicker, readRoute, renderRows } = await import('./route-picker.js?v=5');
+    const { initPicker, readRoute, renderRows } = await import('./route-picker.js?v=6');
     initPicker(picker, name => draw(name, () => readRoute(name)));
     run.onclick = () => {
         const addresses = input.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -133,7 +151,7 @@ if (location.search === '?live') {
         f.style.cssText = 'display:block;border:0;flex:none;max-width:none;width:' + width + 'px';
         f.width = width;
         f.height = 820;
-        f.src = '?width=' + width + '&maps=5';
+        f.src = '?width=' + width + '&maps=6';
         document.body.append(f);
     }
 } else {
@@ -142,7 +160,7 @@ if (location.search === '?live') {
         parent.postMessage({ width: innerWidth, mapsTest }, location.origin);
     };
     try {
-        const { mount } = await import('../js/features/maps/map-controller.js?v=5');
+        const { mount } = await import('../js/features/maps/map-controller.js?v=6');
         const root = document.createElement('div');
         root.id = 'preview-container';
         root.dataset.mapMode = 'split';
@@ -155,7 +173,7 @@ if (location.search === '?live') {
             row.insertCell().textContent = name;
             return { originalRowIndex: i, cells:[name, i === 4 ? '–' : (12+i) + ':00', name === 'A' ? 'Laboratorium' : 'Placówka ' + name] };
         })};
-        const { initPicker, renderRows } = await import('./route-picker.js?v=5');
+        const { initPicker, renderRows } = await import('./route-picker.js?v=6');
         const fixture = document.createElement('section');
         let opened;
         await initPicker(fixture, name => { opened = name; }, async () => [
