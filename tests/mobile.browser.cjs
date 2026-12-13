@@ -34,6 +34,7 @@ async function mock(page) {
             const keys = ['ROUTES_FOLDER_ID', 'DRIVE_SCHEDULE_FOLDER_ID', 'DRIVE_DRIVER_CONTACTS_FILE_ID','DRIVE_DRIVER_REGISTRATIONS_FILE_ID'];
             return r.fulfill({ body:keys.map(key => "const " + key + " = 'test-" + key + "';").join('\n') });
         }
+        if (address.pathname.endsWith('/leaflet.css')) await new Promise(resolve => setTimeout(resolve, 95));
         if (address.href.startsWith(url)) {
             const local = decodeURIComponent(address.pathname.slice(new URL(url).pathname.length)) || 'index.html';
             const resolved = path.resolve(baseDir,local);
@@ -245,8 +246,18 @@ async function main() {
                         buttons.every(el=>el.offsetHeight>=44 && el.offsetWidth>=44),
                         box('.toolbar').right<=innerWidth,box('.primary-nav').bottom<=innerHeight+1];
                 });
+                const stop = $('.highlighted-row .stop-card');
+                assert.ok(await stop.isVisible());
+                assert.ok(await $('.stop-list').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+                if (width === 360 || width === 1280) await snapshot(page,theme+'-stops'+width);
+                if (width === 360) {
+                    await stop.locator('summary').click();
+                    assert.match(await stop.locator('dl').innerText(),/Druga/);
+                    await stop.locator('summary').click();
+                }
                 assert.deepEqual(dimensions,[width<=980?56:68,true,true,true,true],theme+' '+width+' '+dimensions);
-                await $('.qe-map-tabs [value=map]').click();
+                if (width === 360) await stop.locator('.stop-pin').click();
+                else await $('.qe-map-tabs [value=map]').click();
                 await $('.map-notice').filter({hasText:'Trasa niepełna'}).waitFor();
                 await size(page,width,height,theme);
                 if (width===360) {

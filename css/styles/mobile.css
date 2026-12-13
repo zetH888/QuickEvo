@@ -220,3 +220,80 @@ body.light-theme #preview-table th { color:white }
     #search-view :is(#search-input,.qe-ghost) { padding-left:12px; padding-right:123px }
 }
 
+
+/* Route stops keep the original tr anchors for search, split view and map. */
+#file-preview-view .stop-list {
+    margin:6px 0 16px; border:0; background:none; box-shadow:none; border-radius:0;
+}
+.stop-list #preview-table, .stop-list #table-body { display:block; min-width:0; border:0 }
+.stop-list #preview-table thead, .stop-list #table-body td:not(.stop-card),
+.stop-list #table-body .stop-card::after, .stop-card summary::-webkit-details-marker { display:none }
+.stop-list #table-body tr {
+    display:block; border:1px solid var(--border-color); margin:0 0 8px; border-radius:16px;
+    background:var(--card-bg); --ink:var(--primary-color);
+}
+.stop-list #table-body tr.highlight-lab {
+    --ink:var(--state-success);
+    border-color:color-mix(in srgb,var(--ink) 36%,var(--border-color));
+    background:color-mix(in srgb,var(--ink) 4%,var(--card-bg));
+}
+body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
+.stop-list #table-body .highlight-lab:has(+.highlight-lab) {
+    border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:0; border-bottom:0;
+}
+.stop-list #table-body .highlight-lab + .highlight-lab {
+    border-top-left-radius:0; border-top-right-radius:0; border-top-color:var(--border-color);
+}
+.stop-list #table-body tr:is(.highlighted-row,.map-active) {
+    background:var(--highlight-color); box-shadow:inset 4px 0 var(--primary-color),inset 0 0 0 1px var(--primary-color);
+}
+.stop-list #table-body td.stop-card {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;
+    white-space:normal; overflow-wrap:anywhere; color:var(--text-color); background:none; border:0;
+    padding:0; line-height:1.35; font-weight:400; box-shadow:none; text-align:left; animation:none;
+}
+.stop-list #table-body td.stop-info { display:block; padding:12px; color:var(--secondary-text); white-space:pre-line }
+.stop-card summary {
+    display:grid; grid-template-columns:66px minmax(0,1fr) 12px; gap:9px; align-items:center;
+    padding:13px 3px 13px 6px; list-style:none; cursor:pointer; min-height:74px; box-sizing:border-box;
+}
+.stop-card summary::after {
+    content:""; width:6px; height:6px; border:solid var(--secondary-text); border-width:0 1.6px 1.6px 0;
+    transform:rotate(45deg); margin-top:-3px;
+}
+.stop-card [open] summary::after { transform:rotate(225deg); margin-top:4px }
+.stop-clock {
+    display:grid; gap:4px; justify-items:center; font-variant-numeric:tabular-nums;
+    color:var(--primary-color); border-right:1px solid var(--border-color); padding-right:5px;
+}
+.stop-clock strong { font-size:1.1rem; letter-spacing:-.03em }
+.stop-clock small { display:flex; align-items:center; gap:5px; font-size:.72rem; color:var(--secondary-text); font-weight:650 }
+.stop-clock small::before {
+    content:""; width:7px; height:7px; border:2px solid var(--ink); border-radius:50%; box-sizing:border-box;
+}
+.highlight-lab .stop-clock small::before { border-radius:1px; transform:rotate(45deg); background:var(--ink) }
+.stop-copy { display:grid; gap:3px; font-size:.84rem; color:var(--secondary-text) }
+.stop-copy strong { font-size:.96rem; color:var(--text-color); letter-spacing:-.01em }
+.highlight-lab .stop-copy strong { color:var(--ink); letter-spacing:.025em; font-size:.88rem }
+.stop-copy small { color:var(--text-color); font-size:.8rem; white-space:pre-line; padding-left:7px; border-left:2px solid var(--state-warning) }
+.stop-card button.stop-pin {
+    align-self:start; margin:15px 3px 0 0; width:44px; height:44px; border-radius:13px; padding:0;
+    display:grid; place-items:center; background:none; color:var(--primary-color); border:none; cursor:pointer;
+}
+.stop-pin svg { width:21px; height:21px }
+.stop-card button.stop-pin:hover { background:var(--highlight-color) }
+.stop-card :is(summary,button):focus-visible { outline:2px solid var(--primary-color); outline-offset:-3px; border-radius:12px }
+.stop-card dl {
+    display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:8px;
+    border-top:1px solid var(--border-color); margin:0 12px 0 14px; padding:12px 0; font-size:.84rem;
+}
+.stop-card:has(.stop-pin) dl { margin-right:-36px }
+.stop-card dt { color:var(--secondary-text) }
+.stop-card dd { margin:0; white-space:pre-line }
+.stop-list { container-type:inline-size }
+@container (min-width:680px) {
+    .stop-card summary { grid-template-columns:112px minmax(0,1fr) 20px; gap:18px }
+    .stop-clock { display:flex; align-items:center; justify-content:space-evenly; flex-direction:row-reverse }
+    .stop-copy { grid-template-columns:1fr 1.25fr 1fr; gap:16px; align-items:center }
+    .stop-card dl { margin-left:136px; grid-template-columns:170px minmax(0,1fr) }
+}
