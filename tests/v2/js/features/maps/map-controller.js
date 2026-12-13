@@ -1,7 +1,7 @@
 import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=7';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=6';
-import { renderMap } from './map-renderer.js?v=5';
+import { renderMap } from './map-renderer.js?v=6';
 
 const labTokens = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
 
@@ -63,7 +63,8 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     const allVisits = visits(model, facility => getLabLabel(facility, labTokens));
     const stages = routeStages(allVisits);
     const hasTime = model.headerMap.GODZ != null;
-    const timedOnly = hasTime && !filterVisits(allVisits, { timed:true }).omitted.some(o => o.visit.row === selected);
+    const timed = filterVisits(allVisits, { timed:true });
+    const timedOnly = hasTime && timed.included.length > 0 && !timed.omitted.some(o => o.visit.row === selected);
     let { included: list, omitted } = filterVisits(allVisits, { timed: timedOnly });
     const sheet = node(panel, 'section', '', 'map-sheet');
     sheet.setAttribute('aria-label', 'Punkty, kółka i filtry');
@@ -74,7 +75,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         expanded = open;
         sheet.classList.toggle('is-open',open);
         updateSummary?.(brief,open);
-        if (open) handle.focus({ preventScroll:true });
+        if (open) { sheet.scrollTop = 0; handle.focus({ preventScroll:true }); }
         else if (sheet.contains(document.activeElement)) panel.parentElement?.querySelector('.full-summary')?.focus();
     }
     function announce(text) {
@@ -128,15 +129,55 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         if (panel.parentElement.dataset.mapMode === 'map') setSheet(true);
         drawer.scrollIntoView({ block:'nearest' });
     });
-    const handles = button(frame, '⌃  Punkty', () => setSheet(true));
+    const rail = node(frame, 'div', '', 'visit-rail');
+    const prev = button(rail, '‹', () => step(-1));
+    prev.setAttribute('aria-label', 'Poprzedni punkt');
+    const handles = button(rail, 'Punkty', () => openList(active));
+    const next = button(rail, '›', () => step(1));
+    next.setAttribute('aria-label', 'Następny punkt');
+    function step(delta) {
+        const visit = list[list.indexOf(active) + delta];
+        if (visit) select(visit);
+    }
+    function syncRail() {
+        const i = list.indexOf(active);
+        prev.disabled = i <= 0;
+        next.disabled = i >= list.length - 1;
+        handles.replaceChildren();
+        node(handles, 'strong', i < 0 ? 'Punkty · ' + list.length :
+            '#' + active.number + '  ·  ' + (active.time || 'Na telefon'));
+        node(handles, 'small', i < 0 ? 'Lista i filtry' : active.lab || active.facility || active.address || 'Brak adresu');
+    }
     handles.className = 'map-grip';
     swipe(handles,true);
     const fitButton = button(frame,'⛶', () => map.fit());
+    const names = button(frame, 'Aa', () => {
+        const visible = names.getAttribute('aria-pressed') !== 'true';
+        names.setAttribute('aria-pressed', String(visible));
+        canvas.classList.toggle('hide-names', !visible);
+    });
+    names.className = 'map-names';
+    names.title = 'Nazwy placówek';
+    names.setAttribute('aria-label', names.title);
+    names.setAttribute('aria-pressed', 'true');
     fitButton.className = 'map-fit';
     fitButton.setAttribute('aria-label','Pokaż całą trasę');
     const retry = button(frame,'Ponów', () => { retry.hidden = true; map.reloadTiles(); refresh(); });
     retry.className = 'map-retry';
     retry.hidden = true;
+    const reveal = button(frame, 'Pokaż punkt', () => {
+        if (!active || list.includes(active)) return;
+        const included = new Set([...list, active]);
+        list = allVisits.filter(v => included.has(v));
+        omitted = omitted.filter(o => o.visit !== active);
+        reveal.hidden = true;
+        updateRowFocus();
+        showOmitted();
+        showItems();
+        refresh();
+    });
+    reveal.hidden = true;
+    reveal.className = 'map-reveal';
     const notice = node(frame, 'div', '', 'map-notice');
     notice.setAttribute('role','status');
     const tools = node(sheet, 'div', '', 'qe-map-tools');
@@ -144,6 +185,43 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     navigationStages.setAttribute('aria-label', 'Etapy nawigacji');
     const drawer = node(sheet, 'details', '', 'qe-map-stops');
     const summary = node(drawer, 'summary');
+    const filters = node(drawer, 'div', '', 'point-filter');
+    const query = node(filters, 'input');
+    query.type = 'search';
+    query.placeholder = 'Placówka, adres, godzina';
+    query.setAttribute('aria-label', 'Szukaj na liście punktów');
+    const missingOnly = button(filters, 'Braki', () => {
+        missingOnly.setAttribute('aria-pressed', String(missingOnly.getAttribute('aria-pressed') !== 'true'));
+        filterList();
+    });
+    missingOnly.setAttribute('aria-pressed', 'false');
+    missingOnly.setAttribute('aria-label', 'Tylko bez lokalizacji');
+    query.oninput = filterList;
+    const none = node(drawer, 'p', 'Brak pasujących punktów', 'v2-caption');
+    function filterList() {
+        const fold = s => s.toLowerCase().replaceAll('ł','l').normalize('NFD').replace(/\p{M}/gu,'');
+        const needle = fold(query.value.trim());
+        let visible = 0;
+        for (const [v, b] of buttons) {
+            const hide = (missingOnly.getAttribute('aria-pressed') === 'true' && !!v.point) ||
+                !fold([v.number,v.time,v.lab,v.facility,v.address].join(' ')).includes(needle);
+            b.parentElement.hidden = hide;
+            if (!hide) visible++;
+        }
+        none.hidden = visible > 0;
+    }
+    function openList(v) {
+        drawer.open = true;
+        if (panel.parentElement.dataset.mapMode === 'map') setSheet(true);
+        const entry = buttons.get(v);
+        if (entry?.parentElement.hidden) {
+            query.value = '';
+            missingOnly.setAttribute('aria-pressed','false');
+            filterList();
+        }
+        if (expanded) sheet.scrollTop = drawer.offsetTop - handle.offsetHeight;
+        if (entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
+    }
     const items = node(drawer, 'div', '', 'qe-map-list');
     const excluded = node(sheet, 'details', '', 'qe-map-omitted');
     const excludedSummary = node(excluded, 'summary');
@@ -180,11 +258,14 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     const lifetime = new AbortController();
     let focusOnShow = false;
     let job, active = list.find(v => v.row === selected);
+    navigationStages.before(drawer);
     const label = v => v.number + ' – ' + (v.address || 'Brak adresu');
     const visitDetails = v => [v.time, v.lab ? 'LAB' : '', v.facility].filter(Boolean).join(' · ');
     const countLabel = () => list.length + ' z ' + allVisits.length;
     function highlight(v) {
         active = v;
+        reveal.hidden = !v || list.includes(v);
+        syncRail();
         for (const item of list) {
             rows.get(item.row)?.classList.toggle('map-active', item === v);
             buttons.get(item)?.setAttribute('aria-current', String(item === v));
@@ -200,11 +281,15 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         }
         const entry = buttons.get(v);
         if (drawer.open && entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
-        if (!v.point) drawer.open = true;
+        if (!v.point) openList(v);
         if (v.point && expanded) setSheet(false);
         const content = document.createElement('div');
         if (group.length > 1) {
-            for (const visit of group) button(content, visit.number + ' · ' + (visit.time || '–'), () => select(visit, group));
+            const times = node(content, 'div', '', 'popup-times');
+            for (const visit of group) {
+                const b = button(times, visit.number + ' · ' + (visit.time || 'Tel.'), () => select(visit, group));
+                b.setAttribute('aria-current', String(visit === v));
+            }
         }
         node(content, 'strong', label(v));
         const details = visitDetails(v);
@@ -212,6 +297,8 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         if (v.notes) node(content, 'div', v.notes);
         if (v.point || v.address) link(content, 'Nawiguj ↗', [v]);
         map.focus(v, content);
+        const times = content.querySelector('.popup-times');
+        if (times) times.scrollLeft = times.querySelector('[aria-current=true]').offsetLeft - times.clientWidth / 3;
     }
     function showOmitted() {
         excluded.hidden = !omitted.length;
@@ -231,8 +318,11 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         for (const v of list) {
             const item = node(items, 'div');
             const entry = button(item, '', () => select(v));
+            node(entry, 'strong', v.time || 'Tel.');
             node(entry, 'span', label(v));
-            const details = [visitDetails(v), v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
+            entry.classList.toggle('is-lab', !!v.lab);
+            entry.classList.toggle('is-missing', !v.point);
+            const details = [v.lab || v.facility, v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
             if (details) node(entry, 'small', details);
             buttons.set(v, entry);
             if (!v.point) {
@@ -246,6 +336,8 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
                 if (v.address) link(item, 'Sprawdź adres ↗', [v]);
             }
         }
+        filterList();
+        syncRail();
         if (active) highlight(active);
         items.scrollTop = scroll;
     }
@@ -300,8 +392,15 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             status.textContent = 'Brak punktów spełniających filtry (' + countLabel() + ').';
             return;
         }
+        let previewed = false;
         const progress = message => {
             if (signal.aborted) return;
+            // Show resolved pins while waiting for the road geometry.
+            if (!previewed && message.startsWith('Wyznaczanie') && list.some(v => v.point)) {
+                previewed = true;
+                map.draw(list, [], resolve === resolveRoute);
+                showItems();
+            }
             routeLoading = message;
             status.textContent = message;
             updateLoading();
@@ -322,15 +421,16 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
             status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
             announce('Punkty · ' + list.length);
-            retry.hidden = complete;
+            retry.hidden = complete || (!failure && missing > 0 && list.every(v => v.point || !v.address));
             empty.hidden = missing !== list.length;
             if (!complete) notice.textContent = 'Trasa niepełna' + (missing ? ' · Bez lokalizacji: ' + missing : '');
             if (active?.point && list.includes(active) && !expanded) {
                 if (panel.offsetWidth) select(active);
                 else focusOnShow = true;
             }
+            else if (active && list.includes(active) && !active.point && !expanded && panel.offsetWidth) openList(active);
             else if (active && !list.includes(active)) notice.textContent += ' · Wizyta poza filtrem';
-            controls(complete);
+            controls(retry.hidden);
         } catch {
             if (signal.aborted) return;
             status.textContent = 'Błąd wyświetlania mapy. Tabela jest nadal dostępna.';
@@ -372,7 +472,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             setSheet(false);
             updateRowFocus();
             map.resize();
-            if (focusOnShow && active?.point && list.includes(active)) select(active);
+            if (focusOnShow && active && list.includes(active)) select(active);
             focusOnShow = false;
         },
         toggleSheet() { setSheet(!expanded); },
@@ -387,7 +487,8 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             }
             else {
                 highlight(visit);
-                notice.textContent = 'Wybrana wizyta poza filtrem';
+                notice.textContent = 'Punkt ' + visit.number + ' poza filtrem';
+                map.fit();
             }
         },
         destroy() {

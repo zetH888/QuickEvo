@@ -20,9 +20,9 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         // Pan immediately: the popup was laid out for the previous orientation.
         const rect = box.getBoundingClientRect();
         const frame = canvas.getBoundingClientRect();
-        const top = frame.height > 420 ? 110 : 8;
+        const top = frame.height > 420 ? 76 : 8;
         const x = rect.left + rect.width / 2 - frame.left - frame.width / 2;
-        const y = rect.top - frame.top - Math.max(top, (frame.height - rect.height - 44) / 2);
+        const y = rect.top - frame.top - Math.max(top, (frame.height - rect.height - 82) / 2);
         if (Math.abs(x) > 1 || Math.abs(y) > 1) map.panBy([x,y], { animate:false });
     }
     const resize = () => {
@@ -39,23 +39,52 @@ export function renderMap(canvas, select, warn, onTileLoading) {
     const credit = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Powered by <a href="https://www.geoapify.com/">Geoapify</a>';
     map.attributionControl.addAttribution(credit);
     let tiles, bounds;
-    let showLabels = false;
+    
     const markers = new Map();
     function fit() {
         if (bounds?.isValid()) {
-            const right = showLabels ? Math.min(150, Math.round(canvas.clientWidth / 3)) : 40;
-            map.fitBounds(bounds, { paddingTopLeft: [40, 40], paddingBottomRight: [right, 40], maxZoom: 16, animate: false });
+            const right = 54;
+            const tall = canvas.clientHeight > 420;
+            map.fitBounds(bounds, { paddingTopLeft: [54, tall ? 94 : 48], paddingBottomRight: [right, tall ? 112 : 80], maxZoom: 16, animate: false });
         }
     }
+    // Keep every pin. Move labels to a free side or reveal them at a closer zoom.
+    let pendingFrame;
+    function arrange() {
+        cancelAnimationFrame(pendingFrame);
+        pendingFrame = requestAnimationFrame(() => {
+            const frame = canvas.getBoundingClientRect();
+            const pins = [...new Set(markers.values())].map(m => m.getElement()).filter(Boolean);
+            const used = pins.map(p => p.firstChild.getBoundingClientRect());
+            const labels = pins.map(pin => pin.querySelector('.qe-map-facility')).filter(Boolean);
+            for (const label of labels) label.classList.remove('name-left');
+            const boxes = labels.map(label => label.getBoundingClientRect());
+            const free = r => r.left >= frame.left + 3 && r.right <= frame.right - 3 &&
+                !used.some(b => r.left < b.right + 2 && r.right > b.left - 2 && r.top < b.bottom + 2 && r.bottom > b.top - 2);
+            labels.forEach((label,i) => {
+                let box = boxes[i];
+                if (!free(box)) {
+                    const x = label.parentElement.getBoundingClientRect();
+                    box = {left:x.left+x.right-box.right, right:x.left+x.right-box.left, top:box.top, bottom:box.bottom};
+                    label.classList.add('name-left');
+                }
+                const visible = free(box);
+                label.classList.toggle('name-crowded', !visible);
+                if (visible) used.push(box);
+            });
+        });
+    }
+    map.on('moveend zoomend resize', arrange);
     function draw(list, lines, withTiles) {
         map.closePopup();
         overlay.clearLayers();
         markers.clear();
         bounds = L.latLngBounds([]);
-        showLabels = list.some(visit => visit.point && visit.facility);
+
         for (const { geometry } of lines) {
             const color = getComputedStyle(canvas).getPropertyValue('--primary-color').trim();
-            const road = L.geoJSON(geometry, { style: { color, weight: 5, opacity: .94 } }).addTo(overlay);
+            L.geoJSON(geometry, { interactive:false, style:{ color:'#102136', weight:8, opacity:.55 } }).addTo(overlay);
+            const road = L.geoJSON(geometry, { interactive:false, style: { color, weight: 5, opacity: .94 } }).addTo(overlay);
             bounds.extend(road.getBounds());
         }
         const groups = new Map();
@@ -80,8 +109,8 @@ export function renderMap(canvas, select, warn, onTileLoading) {
             const numbers = group.map(v => v.number).join('·');
             const badge = document.createElement('span');
             badge.className = 'qe-map-number';
-            badge.textContent = numbers;
-            const size = Math.max(34, numbers.length * 7 + 16);
+            badge.textContent = numbers.length > 10 ? group[0].number + ' +' + (group.length - 1) : numbers;
+            const size = Math.max(34, badge.textContent.length * 7 + 16);
             const icon = L.divIcon({ className: 'qe-map-pin' + (lab ? ' lab' : ''),
                 iconSize: [Math.max(44,size), 44], html: badge });
             const address = group[0].address || 'Brak adresu';
@@ -91,13 +120,14 @@ export function renderMap(canvas, select, warn, onTileLoading) {
             if (names.length) {
                 const name = document.createElement('span');
                 name.className = 'qe-map-facility';
-                name.style.insetInlineStart = (size / 2 + Math.max(12, numbers.length * 3.5 + 6)) + 'px';
+                name.style.setProperty('--pin-gap', Math.max(14, badge.textContent.length * 3.5 + 9) + 'px');
                 name.textContent = names.join(' · ');
                 name.title = name.textContent;
                 marker.getElement().append(name);
             }
             for (const v of group) markers.set(v, marker);
         }
+        arrange();
     }
     function focus(v, content) {
         if (!canvas.clientWidth || !canvas.clientHeight) return;
@@ -112,5 +142,5 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         popup = L.popup({ offset:[0,-12], maxWidth:260, autoPan:false }).setLatLng(v.point).setContent(content).openOn(map);
         positionPopup();
     }
-    return { resize, draw, focus, fit() { map.closePopup(); fit(); }, reloadTiles: () => tiles?.redraw(), destroy() { stylesheet?.removeEventListener("load", resize); observer.disconnect(); map.remove(); } };
+    return { resize, draw, focus, fit() { map.closePopup(); fit(); }, reloadTiles: () => tiles?.redraw(), destroy() { stylesheet?.removeEventListener("load", resize); observer.disconnect(); map.off('moveend zoomend resize', arrange); cancelAnimationFrame(pendingFrame); map.remove(); } };
 }
