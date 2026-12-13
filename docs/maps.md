@@ -62,6 +62,16 @@ Podkład osm-bright-smooth i usługi Geoapify. Zachowaj widoczne odnośniki
 [Geoapify](https://www.geoapify.com/) i [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 Leaflet 1.9.4 jest dołączony z licencją BSD-2-Clause w vendor/leaflet.
 
+## Wybór trasy w panelu testowym
+
+Otwórz [panel](https://zeth888.github.io/QuickEvo/tests/maps.html?live) w tym samym profilu
+przeglądarki, w którym wykonano synchronizację w QuickEvo. Wybierz plik z listy albo
+zawęź wyniki kodem lub fragmentem nazwy. Kliknij **Pokaż na mapie**. Panel odczyta
+pierwszy arkusz wybranej trasy i wykorzysta godziny, nazwy, adresy i uwagi.
+Lista odświeża się po powrocie do karty. Możesz też kliknąć **Odśwież listę**.
+Filtrowanie nie pobiera plików z Dysku ani nie uruchamia geokodowania.
+Ręczne wpisywanie adresów i diagnostyka są dostępne w rozwijanej sekcji.
+
 ## Testy
 
 - Node 24, z katalogu głównego uruchom `node --test tests/maps.test.mjs`.

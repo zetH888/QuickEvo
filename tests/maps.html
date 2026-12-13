@@ -16,11 +16,22 @@ textarea {box-sizing:border-box;display:block;width:100%;padding:12px;margin:12p
 body > details button {min-height:44px;margin:4px 8px 0 0}
 body > details button:first-of-type {border:1px solid var(--primary-color);color:var(--primary-color)}
 iframe {margin:14px 0}
+#picker {margin-bottom:14px}
+.route-tools {display:grid;grid-template-columns:minmax(8rem,1fr) minmax(12rem,3fr) auto auto;gap:8px}
+.route-tools :is(input,select,button) {min-height:44px;min-width:0;width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--border-color);border-radius:10px;padding:8px 12px;color:var(--text-color);background:var(--bg-color)}
+.route-tools button:first-of-type:not(:disabled) {background:var(--primary-color);color:var(--bg-color);font-weight:bold}
+.route-tools button:disabled {opacity:.55;cursor:default}
+a {color:var(--primary-color)}
+#preview-table td {white-space:normal;overflow-wrap:anywhere}
+#route-label {font-size:1.04rem;display:block;margin:10px 0}
+@media(max-width:850px){.route-tools {grid-template-columns:repeat(2,minmax(0,1fr))}.route-tools :is(input,select){grid-column:1/-1}}
 </style>
 <h1><span>QuickEvo</span> · Test widoku mapy</h1>
 <p>Fikcyjne dane, bez połączenia z Geoapify i bez zapisu do bazy.</p>
 <output>Uruchamianie…</output>
+<script src="../js/config/route-codes.js"></script>
 <script type="module">
+
 const output = document.querySelector('output');
 if (location.search === '?live') {
     document.querySelector('p').textContent = 'Test połączenia z Geoapify. Wpisz po jednym publicznym adresie na wiersz. Po uruchomieniu adresy i współrzędne trafią do Workera oraz Geoapify. Wyniki zostaną zapisane w lokalnym cache QuickEvo.';
@@ -57,37 +68,59 @@ if (location.search === '?live') {
         finally { diagnostic.disabled = false; }
     };
     const form = document.createElement('details');
-    form.open = true;
+    form.open = false;
     const summary = document.createElement('summary');
-    summary.textContent = 'Adresy trasy';
+    summary.textContent = 'Wpisz adresy ręcznie lub sprawdź połączenie';
     form.append(summary, document.querySelector('p'), input, run, diagnostic, output);
     const root = document.createElement('div');
     root.id = 'preview-container';
     root.dataset.mapMode = 'split';
-    document.body.append(form, root);
-    let instance;
-    run.onclick = async () => {
+    const picker = document.createElement('section');
+    picker.id = 'picker';
+    picker.setAttribute('aria-label', 'Trasy z QuickEvo');
+    const label = document.createElement('strong');
+    label.id = 'route-label';
+    label.setAttribute('role','status');
+    document.body.append(picker, form, label, root);
+    let instance, sequence = 0;
+    async function draw(name, getModel) {
+        const id = ++sequence;
+        instance?.destroy();
+        instance = null;
+        root.replaceChildren();
+        label.textContent = 'Wczytywanie · ' + name;
+        try {
+            const model = await getModel();
+            if (id !== sequence) return;
+            const { mount } = await import('../js/features/maps/map-controller.js?v=3');
+            if (id !== sequence) return;
+            form.open = false;
+            label.textContent = name;
+            root.innerHTML = '<div class="table-container"><table id="preview-table"><tbody></tbody></table></div><section class="qe-map-panel"></section>';
+            const body = root.querySelector('tbody'), panel = root.querySelector('section');
+            renderRows(body, model);
+            instance = mount({ panel, body, model });
+        } catch (e) {
+            if (id === sequence) label.textContent = 'Błąd · ' + e.message;
+        }
+    }
+    const { initPicker, readRoute, renderRows } = await import('./route-picker.js');
+    initPicker(picker, name => draw(name, () => readRoute(name)));
+    run.onclick = () => {
         const addresses = input.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
         if (!addresses.length || addresses.length > 40) {
             output.textContent = 'Podaj od 1 do 40 adresów.';
             return;
         }
         output.textContent = '';
-        const { mount } = await import('../js/features/maps/map-controller.js?v=3');
-        form.open = false;
-        summary.textContent = 'Edytuj adresy trasy';
-        instance?.destroy();
-        root.innerHTML = '<div class="table-container"><table id="preview-table"><tbody></tbody></table></div><section class="qe-map-panel"></section>';
-        const body = root.querySelector('tbody'), panel = root.querySelector('section');
-        const model = {headerMap:{ ADRES:0 }, rows: addresses.map((address, i) => {
-            const row = body.insertRow();
-            row.insertCell().textContent = String(i + 1);
-            row.insertCell().textContent = address;
-            return { originalRowIndex: i, cells:[address] };
-        })};
-        instance = mount({ panel, body, model });
+        draw('Adresy wpisane ręcznie', () => ({headerMap:{ ADRES:0 }, rows: addresses.map((address, i) =>
+            ({ originalRowIndex: i, cells:[address] }))}));
     };
 } else if (!location.search) {
+    const shortcut = document.createElement('a');
+    shortcut.href = '?live';
+    shortcut.textContent = 'Wybierz trasę z QuickEvo →';
+    document.body.append(shortcut);
     const reports = new Map();
     window.onmessage = event => {
         if (event.origin !== location.origin || !event.data?.mapsTest) return;
@@ -122,6 +155,23 @@ if (location.search === '?live') {
             row.insertCell().textContent = name;
             return { originalRowIndex: i, cells:[name, (12+i) + ':00'] };
         })};
+        const { initPicker, renderRows } = await import('./route-picker.js');
+        const fixture = document.createElement('section');
+        let opened;
+        await initPicker(fixture, name => { opened = name; }, async () => [
+            {name:'TRASA Ł2.xlsx',sourceKind:'route'}, {name:'TRASA 10.csv',sourceKind:'route'},
+            {name:'Grafik.xlsx',sourceKind:'schedule'}, {name:'Kontakty.xlsx',sourceKind:'driver_contacts'}
+        ]);
+        if (fixture.querySelector('select').options.length !== 3) throw Error('filtr plików');
+        const filter = fixture.querySelector('input');
+        filter.value = 'l2';
+        filter.dispatchEvent(new Event('input'));
+        fixture.querySelector('button').click();
+        if (opened !== 'TRASA Ł2.xlsx') throw Error('wybór trasy');
+        const sample = document.createElement('tbody');
+        renderRows(sample, {headerMap:{ ADRES:0, GODZ:1, NAZWA_PLACOWKI:2 },
+            rows:[{originalRowIndex:4,cells:['A','12:00','Dzika Laboratorium']}]});
+        if (!sample.querySelector('.highlight-lab') || !sample.textContent.includes('12:00')) throw Error('godzina lub LAB');
         const instance = mount({ panel, body, model }, async list => {
             for (const v of list) v.point = [52, {A:20,B:21,C:22}[v.address]];
             return {complete:true,lines:[]};
@@ -151,5 +201,6 @@ if (location.search === '?live') {
         report('OK');
     } catch (e) { report('Błąd · ' + e.message); }
 }
+
 </script>
 </html>
