@@ -33,6 +33,9 @@ export function renderMap(canvas, select, warn, onTileLoading) {
     };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    // The first pin can open a popup before Leaflet's stylesheet has arrived.
+    const stylesheet = document.getElementById('qe-leaflet-css');
+    if (!stylesheet?.sheet) stylesheet?.addEventListener('load', resize, { once:true });
     const credit = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Powered by <a href="https://www.geoapify.com/">Geoapify</a>';
     map.attributionControl.addAttribution(credit);
     let tiles, bounds;
@@ -109,5 +112,5 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         popup = L.popup({ offset:[0,-12], maxWidth:260, autoPan:false }).setLatLng(v.point).setContent(content).openOn(map);
         positionPopup();
     }
-    return { resize, draw, focus, fit() { map.closePopup(); fit(); }, reloadTiles: () => tiles?.redraw(), destroy() { observer.disconnect(); map.remove(); } };
+    return { resize, draw, focus, fit() { map.closePopup(); fit(); }, reloadTiles: () => tiles?.redraw(), destroy() { stylesheet?.removeEventListener("load", resize); observer.disconnect(); map.remove(); } };
 }

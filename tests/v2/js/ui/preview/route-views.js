@@ -59,6 +59,52 @@ export function attachViews(view, body, model, selected) {
         selectionChanged = true;
         if (history.state?.view === 'preview') history.replaceState({ ...history.state, rowIndex:row }, '');
     }
+    // Preserve each source row as the shared scroll and selection anchor.
+    function showStops() {
+        const points = visits(model, facility => getLabLabel(facility, labs));
+        if (!points.length) return;
+        const byRow = new Map(points.map(v => [v.row, v]));
+        table.classList.add('stop-list');
+        hint.textContent = 'Punkty trasy · ' + points.length;
+        for (const source of model.rows) {
+            const row = rows.get(source.originalRowIndex);
+            const v = byRow.get(source.originalRowIndex);
+            const card = add(row, 'td', '', 'stop-card');
+            if (!v) {
+                card.classList.add('stop-info');
+                card.textContent = source.cells.filter(x => x != null && String(x).trim()).join(' · ');
+                continue;
+            }
+            const details = add(card,'details');
+            const face = add(details,'summary');
+            face.addEventListener('keydown', e => e.stopPropagation());
+            const clock = add(face,'span','','stop-clock');
+            clock.setAttribute('aria-label', 'Punkt ' + v.number + ', ' + (v.time || 'bez godziny'));
+            add(clock,'strong',v.time || '—');
+            add(clock,'small',String(v.number).padStart(2,'0'));
+            const copy = add(face,'span','','stop-copy');
+            add(copy,'strong',v.lab || v.facility || 'Bez nazwy');
+            add(copy,'span',v.address || 'Brak adresu');
+            if (v.notes) add(copy,'small',v.notes);
+            const fields = add(details,'dl');
+            source.cells.forEach((value,i) => {
+                if (value == null || !String(value).trim()) return;
+                add(fields,'dt',model.headers[i] || 'Kolumna ' + (i+1));
+                add(fields,'dd',String(value));
+            });
+            if (canMap) {
+                const pin = action(card,'',() => {
+                    select(v.row);
+                    current?.pick(v.row);
+                    switchMode('map');
+                });
+                pin.className = 'stop-pin';
+                pin.setAttribute('aria-label','Pokaż punkt ' + v.number + ' na mapie');
+                pin.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>';
+            }
+        }
+    }
+    showStops();
     function makeTimeline() {
         for (const v of visits(model, facility => getLabLabel(facility, labs))) {
             const item = add(timeline, 'li');
@@ -85,7 +131,7 @@ export function attachViews(view, body, model, selected) {
                 selectionChanged = true;
                 switchMode(next);
             };
-            action(tools,'W tabeli',() => jump('table'));
+            action(tools,'Na trasie',() => jump('table'));
             if (canMap) action(tools,'Na mapie',() => jump('map'));
         }
         if (!entries.size) add(timeline,'li','Brak wizyt do wyświetlenia.');
@@ -95,7 +141,7 @@ export function attachViews(view, body, model, selected) {
     });
     observer.observe(view, { attributes:true, attributeFilter:['class'] });
     const resize = new ResizeObserver(() => {
-        hint.hidden = table.scrollWidth <= table.clientWidth + 1;
+        hint.hidden = !table.classList.contains("stop-list") && table.scrollWidth <= table.clientWidth + 1;
     });
     resize.observe(table);
     resize.observe(body);
@@ -104,6 +150,7 @@ export function attachViews(view, body, model, selected) {
         disposed = true;
         life.abort();
         resize.disconnect();
+        table.classList.remove("stop-list");
         observer.disconnect();
         if (full.open) full.close();
         current?.destroy();
@@ -189,7 +236,7 @@ export function attachViews(view, body, model, selected) {
         }
         selectionChanged = false;
     }
-    for (const [key,label] of [['table','Tabela'],['map','Mapa'],['timeline','Oś czasu'],['split','Podziel']]) {
+    for (const [key,label] of [['table',table.classList.contains('stop-list') ? 'Trasa' : 'Tabela'],['map','Mapa'],['timeline','Oś czasu'],['split','Podziel']]) {
         if (!canMap && ['map','split'].includes(key)) continue;
         const b = action(tabs,label,() => switchMode(key));
         b.value = key;
