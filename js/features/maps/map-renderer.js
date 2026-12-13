@@ -11,10 +11,25 @@ if (!document.querySelector('#qe-leaflet-css')) {
 }
 
 export function renderMap(canvas, select, warn, onTileLoading) {
-    const map = L.map(canvas, { minZoom: 5, maxZoom: 19 }).setView([52, 19], 6);
+    const map = L.map(canvas, { minZoom:5, maxZoom:19, trackResize:false, fadeAnimation:false, zoomAnimation:!matchMedia('(prefers-reduced-motion: reduce)').matches }).setView([52, 19], 6);
     const overlay = L.layerGroup().addTo(map);
+    let popup;
+    function positionPopup() {
+        const box = popup?.getElement();
+        if (!box || !popup.isOpen() || !canvas.clientWidth) return;
+        // Pan immediately: the popup was laid out for the previous orientation.
+        const rect = box.getBoundingClientRect();
+        const frame = canvas.getBoundingClientRect();
+        const top = frame.height > 420 ? 110 : 8;
+        const x = rect.left + rect.width / 2 - frame.left - frame.width / 2;
+        const y = rect.top - frame.top - Math.max(top, (frame.height - rect.height - 44) / 2);
+        if (Math.abs(x) > 1 || Math.abs(y) > 1) map.panBy([x,y], { animate:false });
+    }
     const resize = () => {
-        if (canvas.clientWidth && canvas.clientHeight) map.invalidateSize({ pan:true, animate:false });
+        if (!canvas.clientWidth || !canvas.clientHeight) return;
+        map.invalidateSize({ pan:true, animate:false });
+        if (popup?.isOpen()) { popup.update(); positionPopup(); }
+        else fit();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
@@ -82,7 +97,7 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         }
     }
     function focus(v, content) {
-        resize();
+        if (!canvas.clientWidth || !canvas.clientHeight) return;
         for (const marker of markers.values()) {
             const active = marker === markers.get(v);
             marker.getElement()?.classList.toggle('active', active);
@@ -91,7 +106,8 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         map.closePopup();
         if (!v.point) return;
         map.setView(v.point, Math.max(14, map.getZoom()), { animate: false });
-        L.popup({ offset: [0, -12], maxWidth: 260 }).setLatLng(v.point).setContent(content).openOn(map);
+        popup = L.popup({ offset:[0,-12], maxWidth:260, autoPan:false }).setLatLng(v.point).setContent(content).openOn(map);
+        positionPopup();
     }
-    return { resize, draw, focus, fit, reloadTiles: () => tiles?.redraw(), destroy() { observer.disconnect(); map.remove(); } };
+    return { resize, draw, focus, fit() { map.closePopup(); fit(); }, reloadTiles: () => tiles?.redraw(), destroy() { observer.disconnect(); map.remove(); } };
 }

@@ -107,7 +107,11 @@ body.light-theme #preview-table th { color:white }
 }
 
 /* One card per file and one button per source row. */
-#search-view { max-width:860px; margin:auto }
+#search-view { max-width:860px; margin:auto; transform:none!important; transition:opacity .15s ease }
+/* Returning to the results must not move the scroll anchor during a scale transition. */
+#results-list .qe-section-enter { animation:qeFadeIn .16s ease both; will-change:auto }
+#results-list.qe-results-exiting { animation:qeFadeIn .15s ease reverse both }
+#results-list .results-category-title { font-weight:650 }
 #search-input-wrap { background:var(--card-bg); border:1px solid var(--border-color); border-radius:15px; box-shadow:none }
 #search-input-wrap:focus-within { border-color:var(--primary-color); box-shadow:0 0 0 3px var(--highlight-color) }
 #search-input,.qe-ghost { font-family:inherit; font-size:1.04rem }
@@ -140,5 +144,79 @@ body.light-theme #preview-table th { color:white }
     .result-place { padding:10px 11px }
     #results-list .result-row { padding-inline:9px }
     #search-input,.qe-ghost { font-size:1rem }
+}
+
+
+/* The map offers full-size touch controls over Leaflet's compact visual symbols. */
+.qe-map-frame .qe-map-canvas .leaflet-control-zoom a { width:44px; height:44px; line-height:44px }
+.qe-map-panel .leaflet-popup-content-wrapper { max-width:calc(100vw - 32px) }
+.qe-map-panel .leaflet-popup-content strong { display:block; margin-top:5px }
+.qe-map-panel .leaflet-popup-content button { margin:2px; padding:6px 9px }
+.qe-map-panel .leaflet-popup-content-wrapper { border-radius:14px }
+.qe-map-panel .leaflet-container a.leaflet-popup-close-button { width:44px; height:44px; color:var(--text-color) }
+.qe-map-panel .leaflet-popup-content { margin:13px 22px 13px 14px; padding-right:14px }
+.qe-map-panel .leaflet-control-attribution { background:#fffe; color:#334155 }
+.qe-map-panel .map-notice:not(:empty) { font-weight:600; border:1px solid var(--border-color); border-radius:12px; box-sizing:border-box }
+.qe-map-panel .map-empty { position:absolute; z-index:1; top:50%; left:50%; transform:translate(-50%,-50%); width:min(340px,78%); text-align:center; background:var(--bg-color); border-radius:16px; padding:16px; box-sizing:border-box; box-shadow:0 6px 30px #0001 }
+.map-empty p { font-size:.86rem; line-height:1.45; color:var(--secondary-text); margin:7px 0 12px }
+.map-empty button { color:var(--primary-color); justify-content:center; font-weight:600 }
+.map-sheet :is(.qe-map-tools,.qe-map-toolbar) { gap:8px }
+.qe-map-panel .map-sheet :is(select,label) { min-height:44px }
+.map-sheet input[type=checkbox] { width:20px; height:20px }
+.qe-map-panel .map-sheet .qe-map-stops summary { justify-content:space-between }
+.qe-map-panel .map-sheet .qe-map-filter-fields { flex-direction:column; align-items:stretch }
+.qe-map-panel .map-sheet .qe-map-filter-fields button { justify-content:center; color:var(--primary-color) }
+.qe-map-panel .map-sheet :is(.qe-map-list button,.qe-map-stage-links a) { border-radius:12px }
+.qe-map-panel .map-sheet .qe-map-list small { line-height:1.45 }
+.qe-map-panel .leaflet-container { background:#d8e2eb }
+.dark-theme .qe-map-panel .leaflet-container { background:#182536 }
+@media (max-height:480px) {
+    .full-map .map-notice:not(:empty) { left:auto; right:max(10px,var(--safe-right)); transform:none; top:auto; bottom:calc(30px + var(--safe-bottom)); max-width:205px }
+    .qe-map-panel .leaflet-popup-content { max-height:30dvh }
+    .full-map .map-empty { width:min(315px,45%); padding:10px }
+    .map-empty p { margin:4px 0 }
+}
+@media (max-width:540px) {
+    .qe-map-panel .leaflet-popup-content { max-width:calc(100vw - 120px); max-height:32dvh }
+    .qe-map-panel .map-notice:not(:empty) { max-width:calc(100% - 135px) }
+}
+@media (max-width:540px) and (max-height:530px) {
+    .full-map .map-notice:not(:empty) { width:auto; left:50%; right:auto; transform:translateX(-50%); top:6px; bottom:auto }
+    .full-map .map-grip { display:none!important }
+}
+#search-view .search-sort-switch .switch { height:44px; width:50px; transform:none }
+#search-view .search-sort-switch .slider { top:10px; bottom:10px; transition-duration:.18s }
+#search-sort-toggle:focus-visible+.slider { outline:2px solid var(--primary-color); outline-offset:2px }
+#search-view .qe-ghost-hint { min-height:44px; min-width:44px }
+#search-view .search-sort-switch { right:10px }
+#search-view :is(#search-input,.qe-ghost) { padding-right:135px }
+#app-shell .qe-tile { transition-duration:.18s }
+#app-shell .result-driver-badge:is(button,[role=button]) { min-height:44px; min-width:44px }
+#schedule-view .schedule-toolbar { box-shadow:none; border-radius:14px }
+#schedule-view .schedule-day-nav { box-shadow:none; min-width:0 }
+#schedule-view :is(.schedule-day-btn,.schedule-nav-btn,.schedule-back-btn,.schedule-filter-toggle,.schedule-filter-select-trigger,.schedule-filter-input) {
+    min-height:44px!important; height:44px!important; min-width:44px; box-sizing:border-box
+}
+#schedule-view .schedule-filter-control { min-height:44px; height:auto }
+#schedule-view .schedule-filter-toggle { min-width:44px!important; width:44px!important; flex:0 0 44px!important }
+#schedule-view .schedule-clear-icon { display:none }
+#schedule-view .schedule-day-btn { padding:2px 6px; box-shadow:none; flex:none }
+#schedule-view .schedule-day-header-btn { min-height:44px; min-width:44px }
+@media(max-width:540px) {
+    #schedule-view .schedule-toolbar { padding:7px }
+    #schedule-view .schedule-toolbar-top-row { gap:3px }
+    #schedule-view .schedule-day-nav { padding:1px; gap:0 }
+    #schedule-view #schedule-clear-filters,#schedule-view .schedule-back-btn { padding-inline:5px; font-size:.8rem; min-width:44px; width:auto }
+    #schedule-view .schedule-toolbar-bottom-row { display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px!important }
+    #schedule-view .schedule-toolbar-bottom-row .schedule-filter-field { width:100%!important; max-width:100%!important }
+    #schedule-view .schedule-filter-field--month { grid-column:1/-1 }
+    #schedule-view .schedule-table-container { max-height:calc(100dvh - 327px) }
+}
+@media (max-height:480px) {
+    #schedule-view .schedule-table-container { min-height:165px; max-height:55dvh }
+}
+@media(max-width:370px) {
+    #search-input::placeholder { font-size:.88rem }
+    #search-view :is(#search-input,.qe-ghost) { padding-left:12px; padding-right:123px }
 }
 

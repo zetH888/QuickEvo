@@ -78,6 +78,7 @@ export function createDashboard({ getRoutes, read, write, open, search, today, h
             for (const f of files) card(grid, f, () => open(f, { scrollToTop:true }));
         }
         if (!Object.keys(getRoutes()).length) {
+            byId('status-indicator').textContent = 'Brak wczytanych tras.';
             const empty = add(home, 'section', '', 'empty-start');
             add(empty, 'h2', 'Wczytaj trasy z Dysku');
             add(empty, 'p', 'Wybierz konto Google, żeby wyszukiwać placówki i sprawdzać obsadę tras.');

@@ -30,6 +30,10 @@ async function mock(page) {
     page.on('dialog', async d => { data.errors.push(d.message()); await d.dismiss(); });
     await page.route('**/*',async r => {
         const address = new URL(r.request().url());
+        if (address.pathname === '/QuickEvo/js/entry/app.js') {
+            const keys = ['ROUTES_FOLDER_ID', 'DRIVE_SCHEDULE_FOLDER_ID', 'DRIVE_DRIVER_CONTACTS_FILE_ID','DRIVE_DRIVER_REGISTRATIONS_FILE_ID'];
+            return r.fulfill({ body:keys.map(key => "const " + key + " = 'test-" + key + "';").join('\n') });
+        }
         if (address.href.startsWith(url)) {
             const local = decodeURIComponent(address.pathname.slice(new URL(url).pathname.length)) || 'index.html';
             const resolved = path.resolve(baseDir,local);
@@ -103,7 +107,7 @@ async function snapshot(page, name) {
 }
 async function size(page, width, height, theme) {
     await page.setViewportSize({width,height});
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(180);
     const measurements = await page.evaluate(() => {
         const r = document.querySelector('.qe-map-canvas').getBoundingClientRect();
         const bottom = document.querySelector('.primary-nav').getBoundingClientRect();
@@ -112,13 +116,94 @@ async function size(page, width, height, theme) {
         return {height,top:Math.round(r.top),ratio:Math.round(1000*height/innerHeight)/10};
     });
     console.log(theme,width,height,measurements);
-    if (!baseline) assert.ok(measurements.ratio >= 75);
+    if (!baseline) {
+        assert.ok(measurements.ratio >= 75);
+        const popup = await page.locator('.leaflet-popup').boundingBox();
+        assert.ok(popup && popup.x >= -1 && popup.y >= measurements.top-1 && popup.x + popup.width <= width + 1 && popup.y + popup.height <= height, 'popup outside viewport ' + JSON.stringify(popup));
+    }
     if (width === 360 || width === 844) await snapshot(page, theme + width);
 }
 
+async function verifyDrive(page, data) {
+    const $ = sel => page.locator(sel);
+    // Workbook and identity are created here. All OAuth and Drive responses are mocked.
+    data.book = Buffer.from(await page.evaluate(async rows => {
+        const x = await import('https://esm.sh/xlsx@0.18.5');
+        const book = x.utils.book_new();
+        x.utils.book_append_sheet(book,x.utils.aoa_to_sheet(rows),'Próba');
+        return [...new Uint8Array(x.write(book,{ type:'array',bookType:'xlsx' }))];
+    },fixture));
+    const sync = async (account, file) => {
+        data.account = account;
+        const prior = data.count;
+        await $('#import-google-drive-button').click();
+        await $('.qe-drive-change').first().waitFor();
+        assert.match(await $('#modal-content').innerText(),new RegExp(file));
+        await $('#modal-actions .modal-btn--primary').click();
+        await page.waitForFunction(()=>document.querySelector('#file-count').textContent === '1' &&
+            document.querySelector('#sync-date').textContent.startsWith('Ostatnia synchronizacja'));
+        assert.equal(data.count,prior+1);
+        await $('#nav-routes-button').click();
+        await $('#routes-standard-grid button').first().waitFor();
+        assert.equal(await $('#routes-standard-grid button').first().textContent(),file);
+        await $('#routes-standard-grid button').first().click();
+        assert.equal(await $('#route-star').getAttribute('aria-pressed'),'false');
+        await $('#route-star').click();
+        await $('#nav-search-button').click();
+        await $('#route-dashboard .route-card').first().waitFor();
+        assert.equal(await $('#route-dashboard .route-card strong').first().textContent(),'Trasa ' + file);
+    };
+    await $('#home-link').click();
+    await sync('A','71');
+    await sync('B','72');
+    assert.doesNotMatch(await $('#route-dashboard').innerText(),/Trasa 71/);
+    data.account = 'A';
+    await $('#import-google-drive-button').click();
+    await $('#modal-actions .modal-btn--primary').waitFor();
+    assert.match(await $('#route-dashboard').innerText(),/Trasa 71/);
+    assert.doesNotMatch(await $('#route-dashboard').innerText(),/Trasa 72/);
+    assert.equal(data.count,2);
+    await $('#modal-actions .modal-btn--primary').click();
+    console.log('PASS simulated Drive import, accounts A/B/A and no changes');
+}
+
+async function verifyLateReply(page,data) {
+    const $ = sel => page.locator(sel);
+    await $('#nav-map-button').click();
+    await page.evaluate(async () => {
+        const { openDocsDb } = await import('./js/storage/docs-db.js?v=6');
+        const db = await openDocsDb();
+        if (db.name !== 'quickevo_mobile_preview_guest') throw new Error('Expected isolated test database');
+        const tx = db.transaction('maps','readwrite');
+        tx.objectStore('maps').clear();
+        await new Promise(resolve => tx.oncomplete=resolve);
+    });
+    data.mode='slow';
+    const before = data.calls;
+    await $('#picker-items button').first().click();
+    await $('.qe-map-loading').waitFor();
+    await page.waitForTimeout(70);
+    assert.ok(data.calls>before);
+    await $('.full-bar button').first().click();
+    await $('.full-map').waitFor({state:'hidden'});
+    data.mode='ok';
+    await $('#nav-map-button').click();
+    await $('#picker-items button').last().click();
+    await $('.qe-map-pin').first().waitFor();
+    await page.waitForTimeout(850);
+    assert.equal(await $('.full-bar strong').innerText(),'Trasa 38');
+    assert.equal(await $('.qe-map-canvas').count(),1);
+    assert.equal(await $('.qe-map-pin').count(),2);
+    await $('.full-bar button').first().click();
+    await $('.full-map').waitFor({state:'hidden'});
+    await $('#nav-search-button').click();
+    console.log('PASS slow reply on rapid route change');
+}
+
+
 async function main() {
     const browser = await chromium.launch({channel:process.env.QE_BROWSER || 'chrome',headless:true});
-    const page = await browser.newPage({viewport:{width:360,height:740},reducedMotion:'reduce'});
+    const page = await browser.newPage({viewport:{width:360,height:740},reducedMotion:process.env.QE_MOTION ? 'no-preference':'reduce'});
     const data = await mock(page);
     const $ = sel => page.locator(sel);
     page.setDefaultTimeout(5500);
@@ -238,7 +323,11 @@ async function main() {
         await $('#nav-search-button').click();
         await $('#search-input').fill('dzika');
         await $('.result-row').first().waitFor();
+        const original = await $('.result-group').first().elementHandle();
         await $('.search-sort-switch .slider').click();
+        await original.waitForElementState('hidden');
+        await $('.result-group').nth(4).waitFor();
+        await page.evaluate(() => Promise.all(document.querySelector('#results-list').getAnimations({subtree:true}).map(a => a.finished.catch(()=>{}))));
         const sorted = await $('#search-sort-toggle').isChecked();
         assert.equal(sorted,true);
         const last = $('.result-group').nth(4).locator('.result-row').first();
@@ -254,6 +343,8 @@ async function main() {
         assert.ok(Math.abs(y-restored)<5,'scroll '+ y + ' to ' + restored);
         assert.equal(await page.evaluate(()=>localStorage.getItem('theme')),'sentinel');
         assert.equal(await page.evaluate(async()=> (await indexedDB.databases()).some(db=>db.name==='quickevo_docs_v2')),false);
+        await verifyLateReply(page,data);
+        await verifyDrive(page,data);
         assert.deepEqual(data.errors,[]);
         console.log('PASS browser flows, ' + data.calls + ' mock map requests');
     } catch (e) {

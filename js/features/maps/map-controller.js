@@ -119,6 +119,15 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     node(loading, 'span', '', 'qe-map-spinner');
     const phase = node(loading, 'span');
     const warning = node(sheet, 'div');
+    const empty = node(frame, 'div', '', 'map-empty');
+    empty.hidden = true;
+    node(empty,'strong','Brak lokalizacji na mapie');
+    node(empty,'p','Sprawdź adresy na liście punktów lub ponów wyszukiwanie.');
+    button(empty,'Pokaż punkty', () => {
+        drawer.open = true;
+        if (panel.parentElement.dataset.mapMode === 'map') setSheet(true);
+        drawer.scrollIntoView({ block:'nearest' });
+    });
     const handles = button(frame, '⌃  Punkty', () => setSheet(true));
     handles.className = 'map-grip';
     swipe(handles,true);
@@ -169,6 +178,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     });
     const buttons = new Map();
     const lifetime = new AbortController();
+    let focusOnShow = false;
     let job, active = list.find(v => v.row === selected);
     const label = v => v.number + ' – ' + (v.address || 'Brak adresu');
     const visitDetails = v => [v.time, v.lab ? 'LAB' : '', v.facility].filter(Boolean).join(' · ');
@@ -277,6 +287,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         job = new AbortController();
         const signal = job.signal;
         tools.replaceChildren();
+        empty.hidden = true;
         notice.textContent = '';
         warning.textContent = '';
         retry.hidden = true;
@@ -312,8 +323,13 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
             announce('Punkty · ' + list.length);
             retry.hidden = complete;
+            empty.hidden = missing !== list.length;
             if (!complete) notice.textContent = 'Trasa niepełna' + (missing ? ' · Bez lokalizacji: ' + missing : '');
-            if (active?.point && list.includes(active) && !expanded && panel.offsetWidth) select(active);
+            if (active?.point && list.includes(active) && !expanded) {
+                if (panel.offsetWidth) select(active);
+                else focusOnShow = true;
+            }
+            else if (active && !list.includes(active)) notice.textContent += ' · Wizyta poza filtrem';
             controls(complete);
         } catch {
             if (signal.aborted) return;
@@ -356,6 +372,8 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             setSheet(false);
             updateRowFocus();
             map.resize();
+            if (focusOnShow && active?.point && list.includes(active)) select(active);
+            focusOnShow = false;
         },
         toggleSheet() { setSheet(!expanded); },
         closeSheet() { if (!expanded) return false; setSheet(false); return true; },
@@ -363,7 +381,10 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         pick(row) {
             const visit = allVisits.find(v => v.row === row);
             if (!visit) return;
-            if (list.includes(visit)) select(visit);
+            if (list.includes(visit)) {
+                highlight(visit);
+                focusOnShow = true;
+            }
             else {
                 highlight(visit);
                 notice.textContent = 'Wybrana wizyta poza filtrem';
