@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuickEvo • test widoku mapy</title>
-<link rel="stylesheet" href="../css/style.css?maps=6">
+<link rel="stylesheet" href="../css/style.css?maps=7">
 <style>
 body {display:block;box-sizing:border-box;width:min(1440px,100%);margin:auto;padding:clamp(10px,2vw,28px)}
 h1 {font-size:1.35rem;margin:0 0 12px}
@@ -98,7 +98,7 @@ if (location.search === '?live') {
         let timer;
         try {
             const [{ mount }, model] = await Promise.race([
-                Promise.all([import('../js/features/maps/map-controller.js?v=6'), getModel()]),
+                Promise.all([import('../js/features/maps/map-controller.js?v=7'), getModel()]),
                 new Promise((_, reject) => {
                     timer = setTimeout(() => reject(Error('Nie udało się wczytać trasy w ciągu 15 sekund.')), 15000);
                 })
@@ -151,7 +151,7 @@ if (location.search === '?live') {
         f.style.cssText = 'display:block;border:0;flex:none;max-width:none;width:' + width + 'px';
         f.width = width;
         f.height = 820;
-        f.src = '?width=' + width + '&maps=6';
+        f.src = '?width=' + width + '&maps=7';
         document.body.append(f);
     }
 } else {
@@ -160,7 +160,7 @@ if (location.search === '?live') {
         parent.postMessage({ width: innerWidth, mapsTest }, location.origin);
     };
     try {
-        const { mount } = await import('../js/features/maps/map-controller.js?v=6');
+        const { mount } = await import('../js/features/maps/map-controller.js?v=7');
         const root = document.createElement('div');
         root.id = 'preview-container';
         root.dataset.mapMode = 'split';
@@ -171,7 +171,7 @@ if (location.search === '?live') {
             const row = body.insertRow();
             if (name === 'A') row.className = 'highlight-lab';
             row.insertCell().textContent = name;
-            return { originalRowIndex: i, cells:[name, i === 4 ? '–' : (12+i) + ':00', name === 'A' ? 'Laboratorium' : 'Placówka ' + name] };
+            return { originalRowIndex: i, cells:[name, i === 4 ? '–' : (12+i) + ':00', name === 'A' ? 'Dzika Laboratorium' : 'Placówka ' + name] };
         })};
         const { initPicker, renderRows } = await import('./route-picker.js?v=6');
         const fixture = document.createElement('section');
@@ -205,7 +205,8 @@ if (location.search === '?live') {
         finishLoading();
         await new Promise(resolve => setTimeout(resolve, 300));
         check(root.querySelector('.qe-map-loading').hidden, 'koniec ładowania');
-        check(root.querySelector('.qe-map-pin.lab .qe-map-facility')?.textContent === 'Laboratorium', 'nazwa placówki przy markerze');
+        check(root.querySelector('.qe-map-pin.lab .qe-map-facility')?.textContent === 'Dzika Laboratorium', 'nazwa placówki przy markerze');
+        check(root.querySelector('.qe-map-stage strong')?.textContent === 'Kółko 1 · LAB DZIKA', 'nawigacja według kółek');
         check(innerWidth === Number(new URLSearchParams(location.search).get('width') ?? location.search.slice(1)), 'nieprawidłowa szerokość ramki');
         check(panel.clientWidth >= innerWidth * .4, 'zbyt wąski panel mapy');
         check(root.querySelectorAll('.qe-map-pin').length === 3, 'liczba markerów');
@@ -214,11 +215,10 @@ if (location.search === '?live') {
         check(body.rows[0].classList.contains('map-active'), 'marker → tabela');
         root.querySelectorAll('.leaflet-popup-content button')[1].click();
         check(body.rows[3].classList.contains('map-active'), 'wizyta powrotna');
-        if (innerWidth > 900) {
-            body.rows[1].click();
-            check(body.rows[1].classList.contains('map-active'), 'tabela → marker');
-        } else {
-            check(!body.offsetWidth, 'mobilna tabela');
+        body.rows[1].click();
+        check(body.rows[1].classList.contains('map-active'), 'tabela → marker');
+        if (innerWidth <= 900) {
+            check(body.offsetWidth, 'mobilna tabela');
             root.querySelector('.qe-map-stops').open = true;
             root.querySelectorAll('.qe-map-list button')[2].click();
             check(body.rows[2].classList.contains('map-active'), 'lista → marker');

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, exactMatch, segments, visits, filterVisits, navigation } from '../js/features/maps/route-model.js';
+import { normalize, exactMatch, segments, visits, filterVisits, navigation, routeStages, navigationParts } from '../js/features/maps/route-model.js';
+import { getStandardRouteColumns } from '../js/ui/preview/preview-controller.js';
 import { resolveRoute } from '../js/services/maps-service.js';
 import worker, { plan, sanitize } from '../worker/maps.mjs';
 
@@ -16,6 +17,31 @@ test('shared address, distinct visits and original row numbers', () => {
     assert.deepEqual(list.map(v => v.row), [0, 2, 4]);
     assert.deepEqual(list.map(v => v.time), ['0', '1', '2']);
     assert.ok(navigation(list).includes('waypoints'));
+});
+test('a lap closes at its starting lab and keeps intermediate labs and shared boundaries', () => {
+    const list = ['', 'LAB DZIKA', '', 'LAB WILANÓW', '', 'LAB DZIKA', '', 'LAB DZIKA', '']
+        .map((lab, i) => ({ lab, number: i + 1 }));
+    assert.deepEqual(routeStages(list).map(stage => [stage.kind, stage.visits.map(v => v.number)]), [
+        ['approach', [1, 2]], ['lap', [2, 3, 4, 5, 6]], ['lap', [6, 7, 8]], ['onward', [8, 9]]
+    ]);
+    assert.deepEqual(routeStages([list[1], list[3]]).map(stage => stage.kind), ['onward']);
+    assert.deepEqual(routeStages([list[0], list[2]]).map(stage => stage.kind), ['whole']);
+});
+
+test('each navigation part starts at the preceding part’s destination', () => {
+    const list = Array.from({ length: 10 }, (_, i) => i + 1);
+    assert.deepEqual(navigationParts(list), [[1, 2, 3, 4, 5], [5, 6, 7, 8, 9], [9, 10]]);
+    assert.deepEqual(navigationParts([]), []);
+});
+
+test('standard route columns tolerate shuffled headers and preserve unfamiliar data via fallback', () => {
+    const route = { headers: ['Godz.', 'NR. PÓŁ', 'Uwagi', 'Placówka', 'Adres', ''],
+        headerMap: { GODZ: 0, NR_POL: 1, UWAGI: 2, NAZWA_PLACOWKI: 3, ADRES: 4 },
+        rows: [{ cells: ['–', '', '', 'Laboratorium', 'Adres', ''] }] };
+    assert.deepEqual(getStandardRouteColumns(route).map(column => column.index), [1, 0, 4, 3, 2]);
+    route.rows[0].cells[5] = 'Dodatkowe dane';
+    assert.equal(getStandardRouteColumns(route), null);
+    assert.equal(getStandardRouteColumns(model), null);
 });
 test('ambiguous, incomplete and wrong building require review', () => {
     for (const options of [[a, a], [{ ...a, confidence: 0.6 }], [b], [{ ...a, house: '' }]]) {

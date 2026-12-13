@@ -1,6 +1,9 @@
-import { visits, navigation, filterVisits } from './route-model.js?v=5';
+import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=7';
+import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=6';
 import { renderMap } from './map-renderer.js?v=5';
+
+const labTokens = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
 
 function node(parent, tag, text = '', className = '') {
     const el = document.createElement(tag);
@@ -20,6 +23,7 @@ function link(parent, text, list) {
     a.href = navigation(list);
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
+    return a;
 }
 
 function addFilters(panel, { hasTime, hasLabs, onApply }) {
@@ -54,12 +58,14 @@ function addFilters(panel, { hasTime, hasLabs, onApply }) {
     };
 }
 
-export function mount({ panel, body, model, selected }, resolve = resolveRoute) {
+export function mount({ panel, body, model, selected, onSelect }, resolve = resolveRoute) {
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
-    const allVisits = visits(model, (_, row) => rows.get(row)?.classList.contains('highlight-lab'));
+    const allVisits = visits(model, facility => getLabLabel(facility, labTokens));
+    const stages = routeStages(allVisits);
     const hasTime = model.headerMap.GODZ != null;
     let { included: list, omitted } = filterVisits(allVisits, { timed: hasTime });
-    addFilters(panel, { hasTime, hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
+    const toolbar = node(panel, 'div', '', 'qe-map-toolbar');
+    addFilters(toolbar, { hasTime, hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
         const next = filterVisits(allVisits, options);
         const same = next.included.length === list.length && next.included.every((visit, index) => visit === list[index]);
         omitted = next.omitted;
@@ -67,12 +73,13 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
         if (same) return;
         highlight(null);
         list = next.included;
+        updateRowFocus();
         map.draw([], [], false);
         showItems();
         refresh();
     } });
     if (!hasTime) node(panel, 'small', 'Brak rozpoznanej kolumny z godziną. Filtr godzin jest niedostępny.', 'qe-map-note');
-    const status = node(panel, 'div');
+    const status = node(toolbar, 'div');
     status.setAttribute('role', 'status');
     const frame = node(panel, 'div', '', 'qe-map-frame');
     const canvas = node(frame, 'div', '', 'qe-map-canvas');
@@ -81,13 +88,15 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
     node(loading, 'span', '', 'qe-map-spinner');
     const phase = node(loading, 'span');
     const warning = node(panel, 'div');
+    const tools = node(panel, 'div', '', 'qe-map-tools');
+    const navigationStages = node(panel, 'section', '', 'qe-map-stages');
+    navigationStages.setAttribute('aria-label', 'Etapy nawigacji');
     const drawer = node(panel, 'details', '', 'qe-map-stops');
     const summary = node(drawer, 'summary');
     const items = node(drawer, 'div', '', 'qe-map-list');
     const excluded = node(panel, 'details', '', 'qe-map-omitted');
     const excludedSummary = node(excluded, 'summary');
     const excludedList = node(excluded, 'ul');
-    const tools = node(panel, 'div', '', 'qe-map-tools');
     let routeLoading = '', tilesLoading = false, tileDeadline;
     const tileWarning = 'Podkład mapy wczytuje się zbyt długo. Punkty i przebieg są dostępne, gdy trasa jest gotowa.';
     function updateLoading() {
@@ -125,12 +134,16 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             buttons.get(item)?.setAttribute('aria-current', String(item === v));
         }
     }
-    function select(v, group = [v]) {
+    function select(v, group = list.filter(item => item === v || v.point && String(item.point) === String(v.point))) {
         highlight(v);
+        onSelect?.(v.row);
         const row = rows.get(v.row);
         const table = row?.closest('.table-container');
-        if (row?.offsetWidth && table) table.scrollTop += row.getBoundingClientRect().top - table.getBoundingClientRect().top - 48;
-        if (drawer.open) items.scrollTop = buttons.get(v).offsetTop - items.firstElementChild.offsetTop;
+        if (row?.offsetWidth && table && panel.parentElement.dataset.mapMode === 'split') {
+            table.scrollTop += row.getBoundingClientRect().top - table.getBoundingClientRect().top - 12;
+        }
+        const entry = buttons.get(v);
+        if (drawer.open && entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
         if (!v.point) drawer.open = true;
         if (mobile() && v.point) drawer.open = false;
         const content = document.createElement('div');
@@ -180,14 +193,34 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
     }
     function controls(complete) {
         tools.replaceChildren();
-        button(tools, 'Cała trasa', map.fit);
+        button(tools, 'Pokaż całą trasę', map.fit);
         if (!complete) button(tools, 'Ponów', refresh);
-        if (list.length && list.every(v => v.point || v.address)) {
-            // Mobile Google Maps URLs allow three intermediate waypoints.
-            for (let i = 0; i < Math.max(1, list.length - 1); i += 4) {
-                const part = list.slice(i, i + 5);
-                link(tools, list.length <= 5 ? (complete ? 'Nawiguj ↗' : 'Sprawdź adresy w Google Maps ↗') : 'Nawiguj ' + part[0].number + '–' + part.at(-1).number + ' ↗', part);
+        navigationStages.replaceChildren();
+        const shown = new Set(list);
+        const labels = { approach: 'Dojazd', transfer: 'Przejazd między kółkami', onward: 'Dalsza trasa', whole: 'Cała trasa' };
+        let lap = 0;
+        for (const stage of stages) {
+            const start = stage.visits[0], end = stage.visits.at(-1);
+            let title = labels[stage.kind];
+            if (stage.kind === 'lap') title = 'Kółko ' + ++lap + ' · ' + start.lab;
+            if (stage.kind === 'transfer' && lap === 0) title = 'Dojazd do kółka';
+            if (!stage.visits.some(v => shown.has(v))) continue;
+            const stops = stage.visits.filter(v => shown.has(v) || (stage.kind !== 'whole' &&
+                (v === start || v === end) && v.lab));
+            const group = node(navigationStages, 'div', '', 'qe-map-stage');
+            node(group, 'strong', title);
+            const missing = stops.filter(v => !v.point && !v.address);
+            if (missing.length) {
+                node(group, 'small', 'Brak adresu · ' + missing.map(v => v.facility || 'punkt ' + v.number).join(', '));
+                continue;
             }
+            const actions = node(group, 'div', '', 'qe-map-stage-links');
+            const parts = navigationParts(stops);
+            for (const [index, part] of parts.entries()) {
+                const action = link(actions, parts.length === 1 ? 'Nawiguj ↗' : 'Część ' + (index + 1) + ' ↗', part);
+                action.setAttribute('aria-label', title + ' · ' + action.textContent);
+            }
+            if (stops.some(v => !shown.has(v))) node(group, 'small', 'Nawigacja obejmuje też laboratorium na granicy etapu.');
         }
     }
     async function refresh() {
@@ -196,6 +229,7 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
         job = new AbortController();
         const signal = job.signal;
         tools.replaceChildren();
+        navigationStages.replaceChildren();
         if (!list.length) {
             routeLoading = '';
             updateLoading();
@@ -224,7 +258,8 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
             status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
-            drawer.open = missing > 0 || (mobile() && panel.parentElement.dataset.mapMode === 'split');
+            drawer.open = missing > 0;
+            if (active?.point) select(active);
             controls(complete);
         } catch {
             if (signal.aborted) return;
@@ -237,17 +272,32 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             }
         }
     }
-    body.addEventListener('click', e => {
+    function selectTableRow(e) {
         if (panel.parentElement.dataset.mapMode !== 'split' || e.target.closest('button,a')) return;
         const visit = list.find(v => rows.get(v.row) === e.target.closest('tr'));
-        if (visit) select(visit);
+        if (!visit) return;
+        if (e.type === 'keydown') e.preventDefault();
+        select(visit);
+    }
+    function updateRowFocus() {
+        const split = panel.parentElement.dataset.mapMode === 'split';
+        const includedRows = new Set(list.map(v => v.row));
+        for (const [index, row] of rows) {
+            if (split && includedRows.has(index)) row?.setAttribute('tabindex', '0');
+            else row?.removeAttribute('tabindex');
+        }
+    }
+    body.addEventListener('click', selectTableRow, { signal: lifetime.signal });
+    body.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') selectTableRow(e);
     }, { signal: lifetime.signal });
     showOmitted();
     showItems();
+    updateRowFocus();
     refresh();
     return {
         resize() {
-            if (mobile()) drawer.open = panel.parentElement.dataset.mapMode === 'split';
+            updateRowFocus();
             map.resize();
         },
         destroy() {
@@ -256,6 +306,7 @@ export function mount({ panel, body, model, selected }, resolve = resolveRoute) 
             lifetime.abort();
             job?.abort();
             highlight(null);
+            for (const row of rows.values()) row?.removeAttribute('tabindex');
             map.destroy();
         }
     };

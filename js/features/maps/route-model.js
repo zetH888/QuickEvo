@@ -31,6 +31,47 @@ export function filterVisits(visits, { timed, addressed, kind } = {}) {
     return { included, omitted };
 }
 
+export function routeStages(visits) {
+    if (!visits.length) return [];
+    const firstLab = visits.findIndex(visit => visit.lab);
+    if (firstLab < 0) return [{ kind: 'whole', visits }];
+
+    const nextLab = new Map(), returns = new Map();
+    for (let i = visits.length - 1; i >= firstLab; i--) {
+        const { lab } = visits[i];
+        if (!lab) continue;
+        const next = nextLab.get(lab);
+        if (next > i + 1) returns.set(i, next);
+        nextLab.set(lab, i);
+    }
+
+    const stages = [];
+    const add = (kind, start, end) => stages.push({ kind, visits: visits.slice(start, end + 1) });
+    if (firstLab > 0) add('approach', 0, firstLab);
+
+    let lastEnd = firstLab;
+    for (let start = firstLab; start < visits.length; start++) {
+        if (!returns.has(start)) continue;
+        const end = returns.get(start);
+        if (lastEnd < start) add('transfer', lastEnd, start);
+        add('lap', start, end);
+        lastEnd = end;
+        start = end - 1;
+    }
+    if (lastEnd < visits.length - 1) add('onward', lastEnd, visits.length - 1);
+    if (!stages.length) add('whole', 0, 0);
+    return stages;
+}
+
+export function navigationParts(visits) {
+    const parts = [];
+    // Google Maps URLs in a mobile browser support three intermediate waypoints.
+    for (let start = 0; start < Math.max(1, visits.length - 1) && start < visits.length; start += 4) {
+        parts.push(visits.slice(start, start + 5));
+    }
+    return parts;
+}
+
 export function exactMatch(key, candidates) {
     const fold = s => normalize(s).replace(/ł/g, 'l').normalize('NFD')
         .replace(/\p{M}/gu, '').replace(/[^\p{L}\d/-]+/gu, ' ').trim();
