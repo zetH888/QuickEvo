@@ -270,7 +270,7 @@ let scheduleController = null;
 /** @type {{ ensureSections: Function, updateCounts: Function, syncHeights: Function, toggleCategory: Function } | null} */
 let resultsCategoryController = null;
 
-/** @type {{ createGroupElement: Function } | null} */
+/** @type {{ appendGroup: Function } | null} */
 let resultsRenderer = null;
 
 /** @type {{ createItem: Function, updateItem: Function } | null} */
@@ -2595,30 +2595,16 @@ async function renderResults(query, { append = false, startIndex = 0 } = {}) {
 
     const shouldAnimateEnter = !reduceMotion;
     const sections = ensureResultsCategoryController().ensureSections({ animate: shouldAnimateEnter && !append });
-    let enterOrdinal = 0;
-    const maxEnterAnimations = append ? 18 : 42;
-    const fragmentByCategory = new Map();
-    for (const category of ROUTE_CATEGORIES_ORDER) fragmentByCategory.set(category, document.createDocumentFragment());
-
+    const renderer = ensureResultsRenderer();
     for (let index = startIndex; index < currentResults.length; index++) {
         const group = currentResults[index];
         const cats = Array.isArray(group?.categories) && group.categories.length > 0 ? group.categories : ['STANDARD'];
         const uniqueCats = Array.from(new Set(cats.map(c => String(c || '').trim()).filter(Boolean)));
         const targetCats = uniqueCats.length > 0 ? uniqueCats : ['STANDARD'];
         for (const category of targetCats) {
-            if (!fragmentByCategory.has(category)) continue;
-            const animateIn = shouldAnimateEnter && enterOrdinal < maxEnterAnimations;
-            const enterDelayMs = animateIn ? Math.min(enterOrdinal, 12) * 24 : 0;
-            const el = ensureResultsRenderer().createGroupElement(group, index, query, animateIn ? { animateIn: true, enterDelayMs } : undefined);
-            if (animateIn) enterOrdinal += 1;
-            fragmentByCategory.get(category).appendChild(el);
+            const section = sections.get(category);
+            if (section) renderer.appendGroup(section.inner || section.body, group, index, query);
         }
-    }
-
-    for (const category of ROUTE_CATEGORIES_ORDER) {
-        const section = sections.get(category);
-        if (!section) continue;
-        (section.inner || section.body).appendChild(fragmentByCategory.get(category));
     }
 
     ensureResultsCategoryController().updateCounts(sections, currentResults);
@@ -4691,8 +4677,8 @@ resultsList.addEventListener('click', (e) => {
         const index = parseInt(group.dataset.index), groupData = currentResults[index];
         if (groupData) {
             const firstRow = group.querySelector('.result-row');
-            capturePendingResultsScrollRestore(firstRow || group, { fileName: groupData.fileName, rowIndex: groupData.items[0].rowIndex });
-            showFilePreview(groupData.fileName, groupData.items[0].rowIndex);
+            capturePendingResultsScrollRestore(firstRow || group, { fileName: groupData.fileName, rowIndex: Number(firstRow?.dataset.rowIndex ?? groupData.items[0].rowIndex) });
+            showFilePreview(groupData.fileName, Number(firstRow?.dataset.rowIndex ?? groupData.items[0].rowIndex));
         }
     }
 });

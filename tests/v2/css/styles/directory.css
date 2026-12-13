@@ -115,3 +115,36 @@
 #drivers-view .qe-driver-tile__main { width:100%; box-sizing:border-box }
 #results-list .result-group-header { flex-direction:row; align-items:center; justify-content:space-between }
 #results-list .result-group-header > :last-child { max-width:100%; overflow-wrap:anywhere }
+
+/* Search: one address per card, with routes in the selected sort order. */
+#results-list .place-card {
+    border:1px solid var(--border-color); border-radius:14px; background:var(--card-bg);
+    min-width:0; overflow:hidden;
+}
+#results-list .place-card .result-place { background:var(--highlight-color); padding:9px 12px }
+#results-list .place-card .result-group {
+    display:grid; grid-template-columns:minmax(88px, 30%) minmax(0,1fr);
+    gap:8px; align-items:center; padding:5px 10px; margin:0; border:0;
+    border-top:1px solid var(--border-color); border-radius:0; overflow:visible;
+}
+#results-list .route-label .group-link { display:block; width:100%; font-size:.9rem }
+.route-label .group-link span { display:block; font-size:.76rem }
+.route-label .result-driver { max-width:100%; justify-content:flex-start; margin:0 0 4px }
+.route-label .result-driver-badge { white-space:normal; overflow-wrap:anywhere; max-width:100% }
+.route-times .visit-chips { margin:0; gap:4px; justify-content:flex-end }
+#results-list .route-times .result-row { font-size:.84rem; padding:3px 6px; border-radius:9px }
+#results-list .route-times .result-row--phonepoint { background:transparent; color:var(--secondary-text); border:1px dashed var(--border-color) }
+.route-times { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px }
+.route-times summary { cursor:pointer; display:grid; place-items:center; width:44px; height:44px;
+    color:var(--primary-color); font-size:.82rem; font-weight:600; border:1px solid var(--border-color); border-radius:9px }
+.route-times summary::-webkit-details-marker { display:none }
+.route-times details[open] { width:100%; display:flex; flex-direction:column; align-items:flex-end }
+.route-times details[open] summary { margin:0 0 4px auto; background:var(--highlight-color) }
+.route-times details[open] summary::before { content:'Zwiń'; font-size:.8rem }
+.route-times details[open] summary { font-size:0; line-height:1 }
+#results-list .place-card .result-place { position:static; height:auto; min-height:0; margin:0; display:block }
+@media (min-width:600px) {
+    #results-list .place-card .result-group { grid-template-columns:minmax(190px, 38%) 1fr }
+    .route-label { display:flex; align-items:center; gap:10px }
+    #results-list .route-label .group-link { width:auto; flex-shrink:0; max-width:60% }
+}
