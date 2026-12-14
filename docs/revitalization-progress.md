@@ -180,3 +180,9 @@ Kolejna sesja rozpoczyna etap 2 od regresji R01–R06 w izolowanym profilu. Przy
 | Zakres prób | Syntetyczne skoroszyty, zasymulowane HTTP i quota, rzeczywiste IndexedDB w Chromium w scenariuszach E2E i rollbacku. Sesji OAuth na kontach produkcyjnych, Firefox/WebKit i wydajności na danych produkcyjnych nie mierzono. |
 
 Lokalna bramka `QUICKEVO_CHROMIUM_EXECUTABLE=/tmp/chromium npm run check` obejmuje kontrolę statyczną, 53 testy Node i 13 testów Playwright. Znane ostrzeżenia dotyczą odnośników zapasowych zasobów Leaflet. Kod etapu znajduje się na `codex/quickevo-stage2-data`. Kolejną bramką jest przebieg CI na identycznym drzewie źródeł. Produkcyjny `main` pozostaje na `0e09799` do decyzji o wydaniu migracji.
+
+### Końcowa kontrola odczytu XLSX
+
+Przed przekazaniem archiwum do SheetJS import i podgląd różnic sprawdzają katalog ZIP, zgodność nagłówków lokalnych, zakresy wpisów, faktyczną liczbę rozpakowanych bajtów i CRC. Rozpakowywanie walidacyjne działa strumieniowo w bieżącym profilu. Obejmuje także archiwum zapisane z rozszerzeniem `.xls`. Test przyjmuje prawidłowy skompresowany XLSX i odrzuca błędne nagłówki, długość rozpakowaną i sumę kontrolną. Walidacja plików skompresowanych wymaga obsługi `DecompressionStream` z `deflate-raw`. [Zgodność przeglądarek](https://github.com/mdn/browser-compat-data/blob/main/api/DecompressionStream.json).
+
+Przebieg [GitHub Actions 49293634496](https://github.com/zetH888/QuickEvo/actions/runs/49293634496) zaliczył zadanie `verify` na pierwszej rewizji kandydata `05e4394`. Zmiana ochrony XLSX uruchamia odrębny przebieg na tej samej gałęzi. Po dodaniu regresji formatu zestaw Node obejmuje 54 testy. Docelowy zestaw Chromium nadal obejmuje 13 scenariuszy.

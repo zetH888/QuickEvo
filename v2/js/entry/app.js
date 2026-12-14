@@ -1190,10 +1190,10 @@ function publishRouteTable(fileName, tableModel) {
     } catch { }
 }
 
-async function prepareDriveFile(file, blob, kind) {
+async function prepareDriveFile(file, blob, kind, signal) {
     const { name, key } = file;
     const processor = qeGetExcelProcessor();
-    const workbook = await processor.readDriveWorkbook(blob, name);
+    const workbook = await processor.readDriveWorkbook(blob, name, { signal });
     if (kind === 'driver_contacts') {
         const service = ensureDriverContactsService();
         const contacts = service.prepareDriverContactsWorkbook(workbook, name);
@@ -2462,17 +2462,20 @@ async function resolveDriveXlsxDiff(change, token) {
     if (!fileId) throw new Error(`Brak identyfikatora Google Drive dla pliku "${fileName}".`);
     if (!safeToken) throw new Error('Brak tokenu Google Drive dla podgladu diffu.');
 
+    const signal = profileSignal();
     change.xlsxDiffPromise = (async () => {
         const localBlob = await docsGetBlob(change.previous?.key);
         if (!localBlob) throw new Error(`Brak lokalnej wersji pliku "${fileName}" w IndexedDB.`);
 
         const remoteBuffer = await qeGetDriveService().downloadFileArrayBuffer(fileId, safeToken, {
-            maxBytes: MAX_IMPORT_BYTES, signal: profileSignal()
+            maxBytes: MAX_IMPORT_BYTES, signal
         });
         const diff = await buildSimpleXlsxDiff({
             fileName,
             oldSource: localBlob,
-            newSource: remoteBuffer
+            oldFileName: change.previous?.name,
+            newSource: remoteBuffer,
+            signal
         });
         change.xlsxDiff = diff;
         return diff;

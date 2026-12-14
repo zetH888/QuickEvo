@@ -99,6 +99,37 @@ test('v2 checks the incoming archive before starting the workbook parser', async
     await assert.rejects(readDriveWorkbook(buffer, sample), /limit rozpakowanych danych/);
 });
 
+test('v2 validates local ZIP headers and the expanded workbook stream', async () => {
+    const { readDriveWorkbook } = await import('../v2/js/core/excel-processor.js');
+    const XLSX = require('xlsx');
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Sintetyczny nagłówek'], ['Test']]), 'Test');
+    const valid = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true });
+    assert.deepEqual((await readDriveWorkbook(valid, sample)).SheetNames, ['Test']);
+
+    const badLocal = valid.slice(0);
+    const localHeader = new DataView(badLocal);
+    localHeader.setUint32(22, localHeader.getUint32(22, true) + 1, true);
+    await assert.rejects(readDriveWorkbook(badLocal, sample), /Nieprawidłowe archiwum/);
+
+    const badStream = valid.slice(0);
+    const headers = new DataView(badStream);
+    const central = headers.getUint32(badStream.byteLength - 6, true);
+    assert.equal(headers.getUint16(central + 10, true), 8);
+    const local = headers.getUint32(central + 42, true);
+    headers.setUint32(central + 24, 1, true);
+    headers.setUint32(local + 22, 1, true);
+    await assert.rejects(readDriveWorkbook(badStream, sample), /Nieprawidłowe archiwum/);
+    await assert.rejects(readDriveWorkbook(badStream, 'Test.xls'), /Nieprawidłowe archiwum/);
+
+    const badChecksum = valid.slice(0);
+    const checksums = new DataView(badChecksum);
+    const checksum = checksums.getUint32(central + 16, true);
+    checksums.setUint32(central + 16, (checksum + 1) >>> 0, true);
+    checksums.setUint32(local + 14, (checksum + 1) >>> 0, true);
+    await assert.rejects(readDriveWorkbook(badChecksum, sample), /Nieprawidłowe archiwum/);
+});
+
 test('v2 ignores a search result when its original profile has been cancelled', async () => {
     const { createSearchApplication } = await import('../v2/js/app/search-application.js');
     const controller = new AbortController();

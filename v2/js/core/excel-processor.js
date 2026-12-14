@@ -50,16 +50,22 @@ export async function readWorkbook(source, fileName) {
  * Reads an incoming Drive document. Bounds spreadsheet dimensions before
  * building a dense matrix or changing the cached document.
  */
-export async function readDriveWorkbook(source, fileName) {
+export async function readDriveWorkbook(source, fileName, { signal } = {}) {
     const lower = String(fileName || '').toLowerCase();
     const buffer = await getArrayBufferFromSource(source);
     if (!buffer.byteLength) throw new Error('Pusty plik z Google Drive');
-    if (lower.endsWith('.xlsx')) checkXlsxArchive(buffer);
-    else if (!lower.endsWith('.xls') && !lower.endsWith('.csv')) {
+    const xlsx = lower.endsWith('.xlsx');
+    const xls = lower.endsWith('.xls');
+    const csv = lower.endsWith('.csv');
+    if (!xlsx && !xls && !csv) {
         throw new Error('Nieobsługiwany format pliku z Google Drive');
     }
 
-    const workbook = await readWorkbook(lower.endsWith('.csv') ? new Blob([buffer]) : buffer, fileName);
+    const zip = buffer.byteLength >= 2 && new DataView(buffer).getUint16(0, true) === 0x4b50;
+    signal?.throwIfAborted();
+    if (xlsx || (xls && zip)) await checkXlsxArchive(buffer, signal);
+    signal?.throwIfAborted();
+    const workbook = await readWorkbook(csv ? new Blob([buffer]) : buffer, fileName);
     if (!workbook.SheetNames.length || workbook.SheetNames.length > 120) {
         throw new Error('Nieprawidłowa liczba arkuszy');
     }

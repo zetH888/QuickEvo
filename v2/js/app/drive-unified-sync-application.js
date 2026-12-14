@@ -455,7 +455,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         const kind = file.qeKind || (cfg.isScheduleFileName(name) ? 'schedule' : 'route');
                         const blob = new Blob([buffer], { type: String(file.mimeType || '') });
                         signal.throwIfAborted();
-                        const publish = await cfg.prepareFile(file, blob, kind);
+                        const publish = await cfg.prepareFile(file, blob, kind, signal);
                         signal.throwIfAborted();
                         await cfg.putDbBlob(name, blob, {
                             driveModifiedAt: file?.driveModifiedAt ?? null,
