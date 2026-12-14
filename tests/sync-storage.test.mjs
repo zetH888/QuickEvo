@@ -112,3 +112,31 @@ test('validated adoption replaces only the selected legacy document', async () =
     assert.equal(await read(key), 'identified');
     assert.equal(await read(legacy), null);
 });
+
+test('quota failure rolls back a replacement and preserves its blob', async t => {
+    const info = { driveFileId: 'quota-fixture', sourceKind: 'route' };
+    const key = await docsPutBlob('Trasa quota.xlsx', new Blob(['good']), info);
+    const expected = await docsGetFileRecord(key);
+    t.mock.method(IDBObjectStore.prototype, 'put', function () {
+        throw new DOMException('Testowy limit IndexedDB', 'QuotaExceededError');
+    });
+    await assert.rejects(docsPutBlob('Trasa quota zmieniona.xlsx', new Blob(['failed']), { ...info, expected }), {
+        name: 'QuotaExceededError'
+    });
+    assert.equal(await read(key), 'good');
+    assert.deepEqual(await docsGetFileRecord(key), expected);
+});
+
+test('two open connections cannot commit different replacements from the same plan', async () => {
+    const otherTab = await import('../v2/js/storage/docs-db.js?second-tab');
+    const info = { driveFileId: 'two-tabs', sourceKind: 'route' };
+    const key = await docsPutBlob('Trasa karty.xlsx', new Blob(['original']), info);
+    const expected = await otherTab.docsGetFileRecord(key);
+    const results = await Promise.allSettled([
+        docsPutBlob('Trasa z karty A.xlsx', new Blob(['first']), { ...info, expected }),
+        otherTab.docsPutBlob('Trasa z karty B.xlsx', new Blob(['second']), { ...info, expected })
+    ]);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    assert.match(results.find(result => result.status === 'rejected').reason.message, /zmienił się/);
+    assert.equal(await read(key), results[0].status === 'fulfilled' ? 'first' : 'second');
+});

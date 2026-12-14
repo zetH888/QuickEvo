@@ -352,7 +352,7 @@ export async function getFileMetadata(fileId, token, { signal } = {}) {
     if (!safeToken) throw new Error('Brak access token');
 
     const params = new URLSearchParams();
-    params.set('fields', 'id,name,mimeType,modifiedTime,size');
+    params.set('fields', 'id,name,mimeType,modifiedTime,size,trashed,capabilities(canDownload)');
 
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeFileId)}?${params.toString()}`;
     const res = await fetchDrive(url, {
@@ -381,6 +381,8 @@ export async function getFileMetadata(fileId, token, { signal } = {}) {
         name,
         mimeType: String(file?.mimeType || ''),
         size: Number(file?.size) || null,
+        trashed: file.trashed === true,
+        canDownload: file.capabilities?.canDownload !== false,
         driveModifiedAt: parseDriveModifiedAt(file?.modifiedTime)
     };
 }

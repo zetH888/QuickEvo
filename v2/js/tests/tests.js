@@ -883,6 +883,7 @@ const QuickEvoTests = {
                     getAccessToken: async () => 'token-delete',
                     crawlFolder: async () => [{ id: 'r-1', name: 'TRASA 1.xlsx', driveModifiedAt: Date.parse('2026-05-10T10:00:00Z') }],
                     listFolderFilesShallow: async () => [],
+                    getFileMetadata: async id => ({ id, trashed: true }),
                     downloadFileArrayBuffer: async () => new ArrayBuffer(0)
                 }),
                 getFolderIdRoutes: () => 'routes',

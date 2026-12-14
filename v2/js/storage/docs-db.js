@@ -163,6 +163,14 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
     const db = await openDocsDb();
     return transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
         const store = tx.objectStore(documentsStore);
+        function save() {
+            try {
+                store.put(record);
+                result(key);
+            } catch (error) {
+                fail(error);
+            }
+        }
         const request = store.get(key);
         request.onsuccess = () => {
             const previous = request.result;
@@ -185,12 +193,11 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
                         return fail(new Error('Dokument zmienił się przed powiązaniem z Dyskiem'));
                     }
                     store.delete(old.key);
-                    store.put(record);
+                    save();
                 };
             } else {
-                store.put(record);
+                save();
             }
-            result(key);
         };
     });
 }

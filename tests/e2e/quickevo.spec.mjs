@@ -104,6 +104,7 @@ async function mockDrive(page) {
     });
     const currentMetadata = id => {
         if (id === 'test-route-copy') return { ...metadata('test-route'), id };
+        if (id === 'test-route' && state.removeOriginal) return { ...metadata(id), trashed: true };
         if (id === 'test-route' && (state.corruptRoute || state.renamedRoute)) {
             return { ...metadata(id), name: state.renamedRoute || routeFile, modifiedTime: '2026-12-14T09:00:00Z' };
         }
@@ -124,6 +125,7 @@ async function mockDrive(page) {
             return route.fulfill({ headers, json: { files: ids.map(currentMetadata) } });
         }
         const id = url.pathname.split('/').at(-1);
+        if (state.inaccessibleOriginal && id === 'test-route') return route.fulfill({ headers, status: 404 });
         if (state.denyRegistrations && id === 'test-registrations') {
             return route.fulfill({ headers, status: 403, json: { error: { message: 'Test access denied' } } });
         }
@@ -136,6 +138,7 @@ async function mockDrive(page) {
         if (!documents.has(id)) return route.fulfill({ headers, status: 404 });
         if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
         state.downloads++;
+        if (state.pauseOriginal && id === 'test-route') return state.pauseOriginal(route);
         const body = state.corruptRoute && id === 'test-route'
             ? Buffer.from('Uszkodzony plik testowy')
             : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
@@ -277,6 +280,13 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     await expect(page).toHaveURL(/#preview\/drive%3Atest-route$/i);
 
     drive.removeOriginal = true;
+    drive.inaccessibleOriginal = true;
+    await sync.click();
+    await expect(modal.getByText(/Zachowano dokumenty bez potwierdzonego usunięcia/)).toBeVisible();
+    await expect(modal.getByRole('button', { name: 'Zastosuj zmiany' })).toHaveCount(0);
+    await modal.getByRole('button', { name: 'OK' }).click();
+
+    drive.inaccessibleOriginal = false;
     await sync.click();
     await modal.getByRole('button', { name: 'Zastosuj zmiany' }).click();
     await modal.getByRole('button', { name: /Usuń lokalnie/ }).click();
@@ -284,6 +294,59 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     await input.fill('Placówka Testowa Alfa');
     await expect(results).toHaveCount(1);
     await expect(results).toContainText('Trasa 1');
+    const downloads = drive.downloads;
+    await sync.click();
+    await expect(modal.getByText('Dane aktualne.', { exact: true })).toBeVisible();
+    expect(drive.downloads).toBe(downloads);
+});
+
+test('v2 keeps committed files and the previous replacement if the importing tab closes', async ({ context, page }) => {
+    test.setTimeout(90_000);
+    const drive = await mockDrive(page);
+    await page.goto('v2/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    const approve = () => page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await sync.click();
+    await approve();
+    await expect(page.locator('#search-input')).toBeEnabled();
+    await expect(sync).toBeEnabled();
+
+    let releaseOriginal;
+    const pause = new Promise(resolve => { releaseOriginal = resolve; });
+    let started;
+    const originalStarted = new Promise(resolve => { started = resolve; });
+    drive.renamedRoute = 'Trasa 8 środa.xlsx';
+    drive.duplicateRoute = true;
+    drive.pauseOriginal = async route => {
+        started();
+        await pause;
+        await route.abort().catch(() => {});
+    };
+    await sync.click();
+    await approve();
+    await originalStarted;
+    const readDocuments = tab => tab.evaluate(async () => {
+        const db = await import(new URL('js/storage/docs-db.js?v=6', location.href));
+        return (await db.docsListFiles()).filter(file => file.sourceKind === 'route').map(({ driveFileId, name }) => [driveFileId, name]);
+    });
+    const committed = [['test-route', routeFile], ['test-route-copy', routeFile]];
+    await expect.poll(() => readDocuments(page)).toEqual(committed);
+    // The other file has committed, the replacement is still suspended at the network.
+    await page.close();
+    releaseOriginal();
+
+    const reopened = await context.newPage();
+    await reopened.goto('v2/');
+    await enterApp(reopened);
+    expect(await readDocuments(reopened)).toEqual(committed);
+    const attempt = await reopened.evaluate(async () => {
+        const { profileKey } = await import(new URL('js/storage/profile.js', location.href));
+        return JSON.parse(localStorage.getItem(profileKey('syncAttempt')));
+    });
+    expect(attempt.status).toBe('IN_PROGRESS');
+    await reopened.locator('#search-input').fill('Placówka Testowa Alfa');
+    await expect(reopened.locator('.result-group .group-link')).toHaveCount(2);
 });
 
 test('v2: cancelling authorization prevents a late Drive session', async ({ page }) => {

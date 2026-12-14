@@ -62,6 +62,13 @@ export function createImportSummaryRenderer(cfg) {
         return `<section class="qe-import-section qe-import-section--${variant}"><div class="qe-import-section-title">${escapeHtml(title)} <span class="qe-import-count-pill">${escapeHtml(count)}</span> <span class="qe-import-section-sub">${escapeHtml(noun)}</span></div><div class="qe-import-chips" role="list">${chips}</div></section>`;
     }
 
+    function buildFileDetails(title, entries) {
+        if (!entries?.length) return '';
+        const list = entries.map(({ name, reason }) =>
+            `<li>${escapeHtml(name)} · ${escapeHtml(reason)}</li>`).join('');
+        return `<details><summary>${escapeHtml(title)} (${entries.length})</summary><ul>${list}</ul></details>`;
+    }
+
     function buildHeaderLinesHtml(newCount, updatedCount) {
         const removedCount = Number(arguments[2]) || 0;
         const lines = [];
@@ -97,7 +104,7 @@ export function createImportSummaryRenderer(cfg) {
         const updatedSection = updatedCount > 0 ? buildSectionHtml('Nadpisane pliki', updatedCount, updatedFiles, 'updated') : '';
         const removedSection = removedCount > 0 ? buildSectionHtml('Usunięte lokalnie pliki', removedCount, removedFiles, 'removed') : '';
 
-        return `<div class="qe-import-summary" data-qe-import-summary="1"><div class="qe-import-summary-header">${headerLines}<div class="qe-import-summary-meta">${metaParts.join(' • ')}</div></div>${newSection}${updatedSection}${removedSection}</div>`;
+        return `<div class="qe-import-summary" data-qe-import-summary="1"><div class="qe-import-summary-header">${headerLines}<div class="qe-import-summary-meta">${metaParts.join(' • ')}</div></div>${newSection}${updatedSection}${removedSection}${buildFileDetails('Pliki z błędem', safe.failedFiles)}${buildFileDetails('Pominięte pliki', safe.skippedFiles)}</div>`;
     }
 
     return Object.freeze({ buildHtml });

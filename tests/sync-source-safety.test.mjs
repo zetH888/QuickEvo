@@ -23,6 +23,7 @@ for (const read of [crawlFolder, listFolderFilesShallow]) {
 
 test('failed singleton metadata and unclassified legacy records do not produce local deletions', async () => {
     const failing = id => {
+        if (id === 'missing-route') return { id, trashed: true };
         const error = new Error('Synthetic access failure');
         error.status = id === 'test-contacts' ? 403 : 404;
         throw error;
@@ -43,6 +44,7 @@ test('failed singleton metadata and unclassified legacy records do not produce l
             { name: 'Kontakty testowe.xlsx', sourceKind: 'driver_contacts' },
             { name: 'Rejestracje testowe.xlsx', sourceKind: 'driver_registrations' },
             { name: 'Niesklasyfikowany dokument.xlsx', sourceKind: '' },
+            { name: 'Trasa niedostępna.xlsx', driveFileId: 'inaccessible-route', sourceKind: 'route' },
             { name: 'Potwierdzony brak trasy.xlsx', sourceKind: 'route', driveFileId: 'missing-route' }
         ],
         runWithConcurrency: async (items, _limit, work) => Promise.all(items.map(work)),
@@ -98,10 +100,12 @@ test('a same-name Drive document is imported independently of a missing Drive ID
                 { id: 'one', name, driveModifiedAt: 1 },
                 { id: 'two', name, driveModifiedAt: 1 }
             ],
-            listFolderFilesShallow: async () => []
+            listFolderFilesShallow: async () => [],
+            getFileMetadata: async id => ({ id, trashed: true })
         }),
         getFolderIdRoutes: () => 'test-routes',
         getFolderIdSchedule: () => 'test-schedules',
+        runWithConcurrency: async (items, _limit, work) => Promise.all(items.map(work)),
         listDbFiles: async () => [
             { key: 'drive:one', name, driveFileId: 'one', sourceKind: 'route', driveModifiedAt: 1 },
             { key: 'drive:missing', name, driveFileId: 'missing', sourceKind: 'route', driveModifiedAt: 1 }
@@ -181,3 +185,12 @@ test('cancelling while downloading stops the import and leaves the index untouch
     assert.equal(status, 'CANCELLED');
     assert.deepEqual(mutations, []);
 });
+
+for (const status of [401, 403, 404]) {
+    test(`Drive metadata preserves HTTP ${status} without retrying`, async t => {
+        const { getFileMetadata } = await import('../v2/js/services/drive-service.js');
+        const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status }));
+        await assert.rejects(getFileMetadata('test-id', 'test-token'), { status });
+        assert.equal(fetch.mock.callCount(), 1);
+    });
+}

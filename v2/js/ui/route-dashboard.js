@@ -95,7 +95,8 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
         let attempt;
         try { attempt = JSON.parse(read('syncAttempt') || 'null'); } catch { }
         const label = {
-            PARTIAL: 'częściowa', FAILED: 'błąd', CANCELLED: 'anulowana', ACCESS_DENIED: 'brak dostępu'
+            PARTIAL: 'częściowa', FAILED: 'błąd', CANCELLED: 'anulowana', ACCESS_DENIED: 'brak dostępu',
+            IN_PROGRESS: 'rozpoczęta'
         }[attempt?.status];
         const lastAttempt = label && attempt.at ? ' · Ostatnia próba: ' + label + ' · ' + new Date(attempt.at).toLocaleString('pl') : '';
         byId('sync-date').textContent = lastSuccess + lastAttempt;
