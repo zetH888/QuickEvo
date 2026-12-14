@@ -81,7 +81,7 @@ const QuickEvoTests = {
 
             const modelMissingNotes = excelProcessor.buildTableModel([
                 ['NR', 'GODZ', 'ADRES', 'PLACÓWKA'],
-                [198, '09:45', 'Warszawa, Dzika 4', 'Dzika Laboratorium']
+                [198, '09:45', 'Miasto Testowe, Fikcyjna 4', 'Dzika Laboratorium']
             ]);
             this.assert(Boolean(modelMissingNotes?.isCompleteStructure), 'Model z core kolumnami (bez UWAGI) jest traktowany jako kompletny dla UI');
             this.assert(modelMissingNotes?.headerMap?.GODZ === 1, 'Mapuje GODZ na poprawny indeks');
@@ -90,7 +90,7 @@ const QuickEvoTests = {
 
             const modelOnlyCore = excelProcessor.buildTableModel([
                 ['GODZ', 'ADRES', 'NAZWA PLACÓWKI'],
-                ['08:00', 'Warszawa, Dzika 4', 'Dzika Laboratorium']
+                ['08:00', 'Miasto Testowe, Fikcyjna 4', 'Dzika Laboratorium']
             ]);
             this.assert(Boolean(modelOnlyCore?.isCompleteStructure), 'Model z samymi core kolumnami jest traktowany jako kompletny dla UI');
             this.assert(modelOnlyCore?.headerMap?.GODZ === 0, 'Mapuje GODZ na poprawny indeks (core-only)');
@@ -335,11 +335,11 @@ const QuickEvoTests = {
             // Artificial contact names and non-routable test numbers only.
             const matrix = [
                 ['', 'PRACOWNIK', 'NR TELEFONU'],
-                ['', ' Test---Alfa (-2) ', '000-000-001', 'kierownik transportu'],
-                ['', 'Beta Test', '000-000-002', 'koordynator'],
-                ['', 'Test Beta', '000-000-003', 'koordynator floty'],
-                ['', '  Test   Gamma ', '000-000-004', 'dyspozytor'],
-                ['', 'Zażółć Gęślą', 100000000, 'pryw'],
+                ['', ' Test---Alfa (-2) ', '0-00-01', 'kierownik transportu'],
+                ['', 'Beta Test', '0-00-02', 'koordynator'],
+                ['', 'Test Beta', '0-00-03', 'koordynator floty'],
+                ['', '  Test   Gamma ', '0-00-04', 'dyspozytor'],
+                ['', 'Zażółć Gęślą', 10001, 'pryw'],
                 ['', '', ''],
                 ['', 'PRACOWNIK', 'NR TELEFONU']
             ];
@@ -355,17 +355,17 @@ const QuickEvoTests = {
             await service.loadDriverContactsFiles({ fullReload: true });
 
             const c1 = service.getContactForDriverName('test alfa');
-            this.assert(Array.isArray(c1?.phones) && String(c1?.phones?.[0]?.phoneDisplay || '') === '000-000-001', 'Dopasowuje kontakt kierowcy po znormalizowanej nazwie');
+            this.assert(Array.isArray(c1?.phones) && String(c1?.phones?.[0]?.phoneDisplay || '') === '0-00-01', 'Dopasowuje kontakt kierowcy po znormalizowanej nazwie');
             this.assert(String(c1?.roleCategory || '') === 'kierownik', 'Rozpoznaje rolę kierownika z trzeciej kolumny');
 
             const c1b = service.getContactForDriverName('Test Alfa (-2)');
-            this.assert(Array.isArray(c1b?.phones) && String(c1b?.phones?.[0]?.phoneDisplay || '') === '000-000-001', 'Ignoruje dopiski w nawiasach podczas dopasowania kontaktu');
+            this.assert(Array.isArray(c1b?.phones) && String(c1b?.phones?.[0]?.phoneDisplay || '') === '0-00-01', 'Ignoruje dopiski w nawiasach podczas dopasowania kontaktu');
 
             const c2 = service.getContactForDriverName('Test Gamma');
-            this.assert(Array.isArray(c2?.phones) && String(c2?.phones?.[0]?.phoneDisplay || '') === '000-000-004', 'Ignoruje nadmiarowe spacje podczas dopasowania kontaktu');
+            this.assert(Array.isArray(c2?.phones) && String(c2?.phones?.[0]?.phoneDisplay || '') === '0-00-04', 'Ignoruje nadmiarowe spacje podczas dopasowania kontaktu');
 
             const c3 = service.getContactForDriverName('Zazolc Gesla');
-            this.assert(Array.isArray(c3?.phones) && String(c3?.phones?.[0]?.phoneHref || '') === 'tel:100000000', 'Buduje poprawny link tel: dla numeru z pliku kontaktów');
+            this.assert(Array.isArray(c3?.phones) && String(c3?.phones?.[0]?.phoneHref || '') === 'tel:10001', 'Buduje poprawny link tel: dla numeru z pliku kontaktów');
 
             const c4 = service.getContactForDriverName('Test Beta');
             this.assert(Array.isArray(c4?.phones) && c4.phones.length === 2, 'Zwraca wiele numerów dla jednego kierowcy');
@@ -1092,8 +1092,8 @@ const QuickEvoTests = {
         // parseDisplayText nie zostało znalezione w app.js, ale było w testach. 
         // Dodajemy zabezpieczenie, aby testy nie przerywały działania.
         if (typeof parseDisplayText === 'function') {
-            this.assert(Boolean(parseDisplayText(' | Warszawa, Dzika 4 | Dzika Laboratorium')), 'Brak godziny nie blokuje wyniku');
-            this.assert(Boolean(parseDisplayText('- | Warszawa, Dzika 4 | Dzika Laboratorium')), 'Niepoprawna godzina nie blokuje wyniku');
+            this.assert(Boolean(parseDisplayText(' | Miasto Testowe, Fikcyjna 4 | Dzika Laboratorium')), 'Brak godziny nie blokuje wyniku');
+            this.assert(Boolean(parseDisplayText('- | Miasto Testowe, Fikcyjna 4 | Dzika Laboratorium')), 'Niepoprawna godzina nie blokuje wyniku');
         }
     },
 
@@ -1161,18 +1161,21 @@ const QuickEvoTests = {
                 highlightText: (t) => String(t ?? '')
             });
 
-            const groupEl = renderer.createGroupElement({
-                fileName: 'TRASA 1.xlsx',
-                items: [{
-                    isComplete: true,
-                    fileName: 'TRASA 1.xlsx',
-                    rowIndex: 1,
-                    displayText: '08:00 | Adres | Cm Damian',
-                    cells: ['08:00', 'Adres', 'Cm Damian', 'do lab. Dzika']
-                }]
+            const container = document.createElement('div');
+            const fileName = 'TRASA 1.xlsx';
+            const headerMap = { GODZ: 0, ADRES: 1, NAZWA_PLACOWKI: 2 };
+            renderer.appendGroup(container, {
+                fileName,
+                items: [
+                    { fileName, headerMap, rowIndex: 1, cells: ['08:00', 'Adres 1', 'Placówka Testowa', 'do lab. Dzika'] },
+                    { fileName, headerMap, rowIndex: 2, cells: ['09:00', 'Adres 2', 'Dzika Laboratorium'] }
+                ]
             }, 0, '');
 
-            this.assert(!groupEl.querySelector('.result-row--lab'), 'Lista wyników: nie oznacza jako lab, gdy tokeny są tylko w innych kolumnach');
+            const names = [...container.querySelectorAll('.place-name')];
+            this.assert(names.length === 2, 'Lista wyników renderuje obie placówki');
+            this.assert(names[0]?.classList.contains('is-lab') === false, 'Lista wyników: nie oznacza jako lab, gdy tokeny są tylko w innych kolumnach');
+            this.assert(names[1]?.classList.contains('is-lab') === true, 'Lista wyników oznacza placówkę będącą laboratorium');
         } catch (e) {
             this.assert(false, 'Nie udało się przetestować zakresu dopasowania badge „laboratorium”');
             console.error(e);
@@ -1217,7 +1220,7 @@ const QuickEvoTests = {
     testTitleCase() {
         console.log("\nTesting Title Case Formatting:");
         this.assert(toTitleCase("DZIKA LABORATORIUM") === "Dzika Laboratorium", "Formats 'DZIKA LABORATORIUM' to 'Dzika Laboratorium'");
-        this.assert(toTitleCase("warszawa, bacha 2") === "Warszawa, Bacha 2", "Formats 'warszawa, bacha 2' to 'Warszawa, Bacha 2'");
+        this.assert(toTitleCase("miasto testowe, fikcyjna 2") === "Miasto Testowe, Fikcyjna 2", "Formats 'miasto testowe, fikcyjna 2' to 'Miasto Testowe, Fikcyjna 2'");
         this.assert(toTitleCase("LM DZIKA") === "Lm Dzika", "Formats 'LM DZIKA' to 'Lm Dzika'");
         this.assert(toTitleCase("") === "", "Handles empty string");
         this.assert(toTitleCase(null) === "", "Handles null");
@@ -1315,7 +1318,7 @@ const QuickEvoTests = {
         console.log("\nTesting Normalization:");
         this.assert(ctx.utils.normalizeText("Łódź") === "łódź", "normalizeText zachowuje ogonki (tylko lowercase)");
         this.assert(ctx.utils.fuzzyNormalizeText("Łódź") === "lodz", "fuzzyNormalizeText usuwa ogonki");
-        this.assert(ctx.utils.fuzzyNormalizeText("Warszawa, ul. Bacha 2") === "warszawa, ul. bacha 2", "fuzzyNormalizeText normalizuje case i znaki");
+        this.assert(ctx.utils.fuzzyNormalizeText("Miasto Testowe, ul. Fikcyjna 2") === "miasto testowe, ul. fikcyjna 2", "fuzzyNormalizeText normalizuje case i znaki");
     },
 
     testStatsFormatting() {
@@ -1339,7 +1342,7 @@ const QuickEvoTests = {
         
         const testData = [
             { searchable: "warszawa, łukiska 1", searchableFuzzy: "warszawa, lukiska 1" },
-            { searchable: "warszawa, bacha 2", searchableFuzzy: "warszawa, bacha 2" }
+            { searchable: "miasto testowe, fikcyjna 2", searchableFuzzy: "miasto testowe, fikcyjna 2" }
         ];
 
         const results = testData.filter(item => 

@@ -27,6 +27,22 @@ QuickEvo to aplikacja webowa działająca w całości po stronie klienta w przeg
 
 ***
 
+## Testy i publikacja
+
+Wersję Node.js określa `.nvmrc`. Instalacja zależności oraz pełna weryfikacja lokalna:
+
+```bash
+npm ci
+npx playwright install chromium
+npm run check
+```
+
+`npm run lint` sprawdza składnię, importy, eksporty i ścieżki zasobów. `npm test`
+uruchamia testy Node, a `npm run test:e2e` testuje gotowy artefakt statyczny w Chromium.
+Testy zastępują usługi Google Drive, OAuth i Workera map lokalnymi odpowiedziami.
+
+[Raport rewitalizacji i procedura przełączenia Pages](docs/revitalization-progress.md#etap-1--testy-ci-i-publikacja).
+
 ## Mapy tras
 
 Podgląd pierwszego arkusza oferuje tryby **Tabela**, **Mapa** i **Widok dzielony**.
