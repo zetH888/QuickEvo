@@ -21,7 +21,7 @@ export function attachViews(view, body, model, selected) {
     const root = view.querySelector('#preview-container');
     const table = body.closest('.table-container');
     if (!root || !table) return;
-    const canMap = model.headerMap.ADRES != null;
+    const canMap = model.headerMap.ADRES != null && model.headerMap.DZIEN == null;
     const tabs = add(root, 'div', '', 'qe-map-tabs');
     tabs.setAttribute('role','group');
     tabs.setAttribute('aria-label','Widok trasy');

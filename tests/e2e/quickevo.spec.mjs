@@ -139,9 +139,19 @@ async function mockDrive(page) {
         if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
         state.downloads++;
         if (state.pauseOriginal && id === 'test-route') return state.pauseOriginal(route);
-        const body = state.corruptRoute && id === 'test-route'
+        let body = state.corruptRoute && id === 'test-route'
             ? Buffer.from('Uszkodzony plik testowy')
             : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
+        if (id === 'test-registrations') {
+            const xlsx = require('xlsx');
+            const workbook = xlsx.read(body);
+            for (const sheet of Object.values(workbook.Sheets)) {
+                const range = xlsx.utils.decode_range(sheet['!ref']);
+                range.e.c = 256;
+                sheet['!ref'] = xlsx.utils.encode_range(range);
+            }
+            body = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx', compression: true });
+        }
         return route.fulfill({ headers, contentType: workbookType, body });
     });
     return state;

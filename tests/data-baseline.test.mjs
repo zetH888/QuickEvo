@@ -148,3 +148,60 @@ test('v2 ignores a search result when its original profile has been cancelled', 
     await result;
     assert.equal(published, 0);
 });
+
+test('v2 imports monthly registrations with oversized empty worksheet ranges', async () => {
+    const { readDriveWorkbook, sheetToMatrix } = await import('../v2/js/core/excel-processor.js');
+    const { createDriverRegistrationsService } = await import('../v2/js/services/driver-registrations-service.js');
+    const XLSX = require('xlsx');
+    const workbook = XLSX.utils.book_new();
+    for (const month of ['LISTOPAD 2026', 'GRUDZIEŃ 2026']) {
+        const worksheet = XLSX.utils.aoa_to_sheet([
+            [month],
+            ['IMIE I NAZWISKO', 1, 2],
+            ['', 'wt', 'śr'],
+            ['Kierowca Testowy', 'WX 00001', 'WX 00002']
+        ]);
+        worksheet['!ref'] = 'A1:XFD4';
+        XLSX.utils.book_append_sheet(workbook, worksheet, month);
+    }
+    const filename = 'Grafik rejestracji.xlsx';
+    const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true });
+    await assert.rejects(readDriveWorkbook(buffer, filename), /LISTOPAD 2026/);
+    const parsed = await readDriveWorkbook(buffer, filename, { registrations: true });
+    for (const name of parsed.SheetNames) assert.equal(parsed.Sheets[name]['!ref'], 'A1:C4');
+    const service = createDriverRegistrationsService({ sheetToMatrix });
+    const data = service.prepareDriverRegistrationsWorkbook(parsed, filename);
+    assert.equal(data.sheets.length, 2);
+    for (const { registrations } of data.sheets) {
+        assert.equal(registrations.length, 1);
+        assert.equal(registrations[0].dayRegistrations.get(2), 'WX 00002');
+    }
+
+    workbook.Sheets['GRUDZIEŃ 2026'].XFD4 = { t: 's', v: 'Rzeczywista odległa wartość' };
+    const oversized = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true });
+    await assert.rejects(readDriveWorkbook(oversized, filename, { registrations: true }), /GRUDZIEŃ 2026.*XFD4/);
+});
+
+test('v2 reads adjacent day blocks without mixing visits or row identifiers', async () => {
+    const { readDriveWorkbook, buildRouteTableFromWorkbook } = await import('../v2/js/core/excel-processor.js');
+    const XLSX = require('xlsx');
+    const source = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+        ['Trasa testowa'],
+        ['ŚRODA', '', '', 'CZWARTEK', '', '', 'PIĄTEK'],
+        ['NR PÓŁ', 'GODZ', 'PLACÓWKA', 'NR PÓŁ', 'GODZ', 'PLACÓWKA', 'NR PÓŁ', 'GODZ', 'PLACÓWKA'],
+        [1, '07:00', 'Punkt Ś', 2, '', 'Punkt C', 3, '09:00', 'Punkt P'],
+        ['', '', '', '', '10:00', 'Punkt C2']
+    ]);
+    sheet['!merges'] = ['A2:C2', 'D2:F2', 'G2:I2'].map(XLSX.utils.decode_range);
+    XLSX.utils.book_append_sheet(source, sheet, 'Trasy');
+    const buffer = XLSX.write(source, { bookType: 'xlsx', type: 'array', compression: true });
+    const table = buildRouteTableFromWorkbook(await readDriveWorkbook(buffer, sample));
+    const { DZIEN, NAZWA_PLACOWKI } = table.headerMap;
+    assert.deepEqual(table.rows.map(row => [row.cells[DZIEN], row.cells[NAZWA_PLACOWKI]]), [
+        ['ŚRODA', 'Punkt Ś'], ['CZWARTEK', 'Punkt C'], ['CZWARTEK', 'Punkt C2'], ['PIĄTEK', 'Punkt P']
+    ]);
+    assert.equal(new Set(table.rows.map(row => row.originalRowIndex)).size, 4);
+    assert.deepEqual(table.rows.map(row => row.sourceRowIndex), [3, 3, 4, 3]);
+    assert.equal(table.headerMap.ADRES, undefined);
+});

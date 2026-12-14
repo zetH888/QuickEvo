@@ -1193,7 +1193,7 @@ function publishRouteTable(fileName, tableModel) {
 async function prepareDriveFile(file, blob, kind, signal) {
     const { name, key } = file;
     const processor = qeGetExcelProcessor();
-    const workbook = await processor.readDriveWorkbook(blob, name, { signal });
+    const workbook = await processor.readDriveWorkbook(blob, name, { signal, registrations: kind === 'driver_registrations' });
     if (kind === 'driver_contacts') {
         const service = ensureDriverContactsService();
         const contacts = service.prepareDriverContactsWorkbook(workbook, name);
@@ -1263,7 +1263,7 @@ function ensureDriverRegistrationsService() {
     driverRegistrationsService = createDriverRegistrationsService({
         listFiles: () => isDriveSourceHidden('driver_registrations') ? [] : docsListFiles(),
         getBlob: docsGetBlob,
-        readWorkbook,
+        readWorkbook: (source, name) => qeGetExcelProcessor().readDriveWorkbook(source, name, { registrations: true }),
         sheetToMatrix: (worksheet) => qeGetExcelProcessor().sheetToMatrix(worksheet),
         logAction
     });
