@@ -380,6 +380,7 @@ export function createSearchOrchestrator(cfg = {}) {
      * @param {{ reason?: string }} [opts]
      */
     function rebuildPredictiveIndexTrieInWorker({ reason } = {}) {
+        if (cfg.signal?.aborted) return;
         const r = String(reason || '');
         if (predictiveWorkerBusy) {
             predictiveWorkerPendingReason = r || 'unknown';
@@ -393,7 +394,7 @@ export function createSearchOrchestrator(cfg = {}) {
                     const msg = evt?.data || {};
                     const op = String(msg?.op || '');
                     const seq = Number(msg?.seq || 0);
-                    if (predictiveWorkerActiveSeq !== seq) return;
+                    if (cfg.signal?.aborted || predictiveWorkerActiveSeq !== seq) return;
 
                     if (op === 'rebuild_error') {
                         predictiveWorkerBusy = false;
@@ -497,6 +498,7 @@ export function createSearchOrchestrator(cfg = {}) {
     }
 
     function schedulePredictiveIndexRebuild({ reason } = {}) {
+        if (cfg.signal?.aborted) return;
         if (predictiveIndexMode === PREDICT_INDEX_MODE.trie) {
             const r = String(reason || '');
             const sources = getPredictiveSourcesCount();
@@ -668,6 +670,16 @@ export function createSearchOrchestrator(cfg = {}) {
     function clearSearchCache() {
         safeClearCache(searchCache);
     }
+
+    cfg.signal?.addEventListener('abort', () => {
+        globalThis.clearTimeout?.(predictiveIndexBuildTimer);
+        predictiveIndexBuildTimer = null;
+        predictiveWorker?.terminate();
+        predictiveWorker = null;
+        predictiveWorkerActiveSeq = null;
+        predictiveWorkerPendingReason = null;
+        predictiveIndex = null;
+    }, { once: true });
 
     return Object.freeze({
         executeSearch,

@@ -79,7 +79,10 @@ async function enterApp(page) {
 }
 
 async function mockDrive(page) {
-    const state = { failListing: false, delayOAuth: false, downloads: 0 };
+    const state = {
+        account: 'test-account', failListing: false, delayOAuth: false,
+        corruptRoute: false, denyRegistrations: false, downloads: 0
+    };
     await page.route('**/QuickEvo/js/entry/app.js', route => {
         if (route.request().resourceType() !== 'fetch') return route.fallback();
         return route.fulfill({ contentType: 'text/javascript', body: sourceConfig });
@@ -99,10 +102,12 @@ async function mockDrive(page) {
             }}}};`
         });
     });
+    const currentMetadata = id => state.corruptRoute && id === 'test-route'
+        ? { ...metadata(id), modifiedTime: '2026-12-14T09:00:00Z' } : metadata(id);
     await page.route('https://www.googleapis.com/drive/v3/**', async route => {
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('/about')) {
-            return route.fulfill({ headers, json: { user: { permissionId: 'test-account' } } });
+            return route.fulfill({ headers, json: { user: { permissionId: state.account } } });
         }
         if (url.pathname.endsWith('/files')) {
             const parent = url.searchParams.get('q')?.match(/^'([^']+)' in parents/)?.[1];
@@ -110,19 +115,25 @@ async function mockDrive(page) {
                 return route.fulfill({ headers, status: 503, json: { error: { message: 'Test Drive niedostępny' } } });
             }
             const ids = { 'test-routes': ['test-route'], 'test-schedules': ['test-schedule'] }[parent] || [];
-            return route.fulfill({ headers, json: { files: ids.map(metadata) } });
+            return route.fulfill({ headers, json: { files: ids.map(currentMetadata) } });
         }
         const id = url.pathname.split('/').at(-1);
+        if (state.denyRegistrations && id === 'test-registrations') {
+            return route.fulfill({ headers, status: 403, json: { error: { message: 'Test access denied' } } });
+        }
         if (!documents.has(id)) return route.fulfill({ headers, status: 404 });
-        if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: metadata(id) });
+        if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
         state.downloads++;
-        const body = await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
+        const body = state.corruptRoute && id === 'test-route'
+            ? Buffer.from('Uszkodzony plik testowy')
+            : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
         return route.fulfill({ headers, contentType: workbookType, body });
     });
     return state;
 }
 
 test('v2: confirm a Drive import, reload through IndexedDB, preserve data when listing fails', async ({ page }) => {
+    test.setTimeout(90_000);
     const drive = await mockDrive(page);
     await page.goto('v2/');
     await enterApp(page);
@@ -138,6 +149,21 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await input.fill('Placówka Testowa Alfa');
     await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
 
+    await page.getByRole('button', { name: 'Ludzie', exact: true }).click();
+    await page.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' })).toContainText('TEST-004');
+    await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
+
+    drive.corruptRoute = true;
+    await sync.click();
+    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect.poll(() => drive.downloads).toBe(documents.size + 1);
+    await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
+    await modal.getByRole('button', { name: 'OK' }).click();
+    // The failed replacement leaves both the in-memory route and the stored version usable.
+    await input.fill('Testowa Alfa');
+    await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
+
     await page.reload();
     await enterApp(page);
     await input.fill('Placówka Testowa Alfa');
@@ -148,9 +174,50 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
     await expect(modal.getByText(/Test Drive niedostępny/)).toBeVisible();
     await modal.getByRole('button', { name: 'OK' }).click();
-    expect(drive.downloads).toBe(documents.size);
+    expect(drive.downloads).toBe(documents.size + 1);
     await input.fill('Placówka Testowa Alfa');
     await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
+
+    const secondTab = await page.context().newPage();
+    await secondTab.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+    await secondTab.goto('v2/');
+    await enterApp(secondTab);
+    await secondTab.getByRole('button', { name: 'Ludzie', exact: true }).click();
+    await secondTab.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
+    const otherDetails = secondTab.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' });
+    await expect(otherDetails).toContainText('TEST-004');
+
+    drive.failListing = false;
+    drive.corruptRoute = false;
+    drive.denyRegistrations = true;
+    await sync.click();
+    await expect(modal.getByText(/Nie odczytano wszystkich źródeł/)).toBeVisible();
+    await modal.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Ludzie', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Alicja Testowa — pokaż/ })).toBeVisible();
+    await page.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' })).not.toContainText('TEST-004');
+
+    await expect(otherDetails).toHaveCount(0);
+    await secondTab.close();
+
+    const storedRegistration = await page.evaluate(async () => {
+        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=6', location.href).href);
+        return (await docsGetBlob('Rejestracje.xlsx'))?.size;
+    });
+    expect(storedRegistration).toBeGreaterThan(0);
+
+    drive.account = 'test-account-without-registrations';
+    await sync.click();
+    await expect(modal.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+    await modal.getByRole('button', { name: 'Anuluj' }).click();
+    await expect(input).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Alicja Testowa — pokaż/ })).toHaveCount(0);
+    const copiedRegistration = await page.evaluate(async () => {
+        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=6', location.href).href);
+        return (await docsGetBlob('Rejestracje.xlsx'))?.size ?? 0;
+    });
+    expect(copiedRegistration).toBe(0);
 });
 
 test('v2: cancelling authorization prevents a late Drive session', async ({ page }) => {

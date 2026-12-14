@@ -1,9 +1,11 @@
 import { openDocsDb } from './docs-db.js?v=6';
 
 // Cache failures must never block the file preview.
-export async function cache(key, value) {
+export async function cache(key, value, signal) {
     try {
+        signal?.throwIfAborted();
         const db = await openDocsDb();
+        signal?.throwIfAborted();
         const write = value !== undefined;
         return await new Promise((resolve, reject) => {
             const tx = db.transaction('maps', write ? 'readwrite' : 'readonly');

@@ -363,11 +363,10 @@ export function createScheduleService(cfg = {}) {
         }
     }
 
-    async function parseScheduleSpreadsheet(source, fileName) {
+    async function prepareScheduleWorkbook(workbook, fileName) {
         const meta = parseScheduleFileNameYearMonth(fileName);
         if (!meta) throw new Error('Nieprawidłowa nazwa pliku grafiku');
 
-        const workbook = await readWorkbook(source, fileName);
         const firstSheetName = workbook.SheetNames[0];
         const matrix = sheetToMatrix(workbook.Sheets[firstSheetName]);
         const headerInfo = findScheduleHeaderAndDriverCol(matrix);
@@ -377,6 +376,7 @@ export function createScheduleService(cfg = {}) {
             matrix[headerInfo.headerRowIdx],
             headerInfo.driverColIdx
         );
+        if (!dayToColumn.size) throw new Error('Grafik nie zawiera kolumn dni');
         const routeCatalog = await loadRouteCatalogForSchedule();
         const tokenSets = buildScheduleTokenSets(routeCatalog);
         const byIsoDate = new Map();
@@ -416,15 +416,23 @@ export function createScheduleService(cfg = {}) {
             driverRows.push(Object.freeze(driverRow));
         }
 
-        scheduleCacheByMonth.set(meta.key, {
+        return {
             key: meta.key,
             year: meta.year,
             month: meta.month,
             fileName: String(fileName || ''),
             byIsoDate,
             driverRows
-        });
-        loadedScheduleFiles.add(String(fileName || '').trim());
+        };
+    }
+
+    function publishSchedule(schedule) {
+        scheduleCacheByMonth.set(schedule.key, schedule);
+        loadedScheduleFiles.add(schedule.fileName.trim());
+    }
+
+    async function parseScheduleSpreadsheet(source, fileName) {
+        publishSchedule(await prepareScheduleWorkbook(await readWorkbook(source, fileName), fileName));
     }
 
     async function processScheduleFile(fileName) {
@@ -623,6 +631,8 @@ export function createScheduleService(cfg = {}) {
         isScheduleXlsxFileName,
         selectScheduleFileNameForYearMonth,
         parseScheduleSpreadsheet,
+        prepareScheduleWorkbook,
+        publishSchedule,
         processScheduleFile,
         loadScheduleFiles,
         invalidateScheduleFile,

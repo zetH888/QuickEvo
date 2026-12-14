@@ -241,21 +241,13 @@ export function createDriverContactsService(cfg = {}) {
         }
     }
 
-    /**
-     * Parsuje skoroszyt kontaktów kierowców.
-     *
-     * @param {any} source
-     * @param {string} fileName
-     * @returns {Promise<void>}
-     */
-    async function parseDriverContactsSpreadsheet(source, fileName) {
+    function prepareDriverContactsWorkbook(workbook, fileName) {
         const safeFileName = String(fileName ?? '').trim();
         if (!safeFileName) throw new Error('Brak nazwy pliku kontaktów kierowców.');
-        if (typeof cfg.readWorkbook !== 'function' || typeof cfg.sheetToMatrix !== 'function') {
-            throw new Error('Brak zależności readWorkbook/sheetToMatrix w driver-contacts-service.');
+        if (typeof cfg.sheetToMatrix !== 'function') {
+            throw new Error('Brak zależności sheetToMatrix w driver-contacts-service.');
         }
 
-        const workbook = await cfg.readWorkbook(source, safeFileName);
         const firstSheetName = Array.isArray(workbook?.SheetNames) ? workbook.SheetNames[0] : '';
         if (!firstSheetName) throw new Error('Plik kontaktów nie zawiera arkusza.');
 
@@ -266,6 +258,7 @@ export function createDriverContactsService(cfg = {}) {
             throw new Error('Nie znaleziono nagłówków kontaktów w kolumnach B/C: PRACOWNIK, NR TELEFONU.');
         }
 
+        const contacts = [];
         for (let rowIndex = headerRowIndex + 1; rowIndex < matrix.length; rowIndex += 1) {
             const row = Array.isArray(matrix[rowIndex]) ? matrix[rowIndex] : [];
             const driverName = normalizeDriverDisplayName(row[1]);
@@ -278,7 +271,7 @@ export function createDriverContactsService(cfg = {}) {
             const lookupKeys = buildDriverLookupKeys(driverName);
             if (lookupKeys.length === 0) continue;
 
-            upsertContact({
+            contacts.push({
                 driverName,
                 lookupKeys,
                 phoneDisplay,
@@ -289,7 +282,12 @@ export function createDriverContactsService(cfg = {}) {
             });
         }
 
-        loadedDriverContactFiles.add(safeFileName);
+        return { name: safeFileName, contacts };
+    }
+
+    function publishDriverContacts({ name, contacts }) {
+        for (const contact of contacts) upsertContact(contact);
+        loadedDriverContactFiles.add(name);
     }
 
     /**
@@ -306,7 +304,7 @@ export function createDriverContactsService(cfg = {}) {
         const blob = await cfg.getBlob(safeFileName);
         if (!blob) throw new Error('Nie można odczytać pliku kontaktów z bazy.');
 
-        await parseDriverContactsSpreadsheet(blob, safeFileName);
+        publishDriverContacts(prepareDriverContactsWorkbook(await cfg.readWorkbook(blob, safeFileName), safeFileName));
     }
 
     /**
@@ -426,6 +424,8 @@ export function createDriverContactsService(cfg = {}) {
     return {
         loadDriverContactsFiles,
         processDriverContactsFile,
+        prepareDriverContactsWorkbook,
+        publishDriverContacts,
         invalidateDriverContactsFile,
         getContactForDriverName,
         getContactsByRole,

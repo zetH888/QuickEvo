@@ -82,3 +82,36 @@ test('v2: switching profiles opens databases with distinct documents', async () 
     activateProfile(first);
     assert.equal(await (await docs.docsGetBlob(sample)).text(), 'first profile');
 });
+
+test('v2 checks the incoming archive before starting the workbook parser', async () => {
+    const { readDriveWorkbook } = await import('../v2/js/core/excel-processor.js');
+    const blob = new Blob([await readFile(new URL(encodeURIComponent(sample), fixtureDir))]);
+    assert.equal((await readDriveWorkbook(blob, sample)).SheetNames.length, 1);
+    await assert.rejects(readDriveWorkbook(new Blob(['bad file']), sample), /Nieprawidłowe archiwum/);
+    const buffer = await blob.arrayBuffer();
+    const data = new DataView(buffer);
+    const end = buffer.byteLength - 22;
+    assert.equal(data.getUint32(end, true), 0x06054b50);
+    const directory = data.getUint32(end + 16, true);
+    data.setUint32(directory + 24, 65 * 1024 * 1024, true);
+    await assert.rejects(readDriveWorkbook(buffer, sample), /limit rozpakowanych danych/);
+});
+
+test('v2 ignores a search result when its original profile has been cancelled', async () => {
+    const { createSearchApplication } = await import('../v2/js/app/search-application.js');
+    const controller = new AbortController();
+    let published = 0;
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const search = createSearchApplication({
+        signal: controller.signal,
+        createOrchestrator: () => ({ executeSearch: () => pending }),
+        setMatchedResults: () => published++,
+        setCurrentResults: () => published++
+    });
+    const result = search.search('synthetic search');
+    controller.abort();
+    finish([{ fileName: 'stale test file' }]);
+    await result;
+    assert.equal(published, 0);
+});

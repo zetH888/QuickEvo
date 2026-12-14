@@ -6,7 +6,7 @@
  * Wykorzystuje IndexedDB do przechowywania plików i Web Workers (opcjonalnie) do przetwarzania.
  */
 
-import { profileKey, driveProfile, activateProfile } from '../storage/profile.js';
+import { profileKey, driveProfile, activateProfile, databaseName, profileSignal } from '../storage/profile.js';
 import { createDashboard } from '../ui/route-dashboard.js';
 import { getDriveSources } from '../services/drive-sources.js';
 import * as utils from '../core/utils.js';
@@ -1162,16 +1162,56 @@ async function processFile(fileName) {
 async function parseSpreadsheet(source, fileName) {
     try {
         const tableModel = await qeGetExcelProcessor().parseTableModelFromSource(source, fileName);
-        dataStore.setFullFileData(fileName, tableModel);
-        addTableRows(tableModel, fileName);
-        try {
-            const payload = qeBuildPredictiveSourcePayloadFromTableModel(tableModel, fileName);
-            if (payload) ensureSearchApplication().upsertPredictiveSource(fileName, payload);
-        } catch { }
+        publishRouteTable(fileName, tableModel);
     } catch (err) {
         logAction('parse', { fileName: String(fileName || ''), message: err?.message ? String(err.message) : 'Błąd parsowania' }, 'ERROR');
         throw err;
     }
+}
+
+function publishRouteTable(fileName, tableModel) {
+    dataStore.setFullFileData(fileName, tableModel);
+    addTableRows(tableModel, fileName);
+    try {
+        const payload = qeBuildPredictiveSourcePayloadFromTableModel(tableModel, fileName);
+        if (payload) ensureSearchApplication().upsertPredictiveSource(fileName, payload);
+    } catch { }
+}
+
+async function prepareDriveFile(name, blob, kind) {
+    const processor = qeGetExcelProcessor();
+    const workbook = await processor.readDriveWorkbook(blob, name);
+    if (kind === 'driver_contacts') {
+        const service = ensureDriverContactsService();
+        const contacts = service.prepareDriverContactsWorkbook(workbook, name);
+        return () => {
+            service.invalidateDriverContactsFile(name);
+            service.publishDriverContacts(contacts);
+        };
+    }
+    if (kind === 'driver_registrations') {
+        const service = ensureDriverRegistrationsService();
+        const registrations = service.prepareDriverRegistrationsWorkbook(workbook, name);
+        return () => {
+            service.invalidateDriverRegistrationsFile(name);
+            service.publishDriverRegistrations(registrations);
+        };
+    }
+    if (kind === 'schedule') {
+        const service = ensureScheduleService();
+        const schedule = await service.prepareScheduleWorkbook(workbook, name);
+        return () => service.publishSchedule(schedule);
+    }
+
+    const table = processor.buildRouteTableFromWorkbook(workbook);
+    const columns = [table.headerMap?.ADRES, table.headerMap?.NAZWA_PLACOWKI].filter(Number.isInteger);
+    if (!table.rows.some(row => columns.some(column => String(row.cells[column] ?? '').trim()))) {
+        throw new Error('Trasa nie zawiera wizyt z adresem lub nazwą placówki');
+    }
+    return () => {
+        publishRouteTable(name, table);
+        loadedFiles.add(name);
+    };
 }
 
 //////////////////////////////////////////////////
@@ -1195,7 +1235,7 @@ function ensureScheduleService() {
 function ensureDriverContactsService() {
     if (driverContactsService) return driverContactsService;
     driverContactsService = createDriverContactsService({
-        listFiles: docsListFiles,
+        listFiles: () => isDriveSourceHidden('driver_contacts') ? [] : docsListFiles(),
         getBlob: docsGetBlob,
         readWorkbook,
         sheetToMatrix: (worksheet) => qeGetExcelProcessor().sheetToMatrix(worksheet),
@@ -1207,7 +1247,7 @@ function ensureDriverContactsService() {
 function ensureDriverRegistrationsService() {
     if (driverRegistrationsService) return driverRegistrationsService;
     driverRegistrationsService = createDriverRegistrationsService({
-        listFiles: docsListFiles,
+        listFiles: () => isDriveSourceHidden('driver_registrations') ? [] : docsListFiles(),
         getBlob: docsGetBlob,
         readWorkbook,
         sheetToMatrix: (worksheet) => qeGetExcelProcessor().sheetToMatrix(worksheet),
@@ -1228,9 +1268,6 @@ async function parseScheduleSpreadsheet(source, fileName) {
     return await ensureScheduleService().parseScheduleSpreadsheet(source, fileName);
 }
 
-async function processScheduleFile(fileName) {
-    return await ensureScheduleService().processScheduleFile(fileName);
-}
 
 function invalidateScheduleFile(fileName) {
     ensureScheduleService().invalidateScheduleFile(fileName);
@@ -1245,9 +1282,6 @@ async function loadScheduleFiles({ fullReload, showProgress } = { fullReload: fa
     });
 }
 
-async function processDriverContactsFile(fileName) {
-    return await ensureDriverContactsService().processDriverContactsFile(fileName);
-}
 
 function invalidateDriverContactsFile(fileName) {
     ensureDriverContactsService().invalidateDriverContactsFile(fileName);
@@ -1259,9 +1293,6 @@ async function loadDriverContactsFiles({ fullReload } = { fullReload: false }) {
     });
 }
 
-async function processDriverRegistrationsFile(fileName) {
-    return await ensureDriverRegistrationsService().processDriverRegistrationsFile(fileName);
-}
 
 function invalidateDriverRegistrationsFile(fileName) {
     ensureDriverRegistrationsService().invalidateDriverRegistrationsFile(fileName);
@@ -1274,18 +1305,21 @@ async function loadDriverRegistrationsFiles({ fullReload } = { fullReload: false
 }
 
 function getDriverRegistrationInfoForNameOnIsoDate(driverName, isoDate) {
+    if (isDriveSourceHidden('driver_registrations')) return { registration: '', sourceIsoDate: '', sourceSheetName: '' };
     return ensureDriverRegistrationsService().getRegistrationInfoForDriverNameOnIsoDate(driverName, isoDate);
 }
 
 function getDriverRegistrationForNameOnIsoDate(driverName, isoDate) {
-    return ensureDriverRegistrationsService().getRegistrationForDriverNameOnIsoDate(driverName, isoDate);
+    return getDriverRegistrationInfoForNameOnIsoDate(driverName, isoDate).registration;
 }
 
 function getDriverContactForName(driverName) {
+    if (isDriveSourceHidden('driver_contacts')) return null;
     return ensureDriverContactsService().getContactForDriverName(driverName);
 }
 
 function getDriverContactsByRole(roleCategory) {
+    if (isDriveSourceHidden('driver_contacts')) return [];
     return ensureDriverContactsService().getContactsByRole(roleCategory);
 }
 
@@ -1967,7 +2001,6 @@ async function finalizeImportedFiles(summary, before) {
     base.records = Math.max(0, after - (Number(before) || 0));
 
     try { if (uploadProgress) uploadProgress.value = 100; } catch { }
-    try { setUploadStatusText('Synchronizacja zakończona.'); } catch { }
     try { logAction('import', { files: base.files?.length || 0, records: base.records, errors: base.errors }, 'INFO'); } catch { }
     try { displayImportSummary(base); } catch { }
     try { fileCountSpan.textContent = String((await getRouteFileRecords()).length); } catch { }
@@ -2003,6 +2036,7 @@ async function switchDriveProfile(token, signal) {
     scheduleController?.resetViewState();
     scheduleController?.setAvailableMonthsList([]);
     scheduleService = driverContactsService = driverRegistrationsService = null;
+    driversView?.querySelector('.qe-role-sections')?.replaceChildren();
     for (const id of ['drivers-grid', 'schedule-table-body', 'schedule-table-header',
         'routes-standard-grid', 'routes-evening-grid', 'routes-weekend-grid']) {
         document.getElementById(id)?.replaceChildren();
@@ -2023,6 +2057,39 @@ async function switchDriveProfile(token, signal) {
 }
 
 
+function isDriveSourceHidden(kind) {
+    return storageGet('driveAccess:' + kind) === 'denied';
+}
+
+// An online denial hides this source in this profile, including after reload.
+// Its stored workbook is retained and can be restored by a validated download.
+function setDriveSourceAccess(kind, readable) {
+    if (kind !== 'driver_contacts' && kind !== 'driver_registrations') return;
+    if (readable) {
+        if (isDriveSourceHidden(kind)) storageSet('driveAccess:' + kind, 'allowed');
+        return;
+    }
+    if (isDriveSourceHidden(kind)) return;
+    storageSet('driveAccess:' + kind, 'denied');
+    hideDriveSourceView(kind);
+}
+
+function hideDriveSourceView(kind) {
+    if (kind === 'driver_contacts') driverContactsService = null;
+    else driverRegistrationsService = null;
+    document.getElementById('drivers-grid')?.replaceChildren();
+    driversView?.querySelector('.qe-role-sections')?.replaceChildren();
+    lastHomeResetTs = 0;
+    resetToInitialState({ source: 'drive_access' });
+}
+
+window.addEventListener('storage', event => {
+    if (event.newValue !== 'denied') return;
+    const kind = ['driver_contacts', 'driver_registrations'].find(source =>
+        event.key === settingKey('driveAccess:' + source));
+    if (kind && isDriveSourceHidden(kind)) hideDriveSourceView(kind);
+});
+
 function ensureDriveUnifiedSyncApplication() {
     if (driveUnifiedSyncApplication) return driveUnifiedSyncApplication;
 
@@ -2031,6 +2098,13 @@ function ensureDriveUnifiedSyncApplication() {
     driveUnifiedSyncApplication = createDriveUnifiedSyncApplication({
         getApi: () => qeGetDriveService(),
         selectProfile: switchDriveProfile,
+        getProfile: () => ({ name: databaseName(), signal: profileSignal() }),
+        requiresSourceRefresh: isDriveSourceHidden,
+        onSourceAccess: setDriveSourceAccess,
+        onSyncAttempt(status) {
+            storageSet('syncAttempt', JSON.stringify({ at: Date.now(), status }));
+            refreshDashboard();
+        },
         onSyncSuccess() {
             storageSet('syncAt', String(Date.now()));
             refreshDashboard();
@@ -2045,9 +2119,11 @@ function ensureDriveUnifiedSyncApplication() {
         maxImportBytes: MAX_IMPORT_BYTES,
         listDbFiles: () => docsListFiles(),
         getDbFileRecord: (name) => docsGetFileRecord(name),
-        deleteDbFiles: (names) => docsDeleteFiles(names),
+        deleteDbFiles: (names, options) => docsDeleteFiles(names, options),
         putDbBlob: (name, blob, meta) => docsPutBlob(name, blob, {
             driveModifiedAt: meta?.driveModifiedAt ?? null,
+            driveFileId: meta?.driveFileId,
+            previousName: meta?.previousName,
             sourceKind: String(meta?.sourceKind ?? '').trim() || 'route',
             topLevelFolderName: meta?.topLevelFolderName ?? '',
             routeCategory: mapTopLevelRouteFolderToCategory(meta?.topLevelFolderName)
@@ -2055,12 +2131,14 @@ function ensureDriveUnifiedSyncApplication() {
         removeFileData,
         isScheduleFileName,
         invalidateScheduleFile,
-        processScheduleFile,
         invalidateDriverContactsFile,
-        processDriverContactsFile,
         invalidateDriverRegistrationsFile,
-        processDriverRegistrationsFile,
-        processFile,
+        prepareFile: prepareDriveFile,
+        async rebuildCommittedIndex() {
+            await loadAllFiles({ fullReload: true, showProgress: true });
+            await loadDriverContactsFiles({ fullReload: true });
+            await loadDriverRegistrationsFiles({ fullReload: true });
+        },
         loadedFiles,
         getAllDataLength: () => allData.length,
         finalizeImport: (summary, before) => finalizeImportedFiles(summary, before),
@@ -2495,10 +2573,13 @@ async function performSearch(query) {
 
 function ensureSearchApplication() {
     if (searchApplication) return searchApplication;
+    const signal = profileSignal();
     searchApplication = createSearchApplication({
+        signal,
         createOrchestrator: () => {
             if (searchOrchestrator) return searchOrchestrator;
             searchOrchestrator = createSearchOrchestrator({
+                signal,
                 getAllData: () => allData,
                 searchEngine: qeGetSearchEngine(),
                 searchCache,
@@ -2525,7 +2606,7 @@ function ensureSearchApplication() {
             const sorted = sortSearchResultGroups(list, { mode: searchResultsSortMode, now: new Date(), formatRouteNameForResults });
             dataStore.setCurrentResults(sorted);
         },
-        renderResults: async (q) => { await renderResults(String(q || ''), { append: false, startIndex: 0 }); },
+        renderResults: async (q) => { await renderResults(String(q || ''), { signal }); },
         handleShortQuery: handleSearchShortQuery,
         handleNoResults: handleNoSearchResults,
         handleError: handleSearchError,
@@ -2582,9 +2663,10 @@ function resetAppData() {
 /**
  * Renderuje listę wyników wyszukiwania.
  */
-async function renderResults(query, { append = false, startIndex = 0 } = {}) {
+async function renderResults(query, { append = false, startIndex = 0, signal = profileSignal() } = {}) {
     const reduceMotion = prefersReducedMotion();
-    await prepareResultsListDom(resultsList, { append, reduceMotion, exitClass: 'qe-results-exiting', exitDelayMs: 160 });
+    await prepareResultsListDom(resultsList, { append, reduceMotion, exitClass: 'qe-results-exiting', exitDelayMs: 160, signal });
+    if (signal.aborted) return;
 
     if (currentResults.length === 0) {
         handleNoResultsToRender();
@@ -2613,6 +2695,7 @@ async function renderResults(query, { append = false, startIndex = 0 } = {}) {
         dataStore.setLastRenderedSearch(query, dataStore.getRevision());
     }
     window.requestAnimationFrame(() => {
+        if (signal.aborted) return;
         try { syncRouteCategorySectionHeights(sections); } catch { }
         requestResultsScrollRestore({ reason: 'render_results' });
     });
@@ -4307,10 +4390,13 @@ async function renderRoutesView() {
 }
 
 async function renderDriversView() {
+    const signal = profileSignal();
     await loadScheduleFiles({ fullReload: false, showProgress: false });
     await loadDriverContactsFiles({ fullReload: false });
     await loadDriverRegistrationsFiles({ fullReload: false });
     const routeRecords = await getRouteFileRecords();
+    const scheduleFiles = await docsListFiles();
+    if (signal.aborted) return;
     refreshRouteMetaIndex(routeRecords);
     dataStore.rebuildRouteFileIndex(routeRecords);
     const todayIsoDate = buildTodayIsoDate();
@@ -4319,7 +4405,6 @@ async function renderDriversView() {
         cleanupDriverGridInteractions(roleSectionsContainer);
         clearElement(roleSectionsContainer);
     }
-    const scheduleFiles = await docsListFiles();
     const list = Array.isArray(scheduleFiles) ? scheduleFiles : [];
     const todayScheduleIndex = buildDriverTodayScheduleIndex(todayIsoDate);
     const registrationsReferenceIsoDate = resolveDriverRegistrationsReferenceIsoDate();
@@ -4462,12 +4547,14 @@ async function openRoutesView({ skipPush = false, source = '', transitionToken =
 }
 
 async function openDriversView({ skipPush = false, source = '', transitionToken = 0, targetDriverName = '' } = {}) {
+    const signal = profileSignal();
     if (String(targetDriverName || '').trim()) {
         queueDriverTileReveal(String(targetDriverName || '').trim());
     }
     // Widok odsłaniamy dopiero po zakończeniu pierwszego renderu,
     // aby użytkownik nie widział przejściowego, „surowego” nagłówka.
     await renderDriversView();
+    if (signal.aborted) return;
     if (transitionToken && transitionToken !== primaryNavTransitionToken) return;
     showDriversShell();
     revealPendingDriverTile(driversView);
@@ -4518,7 +4605,6 @@ async function openScheduleView({ ym, selectedIsoDate, skipPush = false, source 
     showScheduleShell();
     if (scheduleSubtitle) scheduleSubtitle.textContent = 'Ładowanie grafiku...';
 
-    const scheduleFiles = await docsListFiles();
     const list = Array.isArray(scheduleFiles) ? scheduleFiles : [];
     const monthEntriesMap = new Map();
     for (const f of list) {

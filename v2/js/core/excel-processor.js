@@ -23,6 +23,7 @@
  */
 
 import { fuzzyNormalizeText, formatCellValue, parseTimeString } from './utils.js?v=5';
+import { checkXlsxArchive } from './workbook-limits.js';
 import * as XLSX from 'https://esm.sh/xlsx@0.18.5';
 
 /**
@@ -43,6 +44,39 @@ export async function readWorkbook(source, fileName) {
     }
     const buffer = await getArrayBufferFromSource(source);
     return XLSX.read(buffer);
+}
+
+/**
+ * Reads an incoming Drive document. Bounds spreadsheet dimensions before
+ * building a dense matrix or changing the cached document.
+ */
+export async function readDriveWorkbook(source, fileName) {
+    const lower = String(fileName || '').toLowerCase();
+    const buffer = await getArrayBufferFromSource(source);
+    if (!buffer.byteLength) throw new Error('Pusty plik z Google Drive');
+    if (lower.endsWith('.xlsx')) checkXlsxArchive(buffer);
+    else if (!lower.endsWith('.xls') && !lower.endsWith('.csv')) {
+        throw new Error('Nieobsługiwany format pliku z Google Drive');
+    }
+
+    const workbook = await readWorkbook(lower.endsWith('.csv') ? new Blob([buffer]) : buffer, fileName);
+    if (!workbook.SheetNames.length || workbook.SheetNames.length > 120) {
+        throw new Error('Nieprawidłowa liczba arkuszy');
+    }
+    let cells = 0;
+    for (const name of workbook.SheetNames) {
+        const reference = workbook.Sheets[name]?.['!ref'];
+        if (!reference) continue;
+        const { s, e } = XLSX.utils.decode_range(reference);
+        const rows = e.r - s.r + 1;
+        const columns = e.c - s.c + 1;
+        cells += rows * columns;
+        if (!Number.isSafeInteger(cells) || rows < 1 || columns < 1 ||
+            e.r >= 25000 || e.c >= 256 || cells > 1000000) {
+            throw new Error('Skoroszyt przekracza limit wierszy, kolumn lub komórek');
+        }
+    }
+    return workbook;
 }
 
 /**
@@ -67,6 +101,10 @@ export async function getArrayBufferFromSource(source) {
  */
 export async function parseTableModelFromSource(source, fileName) {
     const workbook = await readWorkbook(source, fileName);
+    return buildRouteTableFromWorkbook(workbook);
+}
+
+export function buildRouteTableFromWorkbook(workbook) {
     const firstSheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[firstSheetName];
     const matrix = sheetToMatrix(worksheet);

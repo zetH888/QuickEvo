@@ -1,9 +1,10 @@
 import { endpoint } from '../config/maps.js';
+import { profileSignal } from '../storage/profile.js';
 import { cache } from '../storage/maps-db.js?v=6';
 import { exactMatch, segments } from '../features/maps/route-model.js?v=8';
 
 const version = 'geoapify:drive:v1:';
-export const confirmPoint = (key, candidate) => cache(version + key, { selected: candidate });
+export const confirmPoint = (key, candidate, scope = profileSignal()) => cache(version + key, { selected: candidate }, scope);
 
 async function post(path, data, signal) {
     if (!endpoint) throw Error('Mapa czeka na konfigurację usługi Cloudflare.');
@@ -21,20 +22,22 @@ async function post(path, data, signal) {
     return res.json();
 }
 
-export async function resolveRoute(list, signal, progress, { groups = [{ visits: list }], read = cache, call = post } = {}) {
+export async function resolveRoute(list, routeSignal, progress, { groups = [{ visits: list }], read = cache, call = post } = {}) {
+    const signal = AbortSignal.any([routeSignal, profileSignal()]);
     const locations = new Map();
     const lines = [];
     let failure = '';
     async function lookup(path, data, key, ttl) {
-        const saved = await read(version + key);
-        if (saved?.selected || saved?.expires > Date.now()) return saved;
+        const saved = await read(version + key, undefined, signal);
         signal.throwIfAborted();
+        if (saved?.selected || saved?.expires > Date.now()) return saved;
         if (failure) return {};
         try {
             const value = await call(path, data, signal);
             signal.throwIfAborted();
             value.expires = Date.now() + ttl;
-            await read(version + key, value);
+            await read(version + key, value, signal);
+            signal.throwIfAborted();
             return value;
         } catch (e) {
             signal.throwIfAborted();
@@ -65,5 +68,6 @@ export async function resolveRoute(list, signal, progress, { groups = [{ visits:
             if (line.geometry) lines.push({ ...line, stage });
         }
     }
+    signal.throwIfAborted();
     return { lines, failure, complete: list.every(v => v.point) && lines.length === expectedLines };
 }

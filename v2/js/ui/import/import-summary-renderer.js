@@ -80,10 +80,18 @@ export function createImportSummaryRenderer(cfg) {
         const errors = Number.isFinite(Number(safe.errors)) ? Number(safe.errors) : 0;
         const records = Number.isFinite(Number(safe.records)) ? Number(safe.records) : 0;
 
-        const headerLines = buildHeaderLinesHtml(newCount, updatedCount, removedCount) || `<div class="qe-import-summary-hline">Import zakończony.</div>`;
+        const statusText = safe.status === 'FAILED' ? 'Błąd synchronizacji'
+            : safe.status === 'PARTIAL' ? 'Synchronizacja częściowa'
+                : safe.status === 'CANCELLED' ? 'Synchronizacja anulowana' : '';
+        const statusLine = statusText ? `<div class="qe-import-summary-hline">${statusText}</div>` : '';
+        const details = buildHeaderLinesHtml(newCount, updatedCount, removedCount);
+        const headerLines = (statusLine + details) || '<div class="qe-import-summary-hline">Import zakończony.</div>';
+        const unavailable = Array.isArray(safe.unavailableSources) ? safe.unavailableSources.length : 0;
         const metaParts = [];
         metaParts.push(`Rekordów: <strong>${escapeHtml(records)}</strong>`);
         metaParts.push(`Błędy: <strong>${escapeHtml(errors)}</strong>`);
+
+        if (unavailable) metaParts.push(`Źródła bez odczytu: <strong>${escapeHtml(unavailable)}</strong>`);
 
         const newSection = newCount > 0 ? buildSectionHtml('Nowe pliki', newCount, newFiles, 'new') : '';
         const updatedSection = updatedCount > 0 ? buildSectionHtml('Nadpisane pliki', updatedCount, updatedFiles, 'updated') : '';

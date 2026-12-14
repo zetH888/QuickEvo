@@ -891,9 +891,9 @@ const QuickEvoTests = {
                 toTitleCase: (s) => String(s || ''),
                 maxImportBytes: 5_000_000,
                 listDbFiles: async () => ([
-                    { name: 'TRASA 1.xlsx', driveModifiedAt: Date.parse('2026-05-10T10:00:00Z') },
-                    { name: 'TRASA 2.xlsx', driveModifiedAt: Date.parse('2026-05-01T10:00:00Z') },
-                    { name: 'WARSZAWA MAJ 2026.xlsx', driveModifiedAt: Date.parse('2026-05-01T10:00:00Z') }
+                    { name: 'TRASA 1.xlsx', sourceKind: 'route', driveFileId: 'r-1', driveModifiedAt: Date.parse('2026-05-10T10:00:00Z') },
+                    { name: 'TRASA 2.xlsx', sourceKind: 'route', driveModifiedAt: Date.parse('2026-05-01T10:00:00Z') },
+                    { name: 'WARSZAWA MAJ 2026.xlsx', sourceKind: 'schedule', driveModifiedAt: Date.parse('2026-05-01T10:00:00Z') }
                 ]),
                 getDbFileRecord: async (name) => ({
                     name,

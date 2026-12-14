@@ -84,6 +84,7 @@ export async function docsListFiles() {
             size: Number(r?.size ?? (r?.blob?.size ?? 0)),
             updatedAt: Number(r?.updatedAt ?? 0),
             driveModifiedAt: Number(r?.driveModifiedAt ?? 0) || null,
+            driveFileId: String(r?.driveFileId ?? '').trim(),
             sourceKind: String(r?.sourceKind ?? '').trim(),
             routeCategory: String(r?.routeCategory ?? '').trim(),
             topLevelFolderName: String(r?.topLevelFolderName ?? '').trim()
@@ -121,6 +122,7 @@ export async function docsGetFileRecord(fileName) {
                 size: Number(r?.size ?? (r?.blob?.size ?? 0)),
                 updatedAt: Number(r?.updatedAt ?? 0),
                 driveModifiedAt: Number(r?.driveModifiedAt ?? 0) || null,
+                driveFileId: String(r?.driveFileId ?? '').trim(),
                 sourceKind: String(r?.sourceKind ?? '').trim(),
                 routeCategory: String(r?.routeCategory ?? '').trim(),
                 topLevelFolderName: String(r?.topLevelFolderName ?? '').trim()
@@ -139,7 +141,7 @@ export async function docsGetFileRecord(fileName) {
  * Dzięki temu aplikacja może po restarcie nadal odtworzyć kategorię pliku
  * na podstawie folderu, bez ponownego odpytywania Drive API.
  */
-export async function docsPutBlob(fileName, blob, { driveModifiedAt, sourceKind, routeCategory, topLevelFolderName } = {}) {
+export async function docsPutBlob(fileName, blob, { driveModifiedAt, driveFileId, previousName, sourceKind, routeCategory, topLevelFolderName } = {}) {
     const safe = String(fileName || '').trim(); if (!safe) throw new Error('Brak nazwy pliku');
     const normalizedDriveModifiedAt = (Number.isFinite(Number(driveModifiedAt)) && Number(driveModifiedAt) > 0) ? Number(driveModifiedAt) : null;
     const normalizedSourceKind = String(sourceKind ?? '').trim().toLowerCase();
@@ -147,17 +149,67 @@ export async function docsPutBlob(fileName, blob, { driveModifiedAt, sourceKind,
     const normalizedTopLevelFolderName = String(topLevelFolderName ?? '').trim();
     const db = await openDocsDb();
     await new Promise((resolve, reject) => {
-        const req = db.transaction(docsDbConfig.storeName, 'readwrite').objectStore(docsDbConfig.storeName).put({
+        const tx = db.transaction(docsDbConfig.storeName, 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onerror = (event) => reject(event.target?.error || tx.error || new Error('Błąd zapisu w IndexedDB'));
+        tx.onabort = () => reject(tx.error || new DOMException('Przerwano zapis w IndexedDB', 'AbortError'));
+        const store = tx.objectStore(docsDbConfig.storeName);
+        const id = String(driveFileId ?? '').trim();
+        const oldName = String(previousName ?? '').trim();
+        const renaming = Boolean(id && oldName && oldName !== safe);
+        const write = () => store.put({
             name: safe,
             blob,
             size: blob?.size ?? 0,
             updatedAt: Date.now(),
             driveModifiedAt: normalizedDriveModifiedAt,
+            driveFileId: id,
             sourceKind: normalizedSourceKind,
             routeCategory: normalizedRouteCategory,
             topLevelFolderName: normalizedTopLevelFolderName
         });
-        req.onsuccess = () => resolve(); req.onerror = () => reject(req.error);
+        if (!id) {
+            write();
+            return;
+        }
+
+        function abortConflict(message) {
+            reject(new Error(message));
+            tx.abort();
+        }
+
+        const target = store.get(safe);
+        target.onsuccess = () => {
+            const existing = target.result;
+            if (existing && (renaming || (existing.driveFileId && existing.driveFileId !== id) ||
+                (existing.sourceKind && existing.sourceKind !== normalizedSourceKind))) {
+                abortConflict('Nazwa jest już przypisana do innego dokumentu');
+                return;
+            }
+
+            function commitReplacement(previous) {
+                if (previous?.driveModifiedAt && normalizedDriveModifiedAt &&
+                    previous.driveModifiedAt > normalizedDriveModifiedAt) {
+                    abortConflict('W bazie jest już nowsza wersja dokumentu');
+                    return;
+                }
+                write();
+                if (renaming) store.delete(oldName);
+            }
+
+            if (!renaming) {
+                commitReplacement(existing);
+                return;
+            }
+            const previous = store.get(oldName);
+            previous.onsuccess = () => {
+                if (previous.result?.driveFileId !== id || previous.result?.sourceKind !== normalizedSourceKind) {
+                    abortConflict('Dokument zmienił się od czasu rozpoczęcia synchronizacji');
+                    return;
+                }
+                commitReplacement(previous.result);
+            };
+        };
     });
 }
 
@@ -172,7 +224,7 @@ export async function docsClearFilesStore() {
     });
 }
 
-export async function docsDeleteFiles(fileNames) {
+export async function docsDeleteFiles(fileNames, { expected } = {}) {
     const names = Array.isArray(fileNames) ? fileNames.map(n => String(n || '').trim()).filter(Boolean) : [];
     if (names.length === 0) return { deleted: 0 };
     const db = await openDocsDb();
@@ -182,7 +234,22 @@ export async function docsDeleteFiles(fileNames) {
         tx.onerror = () => reject(tx.error || new Error('Błąd transakcji IndexedDB'));
         tx.onabort = () => reject(tx.error || new Error('Transakcja IndexedDB przerwana'));
         const store = tx.objectStore(docsDbConfig.storeName);
-        for (const name of names) store.delete(name);
+        if (expected && names.length === 1) {
+            const request = store.get(names[0]);
+            request.onsuccess = () => {
+                const record = request.result;
+                if (!record || String(record.driveFileId || '') !== expected.driveFileId ||
+                    Number(record.updatedAt || 0) !== expected.updatedAt ||
+                    Number(record.driveModifiedAt || 0) !== expected.driveModifiedAt) {
+                    reject(new Error('Dokument zmienił się przed lokalnym usunięciem'));
+                    tx.abort();
+                    return;
+                }
+                store.delete(names[0]);
+            };
+        } else {
+            for (const name of names) store.delete(name);
+        }
     });
     return { deleted: names.length };
 }

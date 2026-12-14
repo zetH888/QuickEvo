@@ -62,9 +62,16 @@ export function createDashboard({ getRoutes, read, write, open, search, today, h
         const timestamp = Number(read('syncAt'));
         const when = timestamp ? new Date(timestamp) : null;
         byId('sync-state').textContent = when ? when.toLocaleTimeString('pl', { hour:'2-digit', minute:'2-digit' }) : 'Synchronizuj';
-        byId('sync-date').textContent = when ? 'Ostatnia synchronizacja · ' + when.toLocaleString('pl') : 'Brak zakończonej synchronizacji';
+        const lastSuccess = when ? 'Ostatnia pełna synchronizacja · ' + when.toLocaleString('pl') : 'Brak pełnej synchronizacji';
+        let attempt;
+        try { attempt = JSON.parse(read('syncAttempt') || 'null'); } catch { }
+        const label = {
+            PARTIAL: 'częściowa', FAILED: 'błąd', CANCELLED: 'anulowana', ACCESS_DENIED: 'brak dostępu'
+        }[attempt?.status];
+        const lastAttempt = label && attempt.at ? ' · Ostatnia próba: ' + label + ' · ' + new Date(attempt.at).toLocaleString('pl') : '';
+        byId('sync-date').textContent = lastSuccess + lastAttempt;
         if (input.value.trim()) return;
-        if (when) add(home, 'p', byId('sync-date').textContent, 'v2-caption');
+        if (when) add(home, 'p', lastSuccess, 'v2-caption');
         const shortcut = add(home, 'div', '', 'today-link');
         hasSchedule().then(available => {
             if (version === generation && available) add(shortcut, 'button', 'Dzisiejsza obsada  →').onclick = today;
