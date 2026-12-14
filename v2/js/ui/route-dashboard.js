@@ -127,7 +127,7 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
     byId('nav-search-button').onclick = search;
     byId('nav-map-button').onclick = () => {
         const routes = getRoutes();
-        const files = Object.keys(routes).filter(f => routes[f]?.headerMap?.ADRES != null && routes[f].rows.length);
+        const files = Object.keys(routes).filter(f => routes[f]?.headerMap?.ADRES != null && routes[f].headerMap.DZIEN == null && routes[f].rows.length);
         files.sort((a, b) => getRouteName(a).localeCompare(getRouteName(b), 'pl', { numeric:true }) || a.localeCompare(b));
         choose(files, { map:true, title:'Mapa trasy' });
     };

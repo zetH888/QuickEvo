@@ -50,7 +50,7 @@ export async function readWorkbook(source, fileName) {
  * Reads an incoming Drive document. Bounds spreadsheet dimensions before
  * building a dense matrix or changing the cached document.
  */
-export async function readDriveWorkbook(source, fileName, { signal } = {}) {
+export async function readDriveWorkbook(source, fileName, { signal, registrations = false } = {}) {
     const lower = String(fileName || '').toLowerCase();
     const buffer = await getArrayBufferFromSource(source);
     if (!buffer.byteLength) throw new Error('Pusty plik z Google Drive');
@@ -71,7 +71,10 @@ export async function readDriveWorkbook(source, fileName, { signal } = {}) {
     }
     let cells = 0;
     for (const name of workbook.SheetNames) {
-        const reference = workbook.Sheets[name]?.['!ref'];
+        signal?.throwIfAborted();
+        const sheet = workbook.Sheets[name];
+        if (registrations && sheet) limitRegistrationRange(sheet);
+        const reference = sheet?.['!ref'];
         if (!reference) continue;
         const { s, e } = XLSX.utils.decode_range(reference);
         const rows = e.r - s.r + 1;
@@ -79,10 +82,26 @@ export async function readDriveWorkbook(source, fileName, { signal } = {}) {
         cells += rows * columns;
         if (!Number.isSafeInteger(cells) || rows < 1 || columns < 1 ||
             e.r >= 25000 || e.c >= 256 || cells > 1000000) {
-            throw new Error('Skoroszyt przekracza limit wierszy, kolumn lub komórek');
+            throw new Error(`Skoroszyt przekracza limit wierszy, kolumn lub komórek (arkusz „${name}”, zakres ${reference})`);
         }
     }
     return workbook;
+}
+
+// Monthly registrations use column A and the top rows for names and day numbers.
+function limitRegistrationRange(sheet) {
+    let lastRow = -1;
+    let lastColumn = -1;
+    for (const address in sheet) {
+        if (address.startsWith('!') || !Object.hasOwn(sheet, address)) continue;
+        const cell = sheet[address];
+        if (!cell || cell.t === 'z' || isEmptyCell(cell.v)) continue;
+        const { r, c } = XLSX.utils.decode_cell(address);
+        lastRow = Math.max(lastRow, r);
+        lastColumn = Math.max(lastColumn, c);
+    }
+    if (lastRow < 0) delete sheet['!ref'];
+    else sheet['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lastRow, c: lastColumn } });
 }
 
 /**
@@ -135,12 +154,57 @@ export function buildTableModel(matrix) {
     const headerRowRel = findHeaderRowIndex(cropped);
     const rawHeaders = cropped[headerRowRel].map(cellToHeaderText);
     const headerMap = mapRequiredHeaders(rawHeaders);
+    const blocks = findDayBlocks(cropped[headerRowRel - 1], rawHeaders);
+    if (blocks.length) return buildDayBlockTable(cropped, headerRowRel, bounds.minRow, blocks);
     const isCompleteStructure = [headerMap.GODZ, headerMap.ADRES, headerMap.NAZWA_PLACOWKI]
         .every((idx) => Number.isInteger(idx) && idx >= 0);
     const metaLines = extractMetaLines(cropped, headerRowRel);
     const dataRelRows = cropped.slice(headerRowRel + 1);
     const rawDataRows = processDataRows(dataRelRows, headerMap, bounds.minRow + headerRowRel + 1);
     return { headers: rawHeaders, rows: rawDataRows, metaLines, isCompleteStructure, headerMap };
+}
+
+function findDayBlocks(dayRow, headers) {
+    if (!dayRow) return [];
+    const days = new Set(['poniedzialek', 'wtorek', 'sroda', 'czwartek', 'piatek', 'sobota', 'niedziela']);
+    const starts = dayRow.flatMap((cell, index) => {
+        const day = cellToHeaderText(cell);
+        return days.has(fuzzyNormalizeText(day)) ? [{ day, index }] : [];
+    });
+    if (starts.length < 2) return [];
+    const blocks = starts.map(({ day, index }, i) => ({
+        day, index, columns: mapRequiredHeaders(headers.slice(index, starts[i + 1]?.index))
+    }));
+    return blocks.every(({ columns }) => columns.GODZ != null &&
+        (columns.ADRES != null || columns.NAZWA_PLACOWKI != null)) ? blocks : [];
+}
+
+function buildDayBlockTable(matrix, headerRow, sourceOffset, blocks) {
+    const labels = { NR_POL: 'NR PÓŁ', GODZ: 'GODZ', ADRES: 'ADRES', NAZWA_PLACOWKI: 'PLACÓWKA', UWAGI: 'UWAGI' };
+    const fields = Object.keys(labels).filter(field => blocks.some(block => block.columns[field] != null));
+    const headerMap = Object.fromEntries(fields.map((field, index) => [field, index + 1]));
+    headerMap.DZIEN = 0;
+    const rows = [];
+    for (const { day, index, columns } of blocks) {
+        for (let r = headerRow + 1; r < matrix.length; r++) {
+            const row = matrix[r];
+            const hasVisit = ['ADRES', 'NAZWA_PLACOWKI'].some(field => {
+                const value = row[index + columns[field]];
+                return !isEmptyCell(value) && !/^[-–—]$/.test(String(value).trim());
+            });
+            if (!hasVisit) continue;
+            const cells = fields.map(field => columns[field] == null ? '' :
+                formatCellContent(row[index + columns[field]], headerMap[field], headerMap));
+            rows.push({ originalRowIndex: rows.length, sourceRowIndex: sourceOffset + r, cells: [day, ...cells] });
+        }
+    }
+    return {
+        headers: ['DZIEŃ', ...fields.map(field => labels[field])],
+        rows,
+        headerMap,
+        metaLines: extractMetaLines(matrix, headerRow - 1),
+        isCompleteStructure: headerMap.ADRES != null && headerMap.NAZWA_PLACOWKI != null
+    };
 }
 
 /**
@@ -281,6 +345,12 @@ function computeNonEmptyBounds(matrix) {
  * @returns {number}
  */
 function findHeaderRowIndex(cropped) {
+    const recognized = cropped.findIndex((row, index) => {
+        if (index >= cropped.length - 1) return false;
+        const columns = mapRequiredHeaders(row.map(cellToHeaderText));
+        return columns.GODZ != null && (columns.ADRES != null || columns.NAZWA_PLACOWKI != null);
+    });
+    if (recognized >= 0) return recognized;
     const counts = cropped.map(countNonEmpty);
     for (let i = 0; i < cropped.length; i++) {
         if (counts[i] < 2) continue;

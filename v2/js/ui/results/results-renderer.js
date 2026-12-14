@@ -18,7 +18,8 @@ export function createResultsRenderer(cfg) {
         const parts = groupVisits(group.items);
         function chip({ item, time }) {
             const phone = !time || /^[-–—]$/.test(time);
-            const label = phone ? 'Na telefon' : time;
+            const day = item.cells?.[item.headerMap?.DZIEN];
+            const label = [day, phone ? 'Na telefon' : time].filter(Boolean).join(' · ');
             const source = Number(item.rowIndex) + 1;
             return '<button type="button" class="result-row' + (phone ? ' result-row--phonepoint' : '') +
                 '" data-row-index="' + Number(item.rowIndex) + '" data-file-name="' + escapeHtml(fileName) +
