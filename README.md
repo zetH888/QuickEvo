@@ -63,7 +63,7 @@ usługi dostępne są tabela, lista i odnośniki do nawigacji zewnętrznej.
 - **ESM (bez bundlera)** — logika aplikacji jest ładowana jako natywne moduły JavaScript (`<script type="module">`); biblioteka SheetJS/XLSX jest importowana bezpośrednio jako moduł ESM z CDN `https://esm.sh/`.
 - **Shadow DOM** — debugger (`js/devtools/qe-debugger.js`) korzysta z izolowanego Shadow DOM, co zapobiega konfliktom stylów z głównym interfejsem.
 - **Jednolita ścieżka synchronizacji Drive** — moduł `js/app/drive-unified-sync-application.js` odpowiada za kompletną obsługę wykrywania zmian, podglądu różnic i pobierania plików z Google Drive.
-- **Lokalna persystencja** — silnik bazy IndexedDB (`quickevo_docs_v2`, wersja 2) gwarantuje szybki dostęp do zaimportowanych dokumentów i możliwość pracy bez stałego połączenia z siecią.
+- **Lokalna persystencja** — IndexedDB przechowuje zaimportowane dokumenty i umożliwia pracę bez stałego połączenia z siecią.
 
 ***
 
@@ -97,7 +97,7 @@ Główny plik wejściowy aplikacji (`js/entry/app.js`) pełni rolę kontenera or
 - **Wielowątkowość i kontrola narzutu:** Asynchroniczne pobieranie i przetwarzanie plików z ograniczoną współbieżnością (`runWithConcurrency`), dopasowujące liczbę równoległych połączeń do możliwości sprzętowych użytkownika (`hardwareConcurrency`).
 - **Automatyczne odświeżanie danych:** Bezszwowe, natychmiastowe przeładowanie indeksów i widoków w miejscu po pomyślnym zakończeniu synchronizacji.
 - **Podgląd różnic (XLSX Diff):** Wbudowany, lekki modal podglądu różnic (`Side by side` oraz `Lista`) pozwalający przeanalizować zmienione komórki arkusza przed ich zaakceptowaniem.
-- **Wykrywanie usunięć:** Detekcja plików skasowanych na Google Drive z opcją ich bezpiecznego usunięcia z lokalnej bazy IndexedDB po potwierdzeniu przez użytkownika.
+- **Wykrywanie usunięć:** QuickEvo v2 proponuje lokalne usunięcie dokumentu po pełnym odczycie źródła i potwierdzeniu, że plik trafił do kosza na Dysku. Usunięcie wymaga potwierdzenia użytkownika.
 
 ### Interfejs użytkownika i responsywność
 
@@ -216,11 +216,11 @@ QuickEvo/
 
 ***
 
-## Schema IndexedDB
+## IndexedDB
 
-**Baza danych:** `quickevo_docs_v2`  
-**Wersja:** `2`  
-**Magazyn obiektów:** `files` (`keyPath: 'name'`)
+QuickEvo v2 trzyma dokumenty w bazie `<baza profilu>_documents`, w magazynie `documents`. Kluczem dokumentu z Dysku jest `drive:<id>`. Baza profilu w wersji 3 nadal przechowuje cache map i kopię dokumentów sprzed migracji. [Procedura migracji i wycofania](docs/revitalization-progress.md#etap-2--stabilne-klucze-dokumentów-i-powrót-do-poprzedniego-wydania).
+
+QuickEvo v1 używa bazy `quickevo_docs_v2` w wersji 3 i magazynu `files` z kluczem `name`.
 
 | Pole | Typ | Opis |
 | --- | --- | --- |

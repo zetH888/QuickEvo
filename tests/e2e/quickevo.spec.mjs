@@ -79,7 +79,10 @@ async function enterApp(page) {
 }
 
 async function mockDrive(page) {
-    const state = { failListing: false, delayOAuth: false, downloads: 0 };
+    const state = {
+        account: 'test-account', failListing: false, delayOAuth: false,
+        corruptRoute: false, denyRegistrations: false, downloads: 0
+    };
     await page.route('**/QuickEvo/js/entry/app.js', route => {
         if (route.request().resourceType() !== 'fetch') return route.fallback();
         return route.fulfill({ contentType: 'text/javascript', body: sourceConfig });
@@ -99,30 +102,53 @@ async function mockDrive(page) {
             }}}};`
         });
     });
+    const currentMetadata = id => {
+        if (id === 'test-route-copy') return { ...metadata('test-route'), id };
+        if (id === 'test-route' && state.removeOriginal) return { ...metadata(id), trashed: true };
+        if (id === 'test-route' && (state.corruptRoute || state.renamedRoute)) {
+            return { ...metadata(id), name: state.renamedRoute || routeFile, modifiedTime: '2026-12-14T09:00:00Z' };
+        }
+        return metadata(id);
+    };
     await page.route('https://www.googleapis.com/drive/v3/**', async route => {
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('/about')) {
-            return route.fulfill({ headers, json: { user: { permissionId: 'test-account' } } });
+            return route.fulfill({ headers, json: { user: { permissionId: state.account } } });
         }
         if (url.pathname.endsWith('/files')) {
             const parent = url.searchParams.get('q')?.match(/^'([^']+)' in parents/)?.[1];
             if (state.failListing && parent === 'test-routes') {
                 return route.fulfill({ headers, status: 503, json: { error: { message: 'Test Drive niedostępny' } } });
             }
-            const ids = { 'test-routes': ['test-route'], 'test-schedules': ['test-schedule'] }[parent] || [];
-            return route.fulfill({ headers, json: { files: ids.map(metadata) } });
+            const routes = [!state.removeOriginal && 'test-route', state.duplicateRoute && 'test-route-copy'].filter(Boolean);
+            const ids = { 'test-routes': routes, 'test-schedules': ['test-schedule'] }[parent] || [];
+            return route.fulfill({ headers, json: { files: ids.map(currentMetadata) } });
         }
         const id = url.pathname.split('/').at(-1);
+        if (state.inaccessibleOriginal && id === 'test-route') return route.fulfill({ headers, status: 404 });
+        if (state.denyRegistrations && id === 'test-registrations') {
+            return route.fulfill({ headers, status: 403, json: { error: { message: 'Test access denied' } } });
+        }
+        if (id === 'test-route-copy') {
+            if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
+            const xlsx = require('xlsx');
+            const workbook = xlsx.read('GODZ,ADRES,NAZWA PLACÓWKI\n09:00,ul. Fikcyjna 9,Placówka Testowa Alfa', { type: 'string' });
+            return route.fulfill({ headers, contentType: workbookType, body: xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' }) });
+        }
         if (!documents.has(id)) return route.fulfill({ headers, status: 404 });
-        if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: metadata(id) });
+        if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
         state.downloads++;
-        const body = await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
+        if (state.pauseOriginal && id === 'test-route') return state.pauseOriginal(route);
+        const body = state.corruptRoute && id === 'test-route'
+            ? Buffer.from('Uszkodzony plik testowy')
+            : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
         return route.fulfill({ headers, contentType: workbookType, body });
     });
     return state;
 }
 
 test('v2: confirm a Drive import, reload through IndexedDB, preserve data when listing fails', async ({ page }) => {
+    test.setTimeout(90_000);
     const drive = await mockDrive(page);
     await page.goto('v2/');
     await enterApp(page);
@@ -138,6 +164,21 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await input.fill('Placówka Testowa Alfa');
     await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
 
+    await page.getByRole('button', { name: 'Ludzie', exact: true }).click();
+    await page.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' })).toContainText('TEST-004');
+    await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
+
+    drive.corruptRoute = true;
+    await sync.click();
+    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect.poll(() => drive.downloads).toBe(documents.size + 1);
+    await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
+    await modal.getByRole('button', { name: 'OK' }).click();
+    // The failed replacement leaves both the in-memory route and the stored version usable.
+    await input.fill('Testowa Alfa');
+    await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
+
     await page.reload();
     await enterApp(page);
     await input.fill('Placówka Testowa Alfa');
@@ -148,9 +189,164 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
     await expect(modal.getByText(/Test Drive niedostępny/)).toBeVisible();
     await modal.getByRole('button', { name: 'OK' }).click();
-    expect(drive.downloads).toBe(documents.size);
+    expect(drive.downloads).toBe(documents.size + 1);
     await input.fill('Placówka Testowa Alfa');
     await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
+
+    const secondTab = await page.context().newPage();
+    await secondTab.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+    await secondTab.goto('v2/');
+    await enterApp(secondTab);
+    await secondTab.getByRole('button', { name: 'Ludzie', exact: true }).click();
+    await secondTab.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
+    const otherDetails = secondTab.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' });
+    await expect(otherDetails).toContainText('TEST-004');
+
+    drive.failListing = false;
+    drive.corruptRoute = false;
+    drive.denyRegistrations = true;
+    await sync.click();
+    await expect(modal.getByText(/Nie odczytano wszystkich źródeł/)).toBeVisible();
+    await modal.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Ludzie', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Alicja Testowa — pokaż/ })).toBeVisible();
+    await page.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' })).not.toContainText('TEST-004');
+
+    await expect(otherDetails).toHaveCount(0);
+    await secondTab.close();
+
+    const storedRegistration = await page.evaluate(async () => {
+        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=6', location.href).href);
+        return (await docsGetBlob('drive:test-registrations'))?.size;
+    });
+    expect(storedRegistration).toBeGreaterThan(0);
+
+    drive.account = 'test-account-without-registrations';
+    await sync.click();
+    await expect(modal.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+    await modal.getByRole('button', { name: 'Anuluj' }).click();
+    await expect(input).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Alicja Testowa — pokaż/ })).toHaveCount(0);
+    const copiedRegistration = await page.evaluate(async () => {
+        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=6', location.href).href);
+        return (await docsGetBlob('drive:test-registrations'))?.size ?? 0;
+    });
+    expect(copiedRegistration).toBe(0);
+});
+
+test('v2 keeps same-name routes separate after reload, rename and deletion by Drive ID', async ({ page }) => {
+    test.setTimeout(90_000);
+    const drive = await mockDrive(page);
+    drive.duplicateRoute = true;
+    await page.goto('v2/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    const modal = page.locator('#modal-overlay');
+    const approve = () => modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    const results = page.locator('.result-group .group-link');
+    const findBothRoutes = async () => {
+        await expect(input).toBeEnabled();
+        await input.fill('Placówka Testowa Alfa');
+        await expect(results).toHaveCount(2);
+    };
+
+    await sync.click();
+    await expect(modal.getByText(routeFile.replace(/\.xlsx$/, ''), { exact: true })).toHaveCount(2);
+    await approve();
+    await findBothRoutes();
+    await page.reload();
+    await enterApp(page);
+    await findBothRoutes();
+
+    const matchingRows = page.locator('.result-group .result-row');
+    const references = await matchingRows.evaluateAll(rows => [...new Set(rows.map(row => row.dataset.fileName))]);
+    expect(references.sort()).toEqual(['drive:test-route', 'drive:test-route-copy']);
+    await page.getByRole('button', { name: 'Trasy', exact: true }).click();
+    await page.getByRole('button', { name: 'Trasa 1 · liczba wariantów 2', exact: true }).click();
+    await expect(page.locator('#route-picker').getByText('Wariant 1', { exact: true })).toBeVisible();
+    await expect(page.locator('#route-picker').getByText('Wariant 2', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    drive.renamedRoute = 'Trasa 8 środa.xlsx';
+    await sync.click();
+    await approve();
+    await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
+    await findBothRoutes();
+    await expect(results.filter({ hasText: 'Trasa 8' })).toHaveCount(1);
+    await expect(results.filter({ hasText: 'Trasa 1' })).toHaveCount(1);
+    await results.filter({ hasText: 'Trasa 8' }).click();
+    await expect(page).toHaveURL(/#preview\/drive%3Atest-route$/i);
+
+    drive.removeOriginal = true;
+    drive.inaccessibleOriginal = true;
+    await sync.click();
+    await expect(modal.getByText(/Zachowano dokumenty bez potwierdzonego usunięcia/)).toBeVisible();
+    await expect(modal.getByRole('button', { name: 'Zastosuj zmiany' })).toHaveCount(0);
+    await modal.getByRole('button', { name: 'OK' }).click();
+
+    drive.inaccessibleOriginal = false;
+    await sync.click();
+    await modal.getByRole('button', { name: 'Zastosuj zmiany' }).click();
+    await modal.getByRole('button', { name: /Usuń lokalnie/ }).click();
+    await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
+    await input.fill('Placówka Testowa Alfa');
+    await expect(results).toHaveCount(1);
+    await expect(results).toContainText('Trasa 1');
+    const downloads = drive.downloads;
+    await sync.click();
+    await expect(modal.getByText('Dane aktualne.', { exact: true })).toBeVisible();
+    expect(drive.downloads).toBe(downloads);
+});
+
+test('v2 keeps committed files and the previous replacement if the importing tab closes', async ({ context, page }) => {
+    test.setTimeout(90_000);
+    const drive = await mockDrive(page);
+    await page.goto('v2/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    const approve = () => page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await sync.click();
+    await approve();
+    await expect(page.locator('#search-input')).toBeEnabled();
+    await expect(sync).toBeEnabled();
+
+    let releaseOriginal;
+    const pause = new Promise(resolve => { releaseOriginal = resolve; });
+    let started;
+    const originalStarted = new Promise(resolve => { started = resolve; });
+    drive.renamedRoute = 'Trasa 8 środa.xlsx';
+    drive.duplicateRoute = true;
+    drive.pauseOriginal = async route => {
+        started();
+        await pause;
+        await route.abort().catch(() => {});
+    };
+    await sync.click();
+    await approve();
+    await originalStarted;
+    const readDocuments = tab => tab.evaluate(async () => {
+        const db = await import(new URL('js/storage/docs-db.js?v=6', location.href));
+        return (await db.docsListFiles()).filter(file => file.sourceKind === 'route').map(({ driveFileId, name }) => [driveFileId, name]);
+    });
+    const committed = [['test-route', routeFile], ['test-route-copy', routeFile]];
+    await expect.poll(() => readDocuments(page)).toEqual(committed);
+    // The other file has committed, the replacement is still suspended at the network.
+    await page.close();
+    releaseOriginal();
+
+    const reopened = await context.newPage();
+    await reopened.goto('v2/');
+    await enterApp(reopened);
+    expect(await readDocuments(reopened)).toEqual(committed);
+    const attempt = await reopened.evaluate(async () => {
+        const { profileKey } = await import(new URL('js/storage/profile.js', location.href));
+        return JSON.parse(localStorage.getItem(profileKey('syncAttempt')));
+    });
+    expect(attempt.status).toBe('IN_PROGRESS');
+    await reopened.locator('#search-input').fill('Placówka Testowa Alfa');
+    await expect(reopened.locator('.result-group .group-link')).toHaveCount(2);
 });
 
 test('v2: cancelling authorization prevents a late Drive session', async ({ page }) => {

@@ -160,3 +160,22 @@ test('a replaced map job stops before assigning coordinates from a superseded lo
     }), { name:'AbortError' });
     assert.equal(visit.point, undefined);
 });
+
+test('v2 never writes a map result from an earlier profile to the current cache', async () => {
+    const { activateProfile } = await import('../v2/js/storage/profile.js');
+    const { resolveRoute } = await import('../v2/js/services/maps-service.js');
+    activateProfile('a'.repeat(64));
+    let writes = 0;
+    const visits = [{ number: 1, key: 'synthetic address' }];
+    await assert.rejects(resolveRoute(visits, new AbortController().signal, () => {}, {
+        async read(_key, value) {
+            if (value) writes++;
+            return undefined;
+        },
+        async call() {
+            activateProfile('b'.repeat(64));
+            return { candidates: [] };
+        }
+    }), { name: 'AbortError' });
+    assert.equal(writes, 0);
+});

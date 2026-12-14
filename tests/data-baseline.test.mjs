@@ -47,11 +47,13 @@ for (const { label, path, database } of versions) {
         legacyDb.close();
 
         const docs = await import(path + '/storage/docs-db.js');
-        const db = await docs.openDocsDb();
+        const db = label === 'v1' ? await docs.openDocsDb()
+            : await (await import('../v2/js/storage/legacy-docs-db.js')).openLegacyDocsDb();
         assert.equal(db.version, 3);
         assert.deepEqual(Array.from(db.objectStoreNames), ['files', 'maps']);
         assert.deepEqual((await docs.docsListFiles()).map(file => file.name), [sample]);
-        assert.equal(await (await docs.docsGetBlob(sample)).text(), 'legacy fixture');
+        const [record] = await docs.docsListFiles();
+        assert.equal(await (await docs.docsGetBlob(record.key ?? record.name)).text(), 'legacy fixture');
     });
 
     test(`${label}: a Drive metadata request propagates the HTTP status and respects cancellation`, async t => {
@@ -75,10 +77,74 @@ test('v2: switching profiles opens databases with distinct documents', async () 
     const first = 'a'.repeat(64);
     const second = 'b'.repeat(64);
     activateProfile(first);
-    await docs.docsPutBlob(sample, new Blob(['first profile']));
+    const key = await docs.docsPutBlob(sample, new Blob(['first profile']));
     activateProfile(second);
     assert.deepEqual(await docs.docsListFiles(), []);
     await docs.docsPutBlob(sample, new Blob(['second profile']));
     activateProfile(first);
-    assert.equal(await (await docs.docsGetBlob(sample)).text(), 'first profile');
+    assert.equal(await (await docs.docsGetBlob(key)).text(), 'first profile');
+});
+
+test('v2 checks the incoming archive before starting the workbook parser', async () => {
+    const { readDriveWorkbook } = await import('../v2/js/core/excel-processor.js');
+    const blob = new Blob([await readFile(new URL(encodeURIComponent(sample), fixtureDir))]);
+    assert.equal((await readDriveWorkbook(blob, sample)).SheetNames.length, 1);
+    await assert.rejects(readDriveWorkbook(new Blob(['bad file']), sample), /Nieprawidłowe archiwum/);
+    const buffer = await blob.arrayBuffer();
+    const data = new DataView(buffer);
+    const end = buffer.byteLength - 22;
+    assert.equal(data.getUint32(end, true), 0x06054b50);
+    const directory = data.getUint32(end + 16, true);
+    data.setUint32(directory + 24, 65 * 1024 * 1024, true);
+    await assert.rejects(readDriveWorkbook(buffer, sample), /limit rozpakowanych danych/);
+});
+
+test('v2 validates local ZIP headers and the expanded workbook stream', async () => {
+    const { readDriveWorkbook } = await import('../v2/js/core/excel-processor.js');
+    const XLSX = require('xlsx');
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Sintetyczny nagłówek'], ['Test']]), 'Test');
+    const valid = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true });
+    assert.deepEqual((await readDriveWorkbook(valid, sample)).SheetNames, ['Test']);
+
+    const badLocal = valid.slice(0);
+    const localHeader = new DataView(badLocal);
+    localHeader.setUint32(22, localHeader.getUint32(22, true) + 1, true);
+    await assert.rejects(readDriveWorkbook(badLocal, sample), /Nieprawidłowe archiwum/);
+
+    const badStream = valid.slice(0);
+    const headers = new DataView(badStream);
+    const central = headers.getUint32(badStream.byteLength - 6, true);
+    assert.equal(headers.getUint16(central + 10, true), 8);
+    const local = headers.getUint32(central + 42, true);
+    headers.setUint32(central + 24, 1, true);
+    headers.setUint32(local + 22, 1, true);
+    await assert.rejects(readDriveWorkbook(badStream, sample), /Nieprawidłowe archiwum/);
+    await assert.rejects(readDriveWorkbook(badStream, 'Test.xls'), /Nieprawidłowe archiwum/);
+
+    const badChecksum = valid.slice(0);
+    const checksums = new DataView(badChecksum);
+    const checksum = checksums.getUint32(central + 16, true);
+    checksums.setUint32(central + 16, (checksum + 1) >>> 0, true);
+    checksums.setUint32(local + 14, (checksum + 1) >>> 0, true);
+    await assert.rejects(readDriveWorkbook(badChecksum, sample), /Nieprawidłowe archiwum/);
+});
+
+test('v2 ignores a search result when its original profile has been cancelled', async () => {
+    const { createSearchApplication } = await import('../v2/js/app/search-application.js');
+    const controller = new AbortController();
+    let published = 0;
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const search = createSearchApplication({
+        signal: controller.signal,
+        createOrchestrator: () => ({ executeSearch: () => pending }),
+        setMatchedResults: () => published++,
+        setCurrentResults: () => published++
+    });
+    const result = search.search('synthetic search');
+    controller.abort();
+    finish([{ fileName: 'stale test file' }]);
+    await result;
+    assert.equal(published, 0);
 });

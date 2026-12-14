@@ -71,8 +71,8 @@ export function createScheduleService(cfg = {}) {
         ? cfg.getRouteScheduleConfig
         : getDefaultRouteScheduleConfig;
 
-    let scheduleCacheByMonth = new Map();
-    let loadedScheduleFiles = new Set();
+    const schedulesByDocument = new Map();
+    const scheduleByMonth = new Map();
 
     function normalizeScheduleRouteCode(value) {
         const config = getRouteScheduleConfig();
@@ -92,9 +92,7 @@ export function createScheduleService(cfg = {}) {
 
     function getMonthCache(year, month) {
         const key = scheduleMonthKey(year, month);
-        if (!key) return null;
-        const cache = scheduleCacheByMonth.get(key);
-        return cache && cache.byIsoDate instanceof Map ? cache : null;
+        return scheduleByMonth.get(key) ?? null;
     }
 
     function ensureMonthDerivedIndex(monthCache) {
@@ -363,11 +361,10 @@ export function createScheduleService(cfg = {}) {
         }
     }
 
-    async function parseScheduleSpreadsheet(source, fileName) {
+    async function prepareScheduleWorkbook(workbook, fileName) {
         const meta = parseScheduleFileNameYearMonth(fileName);
         if (!meta) throw new Error('Nieprawidłowa nazwa pliku grafiku');
 
-        const workbook = await readWorkbook(source, fileName);
         const firstSheetName = workbook.SheetNames[0];
         const matrix = sheetToMatrix(workbook.Sheets[firstSheetName]);
         const headerInfo = findScheduleHeaderAndDriverCol(matrix);
@@ -377,6 +374,7 @@ export function createScheduleService(cfg = {}) {
             matrix[headerInfo.headerRowIdx],
             headerInfo.driverColIdx
         );
+        if (!dayToColumn.size) throw new Error('Grafik nie zawiera kolumn dni');
         const routeCatalog = await loadRouteCatalogForSchedule();
         const tokenSets = buildScheduleTokenSets(routeCatalog);
         const byIsoDate = new Map();
@@ -416,52 +414,63 @@ export function createScheduleService(cfg = {}) {
             driverRows.push(Object.freeze(driverRow));
         }
 
-        scheduleCacheByMonth.set(meta.key, {
+        return {
             key: meta.key,
             year: meta.year,
             month: meta.month,
             fileName: String(fileName || ''),
             byIsoDate,
             driverRows
-        });
-        loadedScheduleFiles.add(String(fileName || '').trim());
+        };
     }
 
-    async function processScheduleFile(fileName) {
-        const name = String(fileName || '').trim();
+    function refreshScheduleMonth(key) {
+        const selected = [...schedulesByDocument.values()].filter(schedule => schedule.key === key)
+            .sort((a, b) => b.driveModifiedAt - a.driveModifiedAt ||
+                a.fileName.localeCompare(b.fileName, 'pl') || a.documentKey.localeCompare(b.documentKey))[0];
+        if (selected) scheduleByMonth.set(key, selected);
+        else scheduleByMonth.delete(key);
+    }
+
+    function publishSchedule(schedule, documentKey = schedule.fileName, driveModifiedAt = 0) {
+        const previous = schedulesByDocument.get(documentKey);
+        schedulesByDocument.set(documentKey, { ...schedule, documentKey, driveModifiedAt: Number(driveModifiedAt) || 0 });
+        if (previous && previous.key !== schedule.key) refreshScheduleMonth(previous.key);
+        refreshScheduleMonth(schedule.key);
+    }
+
+    async function parseScheduleSpreadsheet(source, fileName, key = fileName, driveModifiedAt) {
+        publishSchedule(await prepareScheduleWorkbook(await readWorkbook(source, fileName), fileName), key, driveModifiedAt);
+    }
+
+    async function processScheduleFile(name, key = name, driveModifiedAt) {
         if (!name) return;
-        const blob = await getBlob(name);
+        const blob = await getBlob(key);
         if (!blob) throw new Error('Nie można odczytać pliku grafiku z bazy');
-        await parseScheduleSpreadsheet(blob, name);
+        await parseScheduleSpreadsheet(blob, name, key, driveModifiedAt);
     }
 
-    function invalidateScheduleFile(fileName) {
-        const name = String(fileName || '').trim();
-        if (!name) return;
-        loadedScheduleFiles.delete(name);
-        const meta = parseScheduleFileNameYearMonth(name);
-        if (meta?.key) scheduleCacheByMonth.delete(meta.key);
+    function invalidateScheduleFile(key) {
+        const schedule = schedulesByDocument.get(key);
+        if (!schedule) return;
+        schedulesByDocument.delete(key);
+        refreshScheduleMonth(schedule.key);
     }
 
     async function loadScheduleFiles({ fullReload = false, showProgress = false, onStatusText, formatFileName } = {}) {
         const all = await listFiles();
-        const scheduleFiles = Array.isArray(all)
-            ? all.map((record) => String(record?.name ?? '')).filter((name) => isScheduleFileName(name))
-            : [];
+        const scheduleFiles = Array.isArray(all) ? all.filter(record =>
+            (record.sourceKind === 'schedule' || !record.sourceKind) && isScheduleFileName(record.name)) : [];
 
-        if (fullReload) {
-            scheduleCacheByMonth = new Map();
-            loadedScheduleFiles = new Set();
-        }
-
-        for (const name of scheduleFiles) {
-            if (!fullReload && loadedScheduleFiles.has(name)) continue;
+        if (fullReload) clearCache();
+        for (const { name, key = name, driveModifiedAt } of scheduleFiles) {
+            if (!fullReload && schedulesByDocument.has(key)) continue;
             try {
                 if (showProgress && typeof onStatusText === 'function') {
                     const label = typeof formatFileName === 'function' ? formatFileName(name) : name;
                     onStatusText(`Wczytuję grafik: ${label}`);
                 }
-                await processScheduleFile(name);
+                await processScheduleFile(name, key, driveModifiedAt);
             } catch (error) {
                 logAction('schedule', {
                     fileName: name,
@@ -612,8 +621,8 @@ export function createScheduleService(cfg = {}) {
     }
 
     function clearCache() {
-        scheduleCacheByMonth = new Map();
-        loadedScheduleFiles = new Set();
+        schedulesByDocument.clear();
+        scheduleByMonth.clear();
     }
 
     return Object.freeze({
@@ -623,6 +632,8 @@ export function createScheduleService(cfg = {}) {
         isScheduleXlsxFileName,
         selectScheduleFileNameForYearMonth,
         parseScheduleSpreadsheet,
+        prepareScheduleWorkbook,
+        publishSchedule,
         processScheduleFile,
         loadScheduleFiles,
         invalidateScheduleFile,

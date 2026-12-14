@@ -62,6 +62,13 @@ export function createImportSummaryRenderer(cfg) {
         return `<section class="qe-import-section qe-import-section--${variant}"><div class="qe-import-section-title">${escapeHtml(title)} <span class="qe-import-count-pill">${escapeHtml(count)}</span> <span class="qe-import-section-sub">${escapeHtml(noun)}</span></div><div class="qe-import-chips" role="list">${chips}</div></section>`;
     }
 
+    function buildFileDetails(title, entries) {
+        if (!entries?.length) return '';
+        const list = entries.map(({ name, reason }) =>
+            `<li>${escapeHtml(name)} · ${escapeHtml(reason)}</li>`).join('');
+        return `<details><summary>${escapeHtml(title)} (${entries.length})</summary><ul>${list}</ul></details>`;
+    }
+
     function buildHeaderLinesHtml(newCount, updatedCount) {
         const removedCount = Number(arguments[2]) || 0;
         const lines = [];
@@ -80,16 +87,24 @@ export function createImportSummaryRenderer(cfg) {
         const errors = Number.isFinite(Number(safe.errors)) ? Number(safe.errors) : 0;
         const records = Number.isFinite(Number(safe.records)) ? Number(safe.records) : 0;
 
-        const headerLines = buildHeaderLinesHtml(newCount, updatedCount, removedCount) || `<div class="qe-import-summary-hline">Import zakończony.</div>`;
+        const statusText = safe.status === 'FAILED' ? 'Błąd synchronizacji'
+            : safe.status === 'PARTIAL' ? 'Synchronizacja częściowa'
+                : safe.status === 'CANCELLED' ? 'Synchronizacja anulowana' : '';
+        const statusLine = statusText ? `<div class="qe-import-summary-hline">${statusText}</div>` : '';
+        const details = buildHeaderLinesHtml(newCount, updatedCount, removedCount);
+        const headerLines = (statusLine + details) || '<div class="qe-import-summary-hline">Import zakończony.</div>';
+        const unavailable = Array.isArray(safe.unavailableSources) ? safe.unavailableSources.length : 0;
         const metaParts = [];
         metaParts.push(`Rekordów: <strong>${escapeHtml(records)}</strong>`);
         metaParts.push(`Błędy: <strong>${escapeHtml(errors)}</strong>`);
+
+        if (unavailable) metaParts.push(`Źródła bez odczytu: <strong>${escapeHtml(unavailable)}</strong>`);
 
         const newSection = newCount > 0 ? buildSectionHtml('Nowe pliki', newCount, newFiles, 'new') : '';
         const updatedSection = updatedCount > 0 ? buildSectionHtml('Nadpisane pliki', updatedCount, updatedFiles, 'updated') : '';
         const removedSection = removedCount > 0 ? buildSectionHtml('Usunięte lokalnie pliki', removedCount, removedFiles, 'removed') : '';
 
-        return `<div class="qe-import-summary" data-qe-import-summary="1"><div class="qe-import-summary-header">${headerLines}<div class="qe-import-summary-meta">${metaParts.join(' • ')}</div></div>${newSection}${updatedSection}${removedSection}</div>`;
+        return `<div class="qe-import-summary" data-qe-import-summary="1"><div class="qe-import-summary-header">${headerLines}<div class="qe-import-summary-meta">${metaParts.join(' • ')}</div></div>${newSection}${updatedSection}${removedSection}${buildFileDetails('Pliki z błędem', safe.failedFiles)}${buildFileDetails('Pominięte pliki', safe.skippedFiles)}</div>`;
     }
 
     return Object.freeze({ buildHtml });

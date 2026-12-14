@@ -3,6 +3,7 @@
 const prefix = 'qe.mobile.v2:';
 const activeKey = prefix + 'profile';
 let current = 'guest';
+let profileController = new AbortController();
 try {
     const saved = localStorage.getItem(activeKey);
     if (/^[a-f0-9]{64}$/.test(saved)) current = saved;
@@ -10,12 +11,16 @@ try {
 
 export const profileKey = key => prefix + current + ':' + key;
 export const databaseName = () => 'quickevo_mobile_preview_' + current;
+export const profileSignal = () => profileController.signal;
 
 export function activateProfile(id) {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Nie rozpoznano profilu Dysku.');
     try { localStorage.setItem(activeKey, id); } catch { /* session only */ }
     if (id === current) return false;
+    const previous = profileController;
     current = id;
+    profileController = new AbortController();
+    previous.abort();
     return true;
 }
 

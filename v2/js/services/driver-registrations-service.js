@@ -389,18 +389,17 @@ export function createDriverRegistrationsService(cfg = {}) {
     /**
      * Parsuje wskazany skoroszyt rejestracji.
      *
-     * @param {any} source
+     * @param {any} workbook
      * @param {string} fileName
-     * @returns {Promise<void>}
+     * @returns {{ name: string, sheets: any[] }}
      */
-    async function parseDriverRegistrationsSpreadsheet(source, fileName) {
+    function prepareDriverRegistrationsWorkbook(workbook, fileName) {
         const safeFileName = String(fileName ?? '').trim();
         if (!safeFileName) throw new Error('Brak nazwy pliku rejestracji kierowców.');
-        if (typeof cfg.readWorkbook !== 'function' || typeof cfg.sheetToMatrix !== 'function') {
-            throw new Error('Brak zależności readWorkbook/sheetToMatrix w driver-registrations-service.');
+        if (typeof cfg.sheetToMatrix !== 'function') {
+            throw new Error('Brak zależności sheetToMatrix w driver-registrations-service.');
         }
 
-        const workbook = await cfg.readWorkbook(source, safeFileName);
         const sheetNames = Array.isArray(workbook?.SheetNames)
             ? workbook.SheetNames.map((name) => String(name ?? '').trim()).filter(Boolean)
             : [];
@@ -419,7 +418,7 @@ export function createDriverRegistrationsService(cfg = {}) {
             } catch { }
         }
 
-        let parsedSheetCount = 0;
+        const sheets = [];
         for (const sheetName of sheetNames) {
             const worksheet = workbook?.Sheets?.[sheetName];
             const matrix = cfg.sheetToMatrix(worksheet);
@@ -438,10 +437,9 @@ export function createDriverRegistrationsService(cfg = {}) {
             const monthMeta = parseSheetMonthMeta(sheetName);
             const headerRow = matrix[headerRowIndex];
             const dayToCol = buildDayColumnMap(headerRow);
+            if (!dayToCol.size) continue;
             const maxDays = daysInMonth(monthMeta.year, monthMeta.month);
-            const sheetIndex = registrationSheetTimeline.length;
             const sheetMeta = {
-                sheetIndex,
                 sheetName,
                 monthKey: monthMeta.key,
                 year: monthMeta.year,
@@ -449,8 +447,8 @@ export function createDriverRegistrationsService(cfg = {}) {
                 maxDays
             };
 
-            registrationSheetTimeline.push(sheetMeta);
-            parsedSheetCount += 1;
+            const registrations = [];
+            sheets.push({ sheetMeta, registrations });
 
             for (let rowIndex = headerRowIndex + 1; rowIndex < matrix.length; rowIndex += 1) {
                 const row = Array.isArray(matrix[rowIndex]) ? matrix[rowIndex] : [];
@@ -469,18 +467,29 @@ export function createDriverRegistrationsService(cfg = {}) {
                     dayRegistrations.set(day, registration);
                 }
 
-                upsertRegistrations({
+                registrations.push({
                     driverName,
                     lookupKeys,
-                    sheetMeta,
                     dayRegistrations
                 });
             }
         }
 
-        if (parsedSheetCount === 0) {
-            throw new Error('Nie znaleziono poprawnego arkusza rejestracji z nagłówkiem "IMIE I NAZWISKO".');
+        if (!sheets.length) {
+            throw new Error('Nie znaleziono poprawnego arkusza rejestracji z nagłówkiem "IMIE I NAZWISKO" i kolumnami dni.');
         }
+        return { name: safeFileName, sheets };
+    }
+
+    function publishDriverRegistrations({ name, sheets }, key = name) {
+        for (const { sheetMeta, registrations } of sheets) {
+            const meta = { ...sheetMeta, sheetIndex: registrationSheetTimeline.length };
+            registrationSheetTimeline.push(meta);
+            for (const entry of registrations) {
+                upsertRegistrations({ ...entry, sheetMeta: meta });
+            }
+        }
+        loadedDriverRegistrationFiles.add(key);
     }
 
     /**
@@ -489,15 +498,14 @@ export function createDriverRegistrationsService(cfg = {}) {
      * @param {string} fileName
      * @returns {Promise<void>}
      */
-    async function processDriverRegistrationsFile(fileName) {
+    async function processDriverRegistrationsFile(fileName, key = fileName) {
         const safeFileName = String(fileName ?? '').trim();
         if (!safeFileName) return;
 
-        const source = typeof cfg.getBlob === 'function' ? await cfg.getBlob(safeFileName) : null;
+        const source = typeof cfg.getBlob === 'function' ? await cfg.getBlob(key) : null;
         if (!source) throw new Error(`Brak pliku rejestracji kierowców: ${safeFileName}`);
 
-        await parseDriverRegistrationsSpreadsheet(source, safeFileName);
-        loadedDriverRegistrationFiles.add(safeFileName);
+        publishDriverRegistrations(prepareDriverRegistrationsWorkbook(await cfg.readWorkbook(source, safeFileName), safeFileName), key);
     }
 
     /**
@@ -512,18 +520,17 @@ export function createDriverRegistrationsService(cfg = {}) {
             const registrationsFiles = Array.isArray(allFiles)
                 ? allFiles
                     .filter((file) => String(file?.sourceKind ?? '').trim() === SOURCE_KIND)
-                    .map((file) => String(file?.name ?? '').trim())
-                    .filter(Boolean)
+                    .filter(file => file?.name)
                 : [];
 
             if (registrationsFiles.length === 0) return;
 
             if (fullReload) clearCache();
 
-            for (const fileName of registrationsFiles) {
-                if (!fullReload && loadedDriverRegistrationFiles.has(fileName)) continue;
+            for (const { name: fileName, key = fileName } of registrationsFiles) {
+                if (!fullReload && loadedDriverRegistrationFiles.has(key)) continue;
                 try {
-                    await processDriverRegistrationsFile(fileName);
+                    await processDriverRegistrationsFile(fileName, key);
                 } catch (err) {
                     try {
                         cfg.logAction?.('driver_registrations', {
@@ -691,6 +698,8 @@ export function createDriverRegistrationsService(cfg = {}) {
     return Object.freeze({
         loadDriverRegistrationsFiles,
         processDriverRegistrationsFile,
+        prepareDriverRegistrationsWorkbook,
+        publishDriverRegistrations,
         invalidateDriverRegistrationsFile,
         getRegistrationInfoForDriverName,
         getRegistrationInfoForDriverNameOnIsoDate,

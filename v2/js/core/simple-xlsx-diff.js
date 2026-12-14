@@ -1,5 +1,5 @@
 import * as XLSX from 'https://esm.sh/xlsx@0.18.5';
-import { getArrayBufferFromSource } from './excel-processor.js';
+import { readDriveWorkbook } from './excel-processor.js';
 import { fuzzyNormalizeText } from './utils.js';
 
 const DIFF_HEADER_ALIASES = {
@@ -63,6 +63,8 @@ const DIFF_HEADER_LABELS = {
  *
  * @param {{
  *   fileName?: string,
+ *   oldFileName?: string,
+ *   signal?: AbortSignal,
  *   oldSource: Blob|ArrayBuffer|ArrayBufferView|{ arrayBuffer: Function },
  *   newSource: Blob|ArrayBuffer|ArrayBufferView|{ arrayBuffer: Function }
  * }} input
@@ -87,8 +89,8 @@ const DIFF_HEADER_LABELS = {
  */
 export async function buildSimpleXlsxDiff(input) {
     const fileName = String(input?.fileName || '').trim();
-    const oldMatrix = await readFirstSheetMatrix(input?.oldSource, fileName);
-    const newMatrix = await readFirstSheetMatrix(input?.newSource, fileName);
+    const oldMatrix = await readFirstSheetMatrix(input?.oldSource, input?.oldFileName || fileName, input?.signal);
+    const newMatrix = await readFirstSheetMatrix(input?.newSource, fileName, input?.signal);
     const oldColumnHeaders = detectDiffColumnHeaders(oldMatrix);
     const newColumnHeaders = detectDiffColumnHeaders(newMatrix);
     const maxRows = Math.max(oldMatrix.length, newMatrix.length);
@@ -150,9 +152,8 @@ export async function buildSimpleXlsxDiff(input) {
  * @param {string} fileName
  * @returns {Promise<string[][]>}
  */
-async function readFirstSheetMatrix(source, fileName) {
-    const buffer = await getArrayBufferFromSource(source);
-    const workbook = XLSX.read(buffer);
+async function readFirstSheetMatrix(source, fileName, signal) {
+    const workbook = await readDriveWorkbook(source, fileName, { signal });
     const firstSheetName = Array.isArray(workbook?.SheetNames) ? workbook.SheetNames[0] : '';
     if (!firstSheetName) {
         throw new Error(`Plik "${fileName || 'bez nazwy'}" nie zawiera arkusza do porównania.`);

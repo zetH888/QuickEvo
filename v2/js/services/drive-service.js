@@ -212,6 +212,52 @@ function parseDriveModifiedAt(isoString) {
     return Number.isFinite(ts) ? ts : null;
 }
 
+const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
+
+function waitForRetry(delay, signal) {
+    return new Promise((resolve, reject) => {
+        signal?.throwIfAborted();
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', abort);
+            resolve();
+        }, delay);
+        function abort() {
+            clearTimeout(timer);
+            reject(signal.reason);
+        }
+        signal?.addEventListener('abort', abort, { once: true });
+    });
+}
+
+async function fetchDrive(url, options) {
+    const { signal } = options;
+    for (let attempt = 0; ; attempt++) {
+        signal?.throwIfAborted();
+        const timeout = AbortSignal.timeout(20000);
+        const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+        let delay = 250 * 2 ** attempt;
+        let response;
+        try {
+            response = await fetch(url, { ...options, signal: requestSignal });
+        } catch (error) {
+            signal?.throwIfAborted();
+            if (attempt >= 2 || !(error instanceof TypeError || error?.name === 'TimeoutError')) throw error;
+        }
+        if (response) {
+            if (attempt >= 2 || !transientStatuses.has(response.status)) return response;
+            const retryAfter = response.headers?.get('retry-after');
+            if (retryAfter) {
+                const seconds = Number(retryAfter);
+                const millis = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
+                if (millis > 10000) return response;
+                if (Number.isFinite(millis)) delay = Math.max(delay, millis);
+            }
+            await response.body?.cancel().catch(() => {});
+        }
+        await waitForRetry(delay, signal);
+    }
+}
+
 /**
  * Pobiera zawartość pliku z Drive jako ArrayBuffer.
  *
@@ -220,15 +266,20 @@ function parseDriveModifiedAt(isoString) {
  * @param {{ signal?: AbortSignal }} [opts]
  * @returns {Promise<ArrayBuffer>}
  */
-export async function downloadFileArrayBuffer(fileId, token, { signal } = {}) {
+export async function downloadFileArrayBuffer(fileId, token, { signal, maxBytes = Infinity } = {}) {
     const safeId = String(fileId || '').trim();
     if (!safeId) throw new Error('Brak fileId');
     if (sessionToken !== token) { sessionToken = token; downloads = new Map(); }
     const cache = downloads;
-    if (cache.has(safeId)) return cache.get(safeId);
+    signal?.throwIfAborted();
+    if (cache.has(safeId)) {
+        const cached = cache.get(safeId);
+        if (cached.byteLength > maxBytes) throw new Error('Plik przekracza limit 5MB');
+        return cached;
+    }
 
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`;
-    const res = await fetch(url, {
+    const res = await fetchDrive(url, {
         method: 'GET',
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
@@ -242,9 +293,45 @@ export async function downloadFileArrayBuffer(fileId, token, { signal } = {}) {
         err.details = details;
         throw err;
     }
-    const ab = await res.arrayBuffer();
+    if (Number(res.headers?.get('content-length')) > maxBytes) {
+        await res.body?.cancel();
+        throw new Error('Plik przekracza limit 5MB');
+    }
+    const ab = Number.isFinite(maxBytes) && res.body
+        ? await readBoundedFile(res.body, maxBytes)
+        : await res.arrayBuffer();
+    if (ab.byteLength > maxBytes) throw new Error('Plik przekracza limit 5MB');
+    signal?.throwIfAborted();
     cache.set(safeId, ab);
     return ab;
+}
+
+async function readBoundedFile(body, maxBytes) {
+    const reader = body.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > maxBytes) {
+                await reader.cancel().catch(() => {});
+                throw new Error('Plik przekracza limit 5MB');
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    const result = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+        result.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return result.buffer;
 }
 
 /**
@@ -265,10 +352,10 @@ export async function getFileMetadata(fileId, token, { signal } = {}) {
     if (!safeToken) throw new Error('Brak access token');
 
     const params = new URLSearchParams();
-    params.set('fields', 'id,name,mimeType,modifiedTime');
+    params.set('fields', 'id,name,mimeType,modifiedTime,size,trashed,capabilities(canDownload)');
 
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeFileId)}?${params.toString()}`;
-    const res = await fetch(url, {
+    const res = await fetchDrive(url, {
         method: 'GET',
         headers: { Authorization: `Bearer ${safeToken}` },
         cache: 'no-store',
@@ -293,8 +380,31 @@ export async function getFileMetadata(fileId, token, { signal } = {}) {
         id,
         name,
         mimeType: String(file?.mimeType || ''),
+        size: Number(file?.size) || null,
+        trashed: file.trashed === true,
+        canDownload: file.capabilities?.canDownload !== false,
         driveModifiedAt: parseDriveModifiedAt(file?.modifiedTime)
     };
+}
+
+async function readFolderPage(response, seenTokens) {
+    if (!response.ok) {
+        const details = await response.json().catch(() => null);
+        const error = new Error(`Błąd listowania plików: ${details?.error?.message || `HTTP ${response.status}`}`);
+        error.status = response.status;
+        throw error;
+    }
+    const page = await response.json().catch(() => null);
+    if (!Array.isArray(page?.files) || page.incompleteSearch === true ||
+        page.files.some(file => !String(file?.id ?? '').trim() || !String(file?.name ?? '').trim())) {
+        throw new Error('Niekompletna lista plików Google Drive');
+    }
+    const next = page.nextPageToken ?? '';
+    if (typeof next !== 'string' || (next && seenTokens.has(next))) {
+        throw new Error('Nieprawidłowa kontynuacja listy Google Drive');
+    }
+    if (next) seenTokens.add(next);
+    return { files: page.files, next };
 }
 
 /**
@@ -322,22 +432,17 @@ export async function crawlFolder(folderId, token, { signal } = {}) {
         const q = `'${currentFolderId}' in parents and trashed = false and (mimeType = 'application/vnd.google-apps.folder' or name contains '.xlsx' or name contains '.xls')`;
 
         let pageToken = '';
+        const seenTokens = new Set();
         while (true) {
             const params = new URLSearchParams();
             params.set('q', q);
             params.set('pageSize', '1000');
-            params.set('fields', 'nextPageToken,files(id,name,mimeType,modifiedTime)');
+            params.set('fields', 'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size)');
             if (pageToken) params.set('pageToken', pageToken);
             const url = `https://www.googleapis.com/drive/v3/files?${params.toString()}`;
 
-            const res = await fetch(url, { headers: authHeader, cache: 'no-store', signal });
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({ error: { message: 'Nieznany błąd API' } }));
-                throw new Error(`Błąd listowania plików: ${err?.error?.message ? String(err.error.message) : `HTTP ${res.status}`}`);
-            }
-
-            const data = await res.json().catch(() => ({}));
-            const list = Array.isArray(data?.files) ? data.files : [];
+            const res = await fetchDrive(url, { headers: authHeader, cache: 'no-store', signal });
+            const { files: list, next } = await readFolderPage(res, seenTokens);
             for (const file of list) {
                 if (file?.mimeType === 'application/vnd.google-apps.folder' && file?.id) {
                     const folderName = String(file?.name || '').trim();
@@ -356,12 +461,13 @@ export async function crawlFolder(folderId, token, { signal } = {}) {
                     id,
                     name,
                     mimeType: String(file?.mimeType || ''),
+                    size: Number(file?.size) || null,
                     driveModifiedAt: parseDriveModifiedAt(file?.modifiedTime),
                     topLevelFolderName: currentTopLevelFolderName
                 });
             }
 
-            pageToken = data?.nextPageToken ? String(data.nextPageToken) : '';
+            pageToken = next;
             if (!pageToken) break;
         }
     }
@@ -389,22 +495,17 @@ export async function listFolderFilesShallow(folderId, token, { signal } = {}) {
     const q = `'${safeFolderId}' in parents and trashed = false`;
 
     let pageToken = '';
+    const seenTokens = new Set();
     while (true) {
         const params = new URLSearchParams();
         params.set('q', q);
         params.set('pageSize', '1000');
-        params.set('fields', 'nextPageToken,files(id,name,mimeType,modifiedTime)');
+        params.set('fields', 'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size)');
         if (pageToken) params.set('pageToken', pageToken);
 
         const url = `https://www.googleapis.com/drive/v3/files?${params.toString()}`;
-        const res = await fetch(url, { headers: authHeader, cache: 'no-store', signal });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({ error: { message: 'Nieznany błąd API' } }));
-            throw new Error(`Błąd listowania plików: ${err?.error?.message ? String(err.error.message) : `HTTP ${res.status}`}`);
-        }
-
-        const data = await res.json().catch(() => ({}));
-        const list = Array.isArray(data?.files) ? data.files : [];
+        const res = await fetchDrive(url, { headers: authHeader, cache: 'no-store', signal });
+        const { files: list, next } = await readFolderPage(res, seenTokens);
         for (const file of list) {
             if (file?.mimeType === 'application/vnd.google-apps.folder') continue;
             const name = String(file?.name || '').trim();
@@ -414,11 +515,12 @@ export async function listFolderFilesShallow(folderId, token, { signal } = {}) {
                 id,
                 name,
                 mimeType: String(file?.mimeType || ''),
+                size: Number(file?.size) || null,
                 driveModifiedAt: parseDriveModifiedAt(file?.modifiedTime)
             });
         }
 
-        pageToken = data?.nextPageToken ? String(data.nextPageToken) : '';
+        pageToken = next;
         if (!pageToken) break;
     }
 

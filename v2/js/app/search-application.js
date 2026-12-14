@@ -46,6 +46,8 @@ export function createSearchApplication(cfg) {
      * @returns {Promise<void>}
      */
     async function search(query) {
+        const signal = cfg.signal;
+        if (signal?.aborted) return;
         const trimmedQuery = String(query || '').trim();
         if (trimmedQuery.length < 3) {
             try { cfg.handleShortQuery?.(); } catch { }
@@ -58,6 +60,7 @@ export function createSearchApplication(cfg) {
 
         try {
             const results = await ensureOrchestrator().executeSearch(trimmedQuery);
+            if (signal?.aborted) return;
             const safeResults = Array.isArray(results) ? results : [];
             try { cfg.setMatchedResults?.(safeResults); } catch { }
 
@@ -68,8 +71,9 @@ export function createSearchApplication(cfg) {
 
             try { cfg.setStatusText?.('Dane gotowe.'); } catch { }
             try { cfg.setCurrentResults?.(safeResults); } catch { }
-            await cfg.renderResults?.(trimmedQuery);
+            await cfg.renderResults?.(trimmedQuery, signal);
         } catch (err) {
+            if (signal?.aborted) return;
             try { cfg.handleError?.(err); } catch { }
         }
     }

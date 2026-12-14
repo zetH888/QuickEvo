@@ -1,3 +1,4 @@
+import { profileSignal } from '../../storage/profile.js';
 import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=8';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=map-laps';
@@ -59,6 +60,7 @@ function addFilters(panel, { hasTime, hasLabs, onApply, timedOnly }) {
 }
 
 export function mount({ panel, body, model, selected, onSelect, updateSummary }, resolve = resolveRoute) {
+    const accountSignal = profileSignal();
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
     const allVisits = visits(model, facility => getLabLabel(facility, labTokens));
     const stages = routeStages(allVisits);
@@ -370,7 +372,9 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
                 if (candidates.length) node(options, 'summary', 'Sprawdź lokalizację (' + candidates.length + ')');
                 for (const c of candidates) {
                     button(options, c.label, async () => {
-                        await confirmPoint(v.key, c);
+                        if (accountSignal.aborted) return;
+                        await confirmPoint(v.key, c, accountSignal);
+                        if (accountSignal.aborted) return;
                         for (const other of list) if (other.key === v.key) other.point = c.point;
                         refresh();
                     });

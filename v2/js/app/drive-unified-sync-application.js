@@ -1,3 +1,5 @@
+import { driveDocumentKey } from '../storage/docs-db.js?v=6';
+
 export function createDriveUnifiedSyncApplication(cfg) {
     if (!cfg || typeof cfg.getApi !== 'function') throw new Error('drive-unified-sync-application: brak getApi');
 
@@ -44,11 +46,6 @@ export function createDriveUnifiedSyncApplication(cfg) {
             pendingManualRequest = null;
             start({ source: req?.source || 'unknown' }).catch(() => { });
         }, Math.max(0, Number(delayMs) || 0));
-    }
-
-    function getNowYearMonth(date = new Date()) {
-        const d = date instanceof Date ? date : new Date();
-        return { year: d.getFullYear(), month: d.getMonth() + 1 };
     }
 
     function formatMonthYearLabel({ year, month }) {
@@ -117,10 +114,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
      * @param {{ source?: string }} opts
      * @returns {void}
      */
-    function confirmLocalDeletes(files, token, { source } = {}) {
+    function confirmLocalDeletes(files, token, context = {}) {
         const removals = getLocalDeleteChanges(files);
         if (removals.length === 0) {
-            applyFiles(files, token, { source });
+            applyFiles(files, token, context);
             return;
         }
 
@@ -129,11 +126,11 @@ export function createDriveUnifiedSyncApplication(cfg) {
             : (() => 'Te pliki zostaną usunięte lokalnie.');
 
         cfg.showModal('Potwierdź lokalne usunięcie', buildHtml(removals), [
-            { label: 'Usuń lokalnie i synchronizuj', class: 'modal-btn--primary', onClick: () => applyFiles(files, token, { source }) },
+            { label: 'Usuń lokalnie i synchronizuj', class: 'modal-btn--primary', onClick: () => applyFiles(files, token, context) },
             {
                 label: 'Wróć',
                 onClick: () => {
-                    showChangesModal(files, token, { source });
+                    showChangesModal(files, token, context);
                 }
             }
         ]);
@@ -147,205 +144,185 @@ export function createDriveUnifiedSyncApplication(cfg) {
      * @param {{ source?: string }} opts
      * @returns {void}
      */
-    function showChangesModal(files, token, { source } = {}) {
+    function showChangesModal(files, token, context = {}) {
+        const { unavailableSources = [], conflicts = 0, uncertain = 0, source } = context;
         const list = Array.isArray(files) ? files : [];
         const hasDeletes = getLocalDeleteChanges(list).length > 0;
         const primaryLabel = hasDeletes ? 'Zastosuj zmiany' : 'Nadpisz zmienione';
 
-        cfg.showModal('Synchronizacja Google Drive', cfg.buildChangesModalHtml(list), [
+        const notice = [
+            unavailableSources.length ? '<p>Nie odczytano wszystkich źródeł. Ich lokalne pliki zostaną zachowane.</p>' : '',
+            conflicts ? `<p>Pominięto dokumenty z konfliktem źródła: ${conflicts}.</p>` : '',
+            uncertain ? `<p>Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.</p>` : ''
+        ].join('');
+        cfg.showModal('Synchronizacja Google Drive', notice + cfg.buildChangesModalHtml(list), [
             {
                 label: primaryLabel,
                 class: 'modal-btn--primary',
                 onClick: () => {
                     if (hasDeletes) {
-                        confirmLocalDeletes(list, token, { source });
-                        return;
+                        return confirmLocalDeletes(list, token, context);
                     }
-                    applyFiles(list, token, { source });
+                    return applyFiles(list, token, context);
                 }
             },
-            { label: 'Anuluj', onClick: () => { try { cfg.logAction?.('sync', { phase: 'cancelled', source: source || 'unknown' }, 'INFO'); } catch { } } }
+            { label: 'Anuluj', onClick: () => {
+                if (!context.profile?.signal.aborted) cfg.onSyncAttempt?.('CANCELLED');
+                safeCall(() => cfg.logAction?.('sync', { phase: 'cancelled', source: source || 'unknown' }, 'INFO'));
+            } }
         ]);
         try { cfg.initChangesModal?.(list, token); } catch { }
     }
 
     async function collectDriveFiles(folderIdRoutes, folderIdSchedule, driverContactsFileId, driverRegistrationsFileId, token, { signal } = {}) {
         const api = cfg.getApi();
-        const routesPromise = api.crawlFolder(folderIdRoutes, token, { signal });
-        const scheduleAllPromise = api.listFolderFilesShallow(folderIdSchedule, token, { signal });
-        const driverContactsPromise = String(driverContactsFileId || '').trim()
-            ? api.getFileMetadata(driverContactsFileId, token, { signal }).catch((err) => {
-                try {
-                    cfg.logAction?.('sync', {
-                        phase: 'driver_contacts_metadata_failed',
-                        fileId: String(driverContactsFileId || ''),
-                        message: err?.message ? String(err.message) : 'Błąd pobierania metadanych pliku kontaktów'
-                    }, 'WARN');
-                } catch { }
+        const unavailableSources = [];
+
+        async function readMetadata(id, kind) {
+            if (!id) return null;
+            try {
+                const file = await api.getFileMetadata(id, token, { signal });
+                if (file?.id !== id || !file?.name) throw new Error('Niekompletne metadane Google Drive');
+                if (file.trashed || file.canDownload === false) {
+                    cfg.onSourceAccess?.(kind, false);
+                    unavailableSources.push({ kind, denied: true });
+                    return null;
+                }
+                return file;
+            } catch (error) {
+                if (signal?.aborted || error?.name === 'AbortError') throw error;
+                unavailableSources.push({ kind, denied: error?.status === 403 || error?.status === 404 });
+                if ([403, 404].includes(error?.status)) cfg.onSourceAccess?.(kind, false);
+                safeCall(() => cfg.logAction?.('sync', {
+                    phase: 'source_metadata_failed', kind, status: error?.status
+                }, 'WARN'));
                 return null;
-            })
-            : Promise.resolve(null);
-        const driverRegistrationsPromise = String(driverRegistrationsFileId || '').trim()
-            ? api.getFileMetadata(driverRegistrationsFileId, token, { signal }).catch((err) => {
-                try {
-                    cfg.logAction?.('sync', {
-                        phase: 'driver_registrations_metadata_failed',
-                        fileId: String(driverRegistrationsFileId || ''),
-                        message: err?.message ? String(err.message) : 'Błąd pobierania metadanych pliku rejestracji'
-                    }, 'WARN');
-                } catch { }
-                return null;
-            })
-            : Promise.resolve(null);
+            }
+        }
 
         const [routes, scheduleAll, driverContacts, driverRegistrations] = await Promise.all([
-            routesPromise,
-            scheduleAllPromise,
-            driverContactsPromise,
-            driverRegistrationsPromise
+            api.crawlFolder(folderIdRoutes, token, { signal }),
+            api.listFolderFilesShallow(folderIdSchedule, token, { signal }),
+            readMetadata(driverContactsFileId, 'driver_contacts'),
+            readMetadata(driverRegistrationsFileId, 'driver_registrations')
         ]);
+        if (!Array.isArray(routes) || !Array.isArray(scheduleAll)) {
+            throw new Error('Niekompletna lista plików Google Drive');
+        }
         const scheduleFiles = listScheduleDriveFiles(scheduleAll);
-        return { routes, scheduleFiles, scheduleAll, driverContacts, driverRegistrations };
+        return { routes, scheduleFiles, scheduleAll, driverContacts, driverRegistrations, unavailableSources };
     }
 
-    async function computeChanges({ routes, scheduleFiles, scheduleAll, driverContacts, driverRegistrations }) {
-        const dbListRaw = await cfg.listDbFiles();
-        const listDb = Array.isArray(dbListRaw) ? dbListRaw : [];
-        const dbNames = new Set(listDb.map(r => String(r?.name ?? '').trim()).filter(Boolean));
+    async function computeChanges({ routes, scheduleFiles, scheduleAll, driverContacts, driverRegistrations }, token, signal) {
+        const records = await cfg.listDbFiles();
+        if (!Array.isArray(records)) throw new Error('Nie można odczytać lokalnej listy dokumentów');
+        const localById = new Map(records.filter(record => record.driveFileId)
+            .map(record => [record.driveFileId, record]));
+        const legacyByName = new Map(records.filter(record => !record.driveFileId)
+            .map(record => [record.name, record]));
+        const readFiles = [...routes, ...scheduleAll, driverContacts, driverRegistrations].filter(Boolean);
+        const driveIds = new Set(readFiles.map(file => file.id));
+        const idsByName = new Map();
+        for (const { id, name } of readFiles) {
+            if (!idsByName.has(name)) idsByName.set(name, new Set());
+            idsByName.get(name).add(id);
+        }
+
+        const incoming = [
+            ...routes.map(file => ({ ...file, qeKind: 'route' })),
+            ...scheduleFiles.map(file => ({ ...file, qeKind: 'schedule' })),
+            ...(driverContacts ? [{ ...driverContacts, qeKind: 'driver_contacts' }] : []),
+            ...(driverRegistrations ? [{ ...driverRegistrations, qeKind: 'driver_registrations' }] : [])
+        ];
+        const targetsById = new Map();
+        for (const file of incoming) {
+            const targets = targetsById.get(file.id) || new Set();
+            targets.add(JSON.stringify([file.name, file.qeKind, file.topLevelFolderName || '']));
+            targetsById.set(file.id, targets);
+        }
+
         const changed = [];
-
-        const routeFiles = Array.isArray(routes) ? routes : [];
-        const scheduleDriveFiles = Array.isArray(scheduleAll) ? scheduleAll : [];
-        const driverContactsName = String(driverContacts?.name || '').trim();
-        const driverRegistrationsName = String(driverRegistrations?.name || '').trim();
-        const driveNames = new Set([
-            ...routeFiles.map((file) => String(file?.name || '').trim()).filter(Boolean),
-            ...scheduleDriveFiles.map((file) => String(file?.name || '').trim()).filter(Boolean),
-            ...(driverContactsName ? [driverContactsName] : []),
-            ...(driverRegistrationsName ? [driverRegistrationsName] : [])
-        ]);
-
-        await cfg.runWithConcurrency(routeFiles, 8, async (file) => {
-            const name = String(file?.name || '').trim();
-            if (!name) return;
-            const record = await cfg.getDbFileRecord(name);
-            if (!record) {
-                changed.push({ ...file, changeReason: 'Nowy plik', previousDriveModifiedAt: null, isNewInDb: true, qeKind: 'route' });
-                return;
+        const skippedFiles = [];
+        const conflicts = new Set();
+        const seen = new Set();
+        for (const file of incoming) {
+            const { id, name, qeKind } = file;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            const existing = localById.get(id);
+            const legacy = legacyByName.get(name);
+            const legacyKind = legacy?.sourceKind || (cfg.isScheduleFileName?.(name) ? 'schedule' : 'route');
+            const adoptedLegacy = !existing && legacy && idsByName.get(name)?.size === 1 && legacyKind === qeKind
+                ? legacy : null;
+            const previous = existing || adoptedLegacy;
+            if (targetsById.get(id)?.size > 1 || (existing?.sourceKind && existing.sourceKind !== qeKind)) {
+                conflicts.add(id);
+                skippedFiles.push({ name, reason: 'Konflikt źródła dokumentu' });
+                continue;
+            }
+            const prev = Number(previous?.driveModifiedAt) || null;
+            const next = Number(file.driveModifiedAt) || null;
+            const renamed = previous && previous.name !== name;
+            const moved = qeKind === 'route' && previous?.driveFileId &&
+                String(previous.topLevelFolderName || '') !== String(file.topLevelFolderName || '');
+            if (previous?.driveFileId && !renamed && !moved && prev && next && prev >= next &&
+                !cfg.requiresSourceRefresh?.(qeKind)) {
+                skippedFiles.push({ name, reason: 'Dane aktualne' });
+                continue;
             }
 
-            const prev = Number(record?.driveModifiedAt);
-            const next = Number(file?.driveModifiedAt);
-            if (!Number.isFinite(prev) || prev <= 0) {
-                changed.push({ ...file, changeReason: 'Brak zapisanej daty poprzedniej synchronizacji', previousDriveModifiedAt: null, isNewInDb: false, qeKind: 'route' });
-                return;
-            }
-            if (!Number.isFinite(next) || next <= 0) {
-                changed.push({ ...file, changeReason: 'Brak daty modyfikacji z Google Drive', previousDriveModifiedAt: prev, isNewInDb: false, qeKind: 'route' });
-                return;
-            }
-            if (next > prev) {
-                changed.push({ ...file, changeReason: 'Nowsza wersja na Google Drive', previousDriveModifiedAt: prev, isNewInDb: false, qeKind: 'route' });
-            }
-        });
+            let reason = 'Nowy plik';
+            if (renamed) reason = 'Zmieniono nazwę na Google Drive';
+            else if (moved) reason = 'Zmieniono folder trasy na Google Drive';
+            else if (qeKind === 'driver_contacts') reason = 'Zmiany w kontaktach kierowców';
+            else if (qeKind === 'driver_registrations') reason = 'Zmiany w rejestracjach kierowców';
+            else if (qeKind === 'schedule') {
+                const label = file._scheduleMeta ? formatMonthYearLabel(file._scheduleMeta) : '';
+                reason = label ? `Zmiany w grafiku na ${label}` : 'Zmiany w grafiku';
+            } else if (previous) reason = previous.driveFileId ? 'Nowsza wersja na Google Drive' : 'Powiązanie z dokumentem Google Drive';
 
-        for (const record of listDb) {
-            const name = String(record?.name ?? '').trim();
-            if (!name || driveNames.has(name)) continue;
-
-            const sourceKind = String(record?.sourceKind ?? '').trim();
-            const isDriverContacts = sourceKind === 'driver_contacts';
-            const isDriverRegistrations = sourceKind === 'driver_registrations';
-            const isSchedule = sourceKind === 'schedule' || Boolean(cfg.isScheduleFileName?.(name));
             changed.push({
-                name,
-                id: '',
-                qeKind: isDriverContacts
-                    ? 'driver_contacts'
-                    : (isDriverRegistrations ? 'driver_registrations' : (isSchedule ? 'schedule' : 'route')),
-                qeAction: 'delete_local',
-                isDeletedOnDrive: true,
-                isNewInDb: false,
-                changeReason: 'Plik usunięty z Google Drive',
-                previousDriveModifiedAt: Number(record?.driveModifiedAt ?? 0) || null,
-                driveModifiedAt: null
+                ...file,
+                key: driveDocumentKey(id),
+                previous,
+                adoptedLegacy,
+                previousDriveModifiedAt: prev,
+                isNewInDb: !previous,
+                changeReason: reason
             });
         }
 
-        const validScheduleFiles = Array.isArray(scheduleFiles) ? scheduleFiles : [];
-        if (validScheduleFiles.length > 0) {
-            for (const scheduleFile of validScheduleFiles) {
-                const name = String(scheduleFile?.name || '').trim();
-                if (!name) continue;
-
-                const record = await cfg.getDbFileRecord(name);
-                const prev = Number(record?.driveModifiedAt);
-                const next = Number(scheduleFile?.driveModifiedAt);
-                const hasPrev = Number.isFinite(prev) && prev > 0;
-                const hasNext = Number.isFinite(next) && next > 0;
-                const isUpToDate = Boolean(record && hasPrev && hasNext && prev === next);
-
-                if (isUpToDate) continue;
-
-                const meta = scheduleFile?._scheduleMeta || (typeof cfg.parseScheduleMetaStrictXlsx === 'function' ? cfg.parseScheduleMetaStrictXlsx(name) : null);
-                const label = meta ? formatMonthYearLabel(meta) : '';
-                const reason = label ? `Zmiany w grafiku na ${label}` : 'Zmiany w grafiku';
-                changed.push({
-                    ...scheduleFile,
-                    changeReason: reason,
-                    previousDriveModifiedAt: hasPrev ? prev : null,
-                    isNewInDb: !record,
-                    qeKind: 'schedule'
-                });
-            }
-        } else {
-            const parseStrict = typeof cfg.parseScheduleMetaStrictXlsx === 'function' ? cfg.parseScheduleMetaStrictXlsx : (() => null);
-            const { year, month } = getNowYearMonth(new Date());
-            const expected = Array.from(dbNames).find((n) => {
-                const meta = parseStrict(n);
-                return Boolean(meta && meta.year === year && meta.month === month);
+        const missing = records.filter(record => record.driveFileId && !driveIds.has(record.driveFileId) &&
+            (record.sourceKind === 'route' || record.sourceKind === 'schedule'));
+        let uncertain = 0;
+        if (missing.length) {
+            await cfg.runWithConcurrency(missing, 4, async record => {
+                signal.throwIfAborted();
+                try {
+                    const metadata = await cfg.getApi().getFileMetadata(record.driveFileId, token, { signal });
+                    signal.throwIfAborted();
+                    if (metadata?.id === record.driveFileId && metadata.trashed === true) {
+                        changed.push({
+                            name: record.name,
+                            key: record.key || driveDocumentKey(record.driveFileId),
+                            previous: record,
+                            id: '',
+                            qeKind: record.sourceKind,
+                            qeAction: 'delete_local',
+                            isDeletedOnDrive: true,
+                            isNewInDb: false,
+                            changeReason: 'Plik usunięty z Google Drive',
+                            previousDriveModifiedAt: Number(record.driveModifiedAt) || null,
+                            driveModifiedAt: null
+                        });
+                        return;
+                    }
+                } catch (error) {
+                    if (signal.aborted) throw error;
+                }
+                uncertain += 1;
+                skippedFiles.push({ name: record.name, reason: 'Nie potwierdzono usunięcia na Dysku' });
             });
-            if (expected) {
-                try { cfg.logAction?.('sync', { phase: 'schedule_missing_on_drive', fileName: expected }, 'WARN'); } catch { }
-            }
-        }
-
-        if (driverContactsName) {
-            const record = await cfg.getDbFileRecord(driverContactsName);
-            const prev = Number(record?.driveModifiedAt);
-            const next = Number(driverContacts?.driveModifiedAt);
-            const hasPrev = Number.isFinite(prev) && prev > 0;
-            const hasNext = Number.isFinite(next) && next > 0;
-            const isUpToDate = Boolean(record && hasPrev && hasNext && prev === next);
-
-            if (!isUpToDate) {
-                changed.push({
-                    ...driverContacts,
-                    changeReason: 'Zmiany w kontaktach kierowców',
-                    previousDriveModifiedAt: hasPrev ? prev : null,
-                    isNewInDb: !record,
-                    qeKind: 'driver_contacts'
-                });
-            }
-        }
-
-        if (driverRegistrationsName) {
-            const record = await cfg.getDbFileRecord(driverRegistrationsName);
-            const prev = Number(record?.driveModifiedAt);
-            const next = Number(driverRegistrations?.driveModifiedAt);
-            const hasPrev = Number.isFinite(prev) && prev > 0;
-            const hasNext = Number.isFinite(next) && next > 0;
-            const isUpToDate = Boolean(record && hasPrev && hasNext && prev === next);
-
-            if (!isUpToDate) {
-                changed.push({
-                    ...driverRegistrations,
-                    changeReason: 'Zmiany w rejestracjach kierowców',
-                    previousDriveModifiedAt: hasPrev ? prev : null,
-                    isNewInDb: !record,
-                    qeKind: 'driver_registrations'
-                });
-            }
         }
 
         changed.sort((a, b) => {
@@ -358,14 +335,17 @@ export function createDriveUnifiedSyncApplication(cfg) {
             return String(a?.name || '').localeCompare(String(b?.name || ''), 'pl', { sensitivity: 'base' });
         });
 
-        return changed;
+        return { changed, conflicts: conflicts.size, uncertain, skippedFiles };
     }
 
-    async function applyFiles(files, token, { source } = {}) {
+    async function applyFiles(files, token, { source, unavailableSources = [], conflicts = 0, uncertain = 0, skippedFiles = [], profile, sessionId } = {}) {
         const api = cfg.getApi();
         const list = Array.isArray(files) ? files : [];
         if (!api) throw new Error('Moduł Google Drive jest niedostępny');
-        if (list.length === 0) return;
+        if (!list.length || isImporting || profile?.signal.aborted ||
+            (sessionId !== undefined && sessionId !== connectSeq)) return;
+        const cancel = new AbortController();
+        const signal = profile ? AbortSignal.any([cancel.signal, profile.signal]) : cancel.signal;
 
         isImporting = true;
         cfg.setButtonsBusy(true);
@@ -386,8 +366,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
          * - plików nadpisanych (istniały wcześniej),
          * - plików usuniętych lokalnie po wykryciu braku na Google Drive.
          */
-        const summary = { files: [], newFiles: [], updatedFiles: [], removedFiles: [], records: 0, errors: 0 };
+        const summary = { files: [], newFiles: [], updatedFiles: [], removedFiles: [], failedFiles: [], skippedFiles, records: 0, errors: 0, unavailableSources, conflicts, uncertain };
         const before = cfg.getAllDataLength();
+        cfg.onSyncAttempt?.('IN_PROGRESS');
+        cfg.showModal('Synchronizacja Google Drive', 'Importowanie zatwierdzonych plików…', [
+            { label: 'Anuluj', onClick: () => cancel.abort() }
+        ]);
 
         try {
             const progressItems = new Map();
@@ -397,22 +381,24 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     if (!name) continue;
                     const progressItem = safeCall(() => cfg.createWelcomeItem(name), null);
                     if (progressItem) {
-                        progressItems.set(name, progressItem);
+                        progressItems.set(file.key, progressItem);
                         safeCall(() => cfg.appendWelcomeItem(progressItem), undefined);
                     }
                 }
                 if (list.length > 0) {
-                    const first = list.find(f => String(f?.name || '').trim() && progressItems.has(String(f.name).trim()));
+                    const first = list.find(f => progressItems.has(f.key));
                     if (first) {
-                        const item = progressItems.get(String(first.name).trim());
+                        const item = progressItems.get(first.key);
                         safeCall(() => cfg.scrollWelcomeItemIntoView(item), undefined);
                     }
                 }
             }
 
             let processed = 0;
+            let indexNeedsRebuild = false;
 
-            await cfg.runWithConcurrency(list, 4, async (file) => {
+            const importFiles = () => cfg.runWithConcurrency(list, 4, async (file) => {
+                if (signal.aborted) return;
                 const name = String(file?.name || '').trim();
                 const id = String(file?.id || '').trim();
                 if (!name || (!id && !isLocalDeleteChange(file))) {
@@ -423,20 +409,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     return;
                 }
 
-                const progressItem = progressItems.get(name) || null;
+                const progressItem = progressItems.get(file.key) || null;
                 const displayName = cfg.formatFileName ? cfg.formatFileName(name) : name;
 
-                let prevUpdatedAt = null;
-                let existedBefore = null;
-                try {
-                    const prevRecord = await cfg.getDbFileRecord(name);
-                    existedBefore = !!prevRecord;
-                    prevUpdatedAt = Number.isFinite(Number(prevRecord?.updatedAt)) && Number(prevRecord.updatedAt) > 0 ? Number(prevRecord.updatedAt) : null;
-                } catch {
-                    existedBefore = null;
-                }
+                const prevUpdatedAt = Number(file.previous?.updatedAt) || null;
 
                 try {
+                    signal.throwIfAborted();
                     if (isLocalDeleteChange(file)) {
                         cfg.setLoadingStatusText(`Usuwanie lokalne: ${displayName}...`);
                         cfg.setUploadStatusText({ prefix: 'Usuwam lokalnie: ', content: `${displayName}...` });
@@ -445,17 +424,18 @@ export function createDriveUnifiedSyncApplication(cfg) {
                             throw new Error('Brak deleteDbFiles w konfiguracji synchronizacji');
                         }
 
-                        await cfg.deleteDbFiles([name]);
-                        cfg.removeFileData(name);
+                        await cfg.deleteDbFiles([file.key], { expected: file.previous });
+                        profile?.signal.throwIfAborted();
+                        cfg.removeFileData(file.key);
 
                         if (String(file?.qeKind || '') === 'driver_contacts') {
-                            cfg.invalidateDriverContactsFile(name);
+                            cfg.invalidateDriverContactsFile(file.key);
                         } else if (String(file?.qeKind || '') === 'driver_registrations') {
-                            cfg.invalidateDriverRegistrationsFile?.(name);
+                            cfg.invalidateDriverRegistrationsFile?.(file.key);
                         } else if (String(file?.qeKind || '') === 'schedule' || cfg.isScheduleFileName(name)) {
-                            cfg.invalidateScheduleFile(name);
+                            cfg.invalidateScheduleFile(file.key);
                         } else {
-                            try { cfg.loadedFiles?.delete?.(name); } catch { }
+                            try { cfg.loadedFiles?.delete?.(file.key); } catch { }
                         }
 
                         summary.files.push(name);
@@ -467,50 +447,55 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     } else {
                         cfg.setLoadingStatusText(`Pobieranie: ${displayName}...`);
                         cfg.setUploadStatusText({ prefix: 'Pobieram: ', content: `${displayName}...` });
-                        const buffer = await api.downloadFileArrayBuffer(id, token);
-                        if (Number(buffer?.byteLength || 0) > cfg.maxImportBytes) throw new Error('Plik przekracza limit 5MB');
+                        if (Number(file.size) > cfg.maxImportBytes) throw new Error('Plik przekracza limit 5MB');
+                        const buffer = await api.downloadFileArrayBuffer(id, token, { maxBytes: cfg.maxImportBytes, signal });
+                        if (!buffer?.byteLength) throw new Error('Pusty plik z Google Drive');
+                        if (buffer.byteLength > cfg.maxImportBytes) throw new Error('Plik przekracza limit 5MB');
 
-                        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                        const kind = file.qeKind || (cfg.isScheduleFileName(name) ? 'schedule' : 'route');
+                        const blob = new Blob([buffer], { type: String(file.mimeType || '') });
+                        signal.throwIfAborted();
+                        const publish = await cfg.prepareFile(file, blob, kind, signal);
+                        signal.throwIfAborted();
                         await cfg.putDbBlob(name, blob, {
                             driveModifiedAt: file?.driveModifiedAt ?? null,
-                            sourceKind: String(file?.qeKind || '').trim() || 'route',
+                            driveFileId: id,
+                            adoptedLegacy: file.adoptedLegacy,
+                            expected: file.previous ?? null,
+                            sourceKind: kind,
                             topLevelFolderName: file?.topLevelFolderName ?? ''
                         });
 
-                        cfg.removeFileData(name);
-
-                        const kind = String(file?.qeKind || '');
-                        if (kind === 'driver_contacts') {
-                            cfg.invalidateDriverContactsFile(name);
-                            await cfg.processDriverContactsFile(name);
-                        } else if (kind === 'driver_registrations') {
-                            cfg.invalidateDriverRegistrationsFile?.(name);
-                            await cfg.processDriverRegistrationsFile?.(name);
-                        } else if (kind === 'schedule') {
-                            cfg.invalidateScheduleFile(name);
-                            await cfg.processScheduleFile(name);
-                        } else if (cfg.isScheduleFileName(name)) {
-                            cfg.invalidateScheduleFile(name);
-                            await cfg.processScheduleFile(name);
-                        } else {
-                            try { cfg.loadedFiles?.delete?.(name); } catch { }
-                            await cfg.processFile(name);
-                            try { cfg.loadedFiles?.add?.(name); } catch { }
+                        profile?.signal.throwIfAborted();
+                        cfg.onSourceAccess?.(kind, true);
+                        try {
+                            if (file.adoptedLegacy) {
+                                cfg.removeFileData(file.adoptedLegacy.key);
+                                if (kind === 'schedule') cfg.invalidateScheduleFile(file.adoptedLegacy.key);
+                                cfg.onDocumentAdopted?.(file.adoptedLegacy, file.key);
+                            }
+                            cfg.removeFileData(file.key);
+                            publish();
+                        } catch (error) {
+                            indexNeedsRebuild = true;
+                            throw error;
                         }
 
                         summary.files.push(name);
                         const nextUpdatedAt = Number.isFinite(Number(file?.driveModifiedAt)) && Number(file.driveModifiedAt) > 0 ? Number(file.driveModifiedAt) : Date.now();
                         const entry = { name, prevUpdatedAt, nextUpdatedAt };
-                        const isNewInDb = file?.isNewInDb === true || (existedBefore === false);
-                        if (isNewInDb) summary.newFiles.push(entry);
-                        else if (existedBefore === true) summary.updatedFiles.push(entry);
+                        if (file.isNewInDb) summary.newFiles.push(entry);
+                        else summary.updatedFiles.push(entry);
                         if (progressItem) {
                             const defer = Boolean(cfg.shouldDeferWelcomeUpdates?.());
                             safeCall(() => cfg.updateWelcomeItem(progressItem, 100, 'Gotowe', { defer }), undefined);
                         }
                     }
                 } catch (err) {
+                    if (signal.aborted) return;
+                    if ([403, 404].includes(err?.status)) cfg.onSourceAccess?.(file.qeKind, false);
                     summary.errors += 1;
+                    summary.failedFiles.push({ name, reason: err?.message || 'Błąd synchronizacji' });
                     try { cfg.logAction?.('sync', { fileName: name, message: err?.message ? String(err.message) : 'Błąd' }, 'ERROR'); } catch { }
                     if (progressItem) {
                         const defer = Boolean(cfg.shouldDeferWelcomeUpdates?.());
@@ -524,12 +509,48 @@ export function createDriveUnifiedSyncApplication(cfg) {
                 }
             });
 
+            const locks = globalThis.navigator?.locks;
+            if (locks && profile) {
+                await locks.request(profile.name + ':drive-sync', { ifAvailable: true }, async lock => {
+                    if (!lock) throw new Error('Synchronizacja tego profilu trwa w innej karcie');
+                    return importFiles();
+                });
+            } else {
+                await importFiles();
+            }
+
+            profile?.signal.throwIfAborted();
+            if (indexNeedsRebuild) await cfg.rebuildCommittedIndex();
+
+            const incomplete = summary.errors > 0 || unavailableSources.length > 0 || conflicts > 0 || uncertain > 0;
+            summary.status = cancel.signal.aborted ? 'CANCELLED'
+                : incomplete ? (summary.files.length ? 'PARTIAL' : 'FAILED') : 'SUCCESS';
+            const message = {
+                SUCCESS: 'Synchronizacja zakończona',
+                PARTIAL: 'Synchronizacja częściowa',
+                FAILED: 'Błąd synchronizacji',
+                CANCELLED: 'Synchronizacja anulowana'
+            }[summary.status];
+            cfg.hideModal?.();
             await cfg.finalizeImport(summary, before);
-            if (!summary.errors) cfg.onSyncSuccess?.();
-            cfg.setLoadingStatusText('Synchronizacja zakończona');
-            cfg.setUploadStatusText('Google Drive: synchronizacja zakończona.');
+            if (summary.status === 'SUCCESS') cfg.onSyncSuccess?.();
+            cfg.onSyncAttempt?.(summary.status);
+            cfg.setLoadingStatusText(message);
+            cfg.setUploadStatusText(`Google Drive: ${message}.`);
             cfg.setLoadingProgress(100, '100%');
+            if (summary.status !== 'SUCCESS') {
+                const details = [
+                    summary.errors ? `Pliki z błędem: ${summary.errors}.` : '',
+                    unavailableSources.length ? `Źródła bez odczytu: ${unavailableSources.length}.` : '',
+                    conflicts ? `Pominięte konflikty: ${conflicts}.` : '',
+                    uncertain ? `Zachowane dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : '',
+                    summary.status === 'CANCELLED' ? `Zakończone operacje: ${summary.files.length}.` : ''
+                ].filter(Boolean).join(' ');
+                cfg.showModal(message, details, [{ label: 'OK', class: 'modal-btn--primary', onClick: () => {} }]);
+            }
         } catch (err) {
+            if (profile?.signal.aborted) return;
+            cfg.onSyncAttempt?.([401, 403].includes(err?.status) ? 'ACCESS_DENIED' : 'FAILED');
             const msg = err?.message ? String(err.message) : 'Błąd synchronizacji';
             try { cfg.logAction?.('sync', { phase: 'fatal_error', message: msg }, 'ERROR'); } catch { }
             cfg.setLoadingStatusText('Błąd synchronizacji');
@@ -587,6 +608,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             }
         };
         connectSession = session;
+        let profile;
 
         try { cfg.logAction?.('sync', { phase:'start', source:source || 'unknown', mode:'manual' }); } catch { }
 
@@ -609,6 +631,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
 
             await cfg.selectProfile?.(token, abortController.signal);
             if (session.cancelled) return;
+            profile = cfg.getProfile?.();
+            const signal = profile ? AbortSignal.any([abortController.signal, profile.signal]) : abortController.signal;
 
             cfg.showModal('Google Drive', cfg.buildConnectingModalHtml('Przeszukiwanie folderów na Google Drive...'), [
                 { label: 'Anuluj', onClick: () => session.cancel() }
@@ -621,25 +645,40 @@ export function createDriveUnifiedSyncApplication(cfg) {
                 driverContactsFileId,
                 driverRegistrationsFileId,
                 token,
-                { signal: abortController.signal }
+                { signal }
             );
-            if (session.cancelled) return;
+            signal.throwIfAborted();
 
-            const changed = await computeChanges(allFiles);
-            if (session.cancelled) return;
+            const { changed, conflicts, uncertain, skippedFiles } = await computeChanges(allFiles, token, signal);
+            signal.throwIfAborted();
 
+            const { unavailableSources } = allFiles;
             if (changed.length === 0) {
-                cfg.onSyncSuccess?.();
-                cfg.setLoadingStatusText('Dane aktualne.');
-                cfg.showModal('Google Drive', cfg.buildNoChangesModalHtml(), [
+                const incomplete = unavailableSources.length > 0 || conflicts > 0 || uncertain > 0;
+                if (!incomplete) cfg.onSyncSuccess?.();
+                cfg.onSyncAttempt?.(!incomplete ? 'UP_TO_DATE'
+                    : unavailableSources.some(item => item.denied) ? 'ACCESS_DENIED' : 'PARTIAL');
+                cfg.setLoadingStatusText(incomplete ? 'Niepełny odczyt Google Drive' : 'Dane aktualne.');
+                const content = incomplete
+                    ? [unavailableSources.length ? 'Nie odczytano wszystkich źródeł. Ich lokalne pliki zostały zachowane.' : '',
+                        conflicts ? `Pominięto dokumenty z konfliktem źródła: ${conflicts}.` : '',
+                        uncertain ? `Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : ''].filter(Boolean).join(' ')
+                    : cfg.buildNoChangesModalHtml();
+                cfg.showModal('Google Drive', content, [
                     { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
                 ]);
                 return;
             }
 
-            showChangesModal(changed, token, { source });
+            showChangesModal(changed, token, { source, unavailableSources, conflicts, uncertain, skippedFiles, profile, sessionId });
         } catch (err) {
-            if (session.cancelled || err?.name === 'AbortError') return;
+            if (session.cancelled || err?.name === 'AbortError') {
+                if (profile && !profile.signal.aborted) cfg.onSyncAttempt?.('CANCELLED');
+                return;
+            }
+            if (profile && !profile.signal.aborted) {
+                cfg.onSyncAttempt?.([401, 403].includes(err?.status) ? 'ACCESS_DENIED' : 'FAILED');
+            }
 
             const msg = err?.message ? String(err.message) : 'Błąd synchronizacji';
             try { cfg.logAction?.('sync', { phase: 'error', message: msg, source: source || 'unknown' }, 'ERROR'); } catch { }

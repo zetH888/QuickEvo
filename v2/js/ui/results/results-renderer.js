@@ -10,7 +10,8 @@ export function createResultsRenderer(cfg) {
         if (!indexes.has(container) || !container.childElementCount) indexes.set(container, new Map());
         const places = indexes.get(container);
         const fileName = String(group.fileName);
-        const info = routeVariant(fileName, cfg.getModel?.(fileName));
+        const name = cfg.getRouteName?.(fileName) ?? fileName;
+        const info = routeVariant(name, cfg.getModel?.(fileName));
         const code = extractRouteCodeFromFileName(fileName);
         const drivers = code ? buildDriverBadgesHtml(getDriverForRouteOnDate(code, new Date())) : '';
         const subtitle = normalize(info.label) === normalize(info.title) ? '' : info.label;
@@ -44,7 +45,7 @@ export function createResultsRenderer(cfg) {
             const route = document.createElement('div');
             route.className = 'result-group';
             route.dataset.index = index;
-            route.title = fileName;
+            route.title = name;
             const limit = visits.length > 4 ? 3 : 4;
             const extra = visits.length > limit ? '<details class="other-visits"><summary aria-label="Pozostałe wizyty: ' +
                 (visits.length - limit) + '">+' + (visits.length - limit) + '</summary><div class="visit-chips">' + visits.slice(limit).map(chip).join('') + '</div></details>' : '';
