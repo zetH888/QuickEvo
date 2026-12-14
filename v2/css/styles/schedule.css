@@ -364,6 +364,7 @@
 
 #schedule-view .schedule-filter-dropdown {
     position: relative;
+    max-width: 100%;
 }
 
 #schedule-view .schedule-filter-control {

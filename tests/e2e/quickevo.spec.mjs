@@ -1,0 +1,220 @@
+import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const fixtureDir = new URL('../fixtures/revitalization/', import.meta.url);
+const xlsx = await readFile(join(dirname(require.resolve('xlsx/package.json')), 'xlsx.mjs'));
+const routeFile = 'Trasa 1 poniedziałek.xlsx';
+const documents = new Map([
+    ['test-route', routeFile],
+    ['test-schedule', 'GRAFIK GRUDZIEŃ 2026.xlsx'],
+    ['test-contacts', 'Kontakty.xlsx'],
+    ['test-registrations', 'Rejestracje.xlsx']
+]);
+const sourceConfig = [
+    "const ROUTES_FOLDER_ID = 'test-routes';",
+    "const DRIVE_SCHEDULE_FOLDER_ID = 'test-schedules';",
+    "const DRIVE_DRIVER_CONTACTS_FILE_ID = 'test-contacts';",
+    "const DRIVE_DRIVER_REGISTRATIONS_FILE_ID = 'test-registrations';"
+].join('\n');
+const headers = { 'access-control-allow-origin': '*' };
+const workbookType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const metadata = id => ({
+    id, name: documents.get(id), mimeType: workbookType, modifiedTime: '2026-12-14T08:00:00Z'
+});
+
+test.beforeEach(async ({ page, context, baseURL }) => {
+    const origin = new URL(baseURL).origin;
+    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+    await context.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin === origin) return route.continue();
+        if (url.href === 'https://esm.sh/xlsx@0.18.5') {
+            return route.fulfill({ contentType: 'text/javascript', headers, body: xlsx });
+        }
+        // Every external integration is opt-in and synthetic in these tests.
+        return route.abort();
+    });
+});
+
+test('Pages artifact retains both versions and the existing diagnostics URL', async ({ request }) => {
+    for (const url of ['./', 'v2/', 'tests/maps.html']) {
+        await expect(await request.get(url)).toBeOK();
+    }
+    const release = await request.get('release.json');
+    await expect(release).toBeOK();
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    expect(await release.json()).toMatchObject({ sha, dirty: expect.any(Boolean) });
+    for (const url of ['package.json', 'node_modules/xlsx/xlsx.mjs', 'worker/maps.mjs', 'tests/data-baseline.test.mjs']) {
+        expect((await request.get(url)).status()).toBe(404);
+    }
+});
+
+for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
+    test(`${label}: existing browser assertions complete without failures`, async ({ page }) => {
+        const failures = [];
+        let passed = 0;
+        page.on('console', message => {
+            if (message.text().includes('[PASS]')) passed++;
+            if (message.text().includes('[FAIL]')) failures.push(message.text());
+        });
+        page.on('pageerror', error => failures.push(error.message));
+        const complete = page.waitForEvent('console', { predicate: msg => msg.text().includes('--- Tests Completed ---') });
+        await page.goto(url);
+        await complete;
+        expect(passed).toBeGreaterThan(0);
+        expect(failures).toEqual([]);
+        // Legacy DOM assertions modify the welcome overlay. Smoke-test a clean page.
+        await page.goto(url.split('?')[0]);
+        await enterApp(page);
+    });
+}
+
+async function enterApp(page) {
+    await page.locator('#loading-continue-button').click({ timeout: 25_000 });
+    await expect(page.locator('#app-shell')).toBeVisible();
+}
+
+async function mockDrive(page) {
+    const state = { failListing: false, delayOAuth: false, downloads: 0 };
+    await page.route('**/QuickEvo/js/entry/app.js', route => {
+        if (route.request().resourceType() !== 'fetch') return route.fallback();
+        return route.fulfill({ contentType: 'text/javascript', body: sourceConfig });
+    });
+    await page.route('https://accounts.google.com/gsi/client', route => {
+        const request = state.delayOAuth
+            ? 'window.finishTestOAuth = finish;'
+            : 'queueMicrotask(finish);';
+        return route.fulfill({
+            contentType: 'text/javascript',
+            body: `window.google = { accounts: { oauth2: { initTokenClient() {
+                const client = { requestAccessToken() {
+                    const finish = () => client.callback({ access_token: "mock-token", expires_in: 3600 });
+                    ${request}
+                }};
+                return client;
+            }}}};`
+        });
+    });
+    await page.route('https://www.googleapis.com/drive/v3/**', async route => {
+        const url = new URL(route.request().url());
+        if (url.pathname.endsWith('/about')) {
+            return route.fulfill({ headers, json: { user: { permissionId: 'test-account' } } });
+        }
+        if (url.pathname.endsWith('/files')) {
+            const parent = url.searchParams.get('q')?.match(/^'([^']+)' in parents/)?.[1];
+            if (state.failListing && parent === 'test-routes') {
+                return route.fulfill({ headers, status: 503, json: { error: { message: 'Test Drive niedostępny' } } });
+            }
+            const ids = { 'test-routes': ['test-route'], 'test-schedules': ['test-schedule'] }[parent] || [];
+            return route.fulfill({ headers, json: { files: ids.map(metadata) } });
+        }
+        const id = url.pathname.split('/').at(-1);
+        if (!documents.has(id)) return route.fulfill({ headers, status: 404 });
+        if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: metadata(id) });
+        state.downloads++;
+        const body = await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
+        return route.fulfill({ headers, contentType: workbookType, body });
+    });
+    return state;
+}
+
+test('v2: confirm a Drive import, reload through IndexedDB, preserve data when listing fails', async ({ page }) => {
+    const drive = await mockDrive(page);
+    await page.goto('v2/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    await sync.click();
+    const modal = page.locator('#modal-overlay');
+    await expect(modal.getByText(routeFile.replace(/\.xlsx$/, ''), { exact: true })).toBeVisible();
+    expect(drive.downloads).toBe(0);
+    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect.poll(() => drive.downloads).toBe(documents.size);
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 20_000 });
+    await input.fill('Placówka Testowa Alfa');
+    await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
+
+    await page.reload();
+    await enterApp(page);
+    await input.fill('Placówka Testowa Alfa');
+    await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
+
+    drive.failListing = true;
+    await sync.click();
+    await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
+    await expect(modal.getByText(/Test Drive niedostępny/)).toBeVisible();
+    await modal.getByRole('button', { name: 'OK' }).click();
+    expect(drive.downloads).toBe(documents.size);
+    await input.fill('Placówka Testowa Alfa');
+    await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
+});
+
+test('v2: cancelling authorization prevents a late Drive session', async ({ page }) => {
+    const drive = await mockDrive(page);
+    drive.delayOAuth = true;
+    await page.goto('v2/');
+    await enterApp(page);
+    const driveRequests = [];
+    page.on('request', request => {
+        if (request.url().startsWith('https://www.googleapis.com/drive/')) driveRequests.push(request.url());
+    });
+    await page.locator('#import-google-drive-button').click();
+    await page.waitForFunction(() => typeof window.finishTestOAuth === 'function');
+    const modal = page.locator('#modal-overlay');
+    await modal.getByRole('button', { name: 'Anuluj' }).click();
+    await page.evaluate(() => window.finishTestOAuth());
+    await expect(modal).toBeHidden();
+    // Allow the token promise to settle before asserting that no new request started.
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+    expect(driveRequests).toEqual([]);
+});
+
+test('v2: resolve a route through a mocked maps Worker', async ({ page }) => {
+    const calls = [];
+    await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        const data = route.request().postDataJSON();
+        calls.push(path);
+        if (path === '/address') {
+            const house = data.address.endsWith('1') ? '1' : '2';
+            const point = [52, house === '1' ? 21 : 21.01];
+            const candidates = [{
+                city: 'Miasto Testowe', street: 'Fikcyjna', house, point, confidence: 1
+            }];
+            return route.fulfill({ headers, json: { candidates } });
+        }
+        expect(path).toBe('/route');
+        const coordinates = data.points.map(([lat, lon]) => [lon, lat]);
+        return route.fulfill({ headers, json: {
+            geometry: { type: 'LineString', coordinates }, distance: 1000, time: 90
+        } });
+    });
+    await page.goto('v2/');
+    const result = await page.evaluate(async () => {
+        const { resolveRoute } = await import(new URL('js/services/maps-service.js', location.href).href);
+        const { normalize } = await import(new URL('js/features/maps/route-model.js', location.href).href);
+        const visits = [1, 2].map(number => ({ number, key: normalize('Miasto Testowe, Fikcyjna ' + number) }));
+        return resolveRoute(visits, new AbortController().signal, () => {});
+    });
+    expect(result.complete).toBe(true);
+    expect(result.lines).toHaveLength(1);
+    expect(result.lines[0]).toMatchObject({ distance: 1000, time: 90 });
+    expect(calls).toEqual(['/address', '/address', '/route']);
+});
+
+for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800], [844, 390]]) {
+    test(`v2: navigation fits ${width} × ${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto('v2/');
+        await enterApp(page);
+        for (const [name, id] of [['Trasy', 'routes'], ['Ludzie', 'drivers'], ['Grafik', 'schedule']]) {
+            await page.getByRole('button', { name, exact: true }).click();
+            await expect(page.locator('#' + id + '-view')).toBeVisible();
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    });
+}

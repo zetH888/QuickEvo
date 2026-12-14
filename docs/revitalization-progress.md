@@ -1,0 +1,131 @@
+# QuickEvo v2 · przekazanie po etapie 0
+
+## Etap i zakres
+
+Etap 0 specyfikacji z 14 grudnia 2026 obejmuje inwentaryzację, testy zastane, dane syntetyczne, pomiary oraz plan cofnięcia zmian. Źródłem wymagań jest specyfikacja QuickEvo v2 przekazana przez właściciela projektu.
+
+- Repozytorium i baza to [`zetH888/QuickEvo@fa07d52`](https://github.com/zetH888/QuickEvo/tree/fa07d52dc9dd5e8a9a91ed0a809695b94d28fe58). Pełny SHA commita to `fa07d52dc9dd5e8a9a91ed0a809695b94d28fe58`. SHA drzewa to `8bcbba4b97c747f147cd95bdc6de9edfbd4c4f2f`. Audyt nazywał pierwszy z nich SHA drzewa.
+- Klon był czysty. Stan `origin/main` potwierdzono ponownym odczytem. Tag `quickevo-revitalization-baseline` wskazuje na bazę. Gałąź robocza to `codex/quickevo-revitalization`. Tag i gałąź są lokalne. `git rev-parse HEAD` na commicie zawierającym ten raport identyfikuje końcową rewizję etapu.
+- Runtime i narzędzia to Node 24.24.0, npm 11.21.3, Python 3.12.16, Git 2.56.1, Chromium 158.0.8127.0 do mobilnej emulacji, Playwright 1.62.1 i openpyxl 3.1.5. Repozytorium na rewizji bazowej nie zawiera `AGENTS.md`, `package.json`, lockfile ani wersjonowanych workflow Actions.
+- Zmiany etapu to raport, narzędzia pomiarowe i pięć syntetycznych dokumentów w `tests/fixtures/revitalization/` wraz z generatorem. Brak zmian w aplikacji, schemacie, źródłach danych i wdrożeniu.
+
+## Publikacja i odtworzenie
+
+Zastane wdrożenie jest budowane i publikowane przez automatyczny workflow GitHub Pages z `main`. [Uruchomienie produkcyjne](https://github.com/zetH888/QuickEvo/actions/runs/49180405654) zakończyło się powodzeniem dla tego samego SHA. Zadania obejmowały checkout, Jekyll z obrazem `ghcr.io/actions/jekyll-build-pages:v1.0.13`, upload artefaktu i deploy. Artefakt [`github-pages`](https://github.com/zetH888/QuickEvo/actions/runs/49180405654/artifacts/16703369174) figurował jako niewygasły. Odczyt tego artefaktu i próba samodzielnego odtworzenia kompilacji Jekyll nie były wykonywane. Do kontroli tożsamości wdrożenia porównano oba produkcyjne dokumenty HTML z plikami w bazowym drzewie. Oba były identyczne bajtowo.
+
+Do porównań statycznych używaj checkoutu bazowego. Dla przyszłego artefaktu Pages odtwórz build z dokładnego SHA, z przypiętą wersją obrazu Jekyll z logów wdrożenia lub użyj zachowanego oficjalnego artefaktu. Zapisz SHA i sumy kontrolne artefaktu przed przełączeniem publikacji. Operacyjny odczyt ustawienia Pages przez publiczne API zwrócił 404, dlatego sposób publikacji ustalono z uruchomienia Pages i jego zadań. Aktualne Pages nie mają bramki własnych testów projektu.
+
+## Inwentaryzacja kodu i danych
+
+- Baza zawiera 172 śledzone pliki, w tym 85 pod `v2/`. 77 ma odpowiedniki w drzewie v1. 56 jest identycznych bajtowo. Rozmiary entrypointów to 201 312 B dla v1 i 203 822 B dla v2. Kontroler grafiku v2 ma 72 739 B.
+- Sprawdzono składnię 130 własnych JS/MJS, w tym 10 skryptów klasycznych. Zero błędów składni i zero cykli w wykrytym grafie statycznych importów oraz rozpoznanych dynamicznych ścieżek, zarówno z query stringami, jak i po normalizacji. Dziesięć ścieżek modułów jest odwoływanych w kilku wariantach URL. Przykład to `docs-db.js` w v1 z `?v=6` i bez parametru. Te adresy mogą tworzyć odrębne instancje modułu.
+- Wykryte lokalne referencje z HTML i CSS oraz literalne importy sprawdzono względem ścieżek plików. W dwóch kopiach CSS Leaflet brakuje po trzech zasobach `layers.png`, `layers-2x.png` i `marker-icon.png`. Nie potwierdzono widocznego efektu w obecnym rendererze używającym własnych znaczników. Dynamiczny URL map v2 jest budowany z parametrem próby i ma zweryfikowaną ścieżkę pliku. Skan statyczny nie wykonuje kodu i nie rozwiązuje wszystkich URL tworzonych w runtime.
+- v1 używa `quickevo_docs_v2` w wersji 3. v2 używa bazy `quickevo_mobile_preview_<profil>` w wersji 3, w tym profilu `guest`. Obie mają `files` kluczowane przez `name` i `maps` z kluczem podawanym przy zapisie. Rekord pliku zawiera Blob, nazwę, rozmiar, lokalny i dyskowy czas aktualizacji oraz klasyfikację źródła i trasy.
+- Aktywny profil v2 zapisuje `qe.mobile.v2:profile`. Identyfikator konta to SHA-256 z Drive `permissionId`. Ustawienia indeksu, sortowania, zwinięcia sekcji i ostatniej synchronizacji są prefiksowane profilem. Motyw, Matrix i pomijanie powitania są wspólne w ramach v2. v1 używa własnych starszych kluczy bez tego prefiksu. Logiczna separacja danych działa w obrębie jednego originu.
+- W lokalnym magazynie map v2 klucze zaczynają się od `geoapify:drive:v1:`. Geokodowanie wygasa po 30 dniach, trasy po 7 dniach, ręczne wybory kandydatów nie mają tego terminu. Worker używa własnego Cache API pod `/cache/v1/`. Nie stwierdzono rejestracji Service Workera po stronie aplikacji. Indeksy wyszukiwarki, grafiku, kontaktów i rejestracji budowane są z lokalnych dokumentów.
+- Zależności runtime obejmują SheetJS 0.18.5 z esm.sh, lokalny Leaflet w obu drzewach, OAuth Google Identity, Google Drive API, zewnętrzny Worker map i Geoapify. Drive dostarcza XLS/XLSX/CSV z limitem importu 5 MB na plik. Kontakty czytają pierwszy arkusz z nagłówkami w B/C, grafik rozpoznaje miesiąc i rok po nazwie pliku, rejestracje po nazwach arkuszy. README opisuje głównie v1 i zawiera starszą wersję schematu.
+
+## Wyniki zastane
+
+| Weryfikacja | PASS | FAIL | SKIP | Wynik |
+|---|---:|---:|---:|---|
+| `node --test tests/*.test.mjs` | 16 | 0 | 0 | Mapy, Worker i ponawianie IndexedDB |
+| Produkcyjne v1 z `?test=1` | 156 | 2 | 0 | Asercje obecności trasy i grafiku na liście lokalnych usunięć |
+| Produkcyjne v2 z `?test=1` | 157 | 1 | 0 | Test zakresu badge laboratorium wywołuje brakującą metodę `renderer.createGroupElement` |
+| Lokalny test v2 z danymi syntetycznymi w Chromium | 3 | 0 | 0 | Viewporty 360×800, 390×844, 1366×900. Brak błędów JS i przepełnienia dokumentu |
+| Start na produkcji bez synchronizacji | 2 | 0 | 0 | Obie wersje przechodzą powitanie i wyświetlają interfejs. Sprawdzono nawigację v2 do Tras |
+| Parser tras v2 na danych syntetycznych | 2 | 0 | 0 | XLSX i CSV, wariant dnia, sześć i dwie wizyty. Jedno kółko i pięć punktów po włączeniu filtra godzin |
+| Wczytanie plików fixture przez openpyxl i parser CSV | 5 | 0 | 0 | Cztery skoroszyty i jeden CSV mają oczekiwane arkusze i wymiary |
+
+Testy przeglądarkowe zakończyły wykonanie. Liczniki dotyczą komunikatów asercji. Brak komunikatów SKIP. Raportowanie tych błędów nie potwierdza regresji w operacjach na żywych dokumentach.
+
+### Problemy Rxx
+
+W etapie 0 wszystkie naprawy Rxx pozostają otwarte. Odczyt kodu potwierdził R01–R06 i pozwolił ustalić miejsca do testów w dalszych etapach.
+
+| ID | Obserwacja bazowa |
+|---|---|
+| R01 | `docsPutBlob` rozwiązuje Promise w `req.onsuccess`, przed potwierdzeniem transakcji. |
+| R02 | Synchronizacja zapisuje plik i usuwa dotychczasowe dane z indeksu przed zakończeniem parsowania. |
+| R03 | Błąd metadanych kontaktów lub rejestracji prowadzi do `null`, po czym lista usunięć bazuje na nazwach dostępnych plików. |
+| R04 | IndexedDB oraz część porównywania próbują identyfikować pliki nazwą pomimo dostępnego identyfikatora Drive. |
+| R05 | v2 pobiera v1 `js/entry/app.js` i odczytuje z niego konfigurację źródeł. |
+| R06 | Po częściowym błędzie interfejs nadal wyświetla „Synchronizacja zakończona”. Aktualizacja czasu pełnego sukcesu jest już warunkowa. |
+
+## Zestaw syntetyczny i macierz regresji
+
+Nazwy osób, adresy, numery telefonów i rejestracje służą wyłącznie do testów. W testach map podstaw lokalny stub geokodowania. Weryfikuj wyniki w izolowanym profilu Chromium lub na syntetycznym koncie testowym.
+
+| Obszar | Dane i oczekiwany wynik | Co sprawdzono na bazie |
+|---|---|---|
+| Start, zasoby, nawigacja | Oba produkcyjne adresy wchodzą do aplikacji. v2 działa na szerokościach 360, 390 i 1366 px bez przewijania całej strony w poziomie. | Produkcyjny start obu wersji. Lokalna emulacja v2. |
+| Trasy i wyszukiwarka | Poniedziałkowy XLSX ma sześć wizyt, w tym dwie w jednej placówce, a wtorkowy CSV dwie wizyty. Zapytanie o Alfa trafia do obu wariantów. Dzień zmienia wyróżnienie wariantu. | Sprawdzono parser, wariant dnia i liczbę wizyt. Sprawdzono wyszukiwanie Alfa i nawigację do Tras. Wyróżnienie dnia w interfejsie do sprawdzenia. |
+| Podgląd, mapy i motyw | Dzika → Dzika tworzy jedno kółko z Wilanowem w środku. Wizyta bez godziny przełącza się filtrem. Kolejność i numeracja pochodzą z arkusza. Zmiana motywu oraz ręczne korekty do sprawdzenia z odpowiedziami stuba. | Algorytmy i anulowanie sprawdzone w Node, w tym kółko i filtr godzin na wygenerowanym XLSX. Testy zmapowanego UI, motywu i gestów pozostają otwarte. |
+| Grafik | W grudniu 2026 Alicja ma trasę 1 na 14.12, Bartosz trasę A. Uwzględnij marker `Z`, puste dni, granicę miesiąca i odnotuj obecne zachowanie parsowania `7/G`. | Otwarty grafik grudniowy na fixture. Pełne asercje przypisań i filtrów do wykonania. |
+| Ludzie i rejestracje | Alicja pojawia się jako koordynator, Bartosz jako kierowca. Kontakty kończą się 001 i 002. Dla 14.12 oba rekordy mają osobne syntetyczne rejestracje, a brak wartości pozwala zweryfikować fallback i jego datę. | Zweryfikowany widok osób i dane kontaktów w lokalnym Chromium. |
+| Drive, anulowanie, bezpieczeństwo danych | Osobne przypadki dla 403/404/429, błędu parsowania, przerwania i kolizji nazw z różnymi ID. Pełny zestaw musi zachować ostatnią poprawną wersję i nie usuwać danych po niepełnej odpowiedzi. | Zastane testy Node i przeglądarkowe. Nowe scenariusze transakcji, uprawnień, migracji i rollbacku należą do etapu 2. |
+| Profile i przeglądarki | Dwa syntetyczne profile, wygasłe uprawnienia, dwie karty, odświeżenie i praca offline. Osobno Firefox i Safari/WebKit. | Statyczna inwentaryzacja. Brak testu OAuth na rzeczywistych danych i brak pełnej macierzy przeglądarek. |
+
+## Pomiary wyjściowe
+
+Trzy odczyty dokumentu HTML z produkcji przez curl. Mediana TTFB i czasu całkowitego odpowiednio wyniosły 2,959 s i 3,009 s dla v1 (21 844 B) oraz 2,251 s i 2,295 s dla v2 (22 917 B). W chmurowym Chrome przy 1363 px pojedynczy pomiar od odświeżenia do aktywnego przycisku kontynuacji wyniósł 7,950 s dla v1 i 9,208 s dla v2, z uwzględnieniem czasu obsługi narzędzia i animacji startowej. To punkty odniesienia do powtórzenia w identycznych warunkach, bez wniosków o różnicy wydajności między wersjami.
+
+Lokalny pomiar v2 używał czystego kontekstu dla każdego viewportu, pięciu fixture, zablokowanego ruchu do integracji i SheetJS z tej samej wersji pakietu npm. Przycisk startowy mierzy zakończenie sekwencji startowej. Czas do DOMContentLoaded obejmuje narzut wywołania Playwright. Dane są wstawiane do osobnej lokalnej bazy przed otwarciem aplikacji, więc ten pomiar nie obejmuje OAuth ani pobierania z Drive.
+
+| Viewport Chromium | Do DOMContentLoaded | Do aktywnego przycisku |
+|---|---:|---:|
+| 360 × 800 | 558 ms | 11 406 ms |
+| 390 × 844 | 335 ms | 10 016 ms |
+| 1366 × 900 | 252 ms | 16 113 ms |
+
+## Odtworzenie
+
+- Na wskazanym SHA uruchom `node --test tests/*.test.mjs`. Testy przeglądarkowe uruchom z parametrem `?test=1` w obu wersjach. Zlicz komunikaty PASS, FAIL i SKIP oraz sprawdź komunikat zakończenia.
+- Do odtworzenia inventory uruchom `node --experimental-vm-modules /ścieżka/do/scripts/baseline-inventory.mjs` z katalogu głównego osobnego worktree rewizji bazowej.
+- Do powtórzenia testu v2 z Chromium zainstaluj zależności w nowym katalogu tymczasowym poleceniem `npm install --prefix /tmp/qe-baseline-deps --ignore-scripts playwright@1.62.1 @sparticuz/chromium@158.0.1 xlsx@0.18.5`. Z katalogu głównego uruchom `QUICKEVO_BASELINE_DEPS=/tmp/qe-baseline-deps node scripts/baseline-mobile.mjs`. Skrypt używa portu 8769 i odcina integracje sieciowe. Można go też uruchomić z worktree starej rewizji, wskazując absolutną ścieżkę do skryptu.
+- Do regeneracji fixture uruchom `python tests/fixtures/revitalization/generate.py` z openpyxl 3.1.5. Porównuj arkusze i wartości komórek, ponieważ ZIP XLSX zawiera daty.
+- Pomiar HTTP powtórz na obu adresach przez `curl -fsSL -o /dev/null -w '%{http_code} %{size_download} %{time_starttransfer} %{time_total}\\n' URL`, po trzy osobne uruchomienia.
+
+## Rollback i dalsza praca
+
+1. Etap 0 nie wymaga działania w produkcji. Do lokalnego porównania użyj `git worktree add --detach /ścieżka/do/baseline quickevo-revitalization-baseline`.
+2. Gdy problem pochodzi z przyszłego wydania bez migracji schematu, wybierz ostatni sprawdzony artefakt lub cofnięcie zmian osobnym commitem na aktualnej gałęzi publikacji. Zachowaj historię i sprawdź SHA wdrożenia, treść obu HTML oraz smoke test. Zmiany Workera cofa się osobno, ze sprawdzeniem zgodności v1/v2.
+3. Po przyszłej migracji IndexedDB cofnięcie aplikacji wymaga potwierdzenia zgodności ze schematem. Starszy kod może otrzymać `VersionError`. Ćwicz na kopii syntetycznej, zachowaj migrowane rekordy i przygotuj wspieraną ścieżkę powrotu lub poprawkę z nowym schematem. Nie obniżaj wersji bazy, nie usuwaj magazynów i nie czyść danych użytkownika.
+4. Etap 1 powinien ustalić reprodukowalne polecenia i blokadę wdrożenia, zachowując istniejące błędy w rejestrze. Każde z trzech niepowodzeń przeglądarkowych wyjaśnij na izolowanym uruchomieniu, zanim określisz politykę bramki. Zmiana ustawień Pages wymaga zatwierdzonego procesu publikacji.
+5. Zaplanowano siedem sesji odpowiadających etapom 0–6. Etap 2 można podzielić na atomowość synchronizacji i migrację tożsamości/profili. Etap 3 można dzielić według modułów. Oszacowanie dotyczy zakresu roboczego i ryzyka. Bieżące środowisko nie ujawnia dokładnej liczby pozostałych tokenów. Kolejna sesja zaczyna od odczytu tego raportu, bieżącej rewizji i powtórzenia testów wymaganych przez swój etap.
+
+## Etap 1 · testy, CI i publikacja
+
+### Stan przekazania
+
+- Baza etapu to `9ebddcbfdd76a2fa8c44f23b984d0803176d72e8`. Produkcyjne `main` nadal wskazuje na [`fa07d52`](https://github.com/zetH888/QuickEvo/commit/fa07d52dc9dd5e8a9a91ed0a809695b94d28fe58). Końcową rewizję etapu identyfikuje commit zawierający tę sekcję. Zmiany są lokalne na `codex/quickevo-revitalization`.
+- Artefakt buduje `scripts/build-pages.mjs`, serwuje go `scripts/serve-pages.mjs`, a testy Playwright używają adresów `/QuickEvo/` i `/QuickEvo/v2/`. Artefakt zachowuje działający adres panelu `/QuickEvo/tests/maps.html`, a `release.json` podaje SHA i stan zmian śledzonych. Same pakiety npm, nowy kod testów, syntetyczne dane i źródło Workera pozostają poza artefaktem. Istniejące wbudowane testy przeglądarkowe nadal są dostępne przez `?test=1`.
+- Node 24.24.0 i wersje trzech pakietów testowych są przypięte. Playwright dostarcza E2E, fake-indexeddb służy do testu zgodności schematu, a SheetJS odwzorowuje wersję używaną przez aplikację. Typ ESM dotyczy narzędzi Node. Klasyczne skrypty przeglądarkowe dalej ładuje HTML bez typu modułu.
+- `npm run lint` łączy graf statycznych modułów bez wykonywania kodu aplikacji i sprawdza wymagane eksporty, składnię, ścieżki oraz cykle. Zasoby Leaflet wskazane w etapie 0 mają sześć jawnych wyjątków. Zasady zależności monitorują npm i Actions przez Dependabot. Leaflet i wersja SheetJS podawana przez CDN wymagają osobnego nadzoru.
+- Dwie zastane asercje v1 sprawdzają teraz rzeczywisty DOM modala usuwania i tekst właściwy dla v1. Asercja v2 korzysta z aktualnego `appendGroup` i weryfikuje dodatni oraz ujemny przypadek oznaczenia laboratorium. Dodatkowy test wykrył przepełnienie o 2 px przy Grafiku w 844×390. Ograniczono szerokość rozwijanych filtrów w CSS v2 i zachowano ścisłą asercję braku przepełnienia.
+- Otwarte pozostają usterki synchronizacji i tożsamości dokumentów R01–R06 oraz pozostałe problemy produktu z audytu. Migracja oparta o stabilne ID, transakcje i profilowanie przypadków częściowego niepowodzenia pozostają zakresem etapu 2. Testy etapu 1 obejmują istniejącą migrację IndexedDB 2→3, zachowanie danych po błędzie listowania oraz izolację dwóch syntetycznych profili. Nie wprowadzono nowej migracji ani zmian w danych użytkowników.
+
+### Wyniki
+
+| Kontrola | Wynik |
+|---|---|
+| `npm ci`, `npm run lint` | Zależności i kontrola statyczna przechodzą. Zachowano ostrzeżenia Leaflet. |
+| `npm test` | 23 zaliczone, 0 błędów, 0 pominiętych. |
+| `npm run test:e2e` | 11 zaliczonych, 0 błędów, 0 pominiętych. Obejmuje oba zastane zestawy przeglądarkowe, ścieżki artefaktu, import Drive, OAuth, anulowanie, mapy i pięć viewportów. |
+| Próby negatywne | Celowo błędny import nazwanego eksportu i celowo błędna asercja w kopii roboczej dają niezerowe kody zakończenia. Próby nie weszły do gałęzi. |
+| Walidacja workflow | `action-validator` przyjął plik workflow. Akcje są przypięte pełnymi SHA zweryfikowanymi dla oficjalnych tagów. |
+
+Weryfikacja lokalna użyła Chromium 158 przez `QUICKEVO_CHROMIUM_EXECUTABLE`. Pobieranie standardowej przeglądarki Playwright z CDN było w tym środowisku niedostępne. Workflow stosuje standardową instalację Chromium na runnerze GitHub. Nie uruchomiono zdalnego workflow ani testu wdrożenia. Nie mierzono wydajności w etapie 1. Raporty i trace Playwright są zapisywane lokalnie przy błędzie i przekazywane w artefakcie GitHub Actions bez rzeczywistych danych. Lokalnie po instalacji Chromium wykonaj `npm run check`. Pełna procedura instalacji jest w README.
+
+### Bramka Pages i rollback
+
+Workflow sprawdza pull requesty i push na gałęzie. Tylko dla aktualnego `main` po pomyślnym `verify` może wysłać artefakt, a następnie wykonać wdrożenie. Zadanie `deploy` zależy od `verify`, ma osobne uprawnienia Pages/OIDC i przed publikacją porównuje sprawdzony SHA z bieżącym `main`. Środowisko wdrożenia to `github-pages`. [GitHub · konfiguracja źródła Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+
+Produkcyjny Pages nadal publikuje bezpośrednio z gałęzi. W tym trybie obecny mechanizm nie czeka na wynik CI. Przełączenie wymaga zgody właściciela repozytorium i uprawnień do ustawień Pages. Po uzyskaniu zgody:
+
+1. Uruchom `verify` z izolowanej gałęzi lub pull requestu i sprawdź raport z prawdziwego runnera GitHub.
+2. Przełącz Settings → Pages → Source na **GitHub Actions** przed integracją z produkcyjnym `main`. Zweryfikuj istniejące środowisko `github-pages` i dostępność obu adresów.
+3. Po integracji lub ręcznym uruchomieniu z `main` sprawdź kolejność `verify` → `deploy`, zgodność `release.json` z SHA oraz uruchomienie v1, v2 i odczyt adresu panelu diagnostycznego bez parametru live.
+4. W razie regresji przed przełączeniem pozostaw dotychczasowe źródło produkcji i odrzuć lub odwróć lokalne commity. Po przełączeniu cofnij wadliwe zmiany oddzielnym commitem na `main`, zachowując działający workflow. Powtórz pełne testy, porównaj SHA i uruchom obie wersje. Plan awaryjny wycofania samego przełączenia Pages powinien wskazywać sprawdzony kod w wybranym źródle. Etap 1 nie zmienił schematu IndexedDB.
+
+Kolejna sesja rozpoczyna etap 2 od regresji R01–R06 w izolowanym profilu. Przypadki z mockowanych testów będą punktem odniesienia do naprawy zapisu, porównywania dokumentów i migracji. Próby produkcyjne OAuth, płatne mapy, pozostałe silniki przeglądarek i publikacja pozostają niewykonane.

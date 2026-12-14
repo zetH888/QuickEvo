@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire, registerHooks } from 'node:module';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import 'fake-indexeddb/auto';
+
+const require = createRequire(import.meta.url);
+const fixtureDir = new URL('./fixtures/revitalization/', import.meta.url);
+const sample = 'Trasa 1 poniedziałek.xlsx';
+const sheetJs = pathToFileURL(join(dirname(require.resolve('xlsx/package.json')), 'xlsx.mjs')).href;
+registerHooks({
+    resolve(specifier, context, next) {
+        if (specifier === 'https://esm.sh/xlsx@0.18.5') return { url: sheetJs, shortCircuit: true };
+        return next(specifier, context);
+    }
+});
+
+const versions = [
+    { label: 'v1', path: '../js', database: 'quickevo_docs_v2' },
+    { label: 'v2', path: '../v2/js', database: 'quickevo_mobile_preview_guest' }
+];
+
+for (const { label, path, database } of versions) {
+    test(`${label}: XLSX and CSV produce complete route tables`, async () => {
+        const { parseTableModelFromSource } = await import(path + '/core/excel-processor.js');
+        for (const [name, expectedStops] of [[sample, 6], ['Trasa 1 wtorek.csv', 2]]) {
+            const blob = new Blob([await readFile(new URL(encodeURIComponent(name), fixtureDir))]);
+            const result = await parseTableModelFromSource(blob, name);
+            assert.equal(result.isCompleteStructure, true);
+            assert.equal(result.rows.length, expectedStops);
+            assert.ok(result.rows.some(row => row.cells[result.headerMap.NAZWA_PLACOWKI] === 'Placówka Testowa Alfa'));
+        }
+    });
+
+    test(`${label}: schema 2 upgrades to 3 while preserving a document`, async () => {
+        const legacyDb = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(database, 2);
+            request.onupgradeneeded = () => {
+                request.result.createObjectStore('files', { keyPath: 'name' })
+                    .put({ name: sample, blob: new Blob(['legacy fixture']), size: 14, updatedAt: 1 });
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        legacyDb.close();
+
+        const docs = await import(path + '/storage/docs-db.js');
+        const db = await docs.openDocsDb();
+        assert.equal(db.version, 3);
+        assert.deepEqual(Array.from(db.objectStoreNames), ['files', 'maps']);
+        assert.deepEqual((await docs.docsListFiles()).map(file => file.name), [sample]);
+        assert.equal(await (await docs.docsGetBlob(sample)).text(), 'legacy fixture');
+    });
+
+    test(`${label}: a Drive metadata request propagates the HTTP status and respects cancellation`, async t => {
+        const { getFileMetadata } = await import(path + '/services/drive-service.js');
+        t.mock.method(globalThis, 'fetch', async (_url, { signal }) => {
+            signal?.throwIfAborted();
+            return new Response('synthetic denial', { status: 403 });
+        });
+        await assert.rejects(getFileMetadata('test-drive-file', 'test-token'), { status: 403 });
+        const controller = new AbortController();
+        controller.abort();
+        await assert.rejects(getFileMetadata('test-drive-file', 'test-token', { signal: controller.signal }), {
+            name: 'AbortError'
+        });
+    });
+}
+
+test('v2: switching profiles opens databases with distinct documents', async () => {
+    const { activateProfile } = await import('../v2/js/storage/profile.js');
+    const docs = await import('../v2/js/storage/docs-db.js');
+    const first = 'a'.repeat(64);
+    const second = 'b'.repeat(64);
+    activateProfile(first);
+    await docs.docsPutBlob(sample, new Blob(['first profile']));
+    activateProfile(second);
+    assert.deepEqual(await docs.docsListFiles(), []);
+    await docs.docsPutBlob(sample, new Blob(['second profile']));
+    activateProfile(first);
+    assert.equal(await (await docs.docsGetBlob(sample)).text(), 'first profile');
+});
