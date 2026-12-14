@@ -1,255 +1,239 @@
-import { databaseName } from './profile.js';
-const DOCS_DB_VERSION = 3;
-const DOCS_DB_STORE = 'files';
-const DOCS_DB_OPEN_TIMEOUT_MS = 6000;
+import { databaseName, profileSignal } from './profile.js';
+import { openLegacyDocsDb } from './legacy-docs-db.js';
 
-/** @type {Promise<IDBDatabase> | null} */
-let docsDbPromise = null;
+// Keep the previous release's database readable during a code rollback.
+const documentsStore = 'documents';
+const migrationStore = 'migration';
+const migrationKey = 'legacy-documents-v3';
+let connection;
 
-const docsDbConfig = {
-    get dbName() { return databaseName(); },
-    dbVersion: DOCS_DB_VERSION,
-    storeName: DOCS_DB_STORE,
-    openTimeoutMs: DOCS_DB_OPEN_TIMEOUT_MS
-};
+export const driveDocumentKey = id => 'drive:' + String(id).trim();
+const legacyDocumentKey = name => 'legacy:' + name;
 
-/**
- * Otwiera połączenie z IndexedDB.
- */
-export function openDocsDb() {
-    const dbName = databaseName();
-    if (docsDbPromise && docsDbPromise.dbName !== dbName) {
-        docsDbPromise.then(db => db.close(), () => {});
-        docsDbPromise = null;
-    }
-    if (docsDbPromise) return docsDbPromise;
-    const pending = new Promise((resolve, reject) => {
-        const req = indexedDB.open(docsDbConfig.dbName, docsDbConfig.dbVersion);
-        let expired = false;
-        let upgradeBlocked = false;
-        const timeout = setTimeout(() => {
-            expired = true;
-            const message = upgradeBlocked
-                ? 'Inna karta blokuje aktualizację bazy QuickEvo. Zamknij pozostałe karty QuickEvo i ponów.'
-                : 'Baza QuickEvo nie odpowiedziała w ciągu 6 sekund. Ponów próbę.';
-            reject(new Error(message));
-        }, docsDbConfig.openTimeoutMs);
-        req.onblocked = () => { upgradeBlocked = true; };
-        req.onupgradeneeded = () => {
-            if (expired) {
-                req.transaction.abort();
-                return;
-            }
-            if (!req.result.objectStoreNames.contains('maps')) req.result.createObjectStore('maps');
-            if (!req.result.objectStoreNames.contains(docsDbConfig.storeName)) {
-                req.result.createObjectStore(docsDbConfig.storeName, { keyPath: 'name' });
-            }
-        };
-        req.onsuccess = () => {
-            clearTimeout(timeout);
-            const db = req.result;
-            if (expired) {
-                db.close();
-                return;
-            }
-            const forget = () => {
-                if (docsDbPromise === pending) docsDbPromise = null;
-            };
-            db.onversionchange = () => { db.close(); forget(); };
-            db.onclose = forget;
-            resolve(db);
-        };
-        req.onerror = () => {
-            clearTimeout(timeout);
-            reject(req.error);
-        };
+function transaction(db, stores, mode, run) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(stores, mode);
+        let result;
+        let reason;
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(reason || tx.error || new DOMException('Przerwano transakcję', 'AbortError'));
+        run(tx, value => { result = value; }, error => {
+            reason = error;
+            tx.abort();
+        });
     });
-    pending.dbName = dbName;
-    docsDbPromise = pending;
-    pending.catch(() => {
-        if (docsDbPromise === pending) docsDbPromise = null;
-    });
-    return pending;
 }
 
-/**
- * Pobiera listę plików z bazy.
- */
+function readLegacyRecords(db) {
+    return transaction(db, 'files', 'readonly', (tx, result) => {
+        const request = tx.objectStore('files').getAll();
+        request.onsuccess = () => result(request.result);
+    });
+}
+
+async function migrate(db, signal) {
+    const completed = await transaction(db, migrationStore, 'readonly', (tx, result) => {
+        const request = tx.objectStore(migrationStore).get(migrationKey);
+        request.onsuccess = () => result(request.result);
+    });
+    if (completed) return;
+    signal.throwIfAborted();
+    const records = await readLegacyRecords(await openLegacyDocsDb());
+    signal.throwIfAborted();
+    await transaction(db, [documentsStore, migrationStore], 'readwrite', (tx, _result, fail) => {
+        const markers = tx.objectStore(migrationStore);
+        const request = markers.get(migrationKey);
+        request.onsuccess = () => {
+            if (request.result) return;
+            if (signal.aborted) return fail(signal.reason);
+            const documents = tx.objectStore(documentsStore);
+            const idCounts = new Map();
+            for (const record of records) {
+                const id = String(record.driveFileId ?? '').trim();
+                if (id) idCounts.set(id, (idCounts.get(id) || 0) + 1);
+            }
+            for (const record of records) {
+                const id = String(record.driveFileId ?? '').trim();
+                // Preserve both copies of a legacy record with a conflicting claimed identity.
+                const key = id && idCounts.get(id) === 1 ? driveDocumentKey(id) : legacyDocumentKey(record.name);
+                documents.add({ ...record, key, driveFileId: key.startsWith('drive:') ? id : '' });
+            }
+            markers.add(true, migrationKey);
+        };
+    });
+}
+
+export function openDocsDb() {
+    const profile = databaseName();
+    if (connection?.profile === profile) return connection.promise;
+    connection?.promise.then(db => db.close(), () => {});
+    const signal = profileSignal();
+    const state = { profile };
+    const opening = new Promise((resolve, reject) => {
+        const request = indexedDB.open(profile + '_documents', 1);
+        const timer = setTimeout(() => {
+            expired = true;
+            reject(new Error('Baza dokumentów nie odpowiedziała w ciągu 6 sekund. Ponów próbę.'));
+        }, 6000);
+        let expired = false;
+        request.onupgradeneeded = () => {
+            if (expired || signal.aborted) return request.transaction.abort();
+            const store = request.result.createObjectStore(documentsStore, { keyPath: 'key' });
+            store.createIndex('name', 'name');
+            request.result.createObjectStore(migrationStore);
+        };
+        request.onerror = () => { clearTimeout(timer); reject(request.error); };
+        request.onsuccess = () => {
+            clearTimeout(timer);
+            if (expired) return request.result.close();
+            resolve(request.result);
+        };
+    });
+    state.promise = opening.then(async db => {
+        const forget = () => { if (connection === state) connection = null; };
+        db.onclose = forget;
+        db.onversionchange = () => { db.close(); forget(); };
+        try {
+            signal.throwIfAborted();
+            await migrate(db, signal);
+            signal.throwIfAborted();
+            return db;
+        } catch (error) {
+            db.close();
+            throw error;
+        }
+    });
+    connection = state;
+    state.promise.catch(() => { if (connection === state) connection = null; });
+    return state.promise;
+}
+
+function metadata(record) {
+    if (!record) return null;
+    return {
+        key: record.key,
+        name: record.name,
+        size: Number(record.size ?? record.blob?.size ?? 0),
+        updatedAt: Number(record.updatedAt || 0),
+        driveModifiedAt: Number(record.driveModifiedAt || 0) || null,
+        driveFileId: String(record.driveFileId ?? '').trim(),
+        sourceKind: String(record.sourceKind ?? '').trim(),
+        routeCategory: String(record.routeCategory ?? '').trim(),
+        topLevelFolderName: String(record.topLevelFolderName ?? '').trim()
+    };
+}
+
 export async function docsListFiles() {
     const db = await openDocsDb();
-    return await new Promise((resolve, reject) => {
-        const tx = db.transaction(docsDbConfig.storeName, 'readonly'), req = tx.objectStore(docsDbConfig.storeName).getAll();
-        req.onsuccess = () => resolve((Array.isArray(req.result) ? req.result : []).map(r => ({
-            name: String(r?.name ?? ''),
-            size: Number(r?.size ?? (r?.blob?.size ?? 0)),
-            updatedAt: Number(r?.updatedAt ?? 0),
-            driveModifiedAt: Number(r?.driveModifiedAt ?? 0) || null,
-            driveFileId: String(r?.driveFileId ?? '').trim(),
-            sourceKind: String(r?.sourceKind ?? '').trim(),
-            routeCategory: String(r?.routeCategory ?? '').trim(),
-            topLevelFolderName: String(r?.topLevelFolderName ?? '').trim()
-        })).filter(r => r.name));
-        req.onerror = () => reject(req.error);
+    return transaction(db, documentsStore, 'readonly', (tx, result) => {
+        const request = tx.objectStore(documentsStore).index('name').getAll();
+        request.onsuccess = () => result(request.result.map(metadata));
     });
 }
 
-/**
- * Pobiera Blob pliku z bazy.
- */
-export async function docsGetBlob(fileName) {
+async function getDocument(key) {
+    if (!key) return null;
     const db = await openDocsDb();
-    return await new Promise((resolve, reject) => {
-        const req = db.transaction(docsDbConfig.storeName, 'readonly').objectStore(docsDbConfig.storeName).get(String(fileName || ''));
-        req.onsuccess = () => resolve(req.result?.blob ?? null); req.onerror = () => reject(req.error);
+    return transaction(db, documentsStore, 'readonly', (tx, result) => {
+        const request = tx.objectStore(documentsStore).get(key);
+        request.onsuccess = () => result(request.result ?? null);
     });
 }
 
-/**
- * Pobiera rekord pliku (metadane) z bazy.
- * Zwraca null, jeśli plik nie istnieje.
- */
-export async function docsGetFileRecord(fileName) {
-    const safe = String(fileName || '').trim();
-    if (!safe) return null;
+export async function docsGetBlob(key) {
+    return (await getDocument(key))?.blob ?? null;
+}
+
+export async function docsGetFileRecord(key) {
+    return metadata(await getDocument(key));
+}
+
+export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expected, driveModifiedAt, sourceKind, routeCategory, topLevelFolderName } = {}) {
+    if (!name?.trim()) throw new Error('Brak nazwy pliku');
+    const id = String(driveFileId ?? '').trim();
+    const key = id ? driveDocumentKey(id) : legacyDocumentKey(name);
+    const record = {
+        key, name, blob, driveFileId: id,
+        size: blob?.size ?? 0, updatedAt: Date.now(),
+        driveModifiedAt: Number(driveModifiedAt) || null,
+        sourceKind: String(sourceKind ?? '').trim().toLowerCase(),
+        routeCategory: String(routeCategory ?? '').trim().toUpperCase(),
+        topLevelFolderName: String(topLevelFolderName ?? '').trim()
+    };
     const db = await openDocsDb();
-    return await new Promise((resolve, reject) => {
-        const req = db.transaction(docsDbConfig.storeName, 'readonly').objectStore(docsDbConfig.storeName).get(safe);
-        req.onsuccess = () => {
-            const r = req.result;
-            if (!r) { resolve(null); return; }
-            resolve({
-                name: String(r?.name ?? ''),
-                size: Number(r?.size ?? (r?.blob?.size ?? 0)),
-                updatedAt: Number(r?.updatedAt ?? 0),
-                driveModifiedAt: Number(r?.driveModifiedAt ?? 0) || null,
-                driveFileId: String(r?.driveFileId ?? '').trim(),
-                sourceKind: String(r?.sourceKind ?? '').trim(),
-                routeCategory: String(r?.routeCategory ?? '').trim(),
-                topLevelFolderName: String(r?.topLevelFolderName ?? '').trim()
-            });
+    return transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
+        const store = tx.objectStore(documentsStore);
+        const request = store.get(key);
+        request.onsuccess = () => {
+            const previous = request.result;
+            record.updatedAt = Math.max(record.updatedAt, Number(previous?.updatedAt || 0) + 1);
+            if (id && expected !== undefined && (expected?.driveFileId
+                ? !previous || !matchesSnapshot(previous, expected) : Boolean(previous))) {
+                return fail(new Error('Dokument zmienił się od czasu rozpoczęcia synchronizacji'));
+            }
+            if (id && previous?.sourceKind && previous.sourceKind !== record.sourceKind) {
+                return fail(new Error('Dokument należy do innego źródła'));
+            }
+            if (previous?.driveModifiedAt && record.driveModifiedAt && previous.driveModifiedAt > record.driveModifiedAt) {
+                return fail(new Error('W bazie jest już nowsza wersja dokumentu'));
+            }
+            if (adoptedLegacy && adoptedLegacy.key !== key) {
+                const legacy = store.get(adoptedLegacy.key);
+                legacy.onsuccess = () => {
+                    const old = legacy.result;
+                    if (!old || old.driveFileId || !matchesSnapshot(old, adoptedLegacy)) {
+                        return fail(new Error('Dokument zmienił się przed powiązaniem z Dyskiem'));
+                    }
+                    store.delete(old.key);
+                    store.put(record);
+                };
+            } else {
+                store.put(record);
+            }
+            result(key);
         };
-        req.onerror = () => reject(req.error);
     });
 }
 
-/**
- * Zapisuje Blob pliku w bazie wraz z metadanymi źródła.
- *
- * `sourceKind` pozwala rozróżnić typ źródła po restarcie aplikacji
- * (np. trasa, grafik, kontakty kierowców), natomiast `routeCategory`
- * i `topLevelFolderName` są używane wyłącznie dla tras pobranych z Google Drive.
- * Dzięki temu aplikacja może po restarcie nadal odtworzyć kategorię pliku
- * na podstawie folderu, bez ponownego odpytywania Drive API.
- */
-export async function docsPutBlob(fileName, blob, { driveModifiedAt, driveFileId, previousName, sourceKind, routeCategory, topLevelFolderName } = {}) {
-    const safe = String(fileName || '').trim(); if (!safe) throw new Error('Brak nazwy pliku');
-    const normalizedDriveModifiedAt = (Number.isFinite(Number(driveModifiedAt)) && Number(driveModifiedAt) > 0) ? Number(driveModifiedAt) : null;
-    const normalizedSourceKind = String(sourceKind ?? '').trim().toLowerCase();
-    const normalizedRouteCategory = String(routeCategory ?? '').trim().toUpperCase();
-    const normalizedTopLevelFolderName = String(topLevelFolderName ?? '').trim();
+function matchesSnapshot(record, expected) {
+    return String(record.driveFileId || '') === String(expected.driveFileId || '') &&
+        Number(record.updatedAt || 0) === Number(expected.updatedAt || 0) &&
+        Number(record.driveModifiedAt || 0) === Number(expected.driveModifiedAt || 0) &&
+        record.name === expected.name;
+}
+
+export async function docsDeleteFiles(keys, { expected } = {}) {
+    const list = [...new Set(keys.filter(Boolean))];
+    if (!list.length) return { deleted: 0 };
     const db = await openDocsDb();
-    await new Promise((resolve, reject) => {
-        const tx = db.transaction(docsDbConfig.storeName, 'readwrite');
-        tx.oncomplete = () => resolve();
-        tx.onerror = (event) => reject(event.target?.error || tx.error || new Error('Błąd zapisu w IndexedDB'));
-        tx.onabort = () => reject(tx.error || new DOMException('Przerwano zapis w IndexedDB', 'AbortError'));
-        const store = tx.objectStore(docsDbConfig.storeName);
-        const id = String(driveFileId ?? '').trim();
-        const oldName = String(previousName ?? '').trim();
-        const renaming = Boolean(id && oldName && oldName !== safe);
-        const write = () => store.put({
-            name: safe,
-            blob,
-            size: blob?.size ?? 0,
-            updatedAt: Date.now(),
-            driveModifiedAt: normalizedDriveModifiedAt,
-            driveFileId: id,
-            sourceKind: normalizedSourceKind,
-            routeCategory: normalizedRouteCategory,
-            topLevelFolderName: normalizedTopLevelFolderName
-        });
-        if (!id) {
-            write();
-            return;
-        }
-
-        function abortConflict(message) {
-            reject(new Error(message));
-            tx.abort();
-        }
-
-        const target = store.get(safe);
-        target.onsuccess = () => {
-            const existing = target.result;
-            if (existing && (renaming || (existing.driveFileId && existing.driveFileId !== id) ||
-                (existing.sourceKind && existing.sourceKind !== normalizedSourceKind))) {
-                abortConflict('Nazwa jest już przypisana do innego dokumentu');
-                return;
-            }
-
-            function commitReplacement(previous) {
-                if (previous?.driveModifiedAt && normalizedDriveModifiedAt &&
-                    previous.driveModifiedAt > normalizedDriveModifiedAt) {
-                    abortConflict('W bazie jest już nowsza wersja dokumentu');
-                    return;
+    return transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
+        const store = tx.objectStore(documentsStore);
+        if (expected && list.length === 1) {
+            const request = store.get(list[0]);
+            request.onsuccess = () => {
+                if (!request.result || !matchesSnapshot(request.result, expected)) {
+                    return fail(new Error('Dokument zmienił się przed lokalnym usunięciem'));
                 }
-                write();
-                if (renaming) store.delete(oldName);
-            }
-
-            if (!renaming) {
-                commitReplacement(existing);
-                return;
-            }
-            const previous = store.get(oldName);
-            previous.onsuccess = () => {
-                if (previous.result?.driveFileId !== id || previous.result?.sourceKind !== normalizedSourceKind) {
-                    abortConflict('Dokument zmienił się od czasu rozpoczęcia synchronizacji');
-                    return;
-                }
-                commitReplacement(previous.result);
+                store.delete(list[0]);
             };
-        };
+        } else {
+            for (const key of list) store.delete(key);
+        }
+        result({ deleted: list.length });
     });
 }
 
 export async function docsClearFilesStore() {
+    const signal = profileSignal();
     const db = await openDocsDb();
-    await new Promise((resolve, reject) => {
-        const tx = db.transaction([docsDbConfig.storeName, 'maps'], 'readwrite');
+    signal.throwIfAborted();
+    const legacy = await openLegacyDocsDb();
+    signal.throwIfAborted();
+    // The explicitly confirmed reset removes both copies for this profile.
+    await transaction(legacy, ['files', 'maps'], 'readwrite', tx => {
+        tx.objectStore('files').clear();
         tx.objectStore('maps').clear();
-        tx.objectStore(docsDbConfig.storeName).clear();
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error);
     });
-}
-
-export async function docsDeleteFiles(fileNames, { expected } = {}) {
-    const names = Array.isArray(fileNames) ? fileNames.map(n => String(n || '').trim()).filter(Boolean) : [];
-    if (names.length === 0) return { deleted: 0 };
-    const db = await openDocsDb();
-    await new Promise((resolve, reject) => {
-        const tx = db.transaction(docsDbConfig.storeName, 'readwrite');
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error || new Error('Błąd transakcji IndexedDB'));
-        tx.onabort = () => reject(tx.error || new Error('Transakcja IndexedDB przerwana'));
-        const store = tx.objectStore(docsDbConfig.storeName);
-        if (expected && names.length === 1) {
-            const request = store.get(names[0]);
-            request.onsuccess = () => {
-                const record = request.result;
-                if (!record || String(record.driveFileId || '') !== expected.driveFileId ||
-                    Number(record.updatedAt || 0) !== expected.updatedAt ||
-                    Number(record.driveModifiedAt || 0) !== expected.driveModifiedAt) {
-                    reject(new Error('Dokument zmienił się przed lokalnym usunięciem'));
-                    tx.abort();
-                    return;
-                }
-                store.delete(names[0]);
-            };
-        } else {
-            for (const name of names) store.delete(name);
-        }
-    });
-    return { deleted: names.length };
+    signal.throwIfAborted();
+    await transaction(db, documentsStore, 'readwrite', tx => tx.objectStore(documentsStore).clear());
 }

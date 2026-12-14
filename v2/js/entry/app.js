@@ -13,11 +13,11 @@ import * as utils from '../core/utils.js';
 import * as searchEngine from '../core/search-engine.js';
 import * as state from '../core/state.js';
 import * as excelProcessor from '../core/excel-processor.js?v=5';
-import { buildRouteFileIndex, createDataStore, extractRouteCodeFromFileName, normalizeRouteCodeForLookup } from '../core/data-store.js';
+import { createDataStore, extractRouteCodeFromFileName as extractRouteCode, normalizeRouteCodeForLookup } from '../core/data-store.js';
 import { getAppDomRefs } from '../core/dom-refs.js';
 import { buildSimpleXlsxDiff } from '../core/simple-xlsx-diff.js';
 import * as driveService from '../services/drive-service.js';
-import { docsClearFilesStore, docsDeleteFiles, docsGetBlob, docsGetFileRecord, docsListFiles, docsPutBlob, openDocsDb } from '../storage/docs-db.js?v=6';
+import { docsClearFilesStore, docsDeleteFiles, docsGetBlob, docsListFiles, docsPutBlob, openDocsDb } from '../storage/docs-db.js?v=6';
 import { createSearchApplication } from '../app/search-application.js';
 import { createPreviewApplication } from '../app/preview-application.js';
 import { createDriveUnifiedSyncApplication } from '../app/drive-unified-sync-application.js';
@@ -35,10 +35,10 @@ import { createXlsxDiffModalController } from '../ui/drive/xlsx-diff-modal.js';
 import { createWelcomeLoadingOverlayController } from '../ui/loading/welcome-loading-overlay-controller.js';
 import { createPredictiveGhostController } from '../ui/search/predictive-ghost.js';
 import { buildQuickEvoLogoSvg, startLogoOrbitInContainer } from '../ui/logo/quickevo-logo.js';
-import { formatFileName } from '../core/formatters/file-name.js';
+import { formatFileName as formatDocumentName } from '../core/formatters/file-name.js';
 import { highlightText } from '../core/formatters/highlight.js';
 import { getRouteCategoriesFromFileName } from '../core/formatters/route-categories.js';
-import { formatRouteNameForResults } from '../core/formatters/route-name.js';
+import { formatRouteNameForResults as formatRouteName } from '../core/formatters/route-name.js';
 import { toTitleCase } from '../core/formatters/title-case.js';
 import { BOOT_WATCHDOG_MS, LOADING_PROGRESS_JUMP_MAX, LOADING_PROGRESS_JUMP_MIN, LOADING_PROGRESS_MICROSTOP_MAX_MS, LOADING_PROGRESS_MICROSTOP_MIN_MS, LOADING_PROGRESS_SOFT_CAP_BEFORE_FINISH, LOADING_TITLE_FADE_IN_MS, LOADING_TITLE_FADE_OUT_MS, LOADING_TITLE_INTERVAL_MAX_MS, LOADING_TITLE_INTERVAL_MIN_MS, LOADING_TITLE_MESSAGES, MAX_IMPORT_BYTES, ROUTE_CATEGORIES_ORDER, ROUTE_CATEGORY_STORAGE_PREFIX, WELCOME_LOGO_ENTER_DELAY_MS, WELCOME_SEQUENCE_FAILSAFE_EXTRA_MS, WELCOME_SEQUENCE_UNLOCK_AFTER_MS } from '../config/constants.js';
 import * as qeConstants from '../config/constants.js';
@@ -384,7 +384,18 @@ const routeFileIndexByCode = dataStore.getRouteFileIndexByCode();
  *
  * @type {Map<string, { category: string, topLevelFolderName: string }>}
  */
-const routeMetaByFileName = new Map();
+const routeMetaByKey = new Map();
+const routeName = key => routeMetaByKey.get(key)?.name ?? key;
+const formatFileName = key => formatDocumentName(routeName(key));
+const extractRouteCodeFromFileName = key => extractRouteCode(routeName(key));
+const formatRouteNameForResults = key => formatRouteName(routeName(key));
+
+function resolveRouteKey(reference) {
+    if (Object.hasOwn(fullFileData, reference)) return reference;
+    const matches = [...routeMetaByKey].filter(([key, route]) =>
+        route.name === reference && Object.hasOwn(fullFileData, key));
+    return matches.length === 1 ? matches[0][0] : '';
+}
 
 /** @type {boolean} Flaga określająca, czy wyszukiwarka jest aktywna. */
 let isSearchEnabled = false; 
@@ -935,7 +946,7 @@ function ensureNavigationApplication() {
             requestResultsScrollRestore({ reason: String(source || '') });
         },
         onPageshowRestore: () => requestResultsScrollRestore({ reason: 'pageshow' }),
-        canOpenPreview: (fileName) => Object.hasOwn(fullFileData, String(fileName || '')),
+        canOpenPreview: fileName => Boolean(resolveRouteKey(fileName)),
         isHomeState: () => Boolean(history.state && history.state.view === 'home' && !history.state.search && !searchInput.value),
         shouldIgnoreHomeClick: (e) => Boolean(e?.metaKey || e?.ctrlKey || e?.shiftKey || e?.altKey),
         onScrollTop: () => {
@@ -1079,7 +1090,7 @@ async function loadAllFiles({ fullReload, showProgress } = { fullReload: false, 
         await loadScheduleFiles({ fullReload, showProgress });
         const routeRecords = await getRouteFileRecords();
         refreshRouteMetaIndex(routeRecords);
-        const spreadsheetFiles = routeRecords.map(r => String(r?.name ?? '')).filter(Boolean);
+        const spreadsheetFiles = routeRecords.map(record => record.key);
         if (fullReload) resetAppData();
         dataStore.rebuildRouteFileIndex(routeRecords);
         fileCountSpan.textContent = String(routeRecords.length);
@@ -1113,7 +1124,7 @@ async function loadAllFiles({ fullReload, showProgress } = { fullReload: false, 
 async function getRouteSpreadsheetFiles() {
     const routeRecords = await getRouteFileRecords();
     refreshRouteMetaIndex(routeRecords);
-    return routeRecords.map(r => String(r?.name ?? '')).filter(Boolean);
+    return routeRecords.map(record => record.key);
 }
 
 /**
@@ -1161,7 +1172,7 @@ async function processFile(fileName) {
  */
 async function parseSpreadsheet(source, fileName) {
     try {
-        const tableModel = await qeGetExcelProcessor().parseTableModelFromSource(source, fileName);
+        const tableModel = await qeGetExcelProcessor().parseTableModelFromSource(source, routeName(fileName));
         publishRouteTable(fileName, tableModel);
     } catch (err) {
         logAction('parse', { fileName: String(fileName || ''), message: err?.message ? String(err.message) : 'Błąd parsowania' }, 'ERROR');
@@ -1170,6 +1181,7 @@ async function parseSpreadsheet(source, fileName) {
 }
 
 function publishRouteTable(fileName, tableModel) {
+    searchCache?.clear();
     dataStore.setFullFileData(fileName, tableModel);
     addTableRows(tableModel, fileName);
     try {
@@ -1178,29 +1190,30 @@ function publishRouteTable(fileName, tableModel) {
     } catch { }
 }
 
-async function prepareDriveFile(name, blob, kind) {
+async function prepareDriveFile(file, blob, kind) {
+    const { name, key } = file;
     const processor = qeGetExcelProcessor();
     const workbook = await processor.readDriveWorkbook(blob, name);
     if (kind === 'driver_contacts') {
         const service = ensureDriverContactsService();
         const contacts = service.prepareDriverContactsWorkbook(workbook, name);
         return () => {
-            service.invalidateDriverContactsFile(name);
-            service.publishDriverContacts(contacts);
+            service.invalidateDriverContactsFile(key);
+            service.publishDriverContacts(contacts, key);
         };
     }
     if (kind === 'driver_registrations') {
         const service = ensureDriverRegistrationsService();
         const registrations = service.prepareDriverRegistrationsWorkbook(workbook, name);
         return () => {
-            service.invalidateDriverRegistrationsFile(name);
-            service.publishDriverRegistrations(registrations);
+            service.invalidateDriverRegistrationsFile(key);
+            service.publishDriverRegistrations(registrations, key);
         };
     }
     if (kind === 'schedule') {
         const service = ensureScheduleService();
         const schedule = await service.prepareScheduleWorkbook(workbook, name);
-        return () => service.publishSchedule(schedule);
+        return () => service.publishSchedule(schedule, key, file.driveModifiedAt);
     }
 
     const table = processor.buildRouteTableFromWorkbook(workbook);
@@ -1209,8 +1222,9 @@ async function prepareDriveFile(name, blob, kind) {
         throw new Error('Trasa nie zawiera wizyt z adresem lub nazwą placówki');
     }
     return () => {
-        publishRouteTable(name, table);
-        loadedFiles.add(name);
+        routeMetaByKey.set(key, { name, category: resolveStoredRouteCategory(file), topLevelFolderName: file.topLevelFolderName });
+        publishRouteTable(key, table);
+        loadedFiles.add(key);
     };
 }
 
@@ -1975,6 +1989,9 @@ async function refreshAppDataAndActiveViewInPlace() {
             await openRoutesView({ skipPush: true, source: 'auto_refresh' });
         } else if (activeView === 'drivers') {
             await openDriversView({ skipPush: true, source: 'auto_refresh' });
+        } else if (activeView === 'preview' && !resolveRouteKey(lastPreviewState?.fileName)) {
+            goHome();
+            ensureNavigationService().replaceHome();
         }
 
         // 3. Wyniki wyszukiwania
@@ -2021,6 +2038,8 @@ async function switchDriveProfile(token, signal) {
     signal.throwIfAborted();
     if (isLoading) throw new Error('Zaczekaj na zakończenie wczytywania plików.');
     if (!activateProfile(id)) return;
+
+    routeMetaByKey.clear();
 
     primaryNavTransitionToken++;
     clearTimeout(qePredictiveAcceptWriteTimer);
@@ -2118,17 +2137,18 @@ function ensureDriveUnifiedSyncApplication() {
         toTitleCase,
         maxImportBytes: MAX_IMPORT_BYTES,
         listDbFiles: () => docsListFiles(),
-        getDbFileRecord: (name) => docsGetFileRecord(name),
         deleteDbFiles: (names, options) => docsDeleteFiles(names, options),
         putDbBlob: (name, blob, meta) => docsPutBlob(name, blob, {
             driveModifiedAt: meta?.driveModifiedAt ?? null,
             driveFileId: meta?.driveFileId,
-            previousName: meta?.previousName,
+            adoptedLegacy: meta?.adoptedLegacy,
+            expected: meta?.expected,
             sourceKind: String(meta?.sourceKind ?? '').trim() || 'route',
             topLevelFolderName: meta?.topLevelFolderName ?? '',
             routeCategory: mapTopLevelRouteFolderToCategory(meta?.topLevelFolderName)
         }),
         removeFileData,
+        onDocumentAdopted: (previous, key) => dashboard?.replaceReference(previous.key, key, previous.name),
         isScheduleFileName,
         invalidateScheduleFile,
         invalidateDriverContactsFile,
@@ -2258,13 +2278,14 @@ function resolveStoredRouteCategory(record) {
  * @param {Array<{ name?: string, routeCategory?: string, topLevelFolderName?: string }>} routeRecords
  */
 function refreshRouteMetaIndex(routeRecords) {
-    routeMetaByFileName.clear();
+    routeMetaByKey.clear();
     const list = Array.isArray(routeRecords) ? routeRecords : [];
     for (const record of list) {
         const fileName = String(record?.name ?? '').trim();
         if (!fileName) continue;
         const category = resolveStoredRouteCategory(record);
-        routeMetaByFileName.set(fileName, {
+        routeMetaByKey.set(record.key, {
+            name: fileName,
             category,
             topLevelFolderName: String(record?.topLevelFolderName ?? '').trim()
         });
@@ -2280,12 +2301,12 @@ function refreshRouteMetaIndex(routeRecords) {
 function getRouteCategoriesForFile(fileName) {
     const safe = String(fileName ?? '').trim();
     if (!safe) return ['STANDARD'];
-    const stored = routeMetaByFileName.get(safe);
+    const stored = routeMetaByKey.get(safe);
     const category = String(stored?.category ?? '').trim().toUpperCase();
     if (category === 'STANDARD' || category === 'WIECZOREK' || category === 'SOBOTA' || category === 'NIEDZIELA') {
         return [category];
     }
-    const fallback = getRouteCategoriesFromFileName(safe);
+    const fallback = getRouteCategoriesFromFileName(routeName(safe));
     return Array.isArray(fallback) && fallback.length > 0 ? fallback : ['STANDARD'];
 }
 
@@ -2306,10 +2327,11 @@ async function getRouteFileRecords() {
             const sourceKind = String(f?.sourceKind ?? '').trim();
             const isDriverContacts = sourceKind === DRIVER_CONTACTS_SOURCE_KIND;
             const isDriverRegistrations = sourceKind === DRIVER_REGISTRATIONS_SOURCE_KIND;
-            return Boolean(name) && isSpreadsheet && !isScheduleFileName(name) && !isDriverContacts && !isDriverRegistrations;
+            return Boolean(name) && isSpreadsheet && (sourceKind === 'route' ||
+                (!sourceKind && !isScheduleFileName(name))) && !isDriverContacts && !isDriverRegistrations;
         })
         : [];
-    routeRecords.sort((a, b) => String(a?.name ?? '').localeCompare(String(b?.name ?? ''), 'pl', { sensitivity: 'base' }));
+    routeRecords.sort((a, b) => a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' }) || a.key.localeCompare(b.key));
     return routeRecords;
 }
 
@@ -2441,10 +2463,12 @@ async function resolveDriveXlsxDiff(change, token) {
     if (!safeToken) throw new Error('Brak tokenu Google Drive dla podgladu diffu.');
 
     change.xlsxDiffPromise = (async () => {
-        const localBlob = await docsGetBlob(fileName);
+        const localBlob = await docsGetBlob(change.previous?.key);
         if (!localBlob) throw new Error(`Brak lokalnej wersji pliku "${fileName}" w IndexedDB.`);
 
-        const remoteBuffer = await qeGetDriveService().downloadFileArrayBuffer(fileId, safeToken);
+        const remoteBuffer = await qeGetDriveService().downloadFileArrayBuffer(fileId, safeToken, {
+            maxBytes: MAX_IMPORT_BYTES, signal: profileSignal()
+        });
         const diff = await buildSimpleXlsxDiff({
             fileName,
             oldSource: localBlob,
@@ -2526,7 +2550,7 @@ function addTableRows(tableModel, fileName) {
 function createNormalizedRow(row, tableModel, fileName) {
     const displayText = getRowDisplayText(row, tableModel);
     if (!displayText.trim()) return null;
-    const searchableText = `${displayText} ${fileName} ${row.cells.join(' ')}`;
+    const searchableText = `${displayText} ${routeName(fileName)} ${row.cells.join(' ')}`;
     return {
         fileName: fileName,
         rowIndex: row.originalRowIndex,
@@ -2642,6 +2666,8 @@ function removeFileData(fileName) {
     const safe = String(fileName || '');
     if (!safe) return;
     dataStore.removeDataForFile(safe);
+    searchCache?.clear();
+    routeMetaByKey.delete(safe);
     loadErrors = loadErrors.filter(e => e?.fileName !== safe);
     try { ensureSearchApplication().removePredictiveSource(safe); } catch { }
 }
@@ -2650,6 +2676,7 @@ function removeFileData(fileName) {
  * Resetuje kluczowe dane aplikacji.
  */
 function resetAppData() {
+    searchCache?.clear();
     dataStore.resetDataRuntimeState();
     loadErrors = [];
     try { ensureDriverContactsService().clearCache(); } catch { }
@@ -2908,7 +2935,9 @@ function scrollDocumentToTop() {
  * @param {{ skipPush?: boolean, contextIsoDate?: (string|null), scrollToTop?: boolean }} [options]
  * @returns {void}
  */
-function showFilePreview(fileName, highlightRowIndex, options = {}) {
+function showFilePreview(reference, highlightRowIndex, options = {}) {
+    const fileName = resolveRouteKey(reference);
+    if (!fileName) return;
     const opts = options || {};
     const skipPush = opts.skipPush === true;
     const contextIsoDate = opts.contextIsoDate ?? null;
@@ -3068,7 +3097,8 @@ function ensureResultsCategoryController() {
 function ensureResultsRenderer() {
     if (resultsRenderer) return resultsRenderer;
     resultsRenderer = createResultsRenderer({
-        getModel: name => fullFileData[name],
+        getModel: key => fullFileData[key],
+        getRouteName: routeName,
         category: name => toTitleCase(getRouteCategoriesForFile(name)[0]),
         formatRouteNameForResults,
         extractRouteCodeFromFileName,
@@ -3471,6 +3501,9 @@ let dashboard;
 function setupMobileShell() {
     dashboard = createDashboard({
         getRoutes: () => fullFileData,
+        getRouteName: routeName,
+        getRouteFolder: key => routeMetaByKey.get(key)?.topLevelFolderName,
+        resolveRouteKey,
         read: storageGet, write: storageSet,
         open: (file, options) => showFilePreview(file, null, options),
         sync: () => googleDriveButton.click(),
@@ -4281,8 +4314,7 @@ async function renderRoutesView() {
     };
 
     for (const record of files) {
-        const name = String(record?.name ?? '').trim();
-        if (!name) continue;
+        const name = record.key;
         const cats = getRouteCategoriesForFile(name);
         const categories = Array.isArray(cats) ? cats.map(c => String(c || '').trim().toUpperCase()).filter(Boolean) : [];
         const label = buildRouteTileLabel(name);
@@ -4898,7 +4930,7 @@ async function qeDevClearDbFilesStore() {
 async function qeDevClearRandomFiles({ fraction = 0.2 } = {}) {
     const safeFraction = Math.max(0, Math.min(1, Number(fraction)));
     const list = await docsListFiles();
-    const names = Array.isArray(list) ? list.map(r => String(r?.name ?? '').trim()).filter(Boolean) : [];
+    const names = list.map(record => record.key);
     const total = names.length;
     if (total === 0) return { ok: true, total: 0, deleted: 0 };
     const count = Math.max(1, Math.floor(total * safeFraction));
@@ -4906,7 +4938,7 @@ async function qeDevClearRandomFiles({ fraction = 0.2 } = {}) {
     const res = await docsDeleteFiles(toDelete);
     for (const name of toDelete) {
         removeFileData(name);
-        if (isScheduleFileName(name)) {
+        if (list.some(record => record.key === name && isScheduleFileName(record.name))) {
             invalidateScheduleFile(name);
         } else {
             dataStore.removeLoadedFile(name);

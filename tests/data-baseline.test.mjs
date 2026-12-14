@@ -47,11 +47,13 @@ for (const { label, path, database } of versions) {
         legacyDb.close();
 
         const docs = await import(path + '/storage/docs-db.js');
-        const db = await docs.openDocsDb();
+        const db = label === 'v1' ? await docs.openDocsDb()
+            : await (await import('../v2/js/storage/legacy-docs-db.js')).openLegacyDocsDb();
         assert.equal(db.version, 3);
         assert.deepEqual(Array.from(db.objectStoreNames), ['files', 'maps']);
         assert.deepEqual((await docs.docsListFiles()).map(file => file.name), [sample]);
-        assert.equal(await (await docs.docsGetBlob(sample)).text(), 'legacy fixture');
+        const [record] = await docs.docsListFiles();
+        assert.equal(await (await docs.docsGetBlob(record.key ?? record.name)).text(), 'legacy fixture');
     });
 
     test(`${label}: a Drive metadata request propagates the HTTP status and respects cancellation`, async t => {
@@ -75,12 +77,12 @@ test('v2: switching profiles opens databases with distinct documents', async () 
     const first = 'a'.repeat(64);
     const second = 'b'.repeat(64);
     activateProfile(first);
-    await docs.docsPutBlob(sample, new Blob(['first profile']));
+    const key = await docs.docsPutBlob(sample, new Blob(['first profile']));
     activateProfile(second);
     assert.deepEqual(await docs.docsListFiles(), []);
     await docs.docsPutBlob(sample, new Blob(['second profile']));
     activateProfile(first);
-    assert.equal(await (await docs.docsGetBlob(sample)).text(), 'first profile');
+    assert.equal(await (await docs.docsGetBlob(key)).text(), 'first profile');
 });
 
 test('v2 checks the incoming archive before starting the workbook parser', async () => {

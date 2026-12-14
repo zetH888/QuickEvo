@@ -892,8 +892,8 @@ const QuickEvoTests = {
                 maxImportBytes: 5_000_000,
                 listDbFiles: async () => ([
                     { name: 'TRASA 1.xlsx', sourceKind: 'route', driveFileId: 'r-1', driveModifiedAt: Date.parse('2026-05-10T10:00:00Z') },
-                    { name: 'TRASA 2.xlsx', sourceKind: 'route', driveModifiedAt: Date.parse('2026-05-01T10:00:00Z') },
-                    { name: 'WARSZAWA MAJ 2026.xlsx', sourceKind: 'schedule', driveModifiedAt: Date.parse('2026-05-01T10:00:00Z') }
+                    { key: 'drive:r-2', name: 'TRASA 2.xlsx', sourceKind: 'route', driveFileId: 'r-2', driveModifiedAt: Date.parse('2026-05-01T10:00:00Z') },
+                    { key: 'drive:s-1', name: 'WARSZAWA MAJ 2026.xlsx', sourceKind: 'schedule', driveFileId: 's-1', driveModifiedAt: Date.parse('2026-05-01T10:00:00Z') }
                 ]),
                 getDbFileRecord: async (name) => ({
                     name,
@@ -964,9 +964,9 @@ const QuickEvoTests = {
             if (typeof confirmDelete === 'function') await confirmDelete();
 
             this.assert(deletedBatches.length === 2, "Usunięcia z IndexedDB wykonują się osobno dla każdego brakującego pliku");
-            this.assert(deletedBatches[0]?.[0] === 'TRASA 2.xlsx' && deletedBatches[1]?.[0] === 'WARSZAWA MAJ 2026.xlsx', "Usuwane są dokładnie pliki brakujące na Google Drive");
-            this.assert(removedData.includes('TRASA 2.xlsx') && removedData.includes('WARSZAWA MAJ 2026.xlsx'), "Lokalny stan aplikacji jest czyszczony po usunięciu plików");
-            this.assert(invalidatedSchedules.includes('WARSZAWA MAJ 2026.xlsx'), "Usunięcie lokalnego grafiku unieważnia cache schedule-service");
+            this.assert(deletedBatches[0]?.[0] === 'drive:r-2' && deletedBatches[1]?.[0] === 'drive:s-1', "Usuwane są dokładnie pliki brakujące na Google Drive");
+            this.assert(removedData.includes('drive:r-2') && removedData.includes('drive:s-1'), "Lokalny stan aplikacji jest czyszczony po usunięciu plików");
+            this.assert(invalidatedSchedules.includes('drive:s-1'), "Usunięcie lokalnego grafiku unieważnia cache schedule-service");
             this.assert(Array.isArray(finalizedSummary?.removedFiles) && finalizedSummary.removedFiles.length === 2, "Podsumowanie synchronizacji zawiera lokalnie usunięte pliki");
         } catch (e) {
             this.assert(false, "Nie udało się przetestować lokalnego usuwania plików skasowanych z Drive");

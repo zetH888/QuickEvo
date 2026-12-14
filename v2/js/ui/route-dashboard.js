@@ -9,27 +9,44 @@ function add(parent, tag, text, cls = '') {
     return el;
 }
 
-export function createDashboard({ getRoutes, read, write, open, search, today, hasSchedule, sync }) {
+export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resolveRouteKey, read, write, open, search, today, hasSchedule, sync }) {
     const picker = byId('route-picker');
     const home = byId('route-dashboard');
     const star = byId('route-star');
     const settings = byId('settings');
     const input = byId('search-input');
     let activeFile, generation = 0;
-    function saved(key) {
+    function references(key) {
         try {
-            const files = JSON.parse(read(key) || '[]');
-            return Array.isArray(files) ? files.filter(f => Object.hasOwn(getRoutes(), f)) : [];
+            const files = JSON.parse(read(key + 'ByDocument') ?? read(key) ?? '[]');
+            return Array.isArray(files) ? files.filter(file => typeof file === 'string') : [];
         } catch { return []; }
     }
-    function card(root, file, onClick, date, expanded = false) {
-        const info = routeVariant(file, getRoutes()[file], date);
+    function saved(key) {
+        return [...new Set(references(key).map(resolveRouteKey).filter(Boolean))];
+    }
+    function save(key, files) {
+        write(key + 'ByDocument', JSON.stringify([...new Set(files)]));
+    }
+    function replaceReference(previous, current, previousName) {
+        for (const key of ['stars', 'recent']) {
+            const files = references(key);
+            if (files.includes(previous) || files.includes(previousName)) {
+                save(key, files.map(file => file === previous || file === previousName ? current : file));
+            }
+        }
+        if (activeFile === previous) activeFile = current;
+    }
+    function card(root, file, onClick, date, expanded = false, distinction = '') {
+        const name = getRouteName(file);
+        const info = routeVariant(name, getRoutes()[file], date);
         const b = add(root, 'button', '', 'route-card');
         b.type = 'button';
         const title = add(b, 'strong', expanded ? info.label : info.title);
         if (info.today) add(title, 'span', date ? 'Wybrany dzień' : 'Dzisiaj', 'day-match');
-        if (expanded || info.label !== info.title) add(b, 'small', expanded ? file : info.label);
-        b.title = file;
+        if (expanded || info.label !== info.title) add(b, 'small', expanded ? name : info.label);
+        if (distinction) add(b, 'small', distinction);
+        b.title = distinction ? name + ' · ' + distinction : name;
         b.onclick = onClick;
         return b;
     }
@@ -42,19 +59,31 @@ export function createDashboard({ getRoutes, read, write, open, search, today, h
             add(items, 'p', 'Brak tras do wyświetlenia na mapie. Zsynchronizuj pliki z Dysku Google.');
             add(items, 'button', 'Synchronizuj').onclick = () => { picker.close(); sync(); };
         }
+        const groups = new Map();
         for (const file of files) {
+            const name = getRouteName(file);
+            if (!groups.has(name)) groups.set(name, []);
+            groups.get(name).push(file);
+        }
+        for (const file of files) {
+            const duplicates = groups.get(getRouteName(file));
+            const folder = getRouteFolder(file);
+            const ambiguousFolder = duplicates.filter(key => getRouteFolder(key) === folder).length > 1;
+            const distinction = duplicates.length > 1
+                ? [folder, (!folder || ambiguousFolder) && `Wariant ${duplicates.indexOf(file) + 1}`].filter(Boolean).join(' · ')
+                : '';
             card(items, file, () => {
                 picker.close();
                 open(file, { map, contextIsoDate, scrollToTop: true });
-            }, date, !map);
+            }, date, !map, distinction);
         }
         picker.showModal();
     }
     function remember(file) {
         activeFile = file;
-        byId('route-title').textContent = routeVariant(file, getRoutes()[file]).title;
+        byId('route-title').textContent = routeVariant(getRouteName(file), getRoutes()[file]).title;
         star.setAttribute('aria-pressed', String(saved('stars').includes(file)));
-        write('recent', JSON.stringify([file, ...saved('recent').filter(f => f !== file)].slice(0, 5)));
+        save('recent', [file, ...references('recent').filter(f => resolveRouteKey(f) !== file)].slice(0, 5));
     }
     function refresh() {
         const version = ++generation;
@@ -98,15 +127,17 @@ export function createDashboard({ getRoutes, read, write, open, search, today, h
     byId('nav-map-button').onclick = () => {
         const routes = getRoutes();
         const files = Object.keys(routes).filter(f => routes[f]?.headerMap?.ADRES != null && routes[f].rows.length);
-        files.sort((a,b) => a.localeCompare(b, 'pl', { numeric:true }));
+        files.sort((a, b) => getRouteName(a).localeCompare(getRouteName(b), 'pl', { numeric:true }) || a.localeCompare(b));
         choose(files, { map:true, title:'Mapa trasy' });
     };
     star.onclick = () => {
-        const next = new Set(saved('stars'));
-        if (next.has(activeFile)) next.delete(activeFile);
-        else next.add(activeFile);
-        write('stars', JSON.stringify([...next]));
-        star.setAttribute('aria-pressed', String(next.has(activeFile)));
+        if (!activeFile || !Object.hasOwn(getRoutes(), activeFile)) return;
+        const previous = references('stars');
+        const hadStar = saved('stars').includes(activeFile);
+        const next = previous.filter(key => resolveRouteKey(key) !== activeFile);
+        if (!hadStar) next.push(activeFile);
+        save('stars', next);
+        star.setAttribute('aria-pressed', String(!hadStar));
     };
     input.addEventListener('input', () => {
         if (input.value.trim()) home.replaceChildren();
@@ -121,7 +152,7 @@ export function createDashboard({ getRoutes, read, write, open, search, today, h
             tile.type = 'button';
             if (group.length === 1) {
                 tile.dataset.fileName = fileName;
-                tile.title = fileName;
+                tile.title = getRouteName(fileName);
             } else {
                 const count = group.length;
                 add(tile, 'small', String(count), 'variant-count');
@@ -131,5 +162,5 @@ export function createDashboard({ getRoutes, read, write, open, search, today, h
             }
         }
     }
-    return { refresh, remember, choose, tiles };
+    return { refresh, remember, replaceReference, choose, tiles };
 }

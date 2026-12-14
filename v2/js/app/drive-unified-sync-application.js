@@ -1,3 +1,5 @@
+import { driveDocumentKey } from '../storage/docs-db.js?v=6';
+
 export function createDriveUnifiedSyncApplication(cfg) {
     if (!cfg || typeof cfg.getApi !== 'function') throw new Error('drive-unified-sync-application: brak getApi');
 
@@ -208,23 +210,16 @@ export function createDriveUnifiedSyncApplication(cfg) {
     async function computeChanges({ routes, scheduleFiles, scheduleAll, driverContacts, driverRegistrations }) {
         const records = await cfg.listDbFiles();
         if (!Array.isArray(records)) throw new Error('Nie można odczytać lokalnej listy dokumentów');
-        const byName = new Map(records.map(record => [record.name, record]));
-        const localById = new Map();
-        for (const record of records) {
-            if (!record.driveFileId) continue;
-            const matches = localById.get(record.driveFileId) || [];
-            matches.push(record);
-            localById.set(record.driveFileId, matches);
-        }
-
+        const localById = new Map(records.filter(record => record.driveFileId)
+            .map(record => [record.driveFileId, record]));
+        const legacyByName = new Map(records.filter(record => !record.driveFileId)
+            .map(record => [record.name, record]));
         const readFiles = [...routes, ...scheduleAll, driverContacts, driverRegistrations].filter(Boolean);
-        const driveNames = new Set(readFiles.map(file => file.name));
         const driveIds = new Set(readFiles.map(file => file.id));
         const idsByName = new Map();
         for (const { id, name } of readFiles) {
-            const ids = idsByName.get(name) || new Set();
-            ids.add(id);
-            idsByName.set(name, ids);
+            if (!idsByName.has(name)) idsByName.set(name, new Set());
+            idsByName.get(name).add(id);
         }
 
         const incoming = [
@@ -247,13 +242,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
             const { id, name, qeKind } = file;
             if (seen.has(id)) continue;
             seen.add(id);
-            const sameName = byName.get(name);
-            const idMatches = localById.get(id) || [];
-            const previous = idMatches[0] || sameName;
-            if (idsByName.get(name)?.size > 1 || targetsById.get(id)?.size > 1 ||
-                idMatches.length > 1 || (sameName && previous !== sameName) ||
-                (previous?.driveFileId && previous.driveFileId !== id) ||
-                (previous?.sourceKind && previous.sourceKind !== qeKind)) {
+            const existing = localById.get(id);
+            const legacy = legacyByName.get(name);
+            const legacyKind = legacy?.sourceKind || (cfg.isScheduleFileName?.(name) ? 'schedule' : 'route');
+            const adoptedLegacy = !existing && legacy && idsByName.get(name)?.size === 1 && legacyKind === qeKind
+                ? legacy : null;
+            const previous = existing || adoptedLegacy;
+            if (targetsById.get(id)?.size > 1 || (existing?.sourceKind && existing.sourceKind !== qeKind)) {
                 conflicts.add(name);
                 continue;
             }
@@ -277,7 +272,9 @@ export function createDriveUnifiedSyncApplication(cfg) {
 
             changed.push({
                 ...file,
-                previousName: renamed ? previous.name : '',
+                key: driveDocumentKey(id),
+                previous,
+                adoptedLegacy,
                 previousDriveModifiedAt: prev,
                 isNewInDb: !previous,
                 changeReason: reason
@@ -285,12 +282,14 @@ export function createDriveUnifiedSyncApplication(cfg) {
         }
 
         for (const record of records) {
-            if (!record.name || driveNames.has(record.name) || driveIds.has(record.driveFileId)) continue;
+            if (!record.driveFileId || driveIds.has(record.driveFileId)) continue;
             // Do not infer identity or absence for a legacy record or a singleton.
             if (record.sourceKind !== 'route' && record.sourceKind !== 'schedule') continue;
 
             changed.push({
                 name: record.name,
+                key: record.key || driveDocumentKey(record.driveFileId),
+                previous: record,
                 id: '',
                 qeKind: record.sourceKind,
                 qeAction: 'delete_local',
@@ -298,11 +297,6 @@ export function createDriveUnifiedSyncApplication(cfg) {
                 isNewInDb: false,
                 changeReason: 'Plik usunięty z Google Drive',
                 previousDriveModifiedAt: Number(record.driveModifiedAt) || null,
-                expectedLocal: {
-                    driveFileId: record.driveFileId || '',
-                    updatedAt: Number(record.updatedAt || 0),
-                    driveModifiedAt: Number(record.driveModifiedAt || 0)
-                },
                 driveModifiedAt: null
             });
         }
@@ -362,14 +356,14 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     if (!name) continue;
                     const progressItem = safeCall(() => cfg.createWelcomeItem(name), null);
                     if (progressItem) {
-                        progressItems.set(name, progressItem);
+                        progressItems.set(file.key, progressItem);
                         safeCall(() => cfg.appendWelcomeItem(progressItem), undefined);
                     }
                 }
                 if (list.length > 0) {
-                    const first = list.find(f => String(f?.name || '').trim() && progressItems.has(String(f.name).trim()));
+                    const first = list.find(f => progressItems.has(f.key));
                     if (first) {
-                        const item = progressItems.get(String(first.name).trim());
+                        const item = progressItems.get(first.key);
                         safeCall(() => cfg.scrollWelcomeItemIntoView(item), undefined);
                     }
                 }
@@ -390,18 +384,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     return;
                 }
 
-                const progressItem = progressItems.get(name) || null;
+                const progressItem = progressItems.get(file.key) || null;
                 const displayName = cfg.formatFileName ? cfg.formatFileName(name) : name;
 
-                let prevUpdatedAt = null;
-                let existedBefore = null;
-                try {
-                    const prevRecord = await cfg.getDbFileRecord(file.previousName || name);
-                    existedBefore = !!prevRecord;
-                    prevUpdatedAt = Number.isFinite(Number(prevRecord?.updatedAt)) && Number(prevRecord.updatedAt) > 0 ? Number(prevRecord.updatedAt) : null;
-                } catch {
-                    existedBefore = null;
-                }
+                const prevUpdatedAt = Number(file.previous?.updatedAt) || null;
 
                 try {
                     signal.throwIfAborted();
@@ -413,18 +399,18 @@ export function createDriveUnifiedSyncApplication(cfg) {
                             throw new Error('Brak deleteDbFiles w konfiguracji synchronizacji');
                         }
 
-                        await cfg.deleteDbFiles([name], { expected: file.expectedLocal });
+                        await cfg.deleteDbFiles([file.key], { expected: file.previous });
                         profile?.signal.throwIfAborted();
-                        cfg.removeFileData(name);
+                        cfg.removeFileData(file.key);
 
                         if (String(file?.qeKind || '') === 'driver_contacts') {
-                            cfg.invalidateDriverContactsFile(name);
+                            cfg.invalidateDriverContactsFile(file.key);
                         } else if (String(file?.qeKind || '') === 'driver_registrations') {
-                            cfg.invalidateDriverRegistrationsFile?.(name);
+                            cfg.invalidateDriverRegistrationsFile?.(file.key);
                         } else if (String(file?.qeKind || '') === 'schedule' || cfg.isScheduleFileName(name)) {
-                            cfg.invalidateScheduleFile(name);
+                            cfg.invalidateScheduleFile(file.key);
                         } else {
-                            try { cfg.loadedFiles?.delete?.(name); } catch { }
+                            try { cfg.loadedFiles?.delete?.(file.key); } catch { }
                         }
 
                         summary.files.push(name);
@@ -444,12 +430,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         const kind = file.qeKind || (cfg.isScheduleFileName(name) ? 'schedule' : 'route');
                         const blob = new Blob([buffer], { type: String(file.mimeType || '') });
                         signal.throwIfAborted();
-                        const publish = await cfg.prepareFile(name, blob, kind);
+                        const publish = await cfg.prepareFile(file, blob, kind);
                         signal.throwIfAborted();
                         await cfg.putDbBlob(name, blob, {
                             driveModifiedAt: file?.driveModifiedAt ?? null,
                             driveFileId: id,
-                            previousName: file.previousName,
+                            adoptedLegacy: file.adoptedLegacy,
+                            expected: file.previous ?? null,
                             sourceKind: kind,
                             topLevelFolderName: file?.topLevelFolderName ?? ''
                         });
@@ -457,12 +444,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         profile?.signal.throwIfAborted();
                         cfg.onSourceAccess?.(kind, true);
                         try {
-                            if (file.previousName) {
-                                cfg.removeFileData(file.previousName);
-                                if (kind === 'schedule') cfg.invalidateScheduleFile(file.previousName);
-                                cfg.loadedFiles?.delete(file.previousName);
+                            if (file.adoptedLegacy) {
+                                cfg.removeFileData(file.adoptedLegacy.key);
+                                if (kind === 'schedule') cfg.invalidateScheduleFile(file.adoptedLegacy.key);
+                                cfg.onDocumentAdopted?.(file.adoptedLegacy, file.key);
                             }
-                            cfg.removeFileData(name);
+                            cfg.removeFileData(file.key);
                             publish();
                         } catch (error) {
                             indexNeedsRebuild = true;
@@ -472,9 +459,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         summary.files.push(name);
                         const nextUpdatedAt = Number.isFinite(Number(file?.driveModifiedAt)) && Number(file.driveModifiedAt) > 0 ? Number(file.driveModifiedAt) : Date.now();
                         const entry = { name, prevUpdatedAt, nextUpdatedAt };
-                        const isNewInDb = file?.isNewInDb === true || (existedBefore === false);
-                        if (isNewInDb) summary.newFiles.push(entry);
-                        else if (existedBefore === true) summary.updatedFiles.push(entry);
+                        if (file.isNewInDb) summary.newFiles.push(entry);
+                        else summary.updatedFiles.push(entry);
                         if (progressItem) {
                             const defer = Boolean(cfg.shouldDeferWelcomeUpdates?.());
                             safeCall(() => cfg.updateWelcomeItem(progressItem, 100, 'Gotowe', { defer }), undefined);
@@ -501,14 +487,6 @@ export function createDriveUnifiedSyncApplication(cfg) {
             if (locks && profile) {
                 await locks.request(profile.name + ':drive-sync', { ifAvailable: true }, async lock => {
                     if (!lock) throw new Error('Synchronizacja tego profilu trwa w innej karcie');
-                    const now = await cfg.listDbFiles();
-                    const namesById = new Map(now.filter(file => file.driveFileId).map(file => [file.driveFileId, file.name]));
-                    for (const file of list) {
-                        const name = namesById.get(file.id);
-                        if (name && name !== file.name && name !== file.previousName) {
-                            throw new Error('Lista dokumentów zmieniła się w innej karcie. Uruchom synchronizację ponownie.');
-                        }
-                    }
                     return importFiles();
                 });
             } else {

@@ -43,7 +43,7 @@ test('failed singleton metadata and unclassified legacy records do not produce l
             { name: 'Kontakty testowe.xlsx', sourceKind: 'driver_contacts' },
             { name: 'Rejestracje testowe.xlsx', sourceKind: 'driver_registrations' },
             { name: 'Niesklasyfikowany dokument.xlsx', sourceKind: '' },
-            { name: 'Potwierdzony brak trasy.xlsx', sourceKind: 'route' }
+            { name: 'Potwierdzony brak trasy.xlsx', sourceKind: 'route', driveFileId: 'missing-route' }
         ],
         runWithConcurrency: async (items, _limit, work) => Promise.all(items.map(work)),
         showModal() {},
@@ -88,31 +88,34 @@ test('an optional metadata failure does not mark a session up to date', async ()
     assert.match(message, /Nie odczytano wszystkich źródeł/);
 });
 
-test('two Drive IDs sharing a file name cannot result in an overwrite or deletion', async () => {
-    let successes = 0;
-    let message;
+test('a same-name Drive document is imported independently of a missing Drive ID', async () => {
+    let changes;
+    const name = 'Trasa testowa.xlsx';
     const sync = createDriveUnifiedSyncApplication({
         getApi: () => ({
             getAccessToken: async () => 'test-token',
             crawlFolder: async () => [
-                { id: 'one', name: 'Trasa testowa.xlsx' },
-                { id: 'two', name: 'Trasa testowa.xlsx' }
+                { id: 'one', name, driveModifiedAt: 1 },
+                { id: 'two', name, driveModifiedAt: 1 }
             ],
             listFolderFilesShallow: async () => []
         }),
         getFolderIdRoutes: () => 'test-routes',
         getFolderIdSchedule: () => 'test-schedules',
         listDbFiles: async () => [
-            { name: 'Trasa testowa.xlsx', driveFileId: 'one', sourceKind: 'route' }
+            { key: 'drive:one', name, driveFileId: 'one', sourceKind: 'route', driveModifiedAt: 1 },
+            { key: 'drive:missing', name, driveFileId: 'missing', sourceKind: 'route', driveModifiedAt: 1 }
         ],
-        showModal(_title, content) { message = content; },
+        showModal() {},
         setLoadingStatusText() {},
         buildConnectingModalHtml: () => '',
-        onSyncSuccess() { successes++; }
+        buildChangesModalHtml(files) { changes = files; }
     });
     await sync.start();
-    assert.equal(successes, 0);
-    assert.match(message, /konfliktem nazwy/);
+    assert.deepEqual(changes?.map(file => [file.key, file.qeAction, file.isNewInDb]), [
+        ['drive:missing', 'delete_local', false],
+        ['drive:two', undefined, true]
+    ]);
 });
 
 test('Drive respects Retry-After when the delay exceeds the retry window', async t => {

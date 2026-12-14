@@ -102,8 +102,13 @@ async function mockDrive(page) {
             }}}};`
         });
     });
-    const currentMetadata = id => state.corruptRoute && id === 'test-route'
-        ? { ...metadata(id), modifiedTime: '2026-12-14T09:00:00Z' } : metadata(id);
+    const currentMetadata = id => {
+        if (id === 'test-route-copy') return { ...metadata('test-route'), id };
+        if (id === 'test-route' && (state.corruptRoute || state.renamedRoute)) {
+            return { ...metadata(id), name: state.renamedRoute || routeFile, modifiedTime: '2026-12-14T09:00:00Z' };
+        }
+        return metadata(id);
+    };
     await page.route('https://www.googleapis.com/drive/v3/**', async route => {
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('/about')) {
@@ -114,12 +119,19 @@ async function mockDrive(page) {
             if (state.failListing && parent === 'test-routes') {
                 return route.fulfill({ headers, status: 503, json: { error: { message: 'Test Drive niedostępny' } } });
             }
-            const ids = { 'test-routes': ['test-route'], 'test-schedules': ['test-schedule'] }[parent] || [];
+            const routes = [!state.removeOriginal && 'test-route', state.duplicateRoute && 'test-route-copy'].filter(Boolean);
+            const ids = { 'test-routes': routes, 'test-schedules': ['test-schedule'] }[parent] || [];
             return route.fulfill({ headers, json: { files: ids.map(currentMetadata) } });
         }
         const id = url.pathname.split('/').at(-1);
         if (state.denyRegistrations && id === 'test-registrations') {
             return route.fulfill({ headers, status: 403, json: { error: { message: 'Test access denied' } } });
+        }
+        if (id === 'test-route-copy') {
+            if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
+            const xlsx = require('xlsx');
+            const workbook = xlsx.read('GODZ,ADRES,NAZWA PLACÓWKI\n09:00,ul. Fikcyjna 9,Placówka Testowa Alfa', { type: 'string' });
+            return route.fulfill({ headers, contentType: workbookType, body: xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' }) });
         }
         if (!documents.has(id)) return route.fulfill({ headers, status: 404 });
         if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
@@ -203,7 +215,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
 
     const storedRegistration = await page.evaluate(async () => {
         const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=6', location.href).href);
-        return (await docsGetBlob('Rejestracje.xlsx'))?.size;
+        return (await docsGetBlob('drive:test-registrations'))?.size;
     });
     expect(storedRegistration).toBeGreaterThan(0);
 
@@ -215,9 +227,63 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await expect(page.getByRole('button', { name: /Alicja Testowa — pokaż/ })).toHaveCount(0);
     const copiedRegistration = await page.evaluate(async () => {
         const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=6', location.href).href);
-        return (await docsGetBlob('Rejestracje.xlsx'))?.size ?? 0;
+        return (await docsGetBlob('drive:test-registrations'))?.size ?? 0;
     });
     expect(copiedRegistration).toBe(0);
+});
+
+test('v2 keeps same-name routes separate after reload, rename and deletion by Drive ID', async ({ page }) => {
+    test.setTimeout(90_000);
+    const drive = await mockDrive(page);
+    drive.duplicateRoute = true;
+    await page.goto('v2/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    const modal = page.locator('#modal-overlay');
+    const approve = () => modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    const results = page.locator('.result-group .group-link');
+    const findBothRoutes = async () => {
+        await expect(input).toBeEnabled();
+        await input.fill('Placówka Testowa Alfa');
+        await expect(results).toHaveCount(2);
+    };
+
+    await sync.click();
+    await expect(modal.getByText(routeFile.replace(/\.xlsx$/, ''), { exact: true })).toHaveCount(2);
+    await approve();
+    await findBothRoutes();
+    await page.reload();
+    await enterApp(page);
+    await findBothRoutes();
+
+    const matchingRows = page.locator('.result-group .result-row');
+    const references = await matchingRows.evaluateAll(rows => [...new Set(rows.map(row => row.dataset.fileName))]);
+    expect(references.sort()).toEqual(['drive:test-route', 'drive:test-route-copy']);
+    await page.getByRole('button', { name: 'Trasy', exact: true }).click();
+    await page.getByRole('button', { name: 'Trasa 1 · liczba wariantów 2', exact: true }).click();
+    await expect(page.locator('#route-picker').getByText('Wariant 1', { exact: true })).toBeVisible();
+    await expect(page.locator('#route-picker').getByText('Wariant 2', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    drive.renamedRoute = 'Trasa 8 środa.xlsx';
+    await sync.click();
+    await approve();
+    await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
+    await findBothRoutes();
+    await expect(results.filter({ hasText: 'Trasa 8' })).toHaveCount(1);
+    await expect(results.filter({ hasText: 'Trasa 1' })).toHaveCount(1);
+    await results.filter({ hasText: 'Trasa 8' }).click();
+    await expect(page).toHaveURL(/#preview\/drive%3Atest-route$/i);
+
+    drive.removeOriginal = true;
+    await sync.click();
+    await modal.getByRole('button', { name: 'Zastosuj zmiany' }).click();
+    await modal.getByRole('button', { name: /Usuń lokalnie/ }).click();
+    await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
+    await input.fill('Placówka Testowa Alfa');
+    await expect(results).toHaveCount(1);
+    await expect(results).toContainText('Trasa 1');
 });
 
 test('v2: cancelling authorization prevents a late Drive session', async ({ page }) => {

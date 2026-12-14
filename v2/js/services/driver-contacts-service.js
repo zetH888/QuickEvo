@@ -285,9 +285,9 @@ export function createDriverContactsService(cfg = {}) {
         return { name: safeFileName, contacts };
     }
 
-    function publishDriverContacts({ name, contacts }) {
+    function publishDriverContacts({ name, contacts }, key = name) {
         for (const contact of contacts) upsertContact(contact);
-        loadedDriverContactFiles.add(name);
+        loadedDriverContactFiles.add(key);
     }
 
     /**
@@ -296,15 +296,15 @@ export function createDriverContactsService(cfg = {}) {
      * @param {string} fileName
      * @returns {Promise<void>}
      */
-    async function processDriverContactsFile(fileName) {
+    async function processDriverContactsFile(fileName, key = fileName) {
         const safeFileName = String(fileName ?? '').trim();
         if (!safeFileName) return;
         if (typeof cfg.getBlob !== 'function') throw new Error('Brak getBlob w driver-contacts-service.');
 
-        const blob = await cfg.getBlob(safeFileName);
+        const blob = await cfg.getBlob(key);
         if (!blob) throw new Error('Nie można odczytać pliku kontaktów z bazy.');
 
-        publishDriverContacts(prepareDriverContactsWorkbook(await cfg.readWorkbook(blob, safeFileName), safeFileName));
+        publishDriverContacts(prepareDriverContactsWorkbook(await cfg.readWorkbook(blob, safeFileName), safeFileName), key);
     }
 
     /**
@@ -325,9 +325,10 @@ export function createDriverContactsService(cfg = {}) {
         for (const file of files) {
             const fileName = String(file?.name ?? '').trim();
             if (!fileName) continue;
-            if (!fullReload && loadedDriverContactFiles.has(fileName)) continue;
+            const key = file.key ?? fileName;
+            if (!fullReload && loadedDriverContactFiles.has(key)) continue;
             try {
-                await processDriverContactsFile(fileName);
+                await processDriverContactsFile(fileName, key);
             } catch (err) {
                 try {
                     cfg.logAction?.('driver_contacts', {

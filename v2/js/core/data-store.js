@@ -73,7 +73,7 @@ export function createDataStore(cfg = {}) {
     const loadedFiles = new Set();
 
     /** @type {Record<string, any>} */
-    const fullFileData = {};
+    const fullFileData = Object.create(null);
 
     /** @type {Map<string, string>} */
     const routeFileIndexByCode = new Map();
@@ -376,7 +376,7 @@ export function buildRouteFileIndex(routeRecords) {
 
         const routeCode = normalizeRouteCodeForLookup(extractRouteCodeFromFileName(fileName));
         if (!routeCode) continue;
-        if (!map.has(routeCode)) map.set(routeCode, fileName);
+        if (!map.has(routeCode)) map.set(routeCode, record.key || fileName);
     }
 
     return map;

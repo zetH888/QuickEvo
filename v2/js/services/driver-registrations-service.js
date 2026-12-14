@@ -481,7 +481,7 @@ export function createDriverRegistrationsService(cfg = {}) {
         return { name: safeFileName, sheets };
     }
 
-    function publishDriverRegistrations({ name, sheets }) {
+    function publishDriverRegistrations({ name, sheets }, key = name) {
         for (const { sheetMeta, registrations } of sheets) {
             const meta = { ...sheetMeta, sheetIndex: registrationSheetTimeline.length };
             registrationSheetTimeline.push(meta);
@@ -489,7 +489,7 @@ export function createDriverRegistrationsService(cfg = {}) {
                 upsertRegistrations({ ...entry, sheetMeta: meta });
             }
         }
-        loadedDriverRegistrationFiles.add(name);
+        loadedDriverRegistrationFiles.add(key);
     }
 
     /**
@@ -498,14 +498,14 @@ export function createDriverRegistrationsService(cfg = {}) {
      * @param {string} fileName
      * @returns {Promise<void>}
      */
-    async function processDriverRegistrationsFile(fileName) {
+    async function processDriverRegistrationsFile(fileName, key = fileName) {
         const safeFileName = String(fileName ?? '').trim();
         if (!safeFileName) return;
 
-        const source = typeof cfg.getBlob === 'function' ? await cfg.getBlob(safeFileName) : null;
+        const source = typeof cfg.getBlob === 'function' ? await cfg.getBlob(key) : null;
         if (!source) throw new Error(`Brak pliku rejestracji kierowców: ${safeFileName}`);
 
-        publishDriverRegistrations(prepareDriverRegistrationsWorkbook(await cfg.readWorkbook(source, safeFileName), safeFileName));
+        publishDriverRegistrations(prepareDriverRegistrationsWorkbook(await cfg.readWorkbook(source, safeFileName), safeFileName), key);
     }
 
     /**
@@ -520,18 +520,17 @@ export function createDriverRegistrationsService(cfg = {}) {
             const registrationsFiles = Array.isArray(allFiles)
                 ? allFiles
                     .filter((file) => String(file?.sourceKind ?? '').trim() === SOURCE_KIND)
-                    .map((file) => String(file?.name ?? '').trim())
-                    .filter(Boolean)
+                    .filter(file => file?.name)
                 : [];
 
             if (registrationsFiles.length === 0) return;
 
             if (fullReload) clearCache();
 
-            for (const fileName of registrationsFiles) {
-                if (!fullReload && loadedDriverRegistrationFiles.has(fileName)) continue;
+            for (const { name: fileName, key = fileName } of registrationsFiles) {
+                if (!fullReload && loadedDriverRegistrationFiles.has(key)) continue;
                 try {
-                    await processDriverRegistrationsFile(fileName);
+                    await processDriverRegistrationsFile(fileName, key);
                 } catch (err) {
                     try {
                         cfg.logAction?.('driver_registrations', {
