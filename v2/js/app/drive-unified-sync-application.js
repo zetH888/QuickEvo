@@ -1,4 +1,4 @@
-import { driveDocumentKey } from '../storage/docs-db.js?v=6';
+import { driveDocumentKey } from '../storage/docs-db.js?v=7';
 
 export function createDriveUnifiedSyncApplication(cfg) {
     if (!cfg || typeof cfg.getApi !== 'function') throw new Error('drive-unified-sync-application: brak getApi');
@@ -366,7 +366,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
          * - plików nadpisanych (istniały wcześniej),
          * - plików usuniętych lokalnie po wykryciu braku na Google Drive.
          */
-        const summary = { files: [], newFiles: [], updatedFiles: [], removedFiles: [], failedFiles: [], skippedFiles, records: 0, errors: 0, unavailableSources, conflicts, uncertain };
+        const summary = { files: [], newFiles: [], updatedFiles: [], removedFiles: [], rawRouteFiles: [], failedFiles: [], skippedFiles, records: 0, errors: 0, unavailableSources, conflicts, uncertain };
         const before = cfg.getAllDataLength();
         cfg.onSyncAttempt?.('IN_PROGRESS');
         cfg.showModal('Synchronizacja Google Drive', 'Importowanie zatwierdzonych plików…', [
@@ -455,7 +455,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         const kind = file.qeKind || (cfg.isScheduleFileName(name) ? 'schedule' : 'route');
                         const blob = new Blob([buffer], { type: String(file.mimeType || '') });
                         signal.throwIfAborted();
-                        const publish = await cfg.prepareFile(file, blob, kind, signal);
+                        const prepared = await cfg.prepareFile(file, blob, kind, signal);
+                        const publish = prepared.publish ?? prepared;
                         signal.throwIfAborted();
                         await cfg.putDbBlob(name, blob, {
                             driveModifiedAt: file?.driveModifiedAt ?? null,
@@ -463,6 +464,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
                             adoptedLegacy: file.adoptedLegacy,
                             expected: file.previous ?? null,
                             sourceKind: kind,
+                            rawRoute: prepared.rawRoute,
+                            routeBackup: prepared.routeBackup,
                             topLevelFolderName: file?.topLevelFolderName ?? ''
                         });
 
@@ -482,6 +485,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         }
 
                         summary.files.push(name);
+                        if (prepared.rawRoute) summary.rawRouteFiles.push({ name, reason: 'Zaimportowano w trybie tabeli źródłowej' });
                         const nextUpdatedAt = Number.isFinite(Number(file?.driveModifiedAt)) && Number(file.driveModifiedAt) > 0 ? Number(file.driveModifiedAt) : Date.now();
                         const entry = { name, prevUpdatedAt, nextUpdatedAt };
                         if (file.isNewInDb) summary.newFiles.push(entry);

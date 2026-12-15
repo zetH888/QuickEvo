@@ -17,7 +17,7 @@ function action(parent, label, fn) {
 }
 
 // A single instance owns the table, timeline and Leaflet map for one source file.
-export function attachViews(view, body, model, selected) {
+export function attachViews(view, body, model, selected, { trackHistory = true } = {}) {
     const root = view.querySelector('#preview-container');
     const table = body.closest('.table-container');
     if (!root || !table) return;
@@ -57,7 +57,7 @@ export function attachViews(view, body, model, selected) {
         entries.get(row)?.setAttribute('aria-current','true');
         rows.get(row)?.classList.add('highlighted-row');
         selectionChanged = true;
-        if (history.state?.view === 'preview') history.replaceState({ ...history.state, rowIndex:row }, '');
+        if (trackHistory && history.state?.view === 'preview') history.replaceState({ ...history.state, rowIndex:row }, '');
     }
     // Preserve each source row as the shared scroll and selection anchor.
     let stopCount = 0;
@@ -171,12 +171,12 @@ export function attachViews(view, body, model, selected) {
     }
     function exitFull() {
         if (current?.closeSheet()) return;
-        if (history.state?.fullMap) history.back();
+        if (trackHistory && history.state?.fullMap) history.back();
         else switchMode(previous);
     }
     full.oncancel = e => { e.preventDefault(); exitFull(); };
     window.addEventListener('qe:preview-history', e => {
-        if (e.detail.fileName !== fileName || view.classList.contains('view-hidden')) return;
+        if (!trackHistory || e.detail.fileName !== fileName || view.classList.contains('view-hidden')) return;
         if (mode === 'map' && !e.detail.fullMap) {
             e.preventDefault();
             history.replaceState({ ...e.detail, rowIndex:selected }, '');
@@ -224,7 +224,7 @@ export function attachViews(view, body, model, selected) {
             previous = from || 'table';
             full.append(panel);
             full.showModal();
-            if (!history.state?.fullMap && history.state?.view === 'preview') {
+            if (trackHistory && !history.state?.fullMap && history.state?.view === 'preview') {
                 history.pushState({ ...history.state, fullMap:true, rowIndex:selected }, '');
             }
         }

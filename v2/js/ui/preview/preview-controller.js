@@ -1,4 +1,4 @@
-import { attachViews } from './route-views.js?v=map-laps';
+import { attachViews } from './route-views.js?v=source-table';
 import { normalizeText } from '../../core/utils.js';
 
 export function createPreviewController(cfg) {
@@ -165,8 +165,89 @@ export function createPreviewController(cfg) {
     }
 
     let disposeMap;
+    let sourceControls;
+
+    function clearSourceControls() {
+        sourceControls?.remove();
+        sourceControls = null;
+    }
+
+    function showSourceTable(model, targetRow) {
+        const controls = document.createElement('section');
+        controls.className = 'qe-map-tabs';
+        sourceControls = controls;
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', 'Zakładka arkusza');
+        select.style.display = 'inline-block';
+        for (const [index, sheet] of model.sourceSheets.entries()) {
+            select.add(new Option(sheet.name, String(index)));
+        }
+        const target = model.rows.find(row => row.originalRowIndex === targetRow);
+        select.value = String(target?.sheetIndex ?? model.rows[0].sheetIndex);
+        const previous = document.createElement('button');
+        const next = document.createElement('button');
+        previous.type = next.type = 'button';
+        previous.textContent = 'Poprzednie wiersze';
+        next.textContent = 'Następne wiersze';
+        const status = document.createElement('span');
+        status.setAttribute('role', 'status');
+        controls.append(select, previous, next, status);
+        tableBody.closest('.table-container').before(controls);
+        const pageSize = 100;
+        let offset = target ? Math.floor(model.sourceSheets[target.sheetIndex].rows.indexOf(target) / pageSize) * pageSize : 0;
+        function render(highlight = null) {
+            const sheet = model.sourceSheets[Number(select.value)];
+            const end = Math.min(offset + pageSize, sheet.rows.length);
+            previous.disabled = offset === 0;
+            next.disabled = end >= sheet.rows.length;
+            status.textContent = sheet.rows.length ? `${offset + 1}–${end} z ${sheet.rows.length}` : 'Pusta zakładka';
+            const headers = ['Wiersz', ...sheet.headers];
+            const rows = sheet.rows.slice(offset, end).map(row => ({
+                ...row, cells: [row.sourceRowIndex + 1, ...row.cells]
+            }));
+            clearElement(tableHeader);
+            clearElement(tableBody);
+            renderHeader(headers);
+            return renderBody({ headers, rows }, highlight);
+        }
+        select.onchange = () => { offset = 0; render(); };
+        previous.onclick = () => { offset -= pageSize; render(); };
+        next.onclick = () => { offset += pageSize; render(); };
+
+        if (model.mapBackup) {
+            const { model: previousModel, date } = model.mapBackup;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Mapa poprzedniej wersji · ' + new Date(date).toLocaleDateString('pl-PL');
+            button.onclick = () => {
+                const back = document.createElement('button');
+                back.type = 'button';
+                back.textContent = 'Wróć do tabeli źródłowej';
+                back.onclick = () => {
+                    disposeMap?.();
+                    disposeMap = null;
+                    controls.replaceChildren(select, previous, next, status, button);
+                    updateMeta(['Tabela źródłowa']);
+                    render();
+                };
+                controls.replaceChildren(back);
+                updateMeta([button.textContent]);
+                clearElement(tableHeader);
+                clearElement(tableBody);
+                renderHeader(previousModel.headers);
+                renderBody(previousModel, null);
+                disposeMap = attachViews(filePreviewView, tableBody, previousModel, null, { trackHistory: false });
+                filePreviewView.querySelector('.qe-map-tabs button[value="map"]')?.click();
+            };
+            controls.append(button);
+        }
+        return render(targetRow);
+    }
+
     function showSearch() {
         disposeMap?.();
+        disposeMap = null;
+        clearSourceControls();
         if (filePreviewView) filePreviewView.classList.add('view-hidden');
         if (searchView) searchView.classList.remove('view-hidden');
     }
@@ -182,12 +263,18 @@ export function createPreviewController(cfg) {
         if (filePreviewView) filePreviewView.classList.remove('view-hidden');
 
         renderFileName(fileName, { contextIsoDate });
+        disposeMap?.();
+        disposeMap = null;
+        clearSourceControls();
+        if (tableModel?.sourceSheets && tableBody?.closest('.table-container')) {
+            updateMeta(['Tabela źródłowa']);
+            return showSourceTable(tableModel, highlightRowIndex);
+        }
         updateMeta(tableModel?.metaLines);
 
         clearElement(tableHeader);
         clearElement(tableBody);
         renderHeader(tableModel?.headers);
-        disposeMap?.();
         const active = renderBody(tableModel, highlightRowIndex);
         if (tableModel?.headerMap && tableBody?.rows?.length && filePreviewView) {
             disposeMap = attachViews(filePreviewView, tableBody, tableModel, highlightRowIndex);

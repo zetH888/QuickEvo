@@ -140,3 +140,19 @@ test('two open connections cannot commit different replacements from the same pl
     assert.match(results.find(result => result.status === 'rejected').reason.message, /zmienił się/);
     assert.equal(await read(key), results[0].status === 'fulfilled' ? 'first' : 'second');
 });
+
+test('raw route replacements preserve the last structured map in the same record', async () => {
+    const { docsGetRouteSource } = await import('../v2/js/storage/docs-db.js');
+    const name = 'Trasa archiwalna.xlsx';
+    const opts = { driveFileId: 'test-map-backup', sourceKind: 'route' };
+    const blob = new Blob(['structured']);
+    const key = await docsPutBlob(name, blob, opts);
+    await docsPutBlob(name, new Blob(['raw 1']), { ...opts, rawRoute: true, routeBackup: { blob, name, date: 42 } });
+    await docsPutBlob(name, new Blob(['raw 2']), { ...opts, rawRoute: true });
+    const cached = await docsGetRouteSource(key);
+    assert.equal(await cached.blob.text(), 'raw 2');
+    assert.equal(await cached.routeBackup.blob.text(), 'structured');
+    assert.equal(cached.routeBackup.date, 42);
+    await docsPutBlob(name, new Blob(['structured again']), opts);
+    assert.equal((await docsGetRouteSource(key)).routeBackup, undefined);
+});
