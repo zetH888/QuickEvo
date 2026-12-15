@@ -323,9 +323,9 @@ export function createPeopleBindings(deps) {
         await deps.directory.loadScheduleFiles({ fullReload: false, showProgress: false });
         await deps.directory.loadDriverContactsFiles({ fullReload: false });
         await deps.directory.loadDriverRegistrationsFiles({ fullReload: false });
-        const routeRecords = await deps.routes.getRouteFileRecords();
         const scheduleFiles = await docsListFiles();
         if (signal.aborted) return;
+        const routeRecords = deps.routes.selectRouteRecords(scheduleFiles);
         deps.routes.refreshRouteMetaIndex(routeRecords);
         dataStore.rebuildRouteFileIndex(routeRecords);
         const todayIsoDate = buildTodayIsoDate();

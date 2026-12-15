@@ -137,7 +137,11 @@ export function createRoutesBindings(deps) {
      * @returns {Promise<Array<{ name: string, size: number, updatedAt: number, driveModifiedAt: (number|null), routeCategory?: string, topLevelFolderName?: string }>>}
      */
     async function getRouteFileRecords() {
-        const files = await docsListFiles();
+        return selectRouteRecords(await docsListFiles());
+    }
+
+    /** Filtruje ten sam zestaw metadanych, z którego widok pobiera miesiące grafiku. */
+    function selectRouteRecords(files) {
         const routeRecords = Array.isArray(files)
             ? files.filter(f => {
                 const name = String(f?.name ?? '').trim();
@@ -332,5 +336,5 @@ export function createRoutesBindings(deps) {
         session.dashboard.tiles(dom.routesWeekendGrid, weekend, 'Brak tras na soboty i święta.');
     }
 
-    return { resolveRouteKey, mapTopLevelRouteFolderToCategory, resolveStoredRouteCategory, refreshRouteMetaIndex, getRouteCategoriesForFile, getRouteFileRecords, buildRouteCatalogForSchedule, renderRoutesView };
+    return { resolveRouteKey, mapTopLevelRouteFolderToCategory, resolveStoredRouteCategory, refreshRouteMetaIndex, getRouteCategoriesForFile, getRouteFileRecords, selectRouteRecords, buildRouteCatalogForSchedule, renderRoutesView };
 }

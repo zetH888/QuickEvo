@@ -464,3 +464,20 @@ test('v2 imports a source table, finds a later worksheet and retains the previou
     await expect(page.getByRole('button', { name: 'Mapa poprzedniej wersji · 14.12.2026' })).toBeVisible();
     await expect(page.locator('#file-preview-view .qe-map-tabs button[value="timeline"]')).toHaveCount(0);
 });
+
+test('v2 opens the imported schedule directly without visiting People', async ({ page }) => {
+    test.setTimeout(75_000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const drive = await mockDrive(page);
+    await page.goto('v2/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect.poll(() => drive.downloads).toBe(documents.size);
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
+    await page.locator('#nav-schedule-button').click();
+    await expect(page.locator('#schedule-table-body')).toContainText('Bartosz');
+    await expect(page.locator('#schedule-table-body')).toContainText('Alicja');
+    expect(errors).toEqual([]);
+});

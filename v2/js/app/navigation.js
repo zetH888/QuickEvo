@@ -430,6 +430,10 @@ export function createNavigationBindings(deps) {
         showScheduleShell();
         if (dom.scheduleSubtitle) dom.scheduleSubtitle.textContent = 'Ładowanie grafiku...';
 
+        const signal = profileSignal();
+        const scheduleFiles = await docsListFiles();
+        if (signal.aborted || (transitionToken && transitionToken !== session.primaryNavTransitionToken)) return;
+        const routeRecords = deps.routes.selectRouteRecords(scheduleFiles);
         const list = Array.isArray(scheduleFiles) ? scheduleFiles : [];
         const monthEntriesMap = new Map();
         for (const f of list) {
@@ -462,7 +466,6 @@ export function createNavigationBindings(deps) {
             ? restoredYm
             : (uniqueMonthKeys.includes(requestedYm) ? requestedYm : defaultYm);
 
-        const routeRecords = await deps.routes.getRouteFileRecords();
         deps.routes.refreshRouteMetaIndex(routeRecords);
         dataStore.rebuildRouteFileIndex(routeRecords);
 
