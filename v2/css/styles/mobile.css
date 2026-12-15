@@ -308,3 +308,10 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
     .stop-copy { display:grid; grid-template-columns:1fr 1.25fr 1fr; gap:16px; align-items:center }
     .stop-card dl { margin-left:136px; grid-template-columns:170px minmax(0,1fr) }
 }
+
+.qe-map-tabs:has(.route-days) { flex-wrap:wrap }
+.qe-map-tabs .route-days { display:flex; flex:0 0 100%; gap:4px; min-width:0 }
+.qe-map-tabs .route-days button {
+    display:flex; align-items:center; justify-content:center; flex:1 1 0;
+    padding:4px 0; min-width:0; min-height:40px; font-size:.88rem;
+}

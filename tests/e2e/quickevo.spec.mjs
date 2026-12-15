@@ -481,3 +481,43 @@ test('v2 opens the imported schedule directly without visiting People', async ({
     await expect(page.locator('#schedule-table-body')).toContainText('Alicja');
     expect(errors).toEqual([]);
 });
+
+test('v2 opens the matched weekday and renumbers both views on a phone', async ({ page }) => {
+    test.setTimeout(75_000);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const drive = await mockDrive(page);
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    const headers = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA'];
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['PONIEDZIAŁEK', '', '', 'WTOREK'], [...headers, ...headers],
+        [1, '08:00', 'Punkt Alfa', 2, '07:00', 'Punkt Beta, Testowo,Polna 49'],
+        [3, '14:45', 'LAB DZIKA']
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers: { 'access-control-allow-origin': '*' },
+        contentType: workbookType, body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.goto('v2/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 20_000 });
+    await input.fill('Punkt Beta');
+    await page.locator('.result-row').first().click();
+    const tabs = page.locator('.qe-map-tabs');
+    const stops = page.locator('#preview-table .stop-card');
+    await expect(tabs.locator('.route-days [aria-pressed=true]')).toHaveText('Wt');
+    await expect(tabs.locator('button[value=table]')).toHaveText('Trasa · 1');
+    await expect(stops).toHaveCount(1);
+    await expect(stops.first().locator('.stop-clock small')).toHaveText('01');
+    await expect(stops.first().locator('.stop-copy strong')).toHaveText('Punkt Beta');
+    await expect(stops.first().locator('.stop-copy span')).toHaveText('Testowo, Polna 49');
+    await tabs.getByRole('button', { name: 'Poniedziałek' }).click();
+    await expect(stops).toHaveCount(2);
+    await expect(stops.last()).toContainText('14:45');
+    await tabs.locator('select').selectOption('timeline');
+    await tabs.getByRole('button', { name: 'Wtorek' }).click();
+    await expect(page.locator('.route-timeline li')).toHaveCount(1);
+    await expect(page.locator('.route-timeline time')).toHaveText('07:00');
+    await expect(page.locator('.route-timeline')).toBeVisible();
+});

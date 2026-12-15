@@ -1,4 +1,5 @@
-import { attachViews } from './route-views.js?v=source-table';
+import { routeDays } from '../../core/route-days.js';
+import { attachViews } from './route-views.js?v=days-1';
 import { normalizeText } from '../../core/utils.js';
 
 export function createPreviewController(cfg) {
@@ -262,7 +263,8 @@ export function createPreviewController(cfg) {
         if (searchView) searchView.classList.add('view-hidden');
         if (filePreviewView) filePreviewView.classList.remove('view-hidden');
 
-        renderFileName(fileName, { contextIsoDate });
+        const week = routeDays(tableModel, highlightRowIndex, coerceIsoDate(contextIsoDate));
+        if (!week) renderFileName(fileName, { contextIsoDate });
         disposeMap?.();
         disposeMap = null;
         clearSourceControls();
@@ -275,11 +277,26 @@ export function createPreviewController(cfg) {
         clearElement(tableHeader);
         clearElement(tableBody);
         renderHeader(tableModel?.headers);
-        const active = renderBody(tableModel, highlightRowIndex);
-        if (tableModel?.headerMap && tableBody?.rows?.length && filePreviewView) {
-            disposeMap = attachViews(filePreviewView, tableBody, tableModel, highlightRowIndex);
+        function renderDay(day, mode = 'table') {
+            const model = day ? { ...tableModel, rows: day.rows } : tableModel;
+            if (day) renderFileName(fileName, { contextIsoDate: day.iso });
+            const active = renderBody(model, highlightRowIndex);
+            if (model?.headerMap && tableBody?.rows?.length && filePreviewView) {
+                disposeMap = attachViews(filePreviewView, tableBody, model, active ? highlightRowIndex : null, {
+                    days: week?.days, day, mode,
+                    onDayChange(next, currentMode) {
+                        disposeMap?.();
+                        clearElement(tableBody);
+                        renderDay(next, currentMode);
+                        document.dispatchEvent(new CustomEvent('qe:preview-ready', { detail: { fileName } }));
+                        window.scrollTo({ top: 0, behavior: 'instant' });
+                        filePreviewView.querySelector('.route-days [aria-pressed="true"]')?.focus({ preventScroll: true });
+                    }
+                });
+            }
+            return active;
         }
-        return active;
+        return renderDay(week?.selected);
     }
 
     previewFileName?.addEventListener?.('click', handlePreviewFileNameClick);

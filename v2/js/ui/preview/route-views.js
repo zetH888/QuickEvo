@@ -1,3 +1,4 @@
+import { displayVisit } from '../../core/formatters/visit-address.js';
 import { visits } from '../../features/maps/route-model.js?v=8';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 
@@ -17,7 +18,7 @@ function action(parent, label, fn) {
 }
 
 // A single instance owns the table, timeline and Leaflet map for one source file.
-export function attachViews(view, body, model, selected, { trackHistory = true } = {}) {
+export function attachViews(view, body, model, selected, { trackHistory = true, days, day, onDayChange, mode: initialMode } = {}) {
     const root = view.querySelector('#preview-container');
     const table = body.closest('.table-container');
     if (!root || !table) return;
@@ -60,9 +61,9 @@ export function attachViews(view, body, model, selected, { trackHistory = true }
         if (trackHistory && history.state?.view === 'preview') history.replaceState({ ...history.state, rowIndex:row }, '');
     }
     // Preserve each source row as the shared scroll and selection anchor.
+    const points = visits(model, facility => getLabLabel(facility, labs)).map(displayVisit);
     let stopCount = 0;
     function showStops() {
-        const points = visits(model, facility => getLabLabel(facility, labs));
         if (!points.length) return;
         const byRow = new Map(points.map(v => [v.row, v]));
         table.classList.add('stop-list');
@@ -92,7 +93,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true }
             add(clock,'small',String(v.number).padStart(2,'0'));
             const copy = add(face,'span','','stop-copy');
             add(copy,'strong',v.lab || v.facility || 'Bez nazwy');
-            add(copy,'span',v.address || 'Brak adresu');
+            if (v.address) add(copy,'span',v.address);
             if (v.notes && (v.time || !/^na telefon$/i.test(v.notes))) add(copy,'small',v.notes);
             const fields = add(details,'dl');
             if (!v.time) {
@@ -118,7 +119,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true }
     }
     showStops();
     function makeTimeline() {
-        for (const v of visits(model, facility => getLabLabel(facility, labs))) {
+        for (const v of points) {
             const item = add(timeline, 'li');
             const details = add(item, 'details');
             const line = add(details, 'summary');
@@ -128,7 +129,8 @@ export function attachViews(view, body, model, selected, { trackHistory = true }
             add(line,'time',v.time || 'Tel.');
             const copy = add(line,'span');
             add(copy,'strong', v.lab || v.facility || 'Bez nazwy');
-            add(copy,'small',v.address || 'Brak adresu');
+            if (v.address) add(copy,'small',v.address);
+            if (v.notes) add(copy,'small',v.notes);
             const info = add(details,'dl');
             const src = model.rows.find(r => r.originalRowIndex === v.row);
             src.cells.forEach((value,i) => {
@@ -217,7 +219,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true }
         }
         mode = next;
         root.dataset.mapMode = mode;
-        for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(mode === b.value));
+        for (const b of tabs.querySelectorAll(':scope > button')) b.setAttribute('aria-pressed', String(mode === b.value));
         switcher.value = mode === 'split' ? 'split' : mode === 'timeline' ? 'timeline' : '';
         if (mode === 'timeline' && !timeline.children.length) makeTimeline();
         if (mode === 'map') {
@@ -260,6 +262,19 @@ export function attachViews(view, body, model, selected, { trackHistory = true }
     switcher.add(new Option('Oś czasu','timeline'));
     if (canMap) switcher.add(new Option('Podziel','split'));
     switcher.onchange = () => switchMode(switcher.value || 'table');
-    switchMode('table');
+    if (days?.length) {
+        const picker = add(tabs, 'div', '', 'route-days');
+        picker.setAttribute('role', 'group');
+        picker.setAttribute('aria-label', 'Dzień trasy');
+        for (const item of days) {
+            const button = action(picker, item.label, () => {
+                if (item !== day) onDayChange(item, mode);
+            });
+            button.title = item.name;
+            button.setAttribute('aria-label', item.name);
+            button.setAttribute('aria-pressed', String(item === day));
+        }
+    }
+    switchMode(initialMode === 'timeline' ? 'timeline' : 'table');
     return dispose;
 }

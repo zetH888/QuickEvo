@@ -1,3 +1,5 @@
+import { routeDays } from '../v2/js/core/route-days.js';
+import { displayVisit } from '../v2/js/core/formatters/visit-address.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { driveSources } from '../v2/js/config/drive.js';
@@ -47,4 +49,31 @@ test('schedule filtering distinguishes exact and partial codes and preserves dat
     assert.equal(state.viewModel.visibleDrivers, 2);
     assert.deepEqual(buildRouteDropdownSections(state, {})[0].items.map(t => t.code), ['1', '10']);
     assert.deepEqual(buildDriverDropdownItems({ ...state, driverFilter: ' ANNA ' }).map(t => t.driverId), ['lis-anna']);
+});
+
+
+test('route preview resolves search, schedule, today and missing days without mutating the index', () => {
+    const model = { headerMap: { DZIEN: 0 }, rows: ['Poniedziałek','Wtorek',' Wtorek ']
+        .map((day, originalRowIndex) => ({ cells: [day], originalRowIndex })) };
+    assert.equal(routeDays(model, null, '2026-12-15').selected.rows.length, 2);
+    assert.equal(routeDays(model, 0, '2026-12-15').selected.iso, '2026-12-14');
+    assert.equal(routeDays(model, 2, '2026-12-14').selected.rows[0].originalRowIndex, 1);
+    assert.equal(routeDays(model, null, null, new Date(2026, 11, 15)).selected.label, 'Wt');
+    assert.equal(routeDays(model, null, '2026-12-20').selected.label, 'Pn');
+    assert.equal(routeDays({ rows: model.rows, headerMap: {} }), null);
+    assert.equal(model.rows.length, 3);
+});
+
+
+test('preview separates inline street addresses without replacing explicit data or losing notes', () => {
+    const split = facility => displayVisit({ facility, address: '', notes: '' });
+    assert.equal(split('Punkt, Elbląska 14').address, 'Elbląska 14');
+    assert.equal(split('Punkt, Piaseczno,Puławska 49').address, 'Piaseczno, Puławska 49');
+    assert.equal(split('Punkt, ul.Posag 7 Panien 12').address, 'ul. Posag 7 Panien 12');
+    assert.equal(split('Punkt, ul.Polna 41 /U2').address, 'ul. Polna 41 /U2');
+    assert.equal(split('Punkt, Polna 14, recepcja').notes, 'recepcja');
+    assert.equal(split('LAB, piętro 3').address, '');
+    assert.equal(split('LAB, 3 PIĘTRO').address, '');
+    const visit = { facility: 'X, Polna 14', address: 'Inna 1' };
+    assert.equal(displayVisit(visit), visit);
 });
