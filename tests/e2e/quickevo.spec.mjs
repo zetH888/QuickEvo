@@ -528,3 +528,56 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await expect(page.locator('.route-timeline time')).toHaveText('07:00');
     await expect(page.locator('.route-timeline')).toBeVisible();
 });
+
+test('v2 renumbers filtered map visits without changing source row selection', async ({ page }) => {
+    await page.goto('v2/');
+    const result = await page.evaluate(async () => {
+        const { mount } = await import(new URL('js/features/maps/map-controller.js', location.href).href);
+        const host = document.createElement('div');
+        host.dataset.mapMode = 'map';
+        const panel = document.createElement('section');
+        const body = document.createElement('tbody');
+        host.append(panel);
+        document.body.append(host);
+        const rows = Array.from({ length: 10 }, (_, i) => {
+            body.insertRow();
+            return { originalRowIndex: 100 + i, cells: [i === 0 || i >= 8 ? '09:00' : '-', 'Adres ' + (i+1), 'Test'] };
+        });
+        const model = { rows, headerMap: { GODZ: 0, ADRES: 1, NAZWA_PLACOWKI: 2 } };
+        let selected;
+        const map = mount({ panel, body, model, onSelect: row => { selected = row; } }, async list => {
+            for (const v of list) v.point = [52, 21 + v.row / 1000];
+            return { lines: [], complete: true };
+        });
+        const labels = () => [...panel.querySelectorAll('.qe-map-list button span')].map(e => e.textContent);
+        const toggle = async () => {
+            panel.querySelector('.qe-map-filters input').click();
+            panel.querySelector('.qe-map-filters form').requestSubmit();
+            await Promise.resolve();
+        };
+        try {
+            await Promise.resolve();
+            const filtered = labels();
+            const pins = [...panel.querySelectorAll('.qe-map-number')].map(e => e.textContent);
+            panel.querySelectorAll('.qe-map-list button')[1].click();
+            const rail = panel.querySelector('.map-grip strong').textContent;
+            await toggle();
+            const restored = labels();
+            await toggle();
+            const again = labels();
+            map.pick(101);
+            panel.querySelector('.map-reveal').click();
+            return { filtered, pins, selected, rail, restored, again, revealed: labels() };
+        } finally {
+            map.destroy();
+            host.remove();
+        }
+    });
+    expect(result.filtered).toEqual(['1 – Adres 1', '2 – Adres 9', '3 – Adres 10']);
+    expect(result.pins).toEqual(['1', '2', '3']);
+    expect(result.selected).toBe(108);
+    expect(result.rail).toMatch(/^#2 /);
+    expect(result.restored[8]).toBe('9 – Adres 9');
+    expect(result.again).toEqual(result.filtered);
+    expect(result.revealed).toEqual(['1 – Adres 1', '2 – Adres 2', '3 – Adres 9', '4 – Adres 10']);
+});

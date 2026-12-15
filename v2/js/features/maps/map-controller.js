@@ -63,6 +63,12 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     const accountSignal = profileSignal();
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
     const allVisits = visits(model, facility => getLabLabel(facility, labTokens));
+    // Stages, markers and selection share visit objects. Never change their source row.
+    const sourceNumbers = new Map(allVisits.map(v => [v, v.number]));
+    function numberOnMap(included) {
+        included.forEach((visit, index) => { visit.number = index + 1; });
+        return included;
+    }
     const stages = routeStages(allVisits);
     const titles = { approach: 'Dojazd', transfer: 'Przejazd między kółkami', onward: 'Dalsza trasa', whole: 'Cała trasa' };
     let lap = 0;
@@ -73,7 +79,8 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     const hasTime = model.headerMap.GODZ != null;
     const timed = filterVisits(allVisits, { timed:true });
     const timedOnly = hasTime && timed.included.length > 0 && !timed.omitted.some(o => o.visit.row === selected);
-    let { included: list, omitted } = filterVisits(allVisits, { timed: timedOnly });
+    let list = numberOnMap(timedOnly ? timed.included : allVisits);
+    let omitted = timedOnly ? timed.omitted : [];
     const sheet = node(panel, 'section', '', 'map-sheet');
     sheet.setAttribute('aria-label', 'Punkty, kółka i filtry');
     const handle = button(sheet, 'Punkty, kółka i filtry  ↓', () => setSheet(false));
@@ -111,7 +118,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         const previous = active;
         highlight(null);
         active = previous;
-        list = next.included;
+        list = numberOnMap(next.included);
         updateRowFocus();
         map.draw([], [], false);
         showItems();
@@ -181,7 +188,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
     const reveal = button(frame, 'Pokaż punkt', () => {
         if (!active || list.includes(active)) return;
         const included = new Set([...list, active]);
-        list = allVisits.filter(v => included.has(v));
+        list = numberOnMap(allVisits.filter(v => included.has(v)));
         omitted = omitted.filter(o => o.visit !== active);
         reveal.hidden = true;
         updateRowFocus();
@@ -298,6 +305,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
 
     navigationStages.before(drawer);
     const label = v => v.number + ' – ' + (v.address || 'Brak adresu');
+    const sourceLabel = v => 'Trasa #' + sourceNumbers.get(v);
     const visitDetails = v => [v.time, v.lab ? 'LAB' : '', v.facility].filter(Boolean).join(' · ');
     const countLabel = () => list.length + ' z ' + allVisits.length;
     function highlight(v) {
@@ -333,6 +341,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             }
         }
         node(content, 'strong', label(v));
+        if (v.number !== sourceNumbers.get(v)) node(content, 'small', sourceLabel(v));
         const details = visitDetails(v);
         if (details) node(content, 'div', details);
         if (v.notes) node(content, 'div', v.notes);
@@ -346,7 +355,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
         excludedSummary.textContent = 'Pominięte punkty (' + omitted.length + ')';
         excludedList.replaceChildren();
         for (const { visit, reason } of omitted) {
-            node(excludedList, 'li', [label(visit), visitDetails(visit), reason].filter(Boolean).join(' · '));
+            node(excludedList, 'li', [sourceLabel(visit), visit.address, visitDetails(visit), reason].filter(Boolean).join(' · '));
         }
     }
 
@@ -414,7 +423,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             }
             const missing = stops.filter(v => !v.point && !v.address);
             if (missing.length) {
-                node(group, 'small', 'Brak adresu · ' + missing.map(v => v.facility || 'punkt ' + v.number).join(', '));
+                node(group, 'small', 'Brak adresu · ' + missing.map(v => v.facility || (shown.has(v) ? 'punkt ' + v.number : sourceLabel(v))).join(', '));
                 continue;
             }
             const actions = node(group, 'div', '', 'qe-map-stage-links');
@@ -546,7 +555,7 @@ export function mount({ panel, body, model, selected, onSelect, updateSummary },
             }
             else {
                 highlight(visit);
-                notice.textContent = 'Punkt ' + visit.number + ' poza filtrem';
+                notice.textContent = sourceLabel(visit) + ' poza filtrem';
                 map.fit();
             }
         },
