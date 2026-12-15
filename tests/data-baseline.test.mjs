@@ -205,3 +205,31 @@ test('v2 reads adjacent day blocks without mixing visits or row identifiers', as
     assert.deepEqual(table.rows.map(row => row.sourceRowIndex), [3, 3, 4, 3]);
     assert.equal(table.headerMap.ADRES, undefined);
 });
+
+test('v2 groups shifted headers and headerless visits by day without losing notes', async () => {
+    const { buildImportRouteModel } = await import('../v2/js/core/excel-processor.js');
+    const { utils } = require('xlsx');
+    function parse(matrix) {
+        const book = utils.book_new();
+        utils.book_append_sheet(book, utils.aoa_to_sheet(matrix), 'Test');
+        return buildImportRouteModel(book);
+    }
+    const cells = matrix => parse(matrix).rows.map(row => row.cells);
+    const block = ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA'];
+    assert.deepEqual(cells([
+        ['', 'Wtorek', '', '', '', '', 'Środa'], [...block, ...block],
+        [1, '08:00', 'A', 'X', 2, '09:00', 'B', 'Y']
+    ]), [['Wtorek', 1, '08:00', 'A', 'X'], ['Środa', 2, '09:00', 'B', 'Y']]);
+    assert.deepEqual(cells([['Trasa'], [0.5, 'A'], ['–', 'B'], ['13:00', 'C']]),
+        [['12:00', 'A'], ['-', 'B'], ['13:00', 'C']]);
+    const pairs = [['', 'Wtorek', 'Środa', ''], ['08:00', 'A', '10:00', 'C'],
+        ['09:00', 'B', '-', 'D'], ['', '', '11:00', 'E']];
+    assert.deepEqual(cells(pairs), [['Wtorek', '08:00', 'A'], ['Wtorek', '09:00', 'B'],
+        ['Środa', '10:00', 'C'], ['Środa', '-', 'D'], ['Środa', '11:00', 'E']]);
+    assert.deepEqual(cells([['Wtorek', 'Środa'], ['8:00 • A', '9:00 • B'],
+        ['• 3 PIĘTRO', '- C'], ['10:00 D', '11:00 E']]),
+        [['Wtorek', '08:00', 'A\n• 3 PIĘTRO'], ['Wtorek', '10:00', 'D'],
+            ['Środa', '09:00', 'B'], ['Środa', '-', 'C'], ['Środa', '11:00', 'E']]);
+    assert.ok(parse(pairs.slice(0, 3)).sourceSheets);
+    assert.ok(parse([['Wtorek'], [...block, ...block], [1, '08:00', 'A', 'X']]).sourceSheets);
+});

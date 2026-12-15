@@ -183,6 +183,11 @@ export function buildTableModel(matrix) {
     const rawHeaders = cropped[headerRowRel].map(cellToHeaderText);
     const headerMap = mapRequiredHeaders(rawHeaders);
     const blocks = findDayBlocks(cropped[headerRowRel - 1], rawHeaders);
+    if (!blocks) return { headers: [], rows: [], metaLines: [], isCompleteStructure: false };
+    if (headerMap.GODZ == null || (headerMap.ADRES == null && headerMap.NAZWA_PLACOWKI == null)) {
+        const inferred = inferVisits(cropped, bounds.minRow);
+        if (inferred) return inferred;
+    }
     if (blocks.length) return buildDayBlockTable(cropped, headerRowRel, bounds.minRow, blocks);
     const isCompleteStructure = [headerMap.GODZ, headerMap.ADRES, headerMap.NAZWA_PLACOWKI]
         .every((idx) => Number.isInteger(idx) && idx >= 0);
@@ -192,19 +197,91 @@ export function buildTableModel(matrix) {
     return { headers: rawHeaders, rows: rawDataRows, metaLines, isCompleteStructure, headerMap };
 }
 
+const weekdays = new Set(['poniedzialek', 'wtorek', 'sroda', 'czwartek', 'piatek', 'sobota', 'niedziela']);
+
+function dayLabels(row = []) {
+    return row.flatMap((cell, index) => weekdays.has(fuzzyNormalizeText(cell))
+        ? [{ day: String(cell).trim(), index }] : []);
+}
+
 function findDayBlocks(dayRow, headers) {
-    if (!dayRow) return [];
-    const days = new Set(['poniedzialek', 'wtorek', 'sroda', 'czwartek', 'piatek', 'sobota', 'niedziela']);
-    const starts = dayRow.flatMap((cell, index) => {
-        const day = cellToHeaderText(cell);
-        return days.has(fuzzyNormalizeText(day)) ? [{ day, index }] : [];
+    const days = dayLabels(dayRow);
+    const starts = [];
+    let shelf;
+    headers.forEach((value, index) => {
+        const field = mapRequiredHeaders([value]);
+        if (field.NR_POL != null) shelf = index;
+        if (field.GODZ != null) {
+            starts.push(shelf ?? index);
+            shelf = undefined;
+        }
     });
     if (starts.length < 2) return [];
-    const blocks = starts.map(({ day, index }, i) => ({
-        day, index, columns: mapRequiredHeaders(headers.slice(index, starts[i + 1]?.index))
-    }));
-    return blocks.every(({ columns }) => columns.GODZ != null &&
-        (columns.ADRES != null || columns.NAZWA_PLACOWKI != null)) ? blocks : [];
+    if (starts.length !== days.length) return null;
+    const blocks = starts.map((index, i) => {
+        const end = starts[i + 1] ?? headers.length;
+        const columns = mapRequiredHeaders(headers.slice(index, end));
+        const label = days[i];
+        if (label.index < index || label.index >= end ||
+            (columns.ADRES == null && columns.NAZWA_PLACOWKI == null)) return null;
+        return { day: label.day, index, columns };
+    });
+    return blocks.every(Boolean) ? blocks : null;
+}
+
+function clock(value) {
+    if (typeof value === 'number' && value >= 0 && value < 1)
+        return value === 0 ? '00:00' : formatCellValue(value);
+    return parseTimeString(value);
+}
+
+function inferVisits(matrix, offset) {
+    const heading = matrix.findIndex(row => dayLabels(row).length >= 2);
+    const days = heading < 0 ? [] : dayLabels(matrix[heading]);
+    const width = matrix[0].length;
+    const single = !days.length;
+    const inline = !single && width === days.length;
+    if (single && width !== 2) return null;
+    if (!single && !inline && width !== days.length * 2) return null;
+    const stride = inline ? 1 : 2;
+    if (days.some(({ index }, i) => Math.floor(index / stride) !== i)) return null;
+    const start = single ? matrix.findIndex(row => clock(row[0]) || /^[-–—]$/.test(String(row[0]).trim())) : heading + 1;
+    if (start < 0 || (single && matrix.slice(0, start).some(row => countNonEmpty(row) > 1))) return null;
+
+    const rows = [];
+    for (let col = 0; col < width; col += stride) {
+        let timed = 0;
+        let previous;
+        for (let r = start; r < matrix.length; r++) {
+            const value = matrix[r][col];
+            let token = String(value).trim();
+            let description = String(matrix[r][col + 1] ?? '').trim();
+            if (inline) {
+                if (!token) continue;
+                if (token.startsWith('•') && previous) {
+                    previous.cells[2] += '\n' + token;
+                    continue;
+                }
+                const match = token.match(/^(\d{1,2}[:.]\d{2}|[-–—])(?:\s*•\s*|\s+)([\s\S]+)$/);
+                if (!match) return null;
+                [, token, description] = match;
+            }
+            if (!token && !description) continue;
+            const time = clock(inline ? token : value);
+            if ((!time && !/^[-–—]$/.test(token)) || !description || /^[-–—]$/.test(description)) return null;
+            if (time) timed++;
+            const cells = single ? [] : [days[col / stride].day];
+            cells.push(time || '-', description);
+            previous = { originalRowIndex: rows.length, sourceRowIndex: offset + r, cells };
+            rows.push(previous);
+        }
+        if (timed < 2) return null;
+    }
+    return {
+        headers: single ? ['GODZ', 'PLACÓWKA'] : ['DZIEŃ', 'GODZ', 'PLACÓWKA'],
+        headerMap: single ? { GODZ: 0, NAZWA_PLACOWKI: 1 } : { DZIEN: 0, GODZ: 1, NAZWA_PLACOWKI: 2 },
+        rows, metaLines: extractMetaLines(matrix, single ? start : heading), isCompleteStructure: false
+    };
 }
 
 function buildDayBlockTable(matrix, headerRow, sourceOffset, blocks) {
@@ -271,7 +348,7 @@ function cellToHeaderText(cell) {
  */
 function mapRequiredHeaders(rawHeaders) {
     const requiredHeaders = {
-        'NR_POL': ['NR. PÓŁ', 'NR PÓŁ', 'NR. POL', 'NR POL', 'NR PÓŁ', 'PÓŁKA', 'POLKA', 'NR'],
+        'NR_POL': ['NR PÓŁ.', 'NR. PÓŁ', 'NR PÓŁ', 'NR. POL', 'NR POL', 'NR PÓŁ', 'PÓŁKA', 'POLKA', 'NR'],
         'GODZ': ['GODZ', 'GODZINA', 'GODZ.'],
         'ADRES': ['ADRES', 'ULICA', 'LOKALIZACJA'],
         'NAZWA_PLACOWKI': ['NAZWA PLACÓWKI', 'PLACÓWKA', 'PLACOWKA', 'NAZWA'],
