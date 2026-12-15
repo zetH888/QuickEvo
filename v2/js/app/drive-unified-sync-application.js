@@ -624,8 +624,6 @@ export function createDriveUnifiedSyncApplication(cfg) {
 
             const token = await api.getAccessToken();
             if (session.cancelled) return;
-            await cfg.loadSources?.(abortController.signal);
-            if (session.cancelled) return;
             const folderIdRoutes = String(cfg.getFolderIdRoutes() || '').trim();
             const folderIdSchedule = String(cfg.getFolderIdSchedule() || '').trim();
             const driverContactsFileId = String(cfg.getDriverContactsFileId?.() || '').trim();

@@ -14,12 +14,12 @@ const documents = new Map([
     ['test-contacts', 'Kontakty.xlsx'],
     ['test-registrations', 'Rejestracje.xlsx']
 ]);
-const sourceConfig = [
-    "const ROUTES_FOLDER_ID = 'test-routes';",
-    "const DRIVE_SCHEDULE_FOLDER_ID = 'test-schedules';",
-    "const DRIVE_DRIVER_CONTACTS_FILE_ID = 'test-contacts';",
-    "const DRIVE_DRIVER_REGISTRATIONS_FILE_ID = 'test-registrations';"
-].join('\n');
+const sourceConfig = `export const driveSources = Object.freeze({
+    ROUTES_FOLDER_ID: 'test-routes',
+    DRIVE_SCHEDULE_FOLDER_ID: 'test-schedules',
+    DRIVE_DRIVER_CONTACTS_FILE_ID: 'test-contacts',
+    DRIVE_DRIVER_REGISTRATIONS_FILE_ID: 'test-registrations'
+});`;
 const headers = { 'access-control-allow-origin': '*' };
 const workbookType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const metadata = id => ({
@@ -83,8 +83,8 @@ async function mockDrive(page) {
         account: 'test-account', failListing: false, delayOAuth: false,
         corruptRoute: false, denyRegistrations: false, downloads: 0
     };
-    await page.route('**/QuickEvo/js/entry/app.js', route => {
-        if (route.request().resourceType() !== 'fetch') return route.fallback();
+    await page.route('**/QuickEvo/js/entry/app.js', route => route.abort());
+    await page.route('**/QuickEvo/v2/js/config/drive.js', route => {
         return route.fulfill({ contentType: 'text/javascript', body: sourceConfig });
     });
     await page.route('https://accounts.google.com/gsi/client', route => {

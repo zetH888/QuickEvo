@@ -1,3 +1,4 @@
+import { applyScheduleFilters, buildDriverDropdownItems, buildRouteDropdownSections } from '../features/schedule/filters.js';
 /**
  * @module schedule-controller
  *
@@ -7,73 +8,10 @@
  * filtrowaniem, sticky headerem i sticky kolumną kierowców.
  */
 
-/**
- * Parsuje `YYYY-MM` do części liczbowych.
- *
- * @param {unknown} ym
- * @returns {{ year: number, month: number, key: string } | null}
- */
-function parseYearMonth(ym) {
-    const raw = String(ym ?? '').trim();
-    const m = raw.match(/^(\d{4})-(\d{2})$/);
-    if (!m) return null;
-    const year = Number(m[1]);
-    const month = Number(m[2]);
-    if (!Number.isInteger(year) || year < 2000 || year > 2100) return null;
-    if (!Number.isInteger(month) || month < 1 || month > 12) return null;
-    return { year, month, key: `${year}-${String(month).padStart(2, '0')}` };
-}
-
-/**
- * Buduje datę ISO `YYYY-MM-DD`.
- *
- * @param {number} year
- * @param {number} month
- * @param {number} day
- * @returns {string}
- */
-function buildIsoDate(year, month, day) {
-    const y = Number(year);
-    const m = Number(month);
-    const d = Number(day);
-    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return '';
-    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-}
-
-/**
- * Normalizuje wartość tekstową do porównań filtrów.
- *
- * @param {unknown} value
- * @returns {string}
- */
-function normalizeFilterValue(value) {
-    return String(value ?? '')
-        .trim()
-        .toLocaleLowerCase('pl-PL')
-        .replace(/\s+/g, ' ');
-}
-
-/**
- * Sprawdza, czy string ma format ISO `YYYY-MM-DD`.
- *
- * @param {unknown} value
- * @returns {string|null}
- */
-function coerceIsoDate(value) {
-    const raw = String(value ?? '').trim();
-    if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-    return raw;
-}
-
-/**
- * Tworzy stabilny identyfikator kierowcy na potrzeby zaznaczenia wiersza.
- *
- * @param {unknown} driverName
- * @returns {string}
- */
-function buildDriverId(driverName) {
-    return normalizeFilterValue(driverName).replace(/\s+/g, '-');
-}
+import {
+    parseYearMonth, buildIsoDate, normalizeFilterValue, coerceIsoDate,
+    buildDriverId, formatCompactDriverName, formatDayHeaderParts, isCurrentMonthKey
+} from '../features/schedule/calendar.js';
 
 /**
  * Sprawdza, czy aktywny jest kompaktowy układ mobilny grafiku.
@@ -86,64 +24,6 @@ function isCompactScheduleLayout() {
     } catch {
         return false;
     }
-}
-
-/**
- * Skraca nazwę kierowcy do formatu mobilnego `Nazwisko I.`.
- *
- * @param {unknown} driverName
- * @returns {string}
- */
-function formatCompactDriverName(driverName) {
-    const safeName = String(driverName ?? '').replace(/\s+/g, ' ').trim();
-    if (!safeName) return '';
-
-    const tokens = safeName.split(' ').filter(Boolean);
-    if (tokens.length <= 1) return safeName;
-
-    const surname = String(tokens[0] || '').trim();
-    const firstGiven = String(tokens[1] || '').trim();
-    if (!surname || !firstGiven) return safeName;
-    return `${surname} ${firstGiven.charAt(0).toLocaleUpperCase('pl-PL')}.`;
-}
-
-/**
- * Formatuje label dnia do headera i statusu toolbaru.
- *
- * @param {Intl.DateTimeFormat} dtfWeekday
- * @param {string} isoDate
- * @returns {{ weekday: string, date: string, fullLabel: string }}
- */
-function formatDayHeaderParts(dtfWeekday, isoDate) {
-    const iso = coerceIsoDate(isoDate);
-    if (!iso) return { weekday: '', date: '', fullLabel: 'Wybrano: brak' };
-    const year = Number(iso.slice(0, 4));
-    const month = Number(iso.slice(5, 7));
-    const day = Number(iso.slice(8, 10));
-    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
-        return { weekday: '', date: '', fullLabel: 'Wybrano: brak' };
-    }
-    const dateObj = new Date(year, month - 1, day);
-    const weekday = dtfWeekday.format(dateObj);
-    const date = `${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}`;
-    return {
-        weekday,
-        date,
-        fullLabel: `Wybrano: ${weekday} ${date}`
-    };
-}
-
-/**
- * Sprawdza, czy przekazane `ym` odpowiada dzisiejszemu miesiącowi.
- *
- * @param {string} ym
- * @returns {boolean}
- */
-function isCurrentMonthKey(ym) {
-    const meta = parseYearMonth(ym);
-    if (!meta) return false;
-    const now = new Date();
-    return meta.year === now.getFullYear() && meta.month === (now.getMonth() + 1);
 }
 
 /**
@@ -443,160 +323,6 @@ function createScheduleGrid(cfg = {}) {
     }
 
     /**
-     * Zwraca etykietę sekcji dla kategorii trasy lub kodu specjalnego.
-     *
-     * @param {'STANDARD'|'WIECZOREK'|'SOBOTA'|'NIEDZIELA'|'MARKER'} category
-     * @returns {string}
-     */
-    function getFilterSectionLabel(category) {
-        switch (category) {
-            case 'WIECZOREK':
-                return 'Wieczorki';
-            case 'SOBOTA':
-                return 'Soboty';
-            case 'NIEDZIELA':
-                return 'Niedziele';
-            case 'MARKER':
-                return 'Kody specjalne';
-            case 'STANDARD':
-            default:
-                return 'Standard';
-        }
-    }
-
-    /**
-     * Porządkuje kody tras/symboli w menu w sposób przyjazny dla operatora.
-     *
-     * @param {string} left
-     * @param {string} right
-     * @returns {number}
-     */
-    function compareFilterCodes(left, right) {
-        return String(left || '').localeCompare(String(right || ''), 'pl', {
-            numeric: true,
-            sensitivity: 'base'
-        });
-    }
-
-    /**
-     * Sprawdza, czy kod z komórki spełnia aktywny warunek filtra trasy.
-     *
-     * Tryb:
-     * - `contains` jest używany podczas ręcznego wpisywania tekstu,
-     * - `exact` jest używany po wyborze gotowego badge z dropdownu.
-     *
-     * @param {string} code
-     * @param {string} routeNeedle
-     * @returns {boolean}
-     */
-    function matchesRouteFilter(code, routeNeedle) {
-        const normalizedCode = normalizeFilterValue(code);
-        if (!routeNeedle) return true;
-        if (state.routeFilterMode === 'exact') return normalizedCode === routeNeedle;
-        return normalizedCode.includes(routeNeedle);
-    }
-
-    /**
-     * Buduje sekcje dla dropdownu tras i kodów specjalnych na podstawie aktualnego modelu widoku.
-     *
-     * @returns {Array<{ key: string, label: string, items: Array<{ kind: 'route'|'marker', code: string, category: string, meaning: string }> }>}
-     */
-    function buildRouteDropdownSections() {
-        const rows = Array.isArray(state?.viewModel?.rows) ? state.viewModel.rows : [];
-        const routeNeedle = normalizeFilterValue(state.routeFilter);
-        const grouped = new Map([
-            ['STANDARD', []],
-            ['WIECZOREK', []],
-            ['SOBOTA', []],
-            ['NIEDZIELA', []],
-            ['MARKER', []]
-        ]);
-        const seen = new Set();
-
-        for (const row of rows) {
-            const cells = Array.isArray(row?.cells) ? row.cells : [];
-            for (const cell of cells) {
-                const tokens = Array.isArray(cell?.tokens) ? cell.tokens : [];
-                for (const token of tokens) {
-                    const kind = token?.kind === 'marker' ? 'marker' : 'route';
-                    const code = String(token?.code ?? '').trim();
-                    if (!code) continue;
-                    const meaning = kind === 'marker'
-                        ? String(
-                            markerMeanings?.[code]
-                            ?? markerMeanings?.[String(code || '').toUpperCase()]
-                            ?? markerMeanings?.[String(code || '').toLowerCase()]
-                            ?? markerMeanings?.[`${String(code || '').slice(0, 1).toUpperCase()}${String(code || '').slice(1).toLowerCase()}`]
-                            ?? ''
-                        ).trim()
-                        : '';
-                    const haystack = `${code} ${meaning}`.trim();
-                    if (routeNeedle && !normalizeFilterValue(haystack).includes(routeNeedle)) continue;
-                    const normalizedKey = `${kind}:${normalizeFilterValue(code)}`;
-                    if (seen.has(normalizedKey)) continue;
-                    seen.add(normalizedKey);
-
-                    if (kind === 'marker') {
-                        grouped.get('MARKER')?.push({
-                            kind,
-                            code,
-                            category: 'MARKER',
-                            meaning
-                        });
-                        continue;
-                    }
-
-                    const category = String(token?.category || 'STANDARD').trim() || 'STANDARD';
-                    if (!grouped.has(category)) grouped.set(category, []);
-                    grouped.get(category)?.push({
-                        kind,
-                        code,
-                        category,
-                        meaning: ''
-                    });
-                }
-            }
-        }
-
-        const order = ['STANDARD', 'WIECZOREK', 'SOBOTA', 'NIEDZIELA', 'MARKER'];
-        return order
-            .map((category) => {
-                const items = Array.isArray(grouped.get(category)) ? grouped.get(category) : [];
-                items.sort((left, right) => compareFilterCodes(left.code, right.code));
-                return {
-                    key: category,
-                    label: getFilterSectionLabel(/** @type {'STANDARD'|'WIECZOREK'|'SOBOTA'|'NIEDZIELA'|'MARKER'} */ (category)),
-                    items
-                };
-            })
-            .filter(section => section.items.length > 0);
-    }
-
-    /**
-     * Buduje listę kierowców widocznych dla aktualnego kontekstu filtrów.
-     *
-     * @returns {Array<{ driverId: string, driverName: string }>}
-     */
-    function buildDriverDropdownItems() {
-        const rows = Array.isArray(state?.viewModel?.rows) ? state.viewModel.rows : [];
-        const needle = normalizeFilterValue(state.driverFilter);
-        const out = [];
-        const seen = new Set();
-
-        for (const row of rows) {
-            const driverName = String(row?.driverName ?? '').trim();
-            const driverId = String(row?.driverId ?? '').trim() || buildDriverId(driverName);
-            if (!driverName || seen.has(driverId)) continue;
-            if (needle && !normalizeFilterValue(driverName).includes(needle)) continue;
-            seen.add(driverId);
-            out.push({ driverId, driverName });
-        }
-
-        out.sort((left, right) => left.driverName.localeCompare(right.driverName, 'pl', { sensitivity: 'base' }));
-        return out;
-    }
-
-    /**
      * Zwraca dane aktualnie wybranego miesiąca, jeśli istnieją na liście opcji.
      *
      * @returns {{ key: string, label: string } | null}
@@ -674,7 +400,7 @@ function createScheduleGrid(cfg = {}) {
         if (!(driverFilterOptionsEl instanceof HTMLElement)) return;
         driverFilterOptionsEl.replaceChildren();
 
-        const items = buildDriverDropdownItems();
+        const items = buildDriverDropdownItems(state);
         if (items.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'schedule-filter-empty';
@@ -715,7 +441,7 @@ function createScheduleGrid(cfg = {}) {
         if (!(routeFilterOptionsEl instanceof HTMLElement)) return;
         routeFilterOptionsEl.replaceChildren();
 
-        const sections = buildRouteDropdownSections();
+        const sections = buildRouteDropdownSections(state, markerMeanings);
         if (sections.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'schedule-filter-empty';
@@ -868,100 +594,6 @@ function createScheduleGrid(cfg = {}) {
         }
 
         syncMonthTriggerLabel();
-    }
-
-    /**
-     * Nakłada filtry widoku na aktualny model miesiąca.
-     *
-     * @returns {{
-     *   days: Array<{ isoDate: string, day: number, weekday: number, isWeekend: boolean, isToday: boolean }>,
-     *   rows: Array<{
-     *     driverName: string,
-     *     driverId: string,
-     *     isSelectedDriver: boolean,
-     *     cells: Array<{
-     *       isoDate: string,
-     *       isWeekend: boolean,
-     *       isToday: boolean,
-     *       isSelectedDay: boolean,
-     *       isIntersection: boolean,
-     *       isRouteMatch: boolean,
-     *       isDimmedByRouteFilter: boolean,
-     *       tokens: any[],
-     *       title: string
-     *     }>
-     *   }>,
-     *   totalDrivers: number,
-     *   visibleDrivers: number
-     * }}
-     */
-    function applyScheduleFilters() {
-        const monthTable = state.monthTable;
-        const emptyView = { days: [], rows: [], totalDrivers: 0, visibleDrivers: 0 };
-        if (!monthTable || !Array.isArray(monthTable.days) || !Array.isArray(monthTable.rows)) return emptyView;
-
-        const driverNeedle = normalizeFilterValue(state.driverFilter);
-        const routeNeedle = normalizeFilterValue(state.routeFilter);
-        const todayIso = getTodayIsoForCurrentSchedule();
-
-        const days = monthTable.days.map(day => ({
-            isoDate: String(day?.isoDate || ''),
-            day: Number(day?.day || 0),
-            weekday: Number(day?.weekday || 0),
-            isWeekend: Boolean(day?.isWeekend),
-            isToday: String(day?.isoDate || '') === todayIso
-        }));
-
-        const rows = [];
-        for (const rawRow of monthTable.rows) {
-            const driverName = String(rawRow?.driverName ?? '').trim();
-            const driverId = buildDriverId(driverName);
-            if (!driverName) continue;
-
-            if (driverNeedle && !normalizeFilterValue(driverName).includes(driverNeedle)) {
-                continue;
-            }
-
-            const rawCells = Array.isArray(rawRow?.cells) ? rawRow.cells : [];
-            const cells = rawCells.map((cell, index) => {
-                const isoDate = String(cell?.isoDate || days[index]?.isoDate || '');
-                const tokens = Array.isArray(cell?.tokens) ? cell.tokens.filter(Boolean) : [];
-                const tokenCodes = tokens.map(token => String(token?.code ?? '').trim()).filter(Boolean);
-                const routeMatch = !routeNeedle || tokenCodes.some(code => matchesRouteFilter(code, routeNeedle));
-                const title = tokenCodes.join(' / ');
-                const isSelectedDay = state.selectedIsoDate === isoDate;
-                const isSelectedDriver = state.selectedDriverId && state.selectedDriverId === driverId;
-
-                return {
-                    isoDate,
-                    isWeekend: Boolean(days[index]?.isWeekend),
-                    isToday: Boolean(days[index]?.isToday),
-                    isSelectedDay,
-                    isIntersection: isSelectedDay && isSelectedDriver,
-                    isRouteMatch: routeMatch,
-                    isDimmedByRouteFilter: Boolean(routeNeedle) && !routeMatch,
-                    tokens,
-                    title
-                };
-            });
-
-            const rowMatchesRoute = !routeNeedle || cells.some(cell => cell.isRouteMatch);
-            if (!rowMatchesRoute) continue;
-
-            rows.push({
-                driverName,
-                driverId,
-                isSelectedDriver: state.selectedDriverId === driverId,
-                cells
-            });
-        }
-
-        return {
-            days,
-            rows,
-            totalDrivers: monthTable.rows.length,
-            visibleDrivers: rows.length
-        };
     }
 
     /**
@@ -1263,9 +895,9 @@ function createScheduleGrid(cfg = {}) {
         const preservedScrollTop = shouldPreserveScroll && tableContainer instanceof HTMLElement
             ? Math.max(0, Number(tableContainer.scrollTop) || 0)
             : 0;
-        state.viewModel = applyScheduleFilters();
+        state.viewModel = applyScheduleFilters(state, getTodayIsoForCurrentSchedule());
         syncSelectionState();
-        state.viewModel = applyScheduleFilters();
+        state.viewModel = applyScheduleFilters(state, getTodayIsoForCurrentSchedule());
         syncSelectionState();
         renderScheduleToolbar();
         renderScheduleGrid();
