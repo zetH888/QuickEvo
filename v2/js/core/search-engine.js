@@ -85,7 +85,10 @@ export function getLabLabel(text, compiledTokenSets) {
 }
 
 function findLabRule(text, compiledTokenSets) {
-    const normalized = fuzzyNormalizeText(text).replace(/[^a-z0-9]+/g, ' ').trim();
+    // A shipment destination in the facility description is not the current stop.
+    const normalized = fuzzyNormalizeText(text)
+        .replace(/\bwysylka\s+(?:na|do)\s+[^)]*/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ').trim();
     if (!normalized) return null;
     const tokens = normalized.split(/\s+/g).filter(Boolean);
     if (tokens.length === 0) return null;

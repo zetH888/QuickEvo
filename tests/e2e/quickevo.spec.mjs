@@ -492,7 +492,7 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
         ['PONIEDZIAŁEK', '', '', 'WTOREK'], [...headers, ...headers],
         [1, '08:00', 'Punkt Alfa', 2, '07:00', 'Punkt Beta, Testowo,Polna 49'],
-        [3, '14:45', 'LAB DZIKA']
+        [3, '14:45', 'Laboratorium Dzika']
     ]), 'Plan');
     drive.pauseOriginal = route => route.fulfill({ headers: { 'access-control-allow-origin': '*' },
         contentType: workbookType, body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
@@ -515,8 +515,15 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await tabs.getByRole('button', { name: 'Poniedziałek' }).click();
     await expect(stops).toHaveCount(2);
     await expect(stops.last()).toContainText('14:45');
+    const lab = page.locator('#table-body tr.highlight-lab');
+    await expect(lab).toHaveCount(1);
+    await expect(lab.locator('.facility-column .lab-badge')).toHaveText('LAB DZIKA');
+    await expect(lab.locator('.stop-copy strong')).toHaveText('LAB DZIKA');
+    const color = await lab.locator('.stop-copy strong').evaluate(el => getComputedStyle(el).color);
+    await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
     await tabs.locator('select').selectOption('timeline');
     await tabs.getByRole('button', { name: 'Wtorek' }).click();
+    await expect(lab).toHaveCount(0);
     await expect(page.locator('.route-timeline li')).toHaveCount(1);
     await expect(page.locator('.route-timeline time')).toHaveText('07:00');
     await expect(page.locator('.route-timeline')).toBeVisible();

@@ -1,3 +1,4 @@
+import { getLabLabel } from '../v2/js/core/search-engine.js';
 import { routeDays } from '../v2/js/core/route-days.js';
 import { displayVisit } from '../v2/js/core/formatters/visit-address.js';
 import test from 'node:test';
@@ -76,4 +77,13 @@ test('preview separates inline street addresses without replacing explicit data 
     assert.equal(split('LAB, 3 PIĘTRO').address, '');
     const visit = { facility: 'X, Polna 14', address: 'Inna 1' };
     assert.equal(displayVisit(visit), visit);
+});
+
+test('lab labels follow the current stop, not the shipment destination', () => {
+    assert.equal(getLabLabel('Laboratorium Wilanów (WYSYŁKA NA DZIKĄ)'), 'LAB WILANÓW');
+    assert.equal(getLabLabel('Wołomin Szpital (wysyłka do LM Dzika)'), '');
+    assert.equal(getLabLabel('LAB. DZIKA'), 'LAB DZIKA');
+    assert.equal(getLabLabel('Piaseczno Laboratorium'), 'LAB PIASECZNO');
+    assert.equal(getLabLabel('Wołomin Laboratorium'), 'LAB WOŁOMIN');
+    assert.equal(getLabLabel('CMP Wilanów'), '');
 });

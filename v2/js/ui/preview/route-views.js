@@ -78,6 +78,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
                 card.textContent = source.cells.filter(x => x != null && String(x).trim()).join(' · ');
                 continue;
             }
+            row.classList.toggle('highlight-lab', Boolean(v.lab));
             const details = add(card,'details');
             const face = add(details,'summary');
             face.addEventListener('keydown', e => e.stopPropagation());

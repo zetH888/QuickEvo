@@ -1,6 +1,6 @@
 import { routeDays } from '../../core/route-days.js';
 import { attachViews } from './route-views.js?v=days-1';
-import { normalizeText } from '../../core/utils.js';
+import { fuzzyNormalizeText } from '../../core/utils.js';
 
 export function createPreviewController(cfg) {
     const searchView = cfg?.searchView || null;
@@ -140,6 +140,8 @@ export function createPreviewController(cfg) {
         if (!tableBody) return null;
         const rows = Array.isArray(tableModel?.rows) ? tableModel.rows : [];
         const headers = Array.isArray(tableModel?.headers) ? tableModel.headers : [];
+        const facilityIndex = tableModel?.headerMap?.NAZWA_PLACOWKI ??
+            headers.findIndex(header => /^(?:nazwa(?: placowki)?|placowka)$/.test(fuzzyNormalizeText(header)));
         let highlightedRowEl = null;
 
         for (const rowObj of rows) {
@@ -152,11 +154,7 @@ export function createPreviewController(cfg) {
                 const cell = cells[cellIdx];
                 const td = document.createElement('td');
                 td.textContent = (cell === null || cell === undefined) ? '' : String(cell);
-                const header = headers[cellIdx];
-                if (header) {
-                    const h = normalizeText(String(header));
-                    if (h.includes('nazwa') || h.includes('placowk')) td.classList.add('facility-column');
-                }
+                if (cellIdx === facilityIndex) td.classList.add('facility-column');
                 tr.appendChild(td);
             }
             tableBody.appendChild(tr);
