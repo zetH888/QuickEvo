@@ -1,4 +1,15 @@
-# QuickEvo v2 · przekazanie po etapie 0
+# QuickEvo v2 · postępy rewitalizacji
+
+## Etap 3 · niezależność v2 i podział aplikacji
+
+Punktem wyjścia była rewizja `0779f66`. Zmiany architektury zawiera `080fb58`, a poprawkę otwierania grafiku `8e46d60`. Poniższe wpisy o etapach 0–2 opisują stan historyczny.
+
+- **Drive**. Cztery identyfikatory źródeł są w `v2/js/config/drive.js`. Synchronizacja v2 nie pobiera już kodu v1. Zakres OAuth, źródła i schemat IndexedDB pozostały bez zmian. Zmiana źródeł w jednej wersji nie zmieni drugiej.
+- **Uruchamianie**. Plik `v2/js/entry/app.js` ma 289 linii zamiast 5272. Składa kontrolery, przekazuje zależności i rozpoczyna inicjalizację po utworzeniu wszystkich obiektów. Fabryki w `v2/js/app/` przechowują stan lokalny. Obiekt `session` zawiera stan używany przez kilka kontrolerów. Przy rozbudowie wywołuj powiązane kontrolery dopiero po utworzeniu wszystkich modułów.
+- **Grafik**. Kalendarz i filtry są w `v2/js/features/schedule/`. Kontroler interfejsu ma 1547 linii zamiast 1915. Dotychczas otwieranie grafiku odwoływało się do lokalnej zmiennej z widoku ludzi. Oba widoki pobierają teraz po jednej liście dokumentów i wybierają trasy z tej samej listy. Zmiana profilu unieważnia wynik odczytu.
+- **Regresje**. Uruchom `npm run check`. Testy w `tests/v2-modules.test.mjs` obejmują konfigurację, daty, kierowców oraz filtrowanie dokładne i częściowe. Playwright blokuje skrypt v1 w scenariuszach Drive. Osobny scenariusz otwiera grafik bezpośrednio po imporcie i sprawdza obecność dwóch osób. Przed poprawką tabela była pusta. Testy integracyjne używają fikcyjnych danych i symulacji OAuth, Drive i Workera.
+- **Wycofanie**. W razie regresji przywróć kod aplikacji i testów z `0779f66` przez nowy commit i ponów weryfikację Pages. Nie usuwaj lokalnych baz. Przywracając v2, przywróć także jej poprzedni moduł źródeł.
+- **Dalsze prace**. Etap 4 obejmuje wspólny model trasy i stabilizację funkcji. Przy dalszym podziale grafiku osobno testuj obsługę pełnego ekranu i wybór dnia. Stopniowo rozszerzaj sprawdzanie typów poza moduły oznaczone `@ts-check`.
 
 ## Etap i zakres
 
