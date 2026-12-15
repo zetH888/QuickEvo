@@ -19,9 +19,9 @@ export function createResultsRenderer(cfg) {
         function chip({ item, time }) {
             const phone = !time || /^[-–—]$/.test(time);
             const day = item.cells?.[item.headerMap?.DZIEN];
-            const label = [day, phone ? 'Na telefon' : time].filter(Boolean).join(' · ');
-            const source = Number(item.rowIndex) + 1;
-            return '<button type="button" class="result-row' + (phone ? ' result-row--phonepoint' : '') +
+            const label = item.sheetName || [day, phone ? 'Na telefon' : time].filter(Boolean).join(' · ');
+            const source = Number(item.sourceRowIndex ?? item.rowIndex) + 1;
+            return '<button type="button" class="result-row' + (phone && !item.sheetName ? ' result-row--phonepoint' : '') +
                 '" data-row-index="' + Number(item.rowIndex) + '" data-file-name="' + escapeHtml(fileName) +
                 '" aria-label="' + escapeHtml(label) + ' · wiersz ' + source + '" title="Wiersz ' + source + '">' +
                 highlightText(label, query) + '</button>';

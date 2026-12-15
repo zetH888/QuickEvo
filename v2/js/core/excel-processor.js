@@ -136,8 +136,36 @@ export function buildRouteTableFromWorkbook(workbook) {
     return buildTableModel(matrix);
 }
 
+export function buildImportRouteModel(workbook) {
+    const table = buildRouteTableFromWorkbook(workbook);
+    const columns = [table.headerMap?.ADRES, table.headerMap?.NAZWA_PLACOWKI].filter(Number.isInteger);
+    if (table.rows.some(row => columns.some(column => {
+        const value = String(row.cells[column] ?? '').trim();
+        return value && !/^[-–—]$/.test(value);
+    }))) return table;
+
+    const rows = [];
+    const sourceSheets = workbook.SheetNames.map((name, sheetIndex) => {
+        const sheet = workbook.Sheets[name];
+        const page = { name, rows: [], headers: [] };
+        if (!sheet?.['!ref']) return page;
+        const { s, e } = XLSX.utils.decode_range(sheet['!ref']);
+        page.headers = Array.from({ length: e.c - s.c + 1 }, (_, index) => XLSX.utils.encode_col(s.c + index));
+        const values = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, blankrows: true, defval: '' });
+        for (const [index, cells] of values.entries()) {
+            if (cells.every(isEmptyCell)) continue;
+            const row = { originalRowIndex: rows.length, sourceRowIndex: s.r + index, sheetIndex, sheetName: name, cells };
+            rows.push(row);
+            page.rows.push(row);
+        }
+        return page;
+    });
+    if (!rows.length) throw new Error('Skoroszyt trasy nie zawiera danych');
+    return { sourceSheets, headers: sourceSheets[0].headers, rows, isCompleteStructure: false };
+}
+
 export function sheetToMatrix(worksheet) {
-    return XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: true, defval: '' });
+    return worksheet ? XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: true, defval: '' }) : [];
 }
 
 /**

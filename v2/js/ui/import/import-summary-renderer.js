@@ -104,7 +104,7 @@ export function createImportSummaryRenderer(cfg) {
         const updatedSection = updatedCount > 0 ? buildSectionHtml('Nadpisane pliki', updatedCount, updatedFiles, 'updated') : '';
         const removedSection = removedCount > 0 ? buildSectionHtml('Usunięte lokalnie pliki', removedCount, removedFiles, 'removed') : '';
 
-        return `<div class="qe-import-summary" data-qe-import-summary="1"><div class="qe-import-summary-header">${headerLines}<div class="qe-import-summary-meta">${metaParts.join(' • ')}</div></div>${newSection}${updatedSection}${removedSection}${buildFileDetails('Pliki z błędem', safe.failedFiles)}${buildFileDetails('Pominięte pliki', safe.skippedFiles)}</div>`;
+        return `<div class="qe-import-summary" data-qe-import-summary="1"><div class="qe-import-summary-header">${headerLines}<div class="qe-import-summary-meta">${metaParts.join(' • ')}</div></div>${newSection}${updatedSection}${removedSection}${buildFileDetails('Tabele źródłowe', safe.rawRouteFiles)}${buildFileDetails('Pliki z błędem', safe.failedFiles)}${buildFileDetails('Pominięte pliki', safe.skippedFiles)}</div>`;
     }
 
     return Object.freeze({ buildHtml });

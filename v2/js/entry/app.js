@@ -12,15 +12,15 @@ import { getDriveSources } from '../services/drive-sources.js';
 import * as utils from '../core/utils.js';
 import * as searchEngine from '../core/search-engine.js';
 import * as state from '../core/state.js';
-import * as excelProcessor from '../core/excel-processor.js?v=5';
+import * as excelProcessor from '../core/excel-processor.js?v=6';
 import { createDataStore, extractRouteCodeFromFileName as extractRouteCode, normalizeRouteCodeForLookup } from '../core/data-store.js';
 import { getAppDomRefs } from '../core/dom-refs.js';
 import { buildSimpleXlsxDiff } from '../core/simple-xlsx-diff.js';
 import * as driveService from '../services/drive-service.js';
-import { docsClearFilesStore, docsDeleteFiles, docsGetBlob, docsListFiles, docsPutBlob, openDocsDb } from '../storage/docs-db.js?v=6';
+import { docsClearFilesStore, docsDeleteFiles, docsGetBlob, docsGetRouteSource, docsListFiles, docsPutBlob, openDocsDb } from '../storage/docs-db.js?v=7';
 import { createSearchApplication } from '../app/search-application.js';
 import { createPreviewApplication } from '../app/preview-application.js';
-import { createDriveUnifiedSyncApplication } from '../app/drive-unified-sync-application.js';
+import { createDriveUnifiedSyncApplication } from '../app/drive-unified-sync-application.js?v=source-table';
 import { createNavigationApplication } from '../app/navigation-application.js';
 import { createLoadingApplication } from '../app/loading-application.js';
 import { createDriverContactsService } from '../services/driver-contacts-service.js';
@@ -29,7 +29,7 @@ import { createScheduleService } from '../services/schedule-service.js';
 import { createSearchOrchestrator } from '../features/search/search-orchestrator.js';
 import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME, sortSearchResultGroups } from '../features/search/search-results-sort.js';
 import { createNavigationService } from '../services/navigation-service.js';
-import { createImportSummaryRenderer, createLogoRenderer, createModalController, createPreviewController, createResultsCategoryController, createResultsRenderer, createScheduleController, createWelcomeProgressRenderer, highlightLabsInPreviewTableDom, prepareResultsListDom, updateResultsCountInfoDom } from '../ui/ui-components.js?v=map-laps';
+import { createImportSummaryRenderer, createLogoRenderer, createModalController, createPreviewController, createResultsCategoryController, createResultsRenderer, createScheduleController, createWelcomeProgressRenderer, highlightLabsInPreviewTableDom, prepareResultsListDom, updateResultsCountInfoDom } from '../ui/ui-components.js?v=source-table';
 import { createDriveChangesModalController } from '../ui/drive/drive-changes-modal.js';
 import { createXlsxDiffModalController } from '../ui/drive/xlsx-diff-modal.js';
 import { createWelcomeLoadingOverlayController } from '../ui/loading/welcome-loading-overlay-controller.js';
@@ -1162,22 +1162,38 @@ async function processFilesWithConcurrency(filesToLoad, showProgress) {
  * Przetwarza pojedynczy plik.
  */
 async function processFile(fileName) {
-    const blob = await docsGetBlob(fileName);
-    if (!blob) throw new Error('Nie można odczytać pliku z /docs');
-    await parseSpreadsheet(blob, fileName);
+    const signal = profileSignal();
+    const source = await docsGetRouteSource(fileName);
+    if (!source?.blob) throw new Error('Nie można odczytać pliku z /docs');
+    const processor = qeGetExcelProcessor();
+    signal.throwIfAborted();
+    const name = routeName(fileName);
+    if (!source.rawRoute) {
+        const table = await processor.parseTableModelFromSource(source.blob, name);
+        signal.throwIfAborted();
+        publishRouteTable(fileName, table);
+        return;
+    }
+    const workbook = await processor.readDriveWorkbook(source.blob, name, { signal });
+    const table = processor.buildImportRouteModel(workbook);
+    if (table.sourceSheets && source.routeBackup) {
+        try {
+            const { blob, name: previousName, date } = source.routeBackup;
+            const previous = await processor.readDriveWorkbook(blob, previousName, { signal });
+            const model = processor.buildImportRouteModel(previous);
+            if (canKeepRouteMap(model)) table.mapBackup = { model, date };
+        } catch (error) {
+            signal.throwIfAborted();
+            logAction('parse', { fileName, message: error.message }, 'WARN');
+        }
+    }
+    signal.throwIfAborted();
+    publishRouteTable(fileName, table);
 }
 
-/**
- * Parsuje arkusz kalkulacyjny przy użyciu SheetJS.
- */
-async function parseSpreadsheet(source, fileName) {
-    try {
-        const tableModel = await qeGetExcelProcessor().parseTableModelFromSource(source, routeName(fileName));
-        publishRouteTable(fileName, tableModel);
-    } catch (err) {
-        logAction('parse', { fileName: String(fileName || ''), message: err?.message ? String(err.message) : 'Błąd parsowania' }, 'ERROR');
-        throw err;
-    }
+function canKeepRouteMap(model) {
+    return model?.headerMap?.ADRES != null && model.headerMap.DZIEN == null &&
+        model.rows.some(row => /[^\s–—-]/.test(String(row.cells[model.headerMap.ADRES] ?? '')));
 }
 
 function publishRouteTable(fileName, tableModel) {
@@ -1216,15 +1232,37 @@ async function prepareDriveFile(file, blob, kind, signal) {
         return () => service.publishSchedule(schedule, key, file.driveModifiedAt);
     }
 
-    const table = processor.buildRouteTableFromWorkbook(workbook);
-    const columns = [table.headerMap?.ADRES, table.headerMap?.NAZWA_PLACOWKI].filter(Number.isInteger);
-    if (!table.rows.some(row => columns.some(column => String(row.cells[column] ?? '').trim()))) {
-        throw new Error('Trasa nie zawiera wizyt z adresem lub nazwą placówki');
+    const table = processor.buildImportRouteModel(workbook);
+    let routeBackup;
+    if (table.sourceSheets && file.previous?.key) {
+        const previous = fullFileData[file.previous.key];
+        if (previous?.mapBackup) table.mapBackup = previous.mapBackup;
+        else if (!previous || canKeepRouteMap(previous)) {
+            const stored = await docsGetRouteSource(file.previous.key);
+            const date = file.previous.driveModifiedAt || file.previous.updatedAt;
+            if (stored?.blob && !stored.rawRoute) {
+                try {
+                    const previousBook = await processor.readDriveWorkbook(stored.blob, file.previous.name, { signal });
+                    const model = processor.buildImportRouteModel(previousBook);
+                    if (canKeepRouteMap(model)) {
+                        routeBackup = { blob: stored.blob, name: file.previous.name, date };
+                        table.mapBackup = { model, date };
+                    }
+                } catch (error) {
+                    signal.throwIfAborted();
+                    if (canKeepRouteMap(previous)) throw error;
+                }
+            }
+        }
     }
-    return () => {
-        routeMetaByKey.set(key, { name, category: resolveStoredRouteCategory(file), topLevelFolderName: file.topLevelFolderName });
-        publishRouteTable(key, table);
-        loadedFiles.add(key);
+    return {
+        rawRoute: Boolean(table.sourceSheets),
+        routeBackup,
+        publish() {
+            routeMetaByKey.set(key, { name, category: resolveStoredRouteCategory(file), topLevelFolderName: file.topLevelFolderName });
+            publishRouteTable(key, table);
+            loadedFiles.add(key);
+        }
     };
 }
 
@@ -2143,6 +2181,8 @@ function ensureDriveUnifiedSyncApplication() {
             driveFileId: meta?.driveFileId,
             adoptedLegacy: meta?.adoptedLegacy,
             expected: meta?.expected,
+            rawRoute: meta?.rawRoute,
+            routeBackup: meta?.routeBackup,
             sourceKind: String(meta?.sourceKind ?? '').trim() || 'route',
             topLevelFolderName: meta?.topLevelFolderName ?? '',
             routeCategory: mapTopLevelRouteFolderToCategory(meta?.topLevelFolderName)
@@ -2557,6 +2597,8 @@ function createNormalizedRow(row, tableModel, fileName) {
     return {
         fileName: fileName,
         rowIndex: row.originalRowIndex,
+        sourceRowIndex: row.sourceRowIndex,
+        sheetName: row.sheetName,
         displayText: displayText,
         searchable: normalizeText(searchableText),
         searchableFuzzy: fuzzyNormalizeText(searchableText),

@@ -144,16 +144,21 @@ export async function docsGetBlob(key) {
     return (await getDocument(key))?.blob ?? null;
 }
 
+export async function docsGetRouteSource(key) {
+    const record = await getDocument(key);
+    return record ? { blob: record.blob, rawRoute: record.rawRoute, routeBackup: record.routeBackup } : null;
+}
+
 export async function docsGetFileRecord(key) {
     return metadata(await getDocument(key));
 }
 
-export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expected, driveModifiedAt, sourceKind, routeCategory, topLevelFolderName } = {}) {
+export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expected, driveModifiedAt, sourceKind, routeCategory, topLevelFolderName, rawRoute = false, routeBackup } = {}) {
     if (!name?.trim()) throw new Error('Brak nazwy pliku');
     const id = String(driveFileId ?? '').trim();
     const key = id ? driveDocumentKey(id) : legacyDocumentKey(name);
     const record = {
-        key, name, blob, driveFileId: id,
+        key, name, blob, driveFileId: id, rawRoute,
         size: blob?.size ?? 0, updatedAt: Date.now(),
         driveModifiedAt: Number(driveModifiedAt) || null,
         sourceKind: String(sourceKind ?? '').trim().toLowerCase(),
@@ -163,8 +168,9 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
     const db = await openDocsDb();
     return transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
         const store = tx.objectStore(documentsStore);
-        function save() {
+        function save(previous) {
             try {
+                if (rawRoute) record.routeBackup = previous?.routeBackup ?? routeBackup;
                 store.put(record);
                 result(key);
             } catch (error) {
@@ -193,10 +199,10 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
                         return fail(new Error('Dokument zmienił się przed powiązaniem z Dyskiem'));
                     }
                     store.delete(old.key);
-                    save();
+                    save(old);
                 };
             } else {
-                save();
+                save(previous);
             }
         };
     });

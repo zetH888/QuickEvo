@@ -105,7 +105,7 @@ async function mockDrive(page) {
     const currentMetadata = id => {
         if (id === 'test-route-copy') return { ...metadata('test-route'), id };
         if (id === 'test-route' && state.removeOriginal) return { ...metadata(id), trashed: true };
-        if (id === 'test-route' && (state.corruptRoute || state.renamedRoute)) {
+        if (id === 'test-route' && (state.corruptRoute || state.renamedRoute || state.rawRoute)) {
             return { ...metadata(id), name: state.renamedRoute || routeFile, modifiedTime: '2026-12-14T09:00:00Z' };
         }
         return metadata(id);
@@ -142,6 +142,15 @@ async function mockDrive(page) {
         let body = state.corruptRoute && id === 'test-route'
             ? Buffer.from('Uszkodzony plik testowy')
             : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
+        if (id === 'test-route' && state.rawRoute) {
+            const xlsx = require('xlsx');
+            const workbook = xlsx.utils.book_new();
+            xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet([['Widok pierwszy']]), 'Start');
+            xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet([
+                ['Notatki terenowe'], [], ['Punkt unikatowy spoza szablonu']
+            ]), 'Popołudnie');
+            body = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx', compression: true });
+        }
         if (id === 'test-registrations') {
             const xlsx = require('xlsx');
             const workbook = xlsx.read(body);
@@ -227,7 +236,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await secondTab.close();
 
     const storedRegistration = await page.evaluate(async () => {
-        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=6', location.href).href);
+        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=7', location.href).href);
         return (await docsGetBlob('drive:test-registrations'))?.size;
     });
     expect(storedRegistration).toBeGreaterThan(0);
@@ -239,7 +248,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await expect(input).toBeDisabled();
     await expect(page.getByRole('button', { name: /Alicja Testowa — pokaż/ })).toHaveCount(0);
     const copiedRegistration = await page.evaluate(async () => {
-        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=6', location.href).href);
+        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=7', location.href).href);
         return (await docsGetBlob('drive:test-registrations'))?.size ?? 0;
     });
     expect(copiedRegistration).toBe(0);
@@ -337,7 +346,7 @@ test('v2 keeps committed files and the previous replacement if the importing tab
     await approve();
     await originalStarted;
     const readDocuments = tab => tab.evaluate(async () => {
-        const db = await import(new URL('js/storage/docs-db.js?v=6', location.href));
+        const db = await import(new URL('js/storage/docs-db.js?v=7', location.href));
         return (await db.docsListFiles()).filter(file => file.sourceKind === 'route').map(({ driveFileId, name }) => [driveFileId, name]);
     });
     const committed = [['test-route', routeFile], ['test-route-copy', routeFile]];
@@ -424,3 +433,34 @@ for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800],
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     });
 }
+
+
+test('v2 imports a source table, finds a later worksheet and retains the previous map', async ({ page }) => {
+    test.setTimeout(90_000);
+    const drive = await mockDrive(page);
+    await page.goto('v2/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    const confirm = page.locator('#modal-overlay').getByRole('button', { name: 'Nadpisz zmienione' });
+    const input = page.locator('#search-input');
+    await sync.click();
+    await confirm.click();
+    await expect(input).toBeEnabled();
+
+    drive.rawRoute = true;
+    await sync.click();
+    await confirm.click();
+    await expect(page.getByText('Tabele źródłowe (1)', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await enterApp(page);
+    await input.fill('punkt unikatowy');
+    await page.getByRole('button', { name: 'Popołudnie · wiersz 3', exact: true }).click();
+    const sheet = page.getByRole('combobox', { name: 'Zakładka arkusza' });
+    await expect(sheet.locator('option:checked')).toHaveText('Popołudnie');
+    await expect(page.getByRole('cell', { name: 'Punkt unikatowy spoza szablonu' })).toBeVisible();
+    await sheet.selectOption({ label: 'Start' });
+    await expect(page.getByRole('cell', { name: 'Widok pierwszy' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mapa poprzedniej wersji · 14.12.2026' })).toBeVisible();
+    await expect(page.locator('#file-preview-view .qe-map-tabs button[value="timeline"]')).toHaveCount(0);
+});
