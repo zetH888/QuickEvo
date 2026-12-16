@@ -58,6 +58,7 @@ function warsawDay(now) {
 }
 
 export function renderScheduleChanges(reports, escape, now = new Date()) {
+    const badge = value => escape(value.replace(/(^|, )trasa /g, '$1'));
     const today = warsawDay(now);
     const groups = new Map();
     const notes = [];
@@ -67,9 +68,9 @@ export function renderScheduleChanges(reports, escape, now = new Date()) {
         for (const note of report.notes) notes.push('<p>' + prefix + escape(note) + '</p>');
         for (const { date, name, from, to } of report.changes) {
             if (!groups.has(date)) groups.set(date, []);
-            const action = !from ? 'Przypisano: <strong>' + escape(to) + '</strong>'
-                : !to ? 'Usunięto: <del>' + escape(from) + '</del>'
-                : '<del>' + escape(from) + '</del> → <strong>' + escape(to) + '</strong>';
+            const action = !from ? 'Przypisano: <strong>' + badge(to) + '</strong>'
+                : !to ? 'Usunięto: <del>' + badge(from) + '</del>'
+                : '<del>' + badge(from) + '</del> → <strong>' + badge(to) + '</strong>';
             const icon = !to ? '➖' : to === 'urlop' ? '🏖️' : to === 'zwolnienie' ? '🤒' : !from ? '➕' : '🔄';
             groups.get(date).push(`<div class="qe-assignment"><b>👤 ${prefix}${escape(name)}</b><div>${icon} ${action}</div></div>`);
             count++;

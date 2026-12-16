@@ -42,3 +42,9 @@ test('Escapes file data and prioritizes future over past', () => {
     assert.doesNotMatch(html, /<img>/);
     assert.match(html, /Jutro.*Minione/);
 });
+
+test('Badges show only route codes and preserve absence labels', () => {
+    const changes = [{ date: '2026-12-17', name: 'Test', from: 'trasa 11, trasa 7/G', to: 'urlop' }];
+    const html = renderScheduleChanges([{ changes, notes: [] }], escapeHtml);
+    assert.ok(html.includes('<del>11, 7/G</del> → <strong>urlop</strong>'));
+});

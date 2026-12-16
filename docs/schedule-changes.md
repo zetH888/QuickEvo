@@ -6,3 +6,5 @@ Porównanie korzysta z pierwszego arkusza, miesiąca z nazwy, wspólnych dni i n
 
 Test lokalny uruchamia polecenie `node --test tests/schedule-changes.test.mjs`. Wycofanie zmiany wymaga cofnięcia commitu i ponownej publikacji Pages. Schemat bazy pozostaje bez zmian.
 Podgląd uruchamia się automatycznie dla zmodyfikowanych plików, maksymalnie dwóch naraz. Wszystkie dni są rozwinięte. Nagłówek pliku odsłania daty wersji. Zapis nadal wymaga potwierdzenia.
+
+W podglądzie i raporcie po zapisie kolorowe etykiety pokazują sam numer lub kod trasy, np. 7/G.

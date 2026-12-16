@@ -887,8 +887,8 @@ test('v2 shows schedule changes before approval on mobile and permits cancellati
         await sync.click();
         const row = modal.locator('.qe-assignment').first();
         await expect(row).toBeVisible({ timeout: 10000 });
-        await expect(row.locator('del')).toHaveText('trasa 1');
-        await expect(row.locator('strong')).toHaveText('trasa 17');
+        await expect(row.locator('del')).toHaveText('1');
+        await expect(row.locator('strong')).toHaveText('17');
         expect(await modal.locator('.qe-drive-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         await expect(modal.getByRole('button', { name: 'Anuluj' })).toBeInViewport();
         await modal.getByRole('button', { name: 'Anuluj' }).click();
