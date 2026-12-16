@@ -1,5 +1,11 @@
 # QuickEvo v2 · postępy rewitalizacji
 
+## Etap 4b · powrót na ekran główny po odświeżeniu
+
+Baza `ce0ab5b`. Po odświeżeniu i wejściu do v2 aplikacja zastępuje bieżący wpis historii przez `#home`. Bezpośrednie linki oraz Wstecz zachowują obsługę widoków. Jeśli przeglądarka nie udostępnia typu nawigacji, zachowujemy dotychczasowe odtwarzanie. Bez zmian w v1, Workerze i bazach. Wycofanie przez odwrócenie commita.
+
+Lokalnie przeszły kontrola statyczna, 67 testów Node i 19 dotychczasowych scenariuszy Chromium. Nowy scenariusz przeszedł osobno po wyłączeniu dla niego symulacji czasu, która zwraca pustą listę wpisów nawigacji. Integracje były symulowane. Nadal otwarte są m.in. obsługa spóźnionych odpowiedzi map po zmianie dnia, zgodność indeksu z wizytami oraz R08.
+
 ## Etap 4a · uzupełnienie obsługi tras bez kolumny ADRES
 
 Poprzednia wersja wymagała osobnej kolumny adresowej zarówno w menu „Mapa”, jak i po otwarciu wyniku wyszukiwania. W obu miejscach v2 rozpoznaje teraz także adresy w opisie. Zmiana działa na istniejących wierszach bez ponownego importu. Wszystkie mapy v2 przyjmują Warszawę dla rozpoznanej ulicy z numerem bez miejscowości. Jawny adres ma pierwszeństwo. Nazwy placówek i swobodne uwagi nie powinny być traktowane jako adres. Wpisy bez adresu mogą pozostać nierozwiązane. Dla laboratorium bez adresu aplikacja sprawdza zgodność jawnych adresów z innych tras otwartego profilu.
