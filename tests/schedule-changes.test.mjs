@@ -22,6 +22,7 @@ test('Matches drivers and dates across reordered rows and columns', async () => 
     const html = renderScheduleChanges([report], escapeHtml, new Date('2026-12-15T23:10:00Z'));
     assert.match(html, /Dzisiaj.*Jutro.*Za tydzień/);
     assert.match(html, /Usunięto/);
+    assert.equal((html.match(/<details open/g) || []).length, 3);
 });
 
 test('Missing columns, duplicate drivers and changed month do not fabricate removals', async () => {

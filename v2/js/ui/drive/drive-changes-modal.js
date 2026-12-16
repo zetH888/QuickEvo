@@ -3,7 +3,7 @@ import { escapeHtml } from '../../core/utils.js';
 /**
  * Tworzy kontroler modalu zmian synchronizacji Google Drive.
  *
- * Po usunieciu systemu diff modul odpowiada wylacznie za:
+ * Kontroler obsługuje podgląd w miejscu oraz:
  * - renderowanie listy zmienionych plikow,
  * - rozwijanie szczegolow pojedynczego kafelka,
  * - obsluge niestandardowego paska przewijania.
@@ -26,7 +26,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
      * @param {any} file
      * @returns {boolean}
      */
-    function canShowDiffButton(file) {
+    function canCompare(file) {
         const isDeletedOnDrive = Boolean(file?.isDeletedOnDrive) || String(file?.qeAction || '').trim() === 'delete_local';
         return !isDeletedOnDrive && file?.isNewInDb !== true;
     }
@@ -53,14 +53,10 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
         const safeList = Array.isArray(changed) ? changed : [];
         const removedCount = safeList.filter((f) => Boolean(f?.isDeletedOnDrive) || String(f?.qeAction || '').trim() === 'delete_local').length;
         const changedCount = safeList.length - removedCount;
-        const summaryParts = [];
-
-        if (changedCount > 0) summaryParts.push(`<strong>${escapeHtml(changedCount)}</strong> zmienionych lub nowych`);
-        if (removedCount > 0) summaryParts.push(`<strong>${escapeHtml(removedCount)}</strong> do usuniecia lokalnie`);
-
-        const summaryText = summaryParts.length > 0
-            ? `Wykryto ${summaryParts.join(' oraz ')} plików.`
-            : `Wykryto <strong>${escapeHtml(safeList.length)}</strong> plików zmienionych od ostatniej synchronizacji.`;
+        const summaryText = [
+            changedCount && `Do pobrania <strong>${changedCount}</strong>`,
+            removedCount && `Do usunięcia lokalnie <strong>${removedCount}</strong>`
+        ].filter(Boolean).join(' · ');
         const questionText = removedCount > 0 ? 'Zastosować wykryte zmiany?' : 'Nadpisać zmienione pliki?';
 
         const items = safeList.map((f, index) => {
@@ -69,17 +65,8 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
             const reason = escapeHtml(String(f?.changeReason || '').trim() || 'Zmieniono');
             const isDeletedOnDrive = Boolean(f?.isDeletedOnDrive) || String(f?.qeAction || '').trim() === 'delete_local';
             const chipClass = isDeletedOnDrive ? ' qe-drive-chip--deleted' : '';
-            const diffButtonHtml = canShowDiffButton(f)
-                ? `<div class="qe-drive-change-actions">
-                    <button class="qe-drive-diff-btn" type="button" data-qe-change-index="${index}">
-                        <svg class="qe-drive-diff-btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M4 6.75C4 5.78 4.78 5 5.75 5h4.5C11.22 5 12 5.78 12 6.75v10.5c0 .97-.78 1.75-1.75 1.75h-4.5A1.75 1.75 0 0 1 4 17.25V6.75Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
-                            <path d="M14 6.75c0-.97.78-1.75 1.75-1.75h2.5C19.22 5 20 5.78 20 6.75v10.5c0 .97-.78 1.75-1.75 1.75h-2.5A1.75 1.75 0 0 1 14 17.25V6.75Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
-                            <path d="M7.5 9.5h1.75M7.5 13.25h1.75M15.75 11.5h2.5M12 12h2.25m-1.1-1.15 1.15 1.15-1.15 1.15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        <span>Pokaż różnicę</span>
-                    </button>
-                </div>`
+            const preview = canCompare(f)
+                ? `<div class="qe-inline-preview" data-preview-index="${index}" aria-live="polite">⏳ Porównuję wersje…</div>`
                 : '';
             const prevTs = Number(f?.previousDriveModifiedAt);
             const nextTs = Number(f?.driveModifiedAt);
@@ -98,7 +85,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
             return `<li class="qe-drive-change" data-qe-change-index="${index}">
             <button class="qe-drive-change-toggle" type="button" aria-expanded="false">
                 <div class="qe-drive-change-head">
-                    <div class="qe-drive-change-name">${name}</div>
+                    <div class="qe-drive-change-name">${isDeletedOnDrive ? "🗑️" : f.isNewInDb ? "🆕" : "📂"} <span>${name}</span></div>
                     <div class="qe-drive-change-right">
                         <div class="qe-drive-chip${chipClass}">${reason}</div>
                         ${chevron}
@@ -107,8 +94,8 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
             </button>
             <div class="qe-drive-change-panel" hidden>
                 <div class="qe-drive-change-meta">${prevRow}${nextRow}</div>
-                ${diffButtonHtml}
             </div>
+            ${preview}
         </li>`;
         }).join('');
 
@@ -145,18 +132,12 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
     /**
      * Inicjalizuje interakcje modalu po wstawieniu HTML do DOM.
      *
-     * @param {{ files?: any[], token?: string, onOpenDiff?: ((change: any, context: { token: string }) => void | Promise<void>) | null }} [opts]
+     * @param {{ files?: any[], token?: string, loadPreviews?: Function }} [opts]
      * @returns {void}
      */
-    function init({ files, token, onOpenDiff } = {}) {
+    function init({ files, token, loadPreviews } = {}) {
         const list = Array.isArray(files) ? files : [];
         if (!modalOverlay || !modalContent) return;
-        const modalState = {
-            files: list,
-            token: String(token || ''),
-            onOpenDiff: typeof onOpenDiff === 'function' ? onOpenDiff : null
-        };
-
         const root = modalContent.querySelector('.qe-drive-modal[data-qe-drive-changes="1"]');
         if (!root) return;
 
@@ -276,16 +257,6 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
 
         const onRootClick = (ev) => {
             const eventTarget = ev.target instanceof Element ? ev.target : null;
-            const diffBtn = eventTarget?.closest?.('.qe-drive-diff-btn');
-            if (diffBtn) {
-                ev.preventDefault?.();
-                ev.stopPropagation?.();
-                const changeIndex = Number(diffBtn.getAttribute('data-qe-change-index'));
-                const change = Number.isInteger(changeIndex) ? modalState.files?.[changeIndex] : null;
-                if (!change || typeof modalState.onOpenDiff !== 'function') return;
-                Promise.resolve(modalState.onOpenDiff(change, { token: modalState.token })).catch(() => { });
-                return;
-            }
             const toggle = eventTarget?.closest?.('.qe-drive-change-toggle');
             if (!toggle) return;
             const item = toggle.closest('.qe-drive-change');
@@ -297,14 +268,16 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
         root.addEventListener('click', onRootClick);
         cleanupFns.push(() => root.removeEventListener('click', onRootClick));
 
+        const lifetime = new AbortController();
+        cleanupFns.push(() => lifetime.abort());
         state = {
-            ...modalState,
             cleanup: () => {
                 for (const fn of cleanupFns) {
                     try { fn?.(); } catch { }
                 }
             }
         };
+        loadPreviews?.(root, list, token, lifetime.signal);
     }
 
     /**

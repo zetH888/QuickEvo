@@ -40,7 +40,7 @@ function renderXlsxDiffError() {
  * @param {{ escapeHtml?: ((value: unknown) => string) | null }} [options]
  * @returns {string}
  */
-function renderXlsxDiff(diff, options = {}) {
+export function renderXlsxDiff(diff, options = {}) {
     const escapeHtml = typeof options?.escapeHtml === 'function'
         ? options.escapeHtml
         : (value) => String(value ?? '')

@@ -8,7 +8,7 @@ import * as driveService from '../services/drive-service.js';
 import { docsDeleteFiles, docsGetBlob, docsListFiles, docsPutBlob } from '../storage/docs-db.js';
 import { createDriveUnifiedSyncApplication } from './drive-unified-sync-application.js';
 import { createDriveChangesModalController } from '../ui/drive/drive-changes-modal.js';
-import { createXlsxDiffModalController } from '../ui/drive/xlsx-diff-modal.js';
+import { renderXlsxDiff } from '../ui/drive/xlsx-diff-modal.js';
 import { toTitleCase } from '../core/formatters/title-case.js';
 import { MAX_IMPORT_BYTES } from '../config/constants.js';
 import { escapeHtml } from '../core/utils.js';
@@ -48,10 +48,6 @@ export function createSyncBindings(deps) {
     let googleDriveSyncBusyLocks = 0;
 
     let driveChangesModalController = null;
-
-    let xlsxDiffModalController = null;
-
-    let driveXlsxDiffPreviewSeq = 0;
 
     /**
      * Konfiguruje listenery synchronizacji z Google Drive.
@@ -152,7 +148,7 @@ export function createSyncBindings(deps) {
             initChangesModal: (files, token) => ensureDriveChangesModalController().init({
                 files,
                 token,
-                onOpenDiff: (change, context) => openDriveXlsxDiffPreview(change, context)
+                loadPreviews
             }),
             formatFileName,
             isWelcomeVisible: () => deps.welcome.ensureWelcomeLoadingOverlayController().isVisible(),
@@ -194,49 +190,24 @@ export function createSyncBindings(deps) {
         return driveChangesModalController;
     }
 
-    /**
-     * Zapewnia kontroler drugiego modala z podgladem roznic XLSX.
-     *
-     * @returns {{ openLoading: Function, showDiff: Function, showError: Function, close: Function }}
-     */
-    function ensureXlsxDiffModalController() {
-        if (xlsxDiffModalController) return xlsxDiffModalController;
-        xlsxDiffModalController = createXlsxDiffModalController({
-            modalController: deps.preview.ensureModalController(),
-            formatFileName,
-            escapeHtml,
-            onClose: () => { driveXlsxDiffPreviewSeq += 1; }
+    function loadPreviews(root, files, token, lifetime) {
+        const signal = AbortSignal.any([profileSignal(), lifetime].filter(Boolean));
+        const slots = Array.from(root.querySelectorAll('[data-preview-index]'));
+        return runWithConcurrency(slots, 2, async slot => {
+            if (signal.aborted || !slot.isConnected) return;
+            try {
+                const change = files[Number(slot.dataset.previewIndex)];
+                const diff = await resolveDriveXlsxDiff(change, token, signal);
+                if (signal.aborted || !slot.isConnected) return;
+                setElementHtml(slot, diff.scheduleReport
+                    ? renderScheduleChanges([diff.scheduleReport], escapeHtml)
+                    : renderXlsxDiff(diff, { escapeHtml }));
+            } catch {
+                if (!signal.aborted && slot.isConnected) {
+                    slot.textContent = '⚠️ Nie udało się porównać pliku. Możesz anulować i spróbować ponownie.';
+                }
+            }
         });
-        return xlsxDiffModalController;
-    }
-
-    /**
-     * Otwiera drugi modal z lazy-generowanym diffem XLSX dla wskazanego pliku.
-     *
-     * @param {{ name?: string, xlsxDiff?: any, xlsxDiffPromise?: Promise<any> }} change
-     * @param {{ token?: string }} [opts]
-     * @returns {Promise<void>}
-     */
-    async function openDriveXlsxDiffPreview(change, { token } = {}) {
-        const fileName = String(change?.name || '').trim();
-        if (!fileName) return;
-
-        const seq = ++driveXlsxDiffPreviewSeq;
-        ensureXlsxDiffModalController().openLoading(fileName);
-
-        try {
-            const diff = change?.xlsxDiff || await resolveDriveXlsxDiff(change, token);
-            if (seq !== driveXlsxDiffPreviewSeq) return;
-            ensureXlsxDiffModalController().showDiff(fileName, diff);
-        } catch (err) {
-            if (seq !== driveXlsxDiffPreviewSeq) return;
-            ensureXlsxDiffModalController().showError(fileName);
-            logAction('sync', {
-                phase: 'xlsx_diff_error',
-                fileName,
-                message: err?.message ? String(err.message) : 'Nie udało się wygenerować diffu XLSX'
-            }, 'WARN');
-        }
     }
 
     /**
@@ -246,7 +217,7 @@ export function createSyncBindings(deps) {
      * @param {string} token
      * @returns {Promise<any>}
      */
-    async function resolveDriveXlsxDiff(change, token) {
+    async function resolveDriveXlsxDiff(change, token, signal) {
         if (change?.xlsxDiff) return change.xlsxDiff;
         if (change?.xlsxDiffPromise) return await change.xlsxDiffPromise;
 
@@ -257,7 +228,6 @@ export function createSyncBindings(deps) {
         if (!fileId) throw new Error(`Brak identyfikatora Google Drive dla pliku "${fileName}".`);
         if (!safeToken) throw new Error('Brak tokenu Google Drive dla podgladu diffu.');
 
-        const signal = profileSignal();
         change.xlsxDiffPromise = (async () => {
             const localBlob = await docsGetBlob(change.previous?.key);
             if (!localBlob) throw new Error(`Brak lokalnej wersji pliku "${fileName}" w IndexedDB.`);

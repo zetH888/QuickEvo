@@ -114,6 +114,7 @@ async function mockDrive(page) {
         });
     });
     const currentMetadata = id => {
+        if (state.scheduleUpdate && id === 'test-schedule') return { ...metadata(id), modifiedTime: '2026-12-14T11:00:00Z' };
         if (id === 'test-route-copy') return { ...metadata('test-route'), id };
         if (id === 'test-route' && state.removeOriginal) return { ...metadata(id), trashed: true };
         if (id === 'test-route' && (state.corruptRoute || state.renamedRoute || state.rawRoute)) {
@@ -153,6 +154,12 @@ async function mockDrive(page) {
         let body = state.corruptRoute && id === 'test-route'
             ? Buffer.from('Uszkodzony plik testowy')
             : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
+        if (state.scheduleUpdate && id === 'test-schedule') {
+            const xlsx = require('xlsx');
+            const workbook = xlsx.read(body);
+            workbook.Sheets.Grafik.B2 = { t: 's', v: '17' };
+            body = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+        }
         if (id === 'test-route' && state.rawRoute) {
             const xlsx = require('xlsx');
             const workbook = xlsx.utils.book_new();
@@ -201,6 +208,9 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
 
     drive.corruptRoute = true;
     await sync.click();
+    await expect(modal.locator("[data-preview-index]")).toBeVisible();
+    await expect(modal.locator("[data-preview-index]")).not.toContainText("Porównuję");
+    await expect.poll(() => drive.downloads).toBe(documents.size + 1);
     await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
     await expect.poll(() => drive.downloads).toBe(documents.size + 1);
     await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
@@ -860,4 +870,27 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
         return [await old.text(), localStorage.getItem(profileKey('example')), (await cache('geoapify:drive:v1:test')).selected.point];
     });
     expect(snapshot).toEqual([expect.stringContaining('Punkt Migracja'), 'alpha', [52,21]]);
+});
+
+test('v2 shows schedule changes before approval on mobile and permits cancellation', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const drive = await mockDrive(page);
+    await page.goto('v2/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    const modal = page.locator('#modal-overlay');
+    await sync.click();
+    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20000 });
+    drive.scheduleUpdate = true;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await sync.click();
+        const row = modal.locator('.qe-assignment').first();
+        await expect(row).toBeVisible({ timeout: 10000 });
+        await expect(row.locator('del')).toHaveText('trasa 1');
+        await expect(row.locator('strong')).toHaveText('trasa 17');
+        expect(await modal.locator('.qe-drive-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await expect(modal.getByRole('button', { name: 'Anuluj' })).toBeInViewport();
+        await modal.getByRole('button', { name: 'Anuluj' }).click();
+    }
 });

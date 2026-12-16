@@ -70,7 +70,8 @@ export function renderScheduleChanges(reports, escape, now = new Date()) {
             const action = !from ? 'Przypisano: <strong>' + escape(to) + '</strong>'
                 : !to ? 'Usunięto: <del>' + escape(from) + '</del>'
                 : '<del>' + escape(from) + '</del> → <strong>' + escape(to) + '</strong>';
-            groups.get(date).push('<p>' + prefix + '<strong>' + escape(name) + '</strong><br>' + action + '</p>');
+            const icon = !to ? '➖' : to === 'urlop' ? '🏖️' : to === 'zwolnienie' ? '🤒' : !from ? '➕' : '🔄';
+            groups.get(date).push(`<div class="qe-assignment"><b>👤 ${prefix}${escape(name)}</b><div>${icon} ${action}</div></div>`);
             count++;
         }
     }
@@ -78,15 +79,15 @@ export function renderScheduleChanges(reports, escape, now = new Date()) {
         if ((a < today) !== (b < today)) return a < today ? 1 : -1;
         return a < today ? b.localeCompare(a) : a.localeCompare(b);
     });
-    const blocks = dates.map((date, index) => {
+    const blocks = dates.map((date) => {
         const delta = (Date.parse(date) - Date.parse(today)) / 86400000;
         const label = delta === 0 ? 'Dzisiaj' : delta === 1 ? 'Jutro'
-            : delta === 7 ? 'Za tydzień' : delta > 0 ? 'Za ' + delta + ' dni' : 'Minione';
+            : delta === 2 ? 'Pojutrze' : delta === 7 ? 'Za tydzień' : delta > 0 ? 'Za ' + delta + ' dni' : 'Minione';
         const rows = groups.get(date);
-        return '<details' + (index === 0 || delta === 1 ? ' open' : '') + '><summary><strong>'
+        return '<details open class="qe-day"><summary><strong>📅 '
             + label + ' · ' + escape(date.split('-').reverse().join('.')) + ' (' + rows.length
             + ')</strong></summary>' + rows.join('') + '</details>';
     });
-    return '<div class="qe-drive-modal"><div class="qe-drive-summary"><strong>Grafik · Zmiany przypisań: '
+    return '<div class="qe-timeline"><div class="qe-drive-summary"><strong>Grafik · Zmiany przypisań: '
         + count + '</strong></div>' + blocks.join('') + notes.join('') + '</div>';
 }

@@ -20,7 +20,7 @@ const QuickEvoTests = {
         await this.testPreviewDriverBadges(ctx);
         await this.testDriveService(ctx);
         await this.testSimpleXlsxDiff(ctx);
-        await this.testDriveChangesModalDiffButton(ctx);
+        await this.testDriveChangesInlinePreview(ctx);
         await this.testModalControllerFocusRestore(ctx);
         await this.testLoadingOverlayFocusSafety(ctx);
         await this.testDriveUnifiedSyncQueuedManual(ctx);
@@ -743,8 +743,8 @@ const QuickEvoTests = {
         }
     },
 
-    async testDriveChangesModalDiffButton(ctx) {
-        console.log("\nTesting Google Drive UI — przycisk diff tylko dla zmodyfikowanych plików:");
+    async testDriveChangesInlinePreview(ctx) {
+        console.log("\nTesting Google Drive UI — podgląd tylko dla zmodyfikowanych plików:");
         try {
             const modalMod = ctx?.driveChangesModal;
             this.assert(typeof modalMod?.createDriveChangesModalController === 'function', "drive-changes-modal jest dostępny przez import");
@@ -763,10 +763,10 @@ const QuickEvoTests = {
                 { name: 'TRASA 3.xlsx', changeReason: 'Plik usunięty z Google Drive', qeAction: 'delete_local', isDeletedOnDrive: true }
             ]);
 
-            this.assert((html.match(/Pokaż różnicę/g) || []).length === 1, 'Przycisk diff renderuje się tylko dla istniejącego zmodyfikowanego pliku');
-            this.assert(html.includes('data-qe-change-index="0"'), 'Przycisk diff dostaje identyfikator pozycji do późniejszego otwarcia podglądu');
+            this.assert((html.match(/data-preview-index=/g) || []).length === 1, 'Podgląd renderuje się tylko dla istniejącego zmodyfikowanego pliku');
+            this.assert(html.includes('data-preview-index="0"'), 'Podgląd dostaje identyfikator pozycji do późniejszego otwarcia podglądu');
         } catch (e) {
-            this.assert(false, "Nie udało się przetestować przycisku diff w modalu zmian");
+            this.assert(false, "Nie udało się przetestować podglądu w modalu zmian");
             console.error(e);
         }
     },
@@ -947,7 +947,7 @@ const QuickEvoTests = {
             const changesModal = modals[modals.length - 1];
             const modal = new DOMParser().parseFromString(changesModal.content, 'text/html');
             for (const name of ['TRASA 2.xlsx','WARSZAWA MAJ 2026.xlsx']) {
-                const row = [...modal.querySelectorAll('.qe-drive-change')].find(el => el.querySelector('.qe-drive-change-name')?.textContent === name);
+                const row = [...modal.querySelectorAll('.qe-drive-change')].find(el => el.querySelector('.qe-drive-change-name span')?.textContent === name);
                 this.assert(row?.querySelector('.qe-drive-chip--deleted')?.textContent === 'Plik usunięty z Google Drive' &&
                     row?.querySelector('.qe-drive-v--next')?.textContent === 'Wymaga usunięcia lokalnie', 'Modal zmian wskazuje lokalne usunięcie ' + name);
             }
