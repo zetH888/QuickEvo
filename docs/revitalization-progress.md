@@ -1,5 +1,19 @@
 # QuickEvo v2 · postępy rewitalizacji
 
+## Etap 4c · zmiana dnia podczas ładowania mapy
+
+Baza `a8d0877`. R07 częściowo. Po zamknięciu mapy v2 anulowanie żądania zatrzymuje też aktywną transakcję cache IndexedDB, o ile silnik nie rozpoczął już zatwierdzania. Procedura usuwa nasłuch po zakończeniu transakcji. Zatwierdzone wpisy zachowują ważność. Ręczne wybory pozostają powiązane z profilem. Bez migracji, zmian v1 ani wdrożenia Workera. Wycofanie przez odwrócenie commita.
+
+- W teście Node przed poprawką anulowane `put` nadpisywało poprzednią wartość. Po poprawce poprzednia wartość pozostaje w bazie.
+- Chromium na ekranie 390 × 844 z symulowanym Drive i Workerem sprawdza przerwanie wtorkowego żądania po przełączeniu na poniedziałek, listę wizyt, powrót na wtorek i pojedynczą instancję mapy. Test nie mierzy ruchu u dostawcy. Anulowanie w przeglądarce nie gwarantuje zwrotu kredytów za wysłane zapytanie.
+- Do weryfikacji pozostają zgodność indeksu wyszukiwarki z wizytami oraz polityka dostępu do map.
+
+### R08 · ocena na podstawie kodu Workera
+
+Obie wersje i pozostałe strony pod `https://zeth888.github.io` mają ten sam origin. Worker nie sprawdza tożsamości Google. Jeden klient może wyczerpać wspólny budżet i zablokować nowe wyszukiwania innym użytkownikom. Ograniczenia w kodzie obejmują 2048 bajtów JSON, do 20 punktów, globalny budżet 10 800 jednostek na dobę UTC i odmowę przy kolejce ponad 9 s. Trafienia w cache Workera omijają licznik. Wyniki adresowe i geometria mają wspólny cache do 24 h, niezależny od profilu lokalnego. Skrót klucza nie szyfruje treści. Nie umieszczać danych osobowych w adresach ani logach.
+
+Przed szerszym wydaniem należy ustalić uprawnienia do map. Zalecany wariant to wersjonowany interfejs z weryfikacją tożsamości po stronie serwera i limitem na użytkownika przed odczytem cache, z zachowaniem limitu globalnego. Trzeba objąć planem także kafelki i ruch starszej wersji. Osobny interfejs v2 sam nie zabezpieczy wspólnego budżetu. Sprawdzić odmowę dla wygasłej sesji, izolację limitów dwóch kont i działanie v1. Ryzyko pozostaje otwarte.
+
 ## Etap 4b · powrót na ekran główny po odświeżeniu
 
 Baza `ce0ab5b`. Po odświeżeniu i wejściu do v2 aplikacja zastępuje bieżący wpis historii przez `#home`. Bezpośrednie linki oraz Wstecz zachowują obsługę widoków. Jeśli przeglądarka nie udostępnia typu nawigacji, zachowujemy dotychczasowe odtwarzanie. Bez zmian w v1, Workerze i bazach. Wycofanie przez odwrócenie commita.

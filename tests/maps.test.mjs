@@ -195,3 +195,22 @@ test('v2 preserves both Dzika laps across a filtered shared boundary and repeate
         [[12, 14, 16], [20, 22]]);
     assert.equal(new Set(stages.flatMap(s => s.visits)).size, 6);
 });
+
+test('v2 cancels a stale map write even after put succeeds but before commit', async t => {
+    const { indexedDB, IDBObjectStore } = await import('fake-indexeddb');
+    globalThis.indexedDB = indexedDB;
+    t.after(() => { delete globalThis.indexedDB; });
+    const { cache } = await import('../v2/js/storage/maps-db.js');
+    const key = 'day-switch';
+    await cache(key, { day: 'current' });
+    const job = new AbortController();
+    const put = IDBObjectStore.prototype.put;
+    t.mock.method(IDBObjectStore.prototype, 'put', function (...args) {
+        const request = put.apply(this, args);
+        request.onsuccess = () => job.abort();
+        return request;
+    });
+    await cache(key, { day: 'obsolete' }, job.signal);
+    assert.ok(job.signal.aborted);
+    assert.deepEqual(await cache(key), { day: 'current' });
+});

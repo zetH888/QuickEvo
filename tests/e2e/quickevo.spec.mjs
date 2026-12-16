@@ -585,12 +585,19 @@ test('v2 renumbers filtered map visits without changing source row selection', a
     expect(result.revealed).toEqual(['1 – Adres 1', '2 – Adres 2', '3 – Adres 9', '4 – Adres 10']);
 });
 
-test('v2 split map follows the selected weekday and releases the previous map', async ({ page }) => {
+for (const delayed of [false, true]) test(delayed
+    ? 'v2 cancels pending Tuesday geocoding when switching to Monday'
+    : 'v2 split map follows the selected weekday and releases the previous map', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const addresses = [];
-    await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
+    const gate = Promise.withResolvers();
+    const firstDone = Promise.withResolvers();
+    await page.route('https://quickevo-maps.zrth888.workers.dev/**', async route => {
         addresses.push(route.request().postDataJSON().address);
-        return route.fulfill({ headers, json: { candidates: [] } });
+        const first = addresses.length === 1;
+        if (first && delayed) await gate.promise;
+        await route.fulfill({ headers, json: { candidates: [] } });
+        if (first) firstDone.resolve();
     });
     const drive = await mockDrive(page);
     const x = require('xlsx');
@@ -616,9 +623,11 @@ test('v2 split map follows the selected weekday and releases the previous map', 
     await expect(tabs.locator('.route-days [aria-pressed=true]')).toHaveText('Wt');
     await tabs.locator('select').selectOption('split');
     const list = page.locator('.qe-map-list');
-    await expect(list).toContainText('Punkt Beta');
+    if (!delayed) await expect(list).toContainText('Punkt Beta');
     await expect.poll(() => addresses.length).toBe(1);
     expect(addresses[0]).toMatch(/polna 49/i);
+    const cancelled = delayed && page.waitForEvent('requestfailed', request =>
+        request.url().includes('quickevo-maps.') && /polna 49/i.test(request.postData()));
     await tabs.getByRole('button', { name: 'Poniedziałek' }).click();
     await expect(tabs.locator('select')).toHaveValue('split');
     await expect(list).toHaveCount(1);
@@ -626,6 +635,11 @@ test('v2 split map follows the selected weekday and releases the previous map', 
     await expect(list).not.toContainText('Punkt Beta');
     await expect(stops).toHaveCount(2);
     await expect.poll(() => addresses.length).toBe(3);
+    await cancelled;
+    gate.resolve();
+    await firstDone.promise;
+    await expect(list).toContainText('Punkt Alfa');
+    await expect(list).not.toContainText('Punkt Beta');
     await tabs.getByRole('button', { name: 'Wtorek' }).click();
     await expect(list).toContainText('Punkt Beta');
     await expect(list).not.toContainText('Punkt Alfa');

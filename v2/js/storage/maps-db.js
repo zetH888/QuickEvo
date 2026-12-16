@@ -11,8 +11,17 @@ export async function cache(key, value, signal) {
             const tx = db.transaction('maps', write ? 'readwrite' : 'readonly');
             const store = tx.objectStore('maps');
             const req = write ? store.put(value, key) : store.get(key);
-            tx.oncomplete = () => resolve(req.result);
-            tx.onabort = () => reject(tx.error);
+            // A successful put can still be rolled back until the transaction commits.
+            const cancel = () => {
+                try { tx.abort(); }
+                catch (error) {
+                    if (error.name !== 'InvalidStateError') throw error;
+                }
+            };
+            const cleanup = () => signal?.removeEventListener('abort', cancel);
+            tx.oncomplete = () => { cleanup(); resolve(req.result); };
+            tx.onabort = () => { cleanup(); reject(tx.error); };
+            signal?.addEventListener('abort', cancel, { once: true });
         });
     } catch { return undefined; }
 }
