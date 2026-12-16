@@ -116,6 +116,12 @@ export function createNavigationService(cfg = {}) {
     }
 
     function restoreLocation() {
+        // A reload starts at home. Fresh links and history traversal still restore their destination.
+        const navigation = windowRef.performance?.getEntriesByType?.('navigation')?.[0];
+        if (navigation?.type === 'reload') {
+            replaceHome();
+            return;
+        }
         const hash = windowRef.location?.hash || '';
         const state = historyRef.state;
         let dest;

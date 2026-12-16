@@ -28,7 +28,8 @@ const metadata = id => ({
 
 test.beforeEach(async ({ page, context, baseURL }) => {
     const origin = new URL(baseURL).origin;
-    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+    // Playwright's clock replaces PerformanceNavigationTiming with an empty list.
+    if (!test.info().tags.includes('@native-clock')) await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
     await context.route('**/*', route => {
         const url = new URL(route.request().url());
         if (url.origin === origin) return route.continue();
@@ -671,4 +672,22 @@ test('v2 opens a daily route without ADRES directly from the bottom map picker',
     await expect(page.locator('dialog.full-map[open] .full-bar strong').first()).toContainText('Poniedziałek');
     await expect(page.locator('dialog.full-map[open] .qe-map-number')).toHaveCount(2);
     await expect.poll(() => queries).toEqual(['warszawa, fikcyjna 7', 'testowo, polna 49']);
+});
+
+test('v2: direct routes link and Back work, reload returns home', { tag: '@native-clock' }, async ({ page }) => {
+    await page.goto('v2/#routes');
+    await enterApp(page);
+    const routes = page.locator('#routes-view');
+    await expect(routes).toBeVisible();
+    await page.locator('#nav-drivers-button').click();
+    await expect(page).toHaveURL(/#drivers$/);
+    await page.goBack();
+    await expect(routes).toBeVisible();
+    const length = await page.evaluate(() => history.length);
+    await page.reload();
+    await enterApp(page);
+    await expect(page).toHaveURL(/#home$/);
+    await expect(routes).toBeHidden();
+    await expect(page.locator('#search-input')).toBeVisible();
+    expect(await page.evaluate(() => history.length)).toBe(length);
 });
