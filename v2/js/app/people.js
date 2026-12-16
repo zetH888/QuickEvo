@@ -1,7 +1,7 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { profileSignal } from '../storage/profile.js';
 import * as utils from '../core/utils.js';
-import { docsListFiles } from '../storage/docs-db.js?v=7';
+import { docsListFiles } from '../storage/docs-db.js';
 import { normalizeDriverDisplayName, buildTodayIsoDate, buildDriverSurnameSortKey, buildDriverTileModel, buildDriverRegistrationDisplayModel } from './driver-model.js';
 import { clearElement } from './display.js';
 /** @import { createPreferencesBindings } from './preferences.js' */

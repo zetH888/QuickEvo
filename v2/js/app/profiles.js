@@ -1,7 +1,7 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { driveProfile, activateProfile } from '../storage/profile.js';
-import { docsListFiles } from '../storage/docs-db.js?v=7';
+import { docsListFiles } from '../storage/docs-db.js';
 import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME } from '../features/search/search-results-sort.js';
 /** @import { createRoutesBindings } from './routes.js' */
 /** @import { createDirectoryBindings } from './directory.js' */

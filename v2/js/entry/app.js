@@ -18,7 +18,7 @@ import { createSyncBindings } from '../app/sync.js';
 import { createRoutesBindings } from '../app/routes.js';
 import { createPredictiveBindings } from '../app/predictive.js';
 import { createPreferencesBindings } from '../app/preferences.js';
-import { createDiagnosticsBindings } from '../app/diagnostics.js?v=4e';
+import { createDiagnosticsBindings } from '../app/diagnostics.js';
 
 const dom = getAppDomRefs();
 const dataStore = createDataStore();

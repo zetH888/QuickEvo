@@ -1,7 +1,7 @@
 import { logAction } from '../devtools/log-action.js';
-import * as excelProcessor from '../core/excel-processor.js?v=6';
+import * as excelProcessor from '../core/excel-processor.js';
 import { normalizeRouteCodeForLookup } from '../core/data-store.js';
-import { docsGetBlob, docsListFiles } from '../storage/docs-db.js?v=7';
+import { docsGetBlob, docsListFiles } from '../storage/docs-db.js';
 import { createDriverContactsService } from '../services/driver-contacts-service.js';
 import { createDriverRegistrationsService } from '../services/driver-registrations-service.js';
 import { createScheduleService } from '../services/schedule-service.js';

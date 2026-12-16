@@ -1,9 +1,9 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
-import { createDashboard } from '../ui/route-dashboard.js?v=2';
+import { createDashboard } from '../ui/route-dashboard.js';
 import { normalizeRouteCodeForLookup } from '../core/data-store.js';
-import { docsListFiles } from '../storage/docs-db.js?v=7';
+import { docsListFiles } from '../storage/docs-db.js';
 import { createNavigationApplication } from './navigation-application.js';
 import { createNavigationService } from '../services/navigation-service.js';
 import { buildTodayIsoDate } from './driver-model.js';

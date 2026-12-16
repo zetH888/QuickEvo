@@ -41,6 +41,10 @@ npm run check
 uruchamia testy Node, a `npm run test:e2e` testuje gotowy artefakt statyczny w Chromium.
 Testy zastępują usługi Google Drive, OAuth i Workera map lokalnymi odpowiedziami.
 
+Po `npm run build:pages` polecenie `RUNS=20 node scripts/measure-v2.mjs` mierzy start, wyszukiwanie i nawigację w Chromium. Uruchom je osobno, gdy port 8769 jest wolny. Skrypt tworzy 78 fikcyjnych tras w tymczasowym profilu. Wyniki w milisekundach podaje jako medianę i p95.
+
+Wydanie v2 używa katalogu `v2/build/<v2Build>/` z identyfikatorem treści z `release.json`. Po zmianie wydania aplikacja proponuje odświeżenie. Można je odłożyć do zakończenia synchronizacji. Jeśli poprzedniego modułu map nie ma już na serwerze, odświeżenie wczyta nowe wydanie. Do publikacji służy cały katalog `dist/pages`.
+
 [Raport rewitalizacji i procedura przełączenia Pages](docs/revitalization-progress.md#etap-1--testy-ci-i-publikacja).
 
 ## Mapy tras
@@ -60,7 +64,7 @@ usługi dostępne są tabela, lista i odnośniki do nawigacji zewnętrznej.
 - **Client-Side Only** — cała logika biznesowa działa w przeglądarce użytkownika bez użycia własnego backendu.
 - **Modułowa struktura JS** — warstwowy podział w katalogu `js/` (`entry`, `app`, `core`, `services`, `ui`, `storage`, `features`, `config`, `devtools`) oraz stopniowa modularyzacja logiki aplikacji.
 - **Modułowy CSS** — główny plik `css/style.css` wykorzystuje dyrektywy `@import` do ładowania wyspecjalizowanych arkuszy stylów z katalogu `css/styles/` (`variables`, `base`, `header`, `search`, `results`, `preview`, `drivers`, `schedule`, `modals`, `diff`) oraz stylów `css/matrix.css`.
-- **ESM (bez bundlera)** — logika aplikacji jest ładowana jako natywne moduły JavaScript (`<script type="module">`); biblioteka SheetJS/XLSX jest importowana bezpośrednio jako moduł ESM z CDN `https://esm.sh/`.
+- **ESM (bez bundlera)** — logika aplikacji jest ładowana jako natywne moduły JavaScript (`<script type="module">`); w wydaniu Pages v2 biblioteka SheetJS pochodzi z pakietu przypiętego w `package-lock.json`. Widok v1 oraz nieprzetworzone źródła korzystają z esm.sh.
 - **Shadow DOM** — debugger (`js/devtools/qe-debugger.js`) korzysta z izolowanego Shadow DOM, co zapobiega konfliktom stylów z głównym interfejsem.
 - **Jednolita ścieżka synchronizacji Drive** — moduł `js/app/drive-unified-sync-application.js` odpowiada za kompletną obsługę wykrywania zmian, podglądu różnic i pobierania plików z Google Drive.
 - **Lokalna persystencja** — IndexedDB przechowuje zaimportowane dokumenty i umożliwia pracę bez stałego połączenia z siecią.
@@ -236,7 +240,7 @@ QuickEvo v1 używa bazy `quickevo_docs_v2` w wersji 3 i magazynu `files` z klucz
 
 ## Debugger i diagnostyka
 
-W **v2** otwórz Ustawienia → Debugger. Panel pokazuje skrót wersji z `release.json` i pozwala pobrać lokalny raport JSON. Zdarzenia zawierają czas, poziom, znane nazwy operacji i faz oraz wybrane liczniki i czasy trwania. Pola tekstowe z plików, zapytania i szczegóły błędów są pomijane. Usunięcie plików i map aktywnego profilu wymaga drugiego kliknięcia i obejmuje ręczne korekty lokalizacji. Pliki na Dysku pozostają bez zmian.
+W **v2** otwórz Ustawienia → Debugger. Panel pokazuje skrót commita osadzony w otwartym wydaniu i pozwala pobrać lokalny raport JSON. Zdarzenia zawierają czas, poziom, znane nazwy operacji i faz oraz wybrane liczniki i czasy trwania. Pola tekstowe z plików, zapytania i szczegóły błędów są pomijane. Usunięcie plików i map aktywnego profilu wymaga drugiego kliknięcia i obejmuje ręczne korekty lokalizacji. Pliki na Dysku pozostają bez zmian.
 
 W **v1** dedykowany moduł deweloperski `js/devtools/qe-debugger.js` udostępnia:
 

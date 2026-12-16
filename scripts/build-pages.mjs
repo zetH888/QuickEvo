@@ -1,3 +1,4 @@
+import { buildV2 } from './v2-release.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -17,6 +18,7 @@ for (const file of publicFiles) {
     await mkdir(dirname(target), { recursive: true });
     await copyFile(file, target);
 }
+const v2Build = await buildV2(output, publicFiles, sha);
 await writeFile(join(output, '.nojekyll'), '');
-await writeFile(join(output, 'release.json'), JSON.stringify({ sha, dirty }) + '\n');
+await writeFile(join(output, 'release.json'), JSON.stringify({ sha, dirty, v2Build }) + '\n');
 console.log(`Prepared ${publicFiles.length} static files for Pages (${sha}).`);

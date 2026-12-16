@@ -1,9 +1,9 @@
 import { logAction } from '../../devtools/log-action.js';
 import { profileSignal } from '../../storage/profile.js';
-import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=8';
+import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
-import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=map-laps';
-import { renderMap } from './map-renderer.js?v=map-laps';
+import { confirmPoint, resolveRoute } from '../../services/maps-service.js';
+import { renderMap } from './map-renderer.js';
 
 const labTokens = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
 

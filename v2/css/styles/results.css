@@ -300,25 +300,6 @@
     animation-name: qeSectionEnterCenter;
 }
 
-/* Animacja wyjścia wyników */
-.qe-results-exiting {
-    pointer-events: none;
-    animation: qeResultsExit 180ms ease-in forwards;
-}
-
-@keyframes qeResultsExit {
-    from {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-        filter: blur(0);
-    }
-    to {
-        opacity: 0;
-        transform: translateY(-8px) scale(0.98);
-        filter: blur(4px);
-    }
-}
-
 @keyframes qeResultEnterLeft {
     from {
         opacity: 0;

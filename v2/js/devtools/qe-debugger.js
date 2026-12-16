@@ -122,10 +122,8 @@
 
         const titleName = document.createElement('div');
         titleName.className = 'titleName';
-        titleName.textContent = 'Logi · lokalnie';
-        fetch('../release.json', { cache: 'no-store' }).then(r => r.json()).then(({ sha, dirty }) => {
-            if (/^[a-f0-9]{40}$/.test(sha)) titleName.textContent = 'Logi · ' + sha.slice(0, 8) + (dirty ? '*' : '');
-        }).catch(() => {});
+        const sha = document.querySelector('meta[name="qe-commit"]')?.content;
+        titleName.textContent = /^[a-f0-9]{40}$/.test(sha) ? 'Logi · ' + sha.slice(0, 8) : 'Logi · lokalnie';
 
         const count = document.createElement('div');
         count.className = 'count';

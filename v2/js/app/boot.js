@@ -1,7 +1,7 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import * as state from '../core/state.js';
-import { openDocsDb } from '../storage/docs-db.js?v=7';
+import { openDocsDb } from '../storage/docs-db.js';
 import { BOOT_WATCHDOG_MS } from '../config/constants.js';
 /** @import { createWelcomeBindings } from './welcome.js' */
 /** @import { createPreferencesBindings } from './preferences.js' */

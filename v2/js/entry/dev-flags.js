@@ -49,5 +49,5 @@
         document.head.appendChild(script);
     }
 
-    if (shouldLoadBrowserTests()) appendScriptOnce('js/tests/tests.js');
+    if (shouldLoadBrowserTests()) appendScriptOnce(new URL('../tests/tests.js', document.currentScript.src).href);
 })();

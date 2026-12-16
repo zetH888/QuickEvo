@@ -1,12 +1,11 @@
-import { searchVisit } from '../core/formatters/visit-address.js?v=3';
+import { searchVisit } from '../core/formatters/visit-address.js';
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
-import * as searchEngine from '../core/search-engine.js?v=4d';
+import * as searchEngine from '../core/search-engine.js';
 import { createSearchApplication } from './search-application.js';
 import { createSearchOrchestrator } from '../features/search/search-orchestrator.js';
 import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME, sortSearchResultGroups } from '../features/search/search-results-sort.js';
-import { prepareResultsListDom } from '../ui/ui-components.js?v=source-table';
 import { createPredictiveGhostController } from '../ui/search/predictive-ghost.js';
 import { fuzzyNormalizeText, debounce, normalizeText } from '../core/utils.js';
 import { isEmptyCell, clearElement } from './display.js';
@@ -106,7 +105,7 @@ export function createSearchBindings(deps) {
      * Konfiguruje listenery wyszukiwarki.
      */
     function setupSearchListeners() {
-        const debouncedSearch = debounce((query) => performSearch(query), 180);
+        const debouncedSearch = debounce((query) => performSearch(query), 65);
         const debouncedLogSearch = debounce((query) => deps.diagnostics.logClientEvent('search', { query }), 450);
         const debouncedPredictive = debounce((query, source) => ensurePredictiveGhostController().update(query, { source }), 150);
         session.debouncedSearchRef = debouncedSearch;
@@ -132,13 +131,19 @@ export function createSearchBindings(deps) {
      */
     function addTableRows(tableModel, fileName) {
         if (!tableModel || !Array.isArray(tableModel.rows)) return 0;
-        const existingKeys = new Set(allData.map(d => `${d.fileName}:${d.rowIndex}`));
+        // Drive replaces a document only after removing its old rows.
+        // Deduplicate within this document without scanning every other route.
+        if (dataStore.hasLoadedFile(fileName)) return 0;
+        const existingKeys = new Set();
         const normalizedRows = [];
         for (const row of tableModel.rows) {
-            const key = `${fileName}:${row.originalRowIndex}`;
+            const key = row.originalRowIndex;
             if (existingKeys.has(key)) continue;
             const normalizedRow = createNormalizedRow(row, tableModel, fileName);
-            if (normalizedRow) normalizedRows.push(normalizedRow);
+            if (normalizedRow) {
+                existingKeys.add(key);
+                normalizedRows.push(normalizedRow);
+            }
         }
         dataStore.addRows(normalizedRows);
         return normalizedRows.length;
@@ -298,8 +303,9 @@ export function createSearchBindings(deps) {
      */
     async function renderResults(query, { append = false, startIndex = 0, signal = profileSignal() } = {}) {
         const reduceMotion = deps.navigation.prefersReducedMotion();
-        await prepareResultsListDom(dom.resultsList, { append, reduceMotion, exitClass: 'qe-results-exiting', exitDelayMs: 160, signal });
+        // Avoid queuing a delayed DOM clear behind a newer keystroke.
         if (signal.aborted) return;
+        if (!append) dom.resultsList.replaceChildren();
 
         if (currentResults.length === 0) {
             handleNoResultsToRender();

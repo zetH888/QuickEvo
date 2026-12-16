@@ -1,7 +1,7 @@
 import { endpoint } from '../config/maps.js';
 import { profileSignal } from '../storage/profile.js';
-import { cache } from '../storage/maps-db.js?v=6';
-import { exactMatch, segments } from '../features/maps/route-model.js?v=8';
+import { cache } from '../storage/maps-db.js';
+import { exactMatch, segments } from '../features/maps/route-model.js';
 
 const version = 'geoapify:drive:v1:';
 export const confirmPoint = (key, candidate, scope = profileSignal()) => cache(version + key, { selected: candidate }, scope);

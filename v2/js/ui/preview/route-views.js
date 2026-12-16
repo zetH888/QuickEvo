@@ -1,5 +1,5 @@
-import { displayVisit, supportsMap, mapAddress, labAddresses } from '../../core/formatters/visit-address.js?v=2';
-import { visits, normalize } from '../../features/maps/route-model.js?v=8';
+import { displayVisit, supportsMap, mapAddress, labAddresses } from '../../core/formatters/visit-address.js';
+import { visits, normalize } from '../../features/maps/route-model.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 
 const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
@@ -51,7 +51,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     const rows = new Map(model.rows.map((r,i) => [r.originalRowIndex,body.rows[i]]));
     const entries = new Map();
     let current, pending = false, disposed = false, mode, previous = 'table', selectionChanged = false;
-    let attempts = 0;
+
     function select(row) {
         if (row === selected) return;
         const old = rows.get(selected);
@@ -216,12 +216,13 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         pending = true;
         panel.textContent = 'Ładowanie mapy…';
         try {
-            const module = await import('../../features/maps/map-controller.js?v=map-laps-' + (++attempts));
+            const module = await import('../../features/maps/map-controller.js');
             if (disposed || !['map','split'].includes(mode)) return;
             panel.replaceChildren();
             current = module.mount({ panel, body, model, sourceVisits: prepareMapVisits(), selected, onSelect:select, updateSummary });
         } catch {
             if (disposed) return;
+            window.dispatchEvent(new Event('qe:module-error'));
             panel.replaceChildren('Nie udało się załadować mapy. ');
             action(panel, 'Ponów ładowanie mapy', startMap);
         } finally { pending = false; }

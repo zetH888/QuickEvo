@@ -1,4 +1,4 @@
-import { driveDocumentKey } from '../storage/docs-db.js?v=7';
+import { driveDocumentKey } from '../storage/docs-db.js';
 
 export function createDriveUnifiedSyncApplication(cfg) {
     if (!cfg || typeof cfg.getApi !== 'function') throw new Error('drive-unified-sync-application: brak getApi');

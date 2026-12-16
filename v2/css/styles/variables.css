@@ -4,6 +4,12 @@
  */
 
 :root {
+    --qe-touch: 44px;
+    --qe-gap-sm: 4px;
+    --qe-gap-md: 8px;
+    --qe-radius: 12px;
+    --qe-focus: 2px solid var(--primary-color);
+    --qe-motion: 180ms;
     /* Motyw Obsidian Dark (Domyślny) - Aksamitny grafit z podświetleniami krawędziowymi i akcentem cyjanowym */
     --primary-color: #38bdf8; /* Elektryczny niebieski/cyjan */
     --bg-color: #0b0d12;

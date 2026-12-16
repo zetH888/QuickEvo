@@ -1,4 +1,4 @@
-import { searchVisit } from '../../core/formatters/visit-address.js?v=3';
+import { searchVisit } from '../../core/formatters/visit-address.js';
 import { createPredictiveTrieIndex } from './predictive-trie-index.js';
 
 const PREDICT_MIN_CHARS = 2;
@@ -315,6 +315,14 @@ export function createSearchOrchestrator(cfg = {}) {
     }
 
     function rebuildPredictiveIndexTrie({ reason } = {}) {
+        // An empty profile needs no background job or second module graph.
+        if (!getAllData()?.length) {
+            stopPredictiveWorker();
+            predictiveIndex = null;
+            ensureTrieIndex();
+            safeClearCache(predictiveSuggestionsCache);
+            return;
+        }
         if (enablePredictiveWorker && typeof Worker !== 'undefined' && typeof URL !== 'undefined') {
             rebuildPredictiveIndexTrieInWorker({ reason });
             return;
@@ -673,13 +681,18 @@ export function createSearchOrchestrator(cfg = {}) {
         safeClearCache(searchCache);
     }
 
-    cfg.signal?.addEventListener('abort', () => {
-        globalThis.clearTimeout?.(predictiveIndexBuildTimer);
-        predictiveIndexBuildTimer = null;
+    function stopPredictiveWorker() {
         predictiveWorker?.terminate();
         predictiveWorker = null;
         predictiveWorkerActiveSeq = null;
         predictiveWorkerPendingReason = null;
+        predictiveWorkerBusy = false;
+    }
+
+    cfg.signal?.addEventListener('abort', () => {
+        globalThis.clearTimeout?.(predictiveIndexBuildTimer);
+        predictiveIndexBuildTimer = null;
+        stopPredictiveWorker();
         predictiveIndex = null;
     }, { once: true });
 

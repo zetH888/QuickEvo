@@ -1,4 +1,4 @@
-import { supportsMap } from '../core/formatters/visit-address.js?v=2';
+import { supportsMap } from '../core/formatters/visit-address.js';
 import { routeDays } from "../core/route-days.js";
 import { routeVariant, groupVariants } from '../core/formatters/route-variant.js';
 

@@ -1,5 +1,5 @@
-import { visitFields } from '../../core/formatters/visit-address.js?v=4';
-import { parseTimeString } from '../../core/utils.js?v=5';
+import { visitFields } from '../../core/formatters/visit-address.js';
+import { parseTimeString } from '../../core/utils.js';
 
 export const normalize = value => String(value ?? '').normalize('NFC').trim()
     .toLocaleLowerCase('pl').replace(/\bul(?:ica)?\.?\s+/g, '')

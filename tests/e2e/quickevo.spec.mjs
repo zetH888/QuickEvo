@@ -28,6 +28,9 @@ const metadata = id => ({
 
 test.beforeEach(async ({ page, context, baseURL }) => {
     const origin = new URL(baseURL).origin;
+    await context.addInitScript(() => {
+        window.qeModuleURL = path => new URL(path, document.querySelector('script[src$="/entry/app.js"]').src).href;
+    });
     // Playwright's clock replaces PerformanceNavigationTiming with an empty list.
     if (!test.info().tags.includes('@native-clock')) await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
     await context.route('**/*', route => {
@@ -85,7 +88,7 @@ async function mockDrive(page) {
         corruptRoute: false, denyRegistrations: false, downloads: 0
     };
     await page.route('**/QuickEvo/js/entry/app.js', route => route.abort());
-    await page.route('**/QuickEvo/v2/js/config/drive.js', route => {
+    await page.route('**/QuickEvo/v2/**/js/config/drive.js', route => {
         return route.fulfill({ contentType: 'text/javascript', body: sourceConfig });
     });
     await page.route('https://accounts.google.com/gsi/client', route => {
@@ -237,7 +240,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await secondTab.close();
 
     const storedRegistration = await page.evaluate(async () => {
-        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=7', location.href).href);
+        const { docsGetBlob } = await import(window.qeModuleURL('../storage/docs-db.js'));
         return (await docsGetBlob('drive:test-registrations'))?.size;
     });
     expect(storedRegistration).toBeGreaterThan(0);
@@ -249,7 +252,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await expect(input).toBeDisabled();
     await expect(page.getByRole('button', { name: /Alicja Testowa — pokaż/ })).toHaveCount(0);
     const copiedRegistration = await page.evaluate(async () => {
-        const { docsGetBlob } = await import(new URL('js/storage/docs-db.js?v=7', location.href).href);
+        const { docsGetBlob } = await import(window.qeModuleURL('../storage/docs-db.js'));
         return (await docsGetBlob('drive:test-registrations'))?.size ?? 0;
     });
     expect(copiedRegistration).toBe(0);
@@ -347,7 +350,7 @@ test('v2 keeps committed files and the previous replacement if the importing tab
     await approve();
     await originalStarted;
     const readDocuments = tab => tab.evaluate(async () => {
-        const db = await import(new URL('js/storage/docs-db.js?v=7', location.href));
+        const db = await import(window.qeModuleURL('../storage/docs-db.js'));
         return (await db.docsListFiles()).filter(file => file.sourceKind === 'route').map(({ driveFileId, name }) => [driveFileId, name]);
     });
     const committed = [['test-route', routeFile], ['test-route-copy', routeFile]];
@@ -361,7 +364,7 @@ test('v2 keeps committed files and the previous replacement if the importing tab
     await enterApp(reopened);
     expect(await readDocuments(reopened)).toEqual(committed);
     const attempt = await reopened.evaluate(async () => {
-        const { profileKey } = await import(new URL('js/storage/profile.js', location.href));
+        const { profileKey } = await import(window.qeModuleURL('../storage/profile.js'));
         return JSON.parse(localStorage.getItem(profileKey('syncAttempt')));
     });
     expect(attempt.status).toBe('IN_PROGRESS');
@@ -411,8 +414,8 @@ test('v2: resolve a route through a mocked maps Worker', async ({ page }) => {
     });
     await page.goto('v2/');
     const result = await page.evaluate(async () => {
-        const { resolveRoute } = await import(new URL('js/services/maps-service.js', location.href).href);
-        const { normalize } = await import(new URL('js/features/maps/route-model.js', location.href).href);
+        const { resolveRoute } = await import(window.qeModuleURL('../services/maps-service.js'));
+        const { normalize } = await import(window.qeModuleURL('../features/maps/route-model.js'));
         const visits = [1, 2].map(number => ({ number, key: normalize('Miasto Testowe, Fikcyjna ' + number) }));
         return resolveRoute(visits, new AbortController().signal, () => {});
     });
@@ -425,6 +428,7 @@ test('v2: resolve a route through a mocked maps Worker', async ({ page }) => {
 for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800], [844, 390]]) {
     test(`v2: navigation fits ${width} × ${height}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
+        if (width === 390) await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('v2/');
         await enterApp(page);
         for (const [name, id] of [['Trasy', 'routes'], ['Ludzie', 'drivers'], ['Grafik', 'schedule']]) {
@@ -432,6 +436,13 @@ for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800],
             await expect(page.locator('#' + id + '-view')).toBeVisible();
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        await page.locator('#settings-open').click();
+        const initial = await page.locator('#theme-toggle').isChecked();
+        for (const dark of [!initial, initial]) {
+            await page.locator('#settings label[for=theme-toggle]').click();
+            await expect(page.locator('body')).toHaveClass(dark ? /dark-theme/ : /light-theme/);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        }
     });
 }
 
@@ -556,7 +567,7 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
 test('v2 renumbers filtered map visits without changing source row selection', async ({ page }) => {
     await page.goto('v2/');
     const result = await page.evaluate(async () => {
-        const { mount } = await import(new URL('js/features/maps/map-controller.js', location.href).href);
+        const { mount } = await import(window.qeModuleURL('../features/maps/map-controller.js'));
         const host = document.createElement('div');
         host.dataset.mapMode = 'map';
         const panel = document.createElement('section');
@@ -664,6 +675,15 @@ for (const delayed of [false, true]) test(delayed
     await tabs.getByRole('button', { name: 'Wtorek' }).click();
     await expect(list).toContainText('Punkt Beta');
     await expect(list).not.toContainText('Punkt Alfa');
+    if (!delayed) {
+        for (const day of ['Poniedziałek', 'Wtorek', 'Poniedziałek', 'Wtorek']) {
+            await tabs.getByRole('button', { name: day }).click();
+            await expect(list).toContainText(day === 'Wtorek' ? 'Punkt Beta' : 'Punkt Alfa');
+            await expect(page.locator('dialog.full-map')).toHaveCount(1);
+            await expect(page.locator('.leaflet-container')).toHaveCount(1);
+        }
+        expect(addresses).toHaveLength(3);
+    }
     await expect(page.locator('.leaflet-container')).toHaveCount(1);
     await tabs.locator("button[value=map]").click();
     await expect(page.locator("dialog.full-map[open] .full-bar strong").first()).toContainText("Wtorek");
@@ -762,4 +782,27 @@ test('v2 debugger exports only operational fields', async ({ page }) => {
     const json = await readFile(await download.path(), 'utf8');
     expect(json).not.toContain('Sekret');
     expect(JSON.parse(json).entries).toContainEqual(expect.objectContaining({ level: 'CANCEL', msg: 'map · cancelled · 42 ms' }));
+});
+
+test('v2 keeps an open tab on one build and offers an explicit update', { tag: '@native-clock' }, async ({ page }) => {
+    const next = 'abcd'.repeat(5);
+    await page.route('**/QuickEvo/release.json', route => route.fulfill({ json: { v2Build: next } }));
+    await page.goto('v2/');
+    await enterApp(page);
+    const current = await page.locator('meta[name=qe-build]').getAttribute('content');
+    expect(current).toMatch(/^[a-f0-9]{20}$/);
+    const update = page.locator('#qe-update');
+    await expect(update).toBeVisible();
+    await expect(update).toHaveAttribute('href', new RegExp('release=' + next + '#home$'));
+    // Count module identities in the window; the worker has its own module graph.
+    const urls = await page.evaluate(() => performance.getEntriesByType('resource')
+        .map(e => new URL(e.name)).filter(u => u.pathname.startsWith('/QuickEvo/v2/') &&
+            /\.(js|css)$/.test(u.pathname) && !u.pathname.endsWith('/entry/release.js')).map(u => u.pathname));
+    expect(urls.length).toBeGreaterThan(10);
+    expect(urls.every(path => path.startsWith('/QuickEvo/v2/build/' + current + '/'))).toBe(true);
+    expect(new Set(urls).size).toBe(urls.length);
+    await page.unroute('**/QuickEvo/release.json');
+    await update.click();
+    await expect(page).toHaveURL(new RegExp('release=' + next + '#home$'));
+    await expect(page.locator('#qe-update')).toHaveCount(0);
 });

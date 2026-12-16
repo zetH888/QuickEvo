@@ -1,5 +1,30 @@
 # QuickEvo v2 · postępy rewitalizacji
 
+## Etap 5 · wydajność, cache i interfejs (16 grudnia 2026)
+
+Baza `2159ac6`. Wyniki lokalne w Chromium 158, Node 24.24.0, po 20 uruchomień na rozmiar i wersję. Dla każdej szerokości utworzono świeży profil z 78 plikami CSV po 32 wizyty (2496 wierszy), z wyłączonym ekranem powitalnym. Pomiar powtarza wejście na stronę z danymi w IndexedDB. Playwright przechwytuje ruch, co wyłącza zwykły cache HTTP. W obu wersjach użyto tego samego modułu SheetJS. Bazowy import CDN zastępowała odpowiedź z lokalnego pakietu. Brak ruchu do rzeczywistych usług. Są to rozmiary okna w środowisku testowym, bez emulacji procesora telefonu. Uruchom `npm run build:pages`, następnie `RUNS=20 node scripts/measure-v2.mjs`. Do porównania z bazą skopiuj ten sam skrypt do kopii bazowej.
+
+### Mediana / p95 w ms
+
+| Zdarzenie | 390 × 844 przed | 390 × 844 po | 1366 × 844 przed | 1366 × 844 po |
+|---|---:|---:|---:|---:|
+| Nawigacja → aktywne pole wyszukiwania | 1375,7 / 1864,1 | 1175,6 / 1414,3 | 1486,9 / 2404,7 | 1179,2 / 1893,7 |
+| Wpisanie zapytania → pierwszy wiersz w DOM | 195,2 / 205,9 | 74,7 / 82,5 | 195,5 / 269,3 | 75,8 / 83,8 |
+| Sam silnik, średnia z 50 prostych zapytań | 0,2 / 0,3 | 0,2 / 0,5 | 0,3 / 0,5 | 0,3 / 0,9 |
+| Otwarcie podglądu → kolejna klatka | 30,4 / 54,9 | 26,1 / 65,6 | 32,6 / 53,6 | 32,0 / 46,0 |
+| Kliknięcie mapy → tekst ładowania w DOM | 8,2 / 11,7 | 7,1 / 22,9 | 6,8 / 21,8 | 7,4 / 12,6 |
+| Przełączenie na Trasy → odsłonięcie widoku | 5,4 / 15,7 | 4,7 / 6,7 | 5,4 / 11,6 | 4,1 / 12,0 |
+
+Największą różnicę w wyszukiwaniu daje skrócenie oczekiwania na kolejne znaki ze 180 do 65 ms. Zniknęło też opóźnione o 160 ms usuwanie poprzedniej listy przy kolejnych zmianach. Dodawanie dokumentu sprawdza jego własne wiersze i stan załadowania. Przy zmianie pliku synchronizacja najpierw usuwa jego poprzedni wkład. Na obu szerokościach liczba powtórzonych ścieżek skryptów okna spadła z 5 do 0. P95 podglądu i wskaźnika mapy wzrosło na węższym ekranie o ok. 11 ms. Nadal mieści się w celach. Pomiary nie obejmują geokodowania, jakości połączenia ani czasu do końca animacji. Test powtarzanych zmian dnia sprawdza liczbę map, okien i zapytań. Nie jest pełną analizą sterty.
+
+### Wydanie i weryfikacja
+
+- `scripts/v2-release.mjs` oblicza wspólny identyfikator treści dla zasobów v2. Wersjonowany katalog zawiera JS, dynamiczne importy, Web Worker, scalony arkusz główny CSS oraz biblioteki. Tradycyjne ścieżki pozostają dla zgodności. Zmiana jednego modułu zmienia adres całego zestawu. Poprzednie katalogi nie są archiwizowane w Pages.
+- Stabilny skrypt `js/entry/release.js` sprawdza manifest po otwarciu, powrocie do karty i błędzie ładowania mapy. Przy nowym wydaniu proponuje odświeżenie. Nie wymusza przerwania importu. Debugger podaje SHA bieżącej karty. Nie dodano service workera ani nowego magazynu danych.
+- Leaflet 1.9.4 pozostaje lokalny (BSD-2-Clause). SheetJS 0.18.5 (Apache-2.0) pochodzi z `npm ci` wraz z licencją. W artefakcie v2 usunięto esm.sh z CSP w meta. Nie zmieniano nagłówków HTTP serwera ani uprawnień Google. Przypięcie wersji zapewnia powtarzalność. Ocena aktualizacji biblioteki pozostaje częścią przeglądu przed Stable.
+- Wspólne zmienne CSS obejmują obszary dotykowe, odstępy, zaokrąglenia, fokus i czas przejścia. Przy ograniczonym ruchu animacje nie opóźniają obsługi panelu. Oba motywy podlegają kontroli szerokości w pięciu rozmiarach okna.
+- Wycofanie przez odwrócenie commita i publikację poprzedniego artefaktu. Bez zmian schematu IndexedDB, v1 lub Workera map. Ryzyko R08 pozostaje otwarte przed etapem 6.
+
 ## Etap 4e · stabilizacja funkcjonalna (16 grudnia 2026)
 
 Baza `3cc3235`. Zakres obejmuje v2, testy i dokumentację. Bez migracji baz, zmian w v1 i publikacji Workera. Wycofanie przez odwrócenie commita i ponowną publikację Pages.

@@ -1,5 +1,5 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
-import { createResultsCategoryController, createResultsRenderer, updateResultsCountInfoDom } from '../ui/ui-components.js?v=source-table';
+import { createResultsCategoryController, createResultsRenderer, updateResultsCountInfoDom } from '../ui/ui-components.js';
 import { highlightText } from '../core/formatters/highlight.js';
 import { toTitleCase } from '../core/formatters/title-case.js';
 import { ROUTE_CATEGORIES_ORDER, ROUTE_CATEGORY_STORAGE_PREFIX } from '../config/constants.js';

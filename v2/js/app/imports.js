@@ -1,10 +1,10 @@
 import { routeDays } from '../core/route-days.js';
-import { searchVisit } from '../core/formatters/visit-address.js?v=4';
+import { searchVisit } from '../core/formatters/visit-address.js';
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
-import * as excelProcessor from '../core/excel-processor.js?v=6';
-import { docsGetRouteSource } from '../storage/docs-db.js?v=7';
+import * as excelProcessor from '../core/excel-processor.js';
+import { docsGetRouteSource } from '../storage/docs-db.js';
 /** @import { createDirectoryBindings } from './directory.js' */
 /** @import { createRoutesBindings } from './routes.js' */
 /** @import { createSearchBindings } from './search.js' */

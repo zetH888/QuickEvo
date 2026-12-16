@@ -1,6 +1,6 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { normalizeRouteCodeForLookup } from '../core/data-store.js';
-import { docsListFiles } from '../storage/docs-db.js?v=7';
+import { docsListFiles } from '../storage/docs-db.js';
 import { getRouteCategoriesFromFileName } from '../core/formatters/route-categories.js';
 import { fuzzyNormalizeText } from '../core/utils.js';
 /** @import { createDirectoryBindings } from './directory.js' */

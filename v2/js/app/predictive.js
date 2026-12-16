@@ -1,4 +1,4 @@
-import { searchVisit } from '../core/formatters/visit-address.js?v=3';
+import { searchVisit } from '../core/formatters/visit-address.js';
 import { fuzzyNormalizeText } from '../core/utils.js';
 /** @import { createPreferencesBindings } from './preferences.js' */
 /** @import { createSearchBindings } from './search.js' */

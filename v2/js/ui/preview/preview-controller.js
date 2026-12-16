@@ -1,5 +1,5 @@
 import { routeDays } from '../../core/route-days.js';
-import { attachViews } from './route-views.js?v=days-2';
+import { attachViews } from './route-views.js';
 import { fuzzyNormalizeText } from '../../core/utils.js';
 
 export function createPreviewController(cfg) {

@@ -1,9 +1,9 @@
 /* Shared compact controls */
 #app-shell .filtered-out, .directory-filter[hidden], .qe-map-list > [hidden] { display:none!important }
-.directory-filter,.point-filter { display:flex; align-items:center; gap:6px; margin-bottom:8px }
+.directory-filter,.point-filter { display:flex; align-items:center; gap:6px; margin-bottom:var(--qe-gap-md) }
 .directory-filter input,.point-filter input {
     background:var(--card-bg); color:var(--text-color); border:1px solid var(--border-color);
-    border-radius:12px; min-width:0; flex:1; height:44px; padding:0 12px; font:inherit; font-size:16px
+    border-radius:var(--qe-radius); min-width:0; flex:1; height:var(--qe-touch); padding:0 12px; font:inherit; font-size:16px
 }
 .directory-filter input::placeholder,.point-filter input::placeholder { color:var(--secondary-text) }
 .directory-filter output { color:var(--primary-color); padding-inline:6px; font:600 .82rem system-ui }
@@ -27,7 +27,7 @@
 #picker-items { gap:5px }
 #route-picker .directory-filter { position:sticky; top:0; background:var(--bg-color); padding-block:4px; z-index:2 }
 #settings-debugger { border-top:1px solid var(--border-color) }
-#settings-debugger > summary { cursor:pointer; padding:12px 0; min-height:44px; box-sizing:border-box }
+#settings-debugger > summary { cursor:pointer; padding:12px 0; min-height:var(--qe-touch); box-sizing:border-box }
 #results-list .results-category-body,#results-list .results-category-body-inner,#results-list .results-category { margin:0; padding:0; gap:6px }
 #results-list .result-group-header { padding:0 10px; background:var(--highlight-color) }
 #results-list .result-place { padding:6px 10px }
@@ -49,12 +49,12 @@
 #drivers-view .qe-driver-tile__line { width:auto; white-space:normal; overflow-wrap:anywhere; font-size:inherit }
 #drivers-view .qe-driver-tile__line--given { color:var(--secondary-text); font-weight:500 }
 #drivers-view .qe-driver-tile__route-badges { position:static; display:flex; gap:2px; width:auto; transform:none; align-items:center }
-#drivers-view .qe-driver-tile__route-badge { position:static; min-width:44px; max-width:none; width:auto; height:44px; transform:none; border:none; border-radius:9px }
+#drivers-view .qe-driver-tile__route-badge { position:static; min-width:44px; max-width:none; width:auto; height:var(--qe-touch); transform:none; border:none; border-radius:9px }
 #drivers-view .qe-driver-tile.is-open .qe-driver-tile__main { border-color:var(--primary-color) }
-#drivers-view .qe-driver-tile__action { min-width:44px; min-height:44px }
+#drivers-view .qe-driver-tile__action { min-width:44px; min-height:var(--qe-touch) }
 #schedule-view { gap:7px; --day-col-width:clamp(54px,6vw,92px); --driver-col-width:clamp(92px,18vw,200px); --schedule-sticky-bg:var(--card-bg) }
 #schedule-view .schedule-toolbar { padding:5px; gap:4px; background:var(--card-bg) }
-#schedule-view .schedule-table-container { border-radius:12px; box-shadow:none; background:var(--card-bg); border:1px solid var(--border-color) }
+#schedule-view .schedule-table-container { border-radius:var(--qe-radius); box-shadow:none; background:var(--card-bg); border:1px solid var(--border-color) }
 #schedule-view .schedule-day-nav,#schedule-view .schedule-filter-control { border-radius:10px; background:var(--bg-color) }
 #schedule-view .schedule-filter-input { font-size:16px }
 #schedule-view .schedule-table .driver-cell { color:var(--text-color); font-weight:600 }
@@ -81,7 +81,7 @@
     font-weight:700; background:var(--bg-color); box-shadow:0 2px 10px #0002
 }
 .map-names[aria-pressed=true],.point-filter button[aria-pressed=true] { border-color:var(--primary-color); color:var(--primary-color) }
-.qe-map-panel .leaflet-control-zoom { overflow:hidden; border-radius:12px; border:1px solid var(--border-color); box-shadow:0 3px 14px #0002 }
+.qe-map-panel .leaflet-control-zoom { overflow:hidden; border-radius:var(--qe-radius); border:1px solid var(--border-color); box-shadow:0 3px 14px #0002 }
 .qe-map-panel .leaflet-control-zoom a { background:var(--bg-color); color:var(--text-color); border-color:var(--border-color) }
 .qe-map-panel .qe-map-number { font-size:12px; min-width:26px; height:26px; border-width:2px }
 .qe-map-panel .lab .qe-map-number { border-color:var(--state-success, #20bc91); border-radius:7px }
@@ -140,7 +140,7 @@
 #results-list .route-times .result-row { font-size:.84rem; padding:3px 6px; border-radius:9px }
 #results-list .route-times .result-row--phonepoint { background:transparent; color:var(--secondary-text); border:1px dashed var(--border-color) }
 .route-times { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px }
-.route-times summary { cursor:pointer; display:grid; place-items:center; width:44px; height:44px;
+.route-times summary { cursor:pointer; display:grid; place-items:center; width:44px; height:var(--qe-touch);
     color:var(--primary-color); font-size:.82rem; font-weight:600; border:1px solid var(--border-color); border-radius:9px }
 .route-times summary::-webkit-details-marker { display:none }
 .route-times details[open] { width:100%; display:flex; flex-direction:column; align-items:flex-end }
@@ -186,10 +186,27 @@
 .stop-list .stop-copy span { grid-area:2 / 2 / 3 / 4; font-size:.81rem }
 .stop-list .stop-copy small { grid-area:3 / 2 / 4 / 4; border:0; padding:0; color:var(--state-warning) }
 .stop-list .stop-card summary::after { grid-area:1 / 4 / 3 / 5 }
-.stop-list .on-call .stop-card summary { min-height:44px; padding-block:4px }
+.stop-list .on-call .stop-card summary { min-height:var(--qe-touch); padding-block:4px }
 .stop-list .on-call .stop-clock small { width:22px; height:22px; border-style:dashed; font-size:.68rem; background:var(--card-bg); color:var(--secondary-text) }
 .stop-list .on-call .stop-copy :is(strong,span) { font-size:.78rem }
 .stop-list .stop-card dl { margin-left:44px }
 body.light-theme .stop-list .stop-copy small { color:#924300 }
 .stop-list .stop-clock strong { max-width:clamp(54px,20cqi,110px); overflow-wrap:anywhere }
 .stop-list .stop-card summary { row-gap:1px }
+
+#qe-update {
+    position:fixed; z-index:10000; left:50%; transform:translateX(-50%);
+    top:calc(env(safe-area-inset-top,0px) + var(--qe-gap-md));
+    padding:0 12px; min-height:var(--qe-touch); display:flex; align-items:center;
+    width:max-content; max-width:90vw; background:var(--bg-color); color:var(--primary-color);
+    border:1px solid currentColor; border-radius:var(--qe-radius); box-shadow:var(--shadow);
+}
+:is(#qe-update,.route-days button,.directory-filter input,.point-filter input,.primary-nav-button):focus-visible {
+    outline:var(--qe-focus); outline-offset:-3px;
+}
+@media (prefers-reduced-motion:reduce) {
+    #app-shell *, #app-shell *::before, #app-shell *::after {
+        transition-duration:0s!important; animation-duration:.01ms!important;
+        animation-delay:0s!important; animation-iteration-count:1!important; scroll-behavior:auto!important;
+    }
+}

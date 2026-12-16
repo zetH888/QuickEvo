@@ -2,7 +2,7 @@
 import * as searchEngine from '../core/search-engine.js';
 import { normalizeRouteCodeForLookup } from '../core/data-store.js';
 import { createPreviewApplication } from './preview-application.js';
-import { createImportSummaryRenderer, createModalController, createPreviewController, createScheduleController, highlightLabsInPreviewTableDom } from '../ui/ui-components.js?v=source-table';
+import { createImportSummaryRenderer, createModalController, createPreviewController, createScheduleController, highlightLabsInPreviewTableDom } from '../ui/ui-components.js';
 import * as qeConstants from '../config/constants.js';
 import { escapeHtml } from '../core/utils.js';
 import { setElementHtml, clearElement } from './display.js';

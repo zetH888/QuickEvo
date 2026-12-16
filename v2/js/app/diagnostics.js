@@ -1,6 +1,6 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
-import { docsClearFilesStore } from '../storage/docs-db.js?v=7';
+import { docsClearFilesStore } from '../storage/docs-db.js';
 import { profileSignal } from '../storage/profile.js';
 /** @import { createSearchBindings } from './search.js' */
 /** @import { createDirectoryBindings } from './directory.js' */

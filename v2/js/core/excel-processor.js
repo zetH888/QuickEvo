@@ -22,7 +22,7 @@
  * - normalizeMatrix — wyrównanie macierzy do prostokąta.
  */
 
-import { fuzzyNormalizeText, formatCellValue, parseTimeString } from './utils.js?v=5';
+import { fuzzyNormalizeText, formatCellValue, parseTimeString } from './utils.js';
 import { checkXlsxArchive } from './workbook-limits.js';
 import * as XLSX from 'https://esm.sh/xlsx@0.18.5';
 
