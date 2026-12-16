@@ -1,5 +1,11 @@
 # Mapy QuickEvo
 
+## Trasy w v2
+
+Dla trasy z podziałem na dni mapa korzysta z wybranego wariantu. W razie braku miejscowości aplikacja przyjmuje Warszawę. Powrót do laboratorium początkowego zamyka kółko. Przejazd Dzika → Wilanów → Dzika to jedno kółko. Odcinki przed i po kółkach można sprawdzić w widoku całej trasy.
+
+Wybory ręczne i cache v2 należą do profilu w `quickevo_mobile_preview_<profil>`. Zobacz [magazyny](storage.md). Panel testowy poniżej korzysta z v1. Obie wersje współdzielą budżet Workera. Właściciel zaakceptował ryzyko R08 wyłącznie dla 2.38.0 Stable.
+
 ## Konfiguracja
 
 1. Utwórz projekt w [Geoapify](https://myprojects.geoapify.com/). Użyj dedykowanego klucza.
@@ -14,7 +20,7 @@ npx wrangler@4 secret put GEOAPIFY_API_KEY
 ```
 
 3. Wpisz potwierdzony adres HTTPS Workera bez końcowego ukośnika jako
-   `endpoint` w `js/config/maps.js`. W `index.html` sprawdź ten sam origin w
+   `endpoint` w `js/config/maps.js` i `v2/js/config/maps.js`. W `index.html` oraz `v2/index.html` sprawdź ten sam origin w
    `img-src` i `connect-src`. Domena produkcyjna QuickEvo to quickevo-maps.zrth888.workers.dev. W `worker/wrangler.toml` APP_ORIGIN musi odpowiadać originowi
    Pages bez ścieżki. Po zmianie TOML powtórz deploy. Opublikuj frontend.
 4. Sprawdź najpierw adres testowy, potem trasę miejską i międzymiastową. Zweryfikuj
@@ -23,19 +29,18 @@ npx wrangler@4 secret put GEOAPIFY_API_KEY
 
 ## Granice danych
 
-Mapa używa tego samego tableModel i pierwszego arkusza co tabela. Numer wizyty wynika
+W v1 mapa korzysta z pierwszego arkusza trasy. Numer wizyty wynika
 z kolejności danych. originalRowIndex wiąże ją z wierszem. Ten sam adres może należeć
 do różnych placówek i wizyt. Nie łącz placówek wyłącznie na podstawie współrzędnych.
 Zachowaj profil drive, kolejność oraz legs do przyszłych porównań. Warianty optymalizacji
 muszą zachować okna czasowe, obowiązkowe laboratoria i zależności kolejności w osobnym scenariuszu.
 
 Dopiero po otwarciu widoku mapy Worker otrzymuje tekst pola adresowego, współrzędne
-i indeksy kafelków. Nie wpisuj danych poufnych w pole adresu. Nazwy, godziny, uwagi,
-kontakty i pliki nie są częścią żądań. Kliknięcie nawigacji przekazuje wybrane
+i indeksy kafelków. Nie wpisuj danych poufnych w pole adresu. Jeśli adres pochodzi z nazwy placówki, fragment tego pola może trafić do geokodowania. Nie umieszczaj tam danych osobowych. Kliknięcie nawigacji przekazuje wybrane
 współrzędne lub adresy do Google Maps. Dłuższe trasy są dzielone co cztery odcinki.
 Nie ma automatycznego zapisu do Drive.
 
-IndexedDB quickevo_docs_v2 w wersji 3 dodaje magazyn maps bez usuwania files.
+W v1 baza IndexedDB quickevo_docs_v2 w wersji 3 dodaje magazyn maps bez usuwania files.
 Zamknij starsze karty przed migracją. Cache jest lokalny dla originu i profilu
 przeglądarki, współdzielony w tym profilu. Wyniki adresowe są ważne 30 dni,
 wybory ręczne do wyczyszczenia, geometria 7 dni. Klucz geometrii uwzględnia profil
@@ -65,7 +70,7 @@ Leaflet 1.9.4 jest dołączony z licencją BSD-2-Clause w vendor/leaflet.
 ## Wybór trasy w panelu testowym
 
 Otwórz [panel](https://zeth888.github.io/QuickEvo/tests/maps.html?live) w tym samym profilu
-przeglądarki, w którym wykonano synchronizację w QuickEvo. Wybierz plik z listy albo
+przeglądarki, w którym wykonano synchronizację w QuickEvo v1. Wybierz plik z listy albo
 zawęź wyniki kodem lub fragmentem nazwy. Kliknij **Pokaż na mapie**. Panel odczyta
 pierwszy arkusz wybranej trasy i wykorzysta godziny, nazwy, adresy i uwagi.
 Lista odświeża się po powrocie do karty. Możesz też kliknąć **Odśwież listę**.

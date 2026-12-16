@@ -2,9 +2,15 @@ import { createHash } from 'node:crypto';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 
+const manifest = JSON.parse(await readFile('package.json', 'utf8'));
+export const release = Object.freeze({ version: manifest.version, channel: manifest.releaseChannel });
+if (!/^\d+\.\d+\.\d+$/.test(release.version) || !['Stable', 'RC', 'Preview'].includes(release.channel)) {
+    throw Error('Invalid QuickEvo release metadata');
+}
+
 // Relative imports, workers and Leaflet URLs all stay in one immutable namespace.
 export async function buildV2(output, files, sha) {
-    const hash = createHash('sha256');
+    const hash = createHash('sha256').update(JSON.stringify(release));
     const assets = new Map();
     for (const path of files.filter(f => f.startsWith('v2/')).sort()) {
         const bytes = await readFile(path);
@@ -37,6 +43,7 @@ export async function buildV2(output, files, sha) {
     const prefix = 'build/' + version + '/';
     const html = assets.get('index.html').toString()
         .replace(/(src|href)="(js|css|assets|vendor)\//g, '$1="' + prefix + '$2/')
+        .replace('data-qe-release>QuickEvo v2', 'data-qe-release>QuickEvo ' + release.version + ' · ' + release.channel)
         .replace('<title>', '<meta name="qe-build" content="' + version + '">\n    <meta name="qe-commit" content="' + sha + '">\n    <script defer src="js/entry/release.js"></script>\n    <title>');
     await writeFile(join(output,'v2/index.html'), html);
     assets.delete('index.html');

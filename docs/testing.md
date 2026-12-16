@@ -1,0 +1,22 @@
+# Jak sprawdzić QuickEvo
+
+W katalogu repozytorium wykonaj `npm ci` i `npx playwright install chromium`. Pełny przebieg `npm run check` uruchamia kolejno kontrolę statyczną, Node i Playwright. Port 8769 musi być wolny. Ścieżkę do innego Chromium można podać w `QUICKEVO_CHROMIUM_EXECUTABLE`.
+
+| Polecenie | Zakres |
+|---|---|
+| `npm run lint` | Składnia, zależności modułów i ścieżki zasobów |
+| `npm test` | Parsery, mapy, Worker, magazyny, błędy synchronizacji i spójność wydania |
+| `node --test tests/sync-storage.test.mjs` | Migracja, wycofanie, konflikt zapisu, brak miejsca i ponowna próba |
+| `npm run test:e2e` | Budowa Pages i testy Chromium na fikcyjnych danych |
+| `RUNS=20 node scripts/measure-v2.mjs` | Pomiar po osobnym `npm run build:pages`, 78 tras po 32 wizyty |
+
+Testy korzystają z `tests/fixtures/revitalization/` oraz skoroszytów generowanych w pamięci. Skrypt `generate.py` odtwarza zestaw plików testowych. Nie podmieniaj go na grafiki z eksploatacji. Testy przeglądarkowe przechwytują ruch zewnętrzny. W przypadku błędu sprawdź raport Playwright i ślad w `test-results/`.
+
+## Próba ręczna
+
+1. Sprawdź otwarcie v1 i v2, odświeżenie do ekranu głównego v2 i działanie Wstecz.
+2. W świeżym profilu testowym wykonaj import. Zmień nazwę pliku, dodaj drugi o takiej samej nazwie, przerwij pobieranie i ponów synchronizację. Sprawdź, czy wyszukiwanie odpowiada zatwierdzonym plikom.
+3. Wyszukaj placówkę bez polskich znaków. Otwórz wynik z wtorku, przełącz dzień w widoku dzielonym i wróć. Porównaj liczbę wizyt, markery i kółka. Sprawdź tabelę bez sieci po uprzednim załadowaniu aplikacji.
+4. Sprawdź grafik na granicy miesiąca, kilku kierowców, nieobecność i konto bez rejestracji. Zmień profil podczas odczytu. Wróć do pierwszego konta i zweryfikuj izolację.
+5. Sprawdź oba motywy, klawiaturę, ograniczenie ruchu oraz rozmiary 360×800, 390×844, 768×1024, 844×390 i 1280×800. Sprawdź pobrany JSON pod kątem danych prywatnych.
+6. Wykonaj [próbę powrotu](deployment.md) i sprawdź SHA publicznego wydania. Próby na rzeczywistym Drive i Geoapify dokumentuj oddzielnie.

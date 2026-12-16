@@ -1,6 +1,7 @@
 {
   "name": "quickevo",
-  "version": "0.0.0",
+  "version": "2.38.0",
+  "releaseChannel": "Stable",
   "private": true,
   "type": "module",
   "engines": {

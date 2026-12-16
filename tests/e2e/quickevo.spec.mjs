@@ -51,7 +51,14 @@ test('Pages artifact retains both versions and the existing diagnostics URL', as
     const release = await request.get('release.json');
     await expect(release).toBeOK();
     const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    expect(await release.json()).toMatchObject({ sha, dirty: expect.any(Boolean) });
+    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+    const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
+    expect(lock.packages[''].version).toBe(pkg.version);
+    expect(lock.version).toBe(pkg.version);
+    expect(await release.json()).toMatchObject({ sha, dirty: expect.any(Boolean), version: pkg.version, channel: pkg.releaseChannel });
+    const html = await (await request.get('v2/')).text();
+    expect(html).toContain('QuickEvo ' + pkg.version + ' · ' + pkg.releaseChannel);
+    expect(html).toContain('name="qe-commit" content="' + sha + '"');
     for (const url of ['package.json', 'node_modules/xlsx/xlsx.mjs', 'worker/maps.mjs', 'tests/data-baseline.test.mjs']) {
         expect((await request.get(url)).status()).toBe(404);
     }
@@ -805,4 +812,52 @@ test('v2 keeps an open tab on one build and offers an explicit update', { tag: '
     await update.click();
     await expect(page).toHaveURL(new RegExp('release=' + next + '#home$'));
     await expect(page.locator('#qe-update')).toHaveCount(0);
+});
+
+test('v2 migrates a browser profile and retains its rollback snapshot, settings and map choices', async ({ page }) => {
+    await page.goto('release.json');
+    await page.evaluate(async () => {
+        const profile = 'a'.repeat(64);
+        localStorage.setItem('qe.mobile.v2:profile', profile);
+        localStorage.setItem('qe.mobile.v2:' + profile + ':example', 'alpha');
+        localStorage.setItem('qe.mobile.v2:qe_skip_welcome', 'true');
+        await new Promise((resolve, reject) => {
+            const req = indexedDB.open('quickevo_mobile_preview_' + profile, 3);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                const files = db.createObjectStore('files', {keyPath:'name'});
+                const blob = new Blob(['GODZ,ADRES,NAZWA PLACÓWKI\n07:20,Testowa 1,Punkt Migracja']);
+                files.put({name:'Trasa 1.csv', driveFileId:'demo', sourceKind:'route', blob, size:blob.size});
+                db.createObjectStore('maps').put({selected:{point:[52,21]}}, 'geoapify:drive:v1:test');
+            };
+            req.onsuccess = () => { req.result.close(); resolve(); };
+            req.onerror = () => reject(req.error);
+        });
+    });
+    await page.goto('v2/');
+    await page.waitForSelector('#search-input:enabled');
+    await page.locator('#search-input').fill('Punkt Migracja');
+    await expect(page.locator('.result-row')).toHaveCount(1);
+    await page.evaluate(async () => {
+        const db = await import(window.qeModuleURL('../storage/docs-db.js'));
+        const blob = new Blob(['GODZ,ADRES,NAZWA PLACÓWKI\n07:25,Testowa 1,Punkt Aktualny']);
+        await db.docsPutBlob('Trasa 1.csv', blob, { driveFileId:'demo', sourceKind:'route', driveModifiedAt:2 });
+    });
+    await page.reload();
+    await page.waitForSelector('#search-input:enabled');
+    await page.locator('#search-input').fill('Punkt Aktualny');
+    await expect(page.locator('.result-row')).toHaveCount(1);
+    const snapshot = await page.evaluate(async () => {
+        const { openLegacyDocsDb } = await import(window.qeModuleURL('../storage/legacy-docs-db.js'));
+        const { profileKey } = await import(window.qeModuleURL('../storage/profile.js'));
+        const { cache } = await import(window.qeModuleURL('../storage/maps-db.js'));
+        const db = await openLegacyDocsDb();
+        const old = await new Promise((resolve, reject) => {
+            const req = db.transaction('files').objectStore('files').get('Trasa 1.csv');
+            req.onsuccess = () => resolve(req.result.blob);
+            req.onerror = () => reject(req.error);
+        });
+        return [await old.text(), localStorage.getItem(profileKey('example')), (await cache('geoapify:drive:v1:test')).selected.point];
+    });
+    expect(snapshot).toEqual([expect.stringContaining('Punkt Migracja'), 'alpha', [52,21]]);
 });

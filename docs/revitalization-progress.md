@@ -1,5 +1,13 @@
 # QuickEvo v2 · postępy rewitalizacji
 
+## Etap 6 · 2.38.0 Stable (16 grudnia 2026)
+
+Baza `5485023`. Wersja i kanał wydania pochodzą z package.json. Ustawienia i manifest Pages pokazują wydanie. README przedstawia trzy widoki aplikacji na fikcyjnych danych. Dodano [opis architektury](architecture.md), [profilu](storage.md), [synchronizacji](synchronization.md), [map](maps.md), [v1](legacy.md), [testów](testing.md) i [wdrożenia](deployment.md).
+
+Lokalne `npm run check` zakończone powodzeniem. Przeszło 76 testów Node i 26 testów Chromium, w tym migracja profilu ze starszej wersji i zachowanie migawki. Osobna próba w jednym profilu przeglądarki objęła zmianę wersji z `c45d5700a597789b1645` na `c749d9c7bbb21ad399cc`, powrót i ponowną aktualizację. Zachowane zostały wyszukiwanie trasy, motyw i ręczny wybór na mapie. Testy używały danych syntetycznych i symulowanych usług zewnętrznych.
+
+Właściciel zaakceptował R08 dla tego wydania. Worker nie weryfikuje tożsamości Google, więc możliwe jest wyczerpanie wspólnego limitu v1 i v2. Wrócić do decyzji przed następnym wydaniem. Bez zmian w usłudze map i kodzie v1.
+
 ## Etap 5 · wydajność, cache i interfejs (16 grudnia 2026)
 
 Baza `2159ac6`. Wyniki lokalne w Chromium 158, Node 24.24.0, po 20 uruchomień na rozmiar i wersję. Dla każdej szerokości utworzono świeży profil z 78 plikami CSV po 32 wizyty (2496 wierszy), z wyłączonym ekranem powitalnym. Pomiar powtarza wejście na stronę z danymi w IndexedDB. Playwright przechwytuje ruch, co wyłącza zwykły cache HTTP. W obu wersjach użyto tego samego modułu SheetJS. Bazowy import CDN zastępowała odpowiedź z lokalnego pakietu. Brak ruchu do rzeczywistych usług. Są to rozmiary okna w środowisku testowym, bez emulacji procesora telefonu. Uruchom `npm run build:pages`, następnie `RUNS=20 node scripts/measure-v2.mjs`. Do porównania z bazą skopiuj ten sam skrypt do kopii bazowej.
