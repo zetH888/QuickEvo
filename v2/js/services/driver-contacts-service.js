@@ -141,12 +141,10 @@ export function createDriverContactsService(cfg = {}) {
      */
     function classifyRoleCategory(value) {
         const note = fuzzyNormalizeText(value);
-        if (!note) return '';
-        if (note.includes('szef')) return 'szef';
-        if (note.includes('kierownik')) return 'kierownik';
-        if (note.includes('koordynator')) return 'koordynator';
-        if (note.includes('dyspozytor')) return 'dyspozytor';
-        return '';
+        const words = note.split(/[^a-z]+/);
+        const roles = ROLE_CATEGORIES.filter(role => words.includes(role));
+        if (roles.length > 1 || (roles.length && /[?]|\b(nie|byly|zastepca)\b/.test(note + ' ' + value))) return null;
+        return roles[0] || '';
     }
 
     /**
@@ -228,7 +226,9 @@ export function createDriverContactsService(cfg = {}) {
             if (!canonicalEntry.phonesByIdentity.has(phoneIdentity)) {
                 canonicalEntry.phonesByIdentity.set(phoneIdentity, nextEntry);
             }
-            if (!canonicalEntry.roleCategory && roleCategory) canonicalEntry.roleCategory = roleCategory;
+            if (entry.roleCategory === null || (roleCategory && canonicalEntry.roleCategory &&
+                canonicalEntry.roleCategory !== roleCategory)) canonicalEntry.conflictingRoles = true;
+            canonicalEntry.roleCategory = canonicalEntry.conflictingRoles ? '' : canonicalEntry.roleCategory || roleCategory;
             if (!canonicalEntry.roleNote && roleNote) canonicalEntry.roleNote = roleNote;
         }
 
@@ -380,12 +380,16 @@ export function createDriverContactsService(cfg = {}) {
             return String(a?.sourceDriverName ?? '').localeCompare(String(b?.sourceDriverName ?? ''), 'pl', { sensitivity: 'base' });
         });
 
+        const roles = new Set(phones.map(phone => {
+            const key = buildDriverLookupKeys(phone.sourceDriverName).sort().join('||');
+            return contactsByCanonicalName.get(key)?.roleCategory || '';
+        }));
         return Object.freeze({
             driverName: normalizeDriverDisplayName(driverName),
             lookupKeys,
             matchedKeys,
             phones,
-            roleCategory: String(phones[0]?.roleCategory ?? '').trim(),
+            roleCategory: roles.size === 1 ? [...roles][0] : '',
             roleNote: String(phones[0]?.roleNote ?? '').trim()
         });
     }

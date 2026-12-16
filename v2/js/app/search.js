@@ -200,9 +200,10 @@ export function createSearchBindings(deps) {
         await ensureSearchApplication().search(trimmed);
     }
 
+    let indexLifetime = new AbortController();
     function ensureSearchApplication() {
         if (session.searchApplication) return session.searchApplication;
-        const signal = profileSignal();
+        const signal = AbortSignal.any([profileSignal(), indexLifetime.signal]);
         session.searchApplication = createSearchApplication({
             signal,
             createOrchestrator: () => {
@@ -266,6 +267,7 @@ export function createSearchBindings(deps) {
     function removeFileData(fileName) {
         const safe = String(fileName || '');
         if (!safe) return;
+        clearResults({ preserveQuery: true });
         dataStore.removeDataForFile(safe);
         session.searchCache?.clear();
         routeMetaByKey.delete(safe);
@@ -278,10 +280,17 @@ export function createSearchBindings(deps) {
      */
     function resetAppData() {
         session.searchCache?.clear();
+        indexLifetime.abort();
+        session.debouncedSearchRef?.cancel?.();
+        session.debouncedLogSearchRef?.cancel?.();
+        indexLifetime = new AbortController();
+        session.searchApplication = session.searchOrchestrator = null;
+        session.predictiveSuggestionsCache.clear();
+        clearResults();
         dataStore.resetDataRuntimeState();
         session.loadErrors = [];
         try { deps.directory.ensureDriverContactsService().clearCache(); } catch { }
-        try { deps.predictive.schedulePredictiveIndexRebuild({ reason: 'full_reload_force' }); } catch { }
+
     }
 
     /**
@@ -341,9 +350,10 @@ export function createSearchBindings(deps) {
     /**
      * Czyści wyniki wyszukiwania oraz resetuje nakładkę podpowiedzi ghost.
      */
-    function clearResults() {
+    function clearResults({ preserveQuery = false } = {}) {
+        session.searchApplication?.cancelSearch();
         if (session.debouncedPredictiveRef?.cancel) session.debouncedPredictiveRef.cancel();
-        dataStore.clearLastQuery();
+        if (!preserveQuery) dataStore.clearLastQuery();
         dataStore.clearMatchedResults();
         dataStore.clearCurrentResults();
         dataStore.resetLastRenderedSearch();
@@ -359,6 +369,7 @@ export function createSearchBindings(deps) {
      * Obsługuje brak wyników wyszukiwania.
      */
     function handleNoSearchResults() {
+        clearResults({ preserveQuery: true });
         dom.resultsInfo.textContent = 'Brak wyników.'; dom.statusIndicator.textContent = 'Dane gotowe.';
     }
 

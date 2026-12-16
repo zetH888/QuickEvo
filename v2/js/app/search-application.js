@@ -32,6 +32,7 @@ export function createSearchApplication(cfg) {
     /** @type {any|null} */
     let orchestrator = null;
 
+    let sequence = 0;
     function ensureOrchestrator() {
         if (orchestrator) return orchestrator;
         orchestrator = cfg.createOrchestrator();
@@ -46,6 +47,7 @@ export function createSearchApplication(cfg) {
      * @returns {Promise<void>}
      */
     async function search(query) {
+        const request = ++sequence;
         const signal = cfg.signal;
         if (signal?.aborted) return;
         const trimmedQuery = String(query || '').trim();
@@ -60,7 +62,7 @@ export function createSearchApplication(cfg) {
 
         try {
             const results = await ensureOrchestrator().executeSearch(trimmedQuery);
-            if (signal?.aborted) return;
+            if (signal?.aborted || request !== sequence) return;
             const safeResults = Array.isArray(results) ? results : [];
             try { cfg.setMatchedResults?.(safeResults); } catch { }
 
@@ -73,7 +75,7 @@ export function createSearchApplication(cfg) {
             try { cfg.setCurrentResults?.(safeResults); } catch { }
             await cfg.renderResults?.(trimmedQuery, signal);
         } catch (err) {
-            if (signal?.aborted) return;
+            if (signal?.aborted || request !== sequence) return;
             try { cfg.handleError?.(err); } catch { }
         }
     }
@@ -121,6 +123,7 @@ export function createSearchApplication(cfg) {
         search,
         schedulePredictiveIndexRebuild,
         getPredictiveSuggestions,
+        cancelSearch: () => { sequence++; },
         upsertPredictiveSource,
         removePredictiveSource
     });

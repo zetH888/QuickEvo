@@ -195,6 +195,7 @@ export function createSearchOrchestrator(cfg = {}) {
         const id = String(sourceId || '').trim();
         if (!id) return;
         const trieIndex = ensureTrieIndex();
+        invalidateSnapshot();
         trieIndex.upsertSource(id, payload);
         safeClearCache(predictiveSuggestionsCache);
     }
@@ -209,6 +210,7 @@ export function createSearchOrchestrator(cfg = {}) {
         const id = String(sourceId || '').trim();
         if (!id) return;
         const trieIndex = ensureTrieIndex();
+        invalidateSnapshot();
         trieIndex.removeSource(id);
         safeClearCache(predictiveSuggestionsCache);
     }
@@ -486,6 +488,15 @@ export function createSearchOrchestrator(cfg = {}) {
             predictiveWorkerActiveSeq = null;
             logAction('predictive', { phase: 'worker_post_failed', message: err?.message ? String(err.message) : 'Błąd' }, 'WARN');
         }
+    }
+
+    // A worker snapshot taken before an incremental edit must never replace it.
+    function invalidateSnapshot() {
+        if (!predictiveWorkerBusy) return;
+        predictiveWorkerActiveSeq = null;
+        predictiveWorkerBusy = false;
+        predictiveWorkerPendingReason = null;
+        schedulePredictiveIndexRebuild({ reason: 'force_after_edit' });
     }
 
     function schedulePredictiveIndexRebuild({ reason } = {}) {

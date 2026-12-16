@@ -13,16 +13,13 @@
         renderScheduled: false,
         pendingClearConfirmUntil: 0,
         pendingClearDbConfirmUntil: 0,
-        pendingClearRndConfirmUntil: 0,
         clearDbBusy: false,
-        clearRndBusy: false,
         toastTimer: 0
     };
 
     const dom = {
         clearBtn: null,
         clearDbBtn: null,
-        clearRndBtn: null,
         countEl: null,
         list: null,
         toast: null
@@ -42,67 +39,19 @@
         return 'INFO';
     }
 
-    function safeStringify(value, { maxLen = 1800, maxDepth = 5, maxKeys = 80 } = {}) {
-        const seen = new WeakSet();
-        function walk(v, depth) {
-            if (depth > maxDepth) return '[…]';
-            if (v == null) return v;
-            const t = typeof v;
-            if (t === 'string') return v.length > 1400 ? (v.slice(0, 1400) + '…') : v;
-            if (t === 'number' || t === 'boolean') return v;
-            if (t === 'bigint') return String(v) + 'n';
-            if (t === 'function') return '[funkcja]';
-            if (t !== 'object') return String(v);
-            if (v instanceof Error) return { name: v.name, message: v.message, stack: String(v.stack || '').slice(0, 8000) };
-            if (v instanceof Date) return v.toISOString();
-            if (v instanceof URL) return v.toString();
-            if (v instanceof Map) {
-                const out = {};
-                let i = 0;
-                for (const [k, val] of v.entries()) { if (i++ >= maxKeys) break; out[String(k)] = walk(val, depth + 1); }
-                return out;
-            }
-            if (v instanceof Set) {
-                const out = [];
-                let i = 0;
-                for (const val of v.values()) { if (i++ >= maxKeys) break; out.push(walk(val, depth + 1)); }
-                return out;
-            }
-            if (seen.has(v)) return '[cykl]';
-            seen.add(v);
-            if (Array.isArray(v)) {
-                const out = [];
-                for (let i = 0; i < Math.min(v.length, maxKeys); i++) out.push(walk(v[i], depth + 1));
-                if (v.length > maxKeys) out.push(`[+${v.length - maxKeys}]`);
-                return out;
-            }
-            const out = {};
-            const keys = Object.keys(v);
-            for (let i = 0; i < Math.min(keys.length, maxKeys); i++) {
-                const k = keys[i];
-                out[k] = walk(v[k], depth + 1);
-            }
-            if (keys.length > maxKeys) out.__moreKeys = keys.length - maxKeys;
-            return out;
-        }
-
-        try {
-            const json = JSON.stringify(walk(value, 0));
-            return json.length > maxLen ? (json.slice(0, maxLen) + '…') : json;
-        } catch {
-            try { return String(value); } catch { return '[nie do zserializowania]'; }
-        }
-    }
-
     function formatTime(ts) {
         try { return timeFmt ? timeFmt.format(new Date(ts)) : new Date(ts).toLocaleTimeString(); } catch { return ''; }
     }
 
+    // Store only fixed event names and operational metrics, even in memory.
+    const events = new Set('boot error import load load_file parse predictive schedule search_error sync home navigate search search_sort_mode theme map dev_clear_db dev_toggle_welcome benchmark'.split(' '));
+    const phases = new Set('start process cancelled fatal_error error SUCCESS PARTIAL FAILED CANCELLED UP_TO_DATE ACCESS_DENIED ready incomplete'.split(' '));
     function computeMessage(action, payload) {
-        const act = String(action || '').trim();
-        if (payload == null || payload === '') return act;
-        const suffix = (typeof payload === 'string') ? payload : safeStringify(payload, { maxLen: 1600 });
-        return act ? (act + ' ' + suffix) : suffix;
+        const parts = [events.has(action) ? action : 'event'];
+        if (phases.has(payload?.phase)) parts.push(payload.phase);
+        if (Number.isFinite(payload?.durationMs)) parts.push(Math.round(payload.durationMs) + ' ms');
+        if (Number.isSafeInteger(payload?.count) && payload.count >= 0 && payload.count < 100000) parts.push('n=' + payload.count);
+        return parts.join(' · ');
     }
 
     const settings = document.getElementById('settings');
@@ -173,7 +122,10 @@
 
         const titleName = document.createElement('div');
         titleName.className = 'titleName';
-        titleName.textContent = 'Logi';
+        titleName.textContent = 'Logi · lokalnie';
+        fetch('../release.json', { cache: 'no-store' }).then(r => r.json()).then(({ sha, dirty }) => {
+            if (/^[a-f0-9]{40}$/.test(sha)) titleName.textContent = 'Logi · ' + sha.slice(0, 8) + (dirty ? '*' : '');
+        }).catch(() => {});
 
         const count = document.createElement('div');
         count.className = 'count';
@@ -203,16 +155,9 @@
         const clearDbBtn = document.createElement('button');
         clearDbBtn.className = 'btn btn--danger';
         clearDbBtn.type = 'button';
-        clearDbBtn.setAttribute('aria-label', 'Wyczyść bazę IndexedDB (store files)');
-        clearDbBtn.innerHTML = dbIconSvg() + '<span>Wyczyść pliki lokalne</span>';
+        clearDbBtn.setAttribute('aria-label', 'Usuń pliki i mapy tego profilu');
+        clearDbBtn.innerHTML = dbIconSvg() + '<span>Usuń pliki i mapy tego profilu</span>';
         dom.clearDbBtn = clearDbBtn;
-
-        const clearRndBtn = document.createElement('button');
-        clearRndBtn.className = 'btn btn--danger';
-        clearRndBtn.type = 'button';
-        clearRndBtn.setAttribute('aria-label', 'Wyczyść losowe rekordy z IndexedDB (store files)');
-        clearRndBtn.innerHTML = diceIconSvg() + '<span>Usuń losowe 20%</span>';
-        dom.clearRndBtn = clearRndBtn;
 
         const welcomeToggleBtn = document.createElement('button');
         welcomeToggleBtn.className = 'btn btn--ghost';
@@ -222,9 +167,20 @@
 
         actions.appendChild(matrixToggleBtn);
         actions.appendChild(welcomeToggleBtn);
-        actions.appendChild(clearBtn);
+        const download = document.createElement('button');
+        download.className = 'btn';
+        download.type = 'button';
+        download.textContent = 'Eksport JSON';
+        download.onclick = () => {
+            const report = { release: titleName.textContent, entries: state.entries };
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(report)], { type: 'application/json' }));
+            link.download = 'QuickEvo-log.json';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        };
+        actions.append(download, clearBtn);
         actions.appendChild(clearDbBtn);
-        actions.appendChild(clearRndBtn);
 
         header.appendChild(title);
         header.appendChild(actions);
@@ -246,7 +202,6 @@
         welcomeToggleBtn.addEventListener('click', () => toggleWelcomeScreenSetting());
         clearBtn.addEventListener('click', onClearClick);
         clearDbBtn.addEventListener('click', onClearDbClick);
-        clearRndBtn.addEventListener('click', onClearRndClick);
         list.addEventListener('scroll', () => scheduleRender(), { passive: true });
 
         matrixToggleBtn.addEventListener('click', () => {
@@ -314,22 +269,12 @@
             dom.clearDbBtn.innerHTML = checkIconSvg() + '<span>Potwierdź</span>';
             dom.clearDbBtn.setAttribute('aria-label', 'Potwierdź czyszczenie IndexedDB (store files)');
         } else {
-            dom.clearDbBtn.innerHTML = dbIconSvg() + '<span>Wyczyść pliki lokalne</span>';
-            dom.clearDbBtn.setAttribute('aria-label', 'Wyczyść bazę IndexedDB (store files)');
+            dom.clearDbBtn.innerHTML = dbIconSvg() + '<span>Usuń pliki i mapy tego profilu</span>';
+            dom.clearDbBtn.setAttribute('aria-label', 'Usuń pliki i mapy tego profilu');
         }
     }
 
-    function updateClearRndButton(confirming) {
-        if (!dom.clearRndBtn) return;
-        if (confirming) {
-            dom.clearRndBtn.innerHTML = checkIconSvg() + '<span>Potwierdź</span>';
-            dom.clearRndBtn.setAttribute('aria-label', 'Potwierdź losowe czyszczenie IndexedDB (store files)');
-        } else {
-            dom.clearRndBtn.innerHTML = diceIconSvg() + '<span>Usuń losowe 20%</span>';
-            dom.clearRndBtn.setAttribute('aria-label', 'Wyczyść losowe rekordy z IndexedDB (store files)');
-        }
-    }
-
+    let confirmedClear;
     function onClearDbClick() {
         const t = now();
         if (state.clearDbBusy) return;
@@ -339,6 +284,7 @@
             runClearDb();
             return;
         }
+        confirmedClear = window.QE_DevTools?.prepareClear();
         state.pendingClearDbConfirmUntil = t + 1600;
         updateClearDbButton(true);
         window.setTimeout(() => {
@@ -349,61 +295,22 @@
         }, 1700);
     }
 
-    function onClearRndClick() {
-        const t = now();
-        if (state.clearRndBusy) return;
-        if (t < state.pendingClearRndConfirmUntil) {
-            state.pendingClearRndConfirmUntil = 0;
-            updateClearRndButton(false);
-            runClearRnd();
-            return;
-        }
-        state.pendingClearRndConfirmUntil = t + 1600;
-        updateClearRndButton(true);
-        window.setTimeout(() => {
-            if (now() >= state.pendingClearRndConfirmUntil) {
-                state.pendingClearRndConfirmUntil = 0;
-                updateClearRndButton(false);
-            }
-        }, 1700);
-    }
-
     async function runClearDb() {
         const btn = dom.clearDbBtn;
         state.clearDbBusy = true;
         if (btn) btn.disabled = true;
         try {
-            const fn = window.QE_DevTools?.clearFilesStore;
-            if (typeof fn !== 'function') throw new Error('Brak QE_DevTools.clearFilesStore');
+            const fn = confirmedClear;
+            confirmedClear = null;
+            if (typeof fn !== 'function') throw new Error('Brak potwierdzenia');
             await fn();
-            showToast('Wyczyszczono IndexedDB (files)');
+            showToast('Usunięto lokalne pliki i mapy profilu');
             push('dev_clear_db', { ok: true }, 'INFO');
         } catch (err) {
-            showToast('Błąd clear db');
+            showToast('Nie ukończono czyszczenia. Potwierdź ponownie.');
             push('dev_clear_db', { ok: false, message: err?.message ? String(err.message) : String(err) }, 'ERROR');
         } finally {
             state.clearDbBusy = false;
-            if (btn) btn.disabled = false;
-        }
-    }
-
-    async function runClearRnd() {
-        const btn = dom.clearRndBtn;
-        state.clearRndBusy = true;
-        if (btn) btn.disabled = true;
-        try {
-            const fn = window.QE_DevTools?.clearRandomFiles;
-            if (typeof fn !== 'function') throw new Error('Brak QE_DevTools.clearRandomFiles');
-            const res = await fn({ fraction: 0.2 });
-            const deleted = Number(res?.deleted ?? 0) || 0;
-            const total = Number(res?.total ?? 0) || 0;
-            showToast(`Clear RND: ${deleted}/${total}`);
-            push('dev_clear_rnd', { ok: true, deleted, total }, 'INFO');
-        } catch (err) {
-            showToast('Błąd clear rnd');
-            push('dev_clear_rnd', { ok: false, message: err?.message ? String(err.message) : String(err) }, 'ERROR');
-        } finally {
-            state.clearRndBusy = false;
             if (btn) btn.disabled = false;
         }
     }
@@ -495,7 +402,7 @@
     function push(action, payload, level) {
         const entry = {
             ts: now(),
-            level: normalizeLevel(level),
+            level: ['cancelled', 'CANCELLED'].includes(payload?.phase) ? 'CANCEL' : normalizeLevel(level),
             msg: computeMessage(action, payload)
         };
 
@@ -533,10 +440,6 @@
 
     function dbIconSvg() {
         return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-4.97 0-9 1.79-9 4v12c0 2.21 4.03 4 9 4s9-1.79 9-4V6c0-2.21-4.03-4-9-4Zm0 2c4.07 0 7 .99 7 2s-2.93 2-7 2-7-.99-7-2 2.93-2 7-2Zm0 6c4.07 0 7-.99 7-2v3c0 1.01-2.93 2-7 2s-7-.99-7-2V8c0 1.01 2.93 2 7 2Zm0 6c4.07 0 7-.99 7-2v3c0 1.01-2.93 2-7 2s-7-.99-7-2v-3c0 1.01 2.93 2 7 2Z"/></svg>`;
-    }
-
-    function diceIconSvg() {
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v10h10V5H7Zm1.5 1.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm-3.5 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm-3.5 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>`;
     }
 
     function isSkipWelcomeActive() {
@@ -586,7 +489,7 @@
             close,
             toggle,
             benchmark,
-            getEntries: () => state.entries.slice()
+            getEntries: () => state.entries.map(entry => ({ ...entry }))
         };
         try { Object.defineProperty(window, MODULE_NS, { value: api, writable: false, configurable: false }); } catch { window[MODULE_NS] = api; }
 

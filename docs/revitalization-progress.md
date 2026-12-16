@@ -1,5 +1,17 @@
 # QuickEvo v2 · postępy rewitalizacji
 
+## Etap 4e · stabilizacja funkcjonalna (16 grudnia 2026)
+
+Baza `3cc3235`. Zakres obejmuje v2, testy i dokumentację. Bez migracji baz, zmian w v1 i publikacji Workera. Wycofanie przez odwrócenie commita i ponowną publikację Pages.
+
+- **8.1 i 8.2**. Wspólny odczyt pól wizyty w kartach, mapie, indeksie i podpowiedziach. Kopia ostatniej rozpoznanej trasy po zmianie formatu pliku uwzględnia warianty dniowe i adres w opisie. Przy podziale na dni startuje w widoku dzielonym. Test po ponownym wczytaniu przełącza na wtorek i wraca do tabeli źródłowej. Zachowano ciągłe numery widocznych punktów z wcześniejszej decyzji oraz oryginalne identyfikatory wierszy. Cache adresu obejmuje 30 dni, geometrii 7 dni. Test sprawdza ponowne użycie po zmianie godziny i uwagi oraz aktualizację po zmianie numeru budynku.
+- **8.3**. Pozostaje ocena R08 z 4c. Wspólny Worker nadal nie weryfikuje tożsamości. Wdrożenie limitów na użytkownika wymaga uzgodnienia dostępu dla obu wersji. Nie ma akceptacji wyjątku dla wydania Stable.
+- **8.4**. Pełne odtworzenie danych anuluje zadania starego indeksu. Zmiana źródła unieważnia starszy wynik przebudowy podpowiedzi. Puste dopasowanie i usunięcie dokumentu czyszczą poprzednie wyniki. Spóźniona odpowiedź nie zastępuje nowego wyszukiwania.
+- **8.5**. Parser grafiku pozostaje oddzielony od widoku. Testy obejmują zmianę roku, luty, niepełne komórki, urlop Z, kilka kodów i kilku kierowców. Stanowisko pochodzi z kolumny D kontaktów. Rozpoznawane słowa to szef, kierownik, koordynator i dyspozytor. Sprzeczne wpisy dla jednej osoby, kilka ról lub oznaczenie niepewności pozostawiają kontakt bez przypisanej funkcji. Numery telefonów zostają.
+- **8.6**. Debugger w ustawieniach pokazuje skrót SHA, czasy i statusy. JSON korzysta z tych samych ograniczonych pól co widok. Teksty błędów, zapytania, adresy i nazwy plików nie trafiają do raportu. Usunięto losowe kasowanie plików. Potwierdzenie usunięcia plików i map wygasa po zmianie profilu.
+
+Testy używają fikcyjnych danych i symulacji integracji. Nie sprawdzano rzeczywistych kont, współrzędnych dostawcy ani innych silników przeglądarek. Weryfikacja wydania w GitHub Actions obejmuje `npm run check` i publikację wyłącznie bieżącego commita.
+
 ## Etap 4d · adres wizyty w wyszukiwarce i na mapie
 
 Baza `f5b4263`. Indeks v2 i podpowiedzi korzystają z tej samej funkcji `mapAddress` co mapa przy odczycie adresu wizyty. Uwzględniają rozpoznane trasy bez kolumny ADRES. Dopasowanie adresu toleruje brak przecinka oraz pominięcie polskich znaków. Wyszukiwanie nadal obejmuje tekst źródłowy, a wynik zachowuje identyfikator oryginalnego wiersza. Adres przypisywany laboratorium na podstawie innych tras pozostaje wyłącznie w mapie. Zwykłe tabele bez rozpoznanych nagłówków pozostają przeszukiwalne jako tekst.

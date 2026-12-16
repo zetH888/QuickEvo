@@ -18,7 +18,7 @@ import { createSyncBindings } from '../app/sync.js';
 import { createRoutesBindings } from '../app/routes.js';
 import { createPredictiveBindings } from '../app/predictive.js';
 import { createPreferencesBindings } from '../app/preferences.js';
-import { createDiagnosticsBindings } from '../app/diagnostics.js';
+import { createDiagnosticsBindings } from '../app/diagnostics.js?v=4e';
 
 const dom = getAppDomRefs();
 const dataStore = createDataStore();
@@ -277,13 +277,10 @@ const preferences = createPreferencesBindings({
 
 const diagnostics = createDiagnosticsBindings({
     dom,
-    dataStore,
-    allData,
     get search() { return search; },
     get directory() { return directory; },
     get navigation() { return navigation; },
-    get predictive() { return predictive; },
-    get imports() { return imports; }
+    get predictive() { return predictive; }
 });
 
 boot.qeBootstrap();

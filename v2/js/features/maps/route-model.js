@@ -1,3 +1,4 @@
+import { visitFields } from '../../core/formatters/visit-address.js?v=4';
 import { parseTimeString } from '../../core/utils.js?v=5';
 
 export const normalize = value => String(value ?? '').normalize('NFC').trim()
@@ -7,11 +8,10 @@ export const normalize = value => String(value ?? '').normalize('NFC').trim()
 export function visits({ headerMap: h, rows }, lab) {
     const result = [];
     for (const { cells, originalRowIndex: row } of rows) {
-        const get = name => String(cells[h[name]] ?? '').trim().replace(/^[-–—]$/, '');
-        const address = get('ADRES'), facility = get('NAZWA_PLACOWKI'), time = get('GODZ');
+        const { address, facility, time, notes } = visitFields(cells, h);
         if (!address && !facility && !time) continue;
         result.push({ row, number: result.length + 1, address, key: normalize(address),
-            time, facility, notes: get('UWAGI'), lab: lab(facility, row) });
+            time, facility, notes, lab: lab(facility, row) });
     }
     return result;
 }

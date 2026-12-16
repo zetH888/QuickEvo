@@ -436,9 +436,20 @@ for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800],
 }
 
 
-test('v2 imports a source table, finds a later worksheet and retains the previous map', async ({ page }) => {
+for (const daily of [false, true]) test(`v2 retains previous map after source fallback (daily=${daily})`, async ({ page }) => {
     test.setTimeout(90_000);
     const drive = await mockDrive(page);
+    if (daily) {
+        const x = require('xlsx');
+        const book = x.utils.book_new();
+        const cols = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA'];
+        x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+            ['PONIEDZIAŁEK', '', '', 'WTOREK'], [...cols, ...cols],
+            [1, '08:00', 'Alfa, Polna 4', 2, '09:00', 'Beta, Polna 5']
+        ]), 'Plan');
+        drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+            body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    }
     await page.goto('v2/');
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
@@ -448,6 +459,7 @@ test('v2 imports a source table, finds a later worksheet and retains the previou
     await confirm.click();
     await expect(input).toBeEnabled();
 
+    drive.pauseOriginal = null;
     drive.rawRoute = true;
     await sync.click();
     await confirm.click();
@@ -463,6 +475,15 @@ test('v2 imports a source table, finds a later worksheet and retains the previou
     await sheet.selectOption({ label: 'Start' });
     await expect(page.getByRole('cell', { name: 'Widok pierwszy' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mapa poprzedniej wersji · 14.12.2026' })).toBeVisible();
+    if (daily) {
+        await page.getByRole('button', { name: /Mapa poprzedniej/ }).click();
+        const tabs = page.locator('.qe-map-tabs');
+        await tabs.getByRole('button', { name: 'Wtorek' }).click();
+        await expect(page.locator('#preview-table .stop-card')).toHaveCount(1);
+        await expect(page.locator('#preview-table .stop-card')).toContainText('Beta');
+        await page.getByRole('button', { name: 'Wróć do tabeli źródłowej' }).click();
+        await expect(sheet).toBeVisible();
+    }
     await expect(page.locator('#file-preview-view .qe-map-tabs button[value="timeline"]')).toHaveCount(0);
 });
 
@@ -716,4 +737,23 @@ test('v2: direct routes link and Back work, reload returns home', { tag: '@nativ
     await expect(routes).toBeHidden();
     await expect(page.locator('#search-input')).toBeVisible();
     expect(await page.evaluate(() => history.length)).toBe(length);
+});
+
+test('v2 debugger exports only operational fields', async ({ page }) => {
+    await page.goto('v2/');
+    await enterApp(page);
+    await page.locator('#settings-open').click();
+    await page.locator('#settings-debugger summary').click();
+    await page.evaluate(() => {
+        window.QE_Debugger.push('map', { phase: 'cancelled', durationMs: 42, address: 'Sekret 12' });
+        window.QE_Debugger.push('Sekret', { token: 'Sekret', message: 'Sekret' }, 'ERROR');
+    });
+    const pending = page.waitForEvent('download');
+    // The settings panel uses a closed shadow root. Exercise keyboard access.
+    await page.locator('#settings-debugger summary').focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    const json = await readFile(await (await pending).path(), 'utf8');
+    expect(json).not.toContain('Sekret');
+    expect(JSON.parse(json).entries).toContainEqual(expect.objectContaining({ level: 'CANCEL', msg: 'map · cancelled · 42 ms' }));
 });

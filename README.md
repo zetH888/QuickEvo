@@ -236,7 +236,9 @@ QuickEvo v1 używa bazy `quickevo_docs_v2` w wersji 3 i magazynu `files` z klucz
 
 ## Debugger i diagnostyka
 
-Dedykowany moduł deweloperski `js/devtools/qe-debugger.js` udostępnia:
+W **v2** otwórz Ustawienia → Debugger. Panel pokazuje skrót wersji z `release.json` i pozwala pobrać lokalny raport JSON. Zdarzenia zawierają czas, poziom, znane nazwy operacji i faz oraz wybrane liczniki i czasy trwania. Pola tekstowe z plików, zapytania i szczegóły błędów są pomijane. Usunięcie plików i map aktywnego profilu wymaga drugiego kliknięcia i obejmuje ręczne korekty lokalizacji. Pliki na Dysku pozostają bez zmian.
+
+W **v1** dedykowany moduł deweloperski `js/devtools/qe-debugger.js` udostępnia:
 
 - **Panel Shadow DOM:** Pływający widget po prawej stronie (dostępny na desktopie dla viewportów >= 769px).
 - **Przycisk ekranu powitalnego:** Możliwość szybkiego wymuszenia/ukrywania welcome screena w celach testowych.

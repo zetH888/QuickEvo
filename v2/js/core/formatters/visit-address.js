@@ -91,11 +91,16 @@ export function labAddresses(models, labLabel, normalize) {
     return found;
 }
 
+export function visitFields(cells, headers) {
+    const read = key => String(cells[headers[key]] ?? '').trim().replace(/^[-–—]$/, '');
+    return { address: read('ADRES'), facility: read('NAZWA_PLACOWKI'),
+        time: read('GODZ'), notes: read('UWAGI') };
+}
+
 // Search and autocomplete share the map's address rules without editing source cells.
 export function searchVisit(cells, headers) {
     if (!headers || !Array.isArray(cells)) return { address: '', facility: '' };
-    const read = key => String(cells[headers[key]] ?? '').trim().replace(/^[-–—]$/, '');
-    const visit = { address: read('ADRES'), facility: read('NAZWA_PLACOWKI') };
+    const visit = visitFields(cells, headers);
     const address = mapAddress(visit).replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ');
     const facility = displayVisit(visit).facility.split(/\r?\n/)[0].trim();
     return { address, facility };

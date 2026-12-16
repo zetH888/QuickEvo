@@ -1,3 +1,5 @@
+import { routeDays } from '../core/route-days.js';
+import { searchVisit } from '../core/formatters/visit-address.js?v=4';
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
@@ -149,8 +151,8 @@ export function createImportsBindings(deps) {
     }
 
     function canKeepRouteMap(model) {
-        return model?.headerMap?.ADRES != null && model.headerMap.DZIEN == null &&
-            model.rows.some(row => /[^\s–—-]/.test(String(row.cells[model.headerMap.ADRES] ?? '')));
+        if (!model?.headerMap || (model.headerMap.DZIEN != null && !routeDays(model))) return false;
+        return model.rows.some(row => searchVisit(row.cells, model.headerMap).address);
     }
 
     function publishRouteTable(fileName, tableModel) {

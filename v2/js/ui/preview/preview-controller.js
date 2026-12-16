@@ -234,9 +234,19 @@ export function createPreviewController(cfg) {
                 clearElement(tableHeader);
                 clearElement(tableBody);
                 renderHeader(previousModel.headers);
-                renderBody(previousModel, null);
-                disposeMap = attachViews(filePreviewView, tableBody, previousModel, null, { trackHistory: false });
-                filePreviewView.querySelector('.qe-map-tabs button[value="map"]')?.click();
+                const week = routeDays(previousModel);
+                function showBackup(day, mode = 'map') {
+                    disposeMap?.();
+                    clearElement(tableBody);
+                    const snapshot = day ? { ...previousModel, rows: day.rows } : previousModel;
+                    renderBody(snapshot, null);
+                    disposeMap = attachViews(filePreviewView, tableBody, snapshot, null, {
+                        trackHistory: false, days: week?.days, day, onDayChange: showBackup,
+                        mode, getRouteModels: cfg.getRouteModels
+                    });
+                    if (mode === 'map') filePreviewView.querySelector('.qe-map-tabs button[value="map"]')?.click();
+                }
+                showBackup(week?.selected, week ? 'split' : 'map');
             };
             controls.append(button);
         }

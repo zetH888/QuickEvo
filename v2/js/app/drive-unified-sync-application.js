@@ -347,6 +347,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
         const cancel = new AbortController();
         const signal = profile ? AbortSignal.any([cancel.signal, profile.signal]) : cancel.signal;
 
+        const started = Date.now();
         isImporting = true;
         cfg.setButtonsBusy(true);
         try { cfg.logAction?.('sync', { phase: 'process', count: list.length, source: source || 'unknown' }); } catch { }
@@ -538,6 +539,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
             cfg.hideModal?.();
             await cfg.finalizeImport(summary, before);
             if (summary.status === 'SUCCESS') cfg.onSyncSuccess?.();
+            cfg.logAction?.('sync', { phase: summary.status, durationMs: Date.now() - started },
+                summary.status === 'FAILED' ? 'ERROR' : summary.status === 'PARTIAL' ? 'WARN' : 'INFO');
             cfg.onSyncAttempt?.(summary.status);
             cfg.setLoadingStatusText(message);
             cfg.setUploadStatusText(`Google Drive: ${message}.`);
@@ -598,6 +601,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
         }
 
         const sessionId = ++connectSeq;
+        const connectingAt = Date.now();
         const abortController = new AbortController();
         const session = {
             id: sessionId,
@@ -657,6 +661,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
             const { unavailableSources } = allFiles;
             if (changed.length === 0) {
                 const incomplete = unavailableSources.length > 0 || conflicts > 0 || uncertain > 0;
+                cfg.logAction?.('sync', { phase: incomplete ? 'PARTIAL' : 'UP_TO_DATE',
+                    durationMs: Date.now() - connectingAt }, incomplete ? 'WARN' : 'INFO');
                 if (!incomplete) cfg.onSyncSuccess?.();
                 cfg.onSyncAttempt?.(!incomplete ? 'UP_TO_DATE'
                     : unavailableSources.some(item => item.denied) ? 'ACCESS_DENIED' : 'PARTIAL');

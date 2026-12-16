@@ -1,3 +1,4 @@
+import { logAction } from '../../devtools/log-action.js';
 import { profileSignal } from '../../storage/profile.js';
 import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=8';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
@@ -475,6 +476,10 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             status.textContent = message;
             updateLoading();
         };
+        const started = performance.now();
+        const record = (phase, level) => logAction('map', {
+            phase, durationMs: performance.now() - started
+        }, level);
         progress('Ładowanie mapy…');
         try {
             const { complete, lines, failure } = await resolve(list, signal, progress, { groups });
@@ -501,13 +506,16 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             else if (active && list.includes(active) && !active.point && !expanded && panel.offsetWidth) openList(active);
             else if (active && !list.includes(active)) notice.textContent += ' · Wizyta poza filtrem';
             controls(retry.hidden);
+            record(complete ? 'ready' : 'incomplete', complete ? 'INFO' : 'WARN');
         } catch {
             if (signal.aborted) return;
             status.textContent = 'Błąd wyświetlania mapy. Tabela jest nadal dostępna.';
+            record('error', 'ERROR');
             notice.textContent = 'Błąd mapy';
             retry.hidden = false;
             controls(false);
         } finally {
+            if (signal.aborted) record('cancelled');
             if (!signal.aborted) {
                 routeLoading = '';
                 updateLoading();
