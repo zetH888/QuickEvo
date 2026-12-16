@@ -648,7 +648,9 @@ for (const delayed of [false, true]) test(delayed
     await expect(page.locator("dialog.full-map[open] .full-bar strong").first()).toContainText("Wtorek");
 });
 
-test('v2 opens a daily route without ADRES directly from the bottom map picker', async ({ page }) => {
+for (const fromSearch of [false, true]) test(fromSearch
+    ? 'v2 finds a default city address and opens the matching weekday on the map'
+    : 'v2 opens a daily route without ADRES directly from the bottom map picker', async ({ page }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 390, height: 844 });
     const queries = [];
@@ -681,8 +683,18 @@ test('v2 opens a daily route without ADRES directly from the bottom map picker',
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
-    await page.locator('#nav-map-button').click();
-    await page.locator('#route-picker .route-card').filter({ hasText: 'Trasa 16' }).click();
+    if (fromSearch) {
+        await page.locator('#search-input').fill('Warszawa Fikcyjna 7');
+        const result = page.locator('.result-row');
+        await expect(result).toHaveCount(1);
+        await result.click();
+        await expect(page.locator('.route-days [aria-pressed=true]')).toHaveText('Pn');
+        await expect(page.locator('#preview-table .highlighted-row')).toContainText('Fikcyjna 7');
+        await page.locator('.qe-map-tabs button[value=map]').click();
+    } else {
+        await page.locator('#nav-map-button').click();
+        await page.locator('#route-picker .route-card').filter({ hasText: 'Trasa 16' }).click();
+    }
     await expect(page.locator('dialog.full-map[open] .full-bar strong').first()).toContainText('Poniedziałek');
     await expect(page.locator('dialog.full-map[open] .qe-map-number')).toHaveCount(2);
     await expect.poll(() => queries).toEqual(['warszawa, fikcyjna 7', 'testowo, polna 49']);

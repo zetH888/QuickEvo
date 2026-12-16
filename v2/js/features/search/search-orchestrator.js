@@ -1,3 +1,4 @@
+import { searchVisit } from '../../core/formatters/visit-address.js?v=3';
 import { createPredictiveTrieIndex } from './predictive-trie-index.js';
 
 const PREDICT_MIN_CHARS = 2;
@@ -292,13 +293,10 @@ export function createSearchOrchestrator(cfg = {}) {
         const facilityMap = new Map();
 
         for (const item of (Array.isArray(getAllData()) ? getAllData() : [])) {
-            if (!item?.isComplete || !item?.headerMap || !Array.isArray(item?.cells)) continue;
-            const h = item.headerMap;
-
-            const address = String(item.cells[h.ADRES] || '').trim();
+            if (!item?.headerMap || !Array.isArray(item?.cells)) continue;
+            const { address, facility } = item.visit ?? searchVisit(item.cells, item.headerMap);
             if (address) addPredictiveValueWithVariants(addressMap, address);
 
-            const facility = String(item.cells[h.NAZWA_PLACOWKI] || '').trim();
             if (facility) addPredictiveValueWithVariants(facilityMap, facility);
         }
 
@@ -345,13 +343,10 @@ export function createSearchOrchestrator(cfg = {}) {
             const entry = ensureFileEntry(safeFileName);
             if (!entry) continue;
 
-            if (!item?.isComplete || !item?.headerMap || !Array.isArray(item?.cells)) continue;
-            const h = item.headerMap;
-
-            const address = String(item.cells[h.ADRES] || '').trim();
+            if (!item?.headerMap || !Array.isArray(item?.cells)) continue;
+            const { address, facility } = item.visit ?? searchVisit(item.cells, item.headerMap);
             if (address) addPredictiveValueWithVariants(entry.address, address);
 
-            const facility = String(item.cells[h.NAZWA_PLACOWKI] || '').trim();
             if (facility) addPredictiveValueWithVariants(entry.facility, facility);
         }
 
@@ -476,13 +471,9 @@ export function createSearchOrchestrator(cfg = {}) {
         const rows = [];
         for (const item of (Array.isArray(getAllData()) ? getAllData() : [])) {
             const safeFileName = String(item?.fileName || '').trim();
-            if (!item?.isComplete || !item?.headerMap || !Array.isArray(item?.cells)) continue;
-            const h = item.headerMap;
-            rows.push({
-                fileName: safeFileName,
-                address: String(item.cells[h.ADRES] || '').trim(),
-                facility: String(item.cells[h.NAZWA_PLACOWKI] || '').trim()
-            });
+            if (!item?.headerMap || !Array.isArray(item?.cells)) continue;
+            const { address, facility } = item.visit ?? searchVisit(item.cells, item.headerMap);
+            rows.push({ fileName: safeFileName, address, facility });
         }
 
         predictiveWorkerBusy = true;

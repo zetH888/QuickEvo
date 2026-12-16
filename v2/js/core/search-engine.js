@@ -109,6 +109,10 @@ function findLabRule(text, compiledTokenSets) {
     return null;
 }
  
+export function addressKey(text) {
+    return fuzzyNormalizeText(text).replace(/\s*,\s*/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Sprawdza, czy element danych pasuje do zapytania.
  *
@@ -117,8 +121,9 @@ function findLabRule(text, compiledTokenSets) {
  * @param {string} fuzzyQuery
  * @returns {boolean}
  */
-export function matchItem(item, lowerQuery, fuzzyQuery) {
+export function matchItem(item, lowerQuery, fuzzyQuery, addressQuery = addressKey(fuzzyQuery)) {
     const matches = Boolean(item?.searchable?.includes(lowerQuery) || item?.searchableFuzzy?.includes(fuzzyQuery));
+    if (addressQuery && item?.addressKey?.includes(addressQuery)) return true;
     if (!matches) return false;
  
     const fileName = String(item?.fileName ?? '');
@@ -195,7 +200,8 @@ export async function executeSearch(args) {
     if (searchCache?.has?.(query)) return searchCache.get(query);
     const lowerQuery = normalizeText(query);
     const fuzzyQuery = fuzzyNormalizeText(query);
-    const filtered = allData.filter((item) => matchItem(item, lowerQuery, fuzzyQuery));
+    const addressQuery = addressKey(fuzzyQuery);
+    const filtered = allData.filter((item) => matchItem(item, lowerQuery, fuzzyQuery, addressQuery));
     const grouped = groupSearchResults(filtered, { getRouteCategoriesFromFileName });
     updateSearchCache(searchCache, query, grouped);
     return grouped;

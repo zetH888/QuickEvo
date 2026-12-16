@@ -109,3 +109,21 @@ test('v2 map uses Warsaw only for unqualified streets and omits instructions', a
     model.rows.push({cells:['Lab Dzika', 'Inna 1']});
     assert.equal(labs().get('LAB DZIKA'), '');
 });
+
+test('search and suggestions use the map address without changing cells or indexing notes as addresses', async () => {
+    const { searchVisit } = await import('../v2/js/core/formatters/visit-address.js');
+    const { addressKey, matchItem } = await import('../v2/js/core/search-engine.js');
+    const h = { NAZWA_PLACOWKI: 0, ADRES: 1, UWAGI: 2 };
+    const cells = Object.freeze(['CMP, Fikcyjna 7, wejście B', '—', 'Testowa 99']);
+    const visit = searchVisit(cells, h);
+    assert.deepEqual(visit, { address: 'Warszawa, Fikcyjna 7', facility: 'CMP' });
+    const row = { cells, headerMap: h, isComplete: true, addressKey: addressKey(visit.address),
+        searchable: 'testowa 99', searchableFuzzy: 'testowa 99' };
+    assert.ok(matchItem(row, 'warszawa fikcyjna 7', 'warszawa fikcyjna 7'));
+    assert.equal(matchItem(row, 'testowa 99', 'testowa 99'), false);
+    assert.equal(searchVisit(['Punkt, Testowo,Polna 49'], h).address, 'Testowo, Polna 49');
+    assert.equal(searchVisit(['CMP, Fikcyjna 7', 'Łomianki, Polna 2'], h).address, 'Łomianki, Polna 2');
+    assert.equal(addressKey('Łomianki, Polna 2'), 'lomianki polna 2');
+    assert.equal(searchVisit(['Punkt, gabinet 7'], h).address, '');
+    assert.deepEqual(searchVisit(['tekst'], undefined), { address: '', facility: '' });
+});

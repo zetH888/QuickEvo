@@ -1,7 +1,8 @@
+import { searchVisit } from '../core/formatters/visit-address.js?v=3';
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
-import * as searchEngine from '../core/search-engine.js';
+import * as searchEngine from '../core/search-engine.js?v=4d';
 import { createSearchApplication } from './search-application.js';
 import { createSearchOrchestrator } from '../features/search/search-orchestrator.js';
 import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME, sortSearchResultGroups } from '../features/search/search-results-sort.js';
@@ -149,12 +150,15 @@ export function createSearchBindings(deps) {
     function createNormalizedRow(row, tableModel, fileName) {
         const displayText = getRowDisplayText(row, tableModel);
         if (!displayText.trim()) return null;
+        const visit = searchVisit(row.cells, tableModel.headerMap);
         const searchableText = `${displayText} ${routeName(fileName)} ${row.cells.join(' ')}`;
         return {
             fileName: fileName,
             rowIndex: row.originalRowIndex,
             sourceRowIndex: row.sourceRowIndex,
             sheetName: row.sheetName,
+            visit,
+            addressKey: searchEngine.addressKey(visit.address),
             displayText: displayText,
             searchable: normalizeText(searchableText),
             searchableFuzzy: fuzzyNormalizeText(searchableText),

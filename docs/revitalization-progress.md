@@ -1,5 +1,11 @@
 # QuickEvo v2 · postępy rewitalizacji
 
+## Etap 4d · adres wizyty w wyszukiwarce i na mapie
+
+Baza `f5b4263`. Indeks v2 i podpowiedzi korzystają z tej samej funkcji `mapAddress` co mapa przy odczycie adresu wizyty. Uwzględniają rozpoznane trasy bez kolumny ADRES. Dopasowanie adresu toleruje brak przecinka oraz pominięcie polskich znaków. Wyszukiwanie nadal obejmuje tekst źródłowy, a wynik zachowuje identyfikator oryginalnego wiersza. Adres przypisywany laboratorium na podstawie innych tras pozostaje wyłącznie w mapie. Zwykłe tabele bez rozpoznanych nagłówków pozostają przeszukiwalne jako tekst.
+
+Test Node obejmuje jawne miasto, adres w opisie, puste pole z myślnikiem i odrzucenie uwag jako adresu. Chromium 390 × 844 sprawdza zapytanie „Warszawa Fikcyjna 7”, pojedynczy wynik, wybrany dzień i wiersz oraz zapytania mapy dla dwóch wizyt. Drive i Worker są symulowane. Bez migracji danych, zmian w v1 ani zmian Workera. Wycofanie przez odwrócenie commita i ponowne wczytanie aplikacji.
+
 ## Etap 4c · zmiana dnia podczas ładowania mapy
 
 Baza `a8d0877`. R07 częściowo. Po zamknięciu mapy v2 anulowanie żądania zatrzymuje też aktywną transakcję cache IndexedDB, o ile silnik nie rozpoczął już zatwierdzania. Procedura usuwa nasłuch po zakończeniu transakcji. Zatwierdzone wpisy zachowują ważność. Ręczne wybory pozostają powiązane z profilem. Bez migracji, zmian v1 ani wdrożenia Workera. Wycofanie przez odwrócenie commita.

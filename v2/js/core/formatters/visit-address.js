@@ -90,3 +90,13 @@ export function labAddresses(models, labLabel, normalize) {
     }
     return found;
 }
+
+// Search and autocomplete share the map's address rules without editing source cells.
+export function searchVisit(cells, headers) {
+    if (!headers || !Array.isArray(cells)) return { address: '', facility: '' };
+    const read = key => String(cells[headers[key]] ?? '').trim().replace(/^[-–—]$/, '');
+    const visit = { address: read('ADRES'), facility: read('NAZWA_PLACOWKI') };
+    const address = mapAddress(visit).replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ');
+    const facility = displayVisit(visit).facility.split(/\r?\n/)[0].trim();
+    return { address, facility };
+}

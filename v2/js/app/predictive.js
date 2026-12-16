@@ -1,3 +1,4 @@
+import { searchVisit } from '../core/formatters/visit-address.js?v=3';
 import { fuzzyNormalizeText } from '../core/utils.js';
 /** @import { createPreferencesBindings } from './preferences.js' */
 /** @import { createSearchBindings } from './search.js' */
@@ -174,14 +175,12 @@ export function createPredictiveBindings(deps) {
         const address = new Map();
         const facility = new Map();
 
-        const isComplete = Boolean(tableModel.isCompleteStructure);
         const h = tableModel.headerMap;
         for (const row of tableModel.rows) {
-            if (!isComplete || !row || !Array.isArray(row.cells)) continue;
-            const addr = String(row.cells[h.ADRES] || '').trim();
+            if (!row || !Array.isArray(row.cells)) continue;
+            const { address: addr, facility: fac } = searchVisit(row.cells, h);
             if (addr) qeAddPredictiveValueWithVariants(address, addr);
 
-            const fac = String(row.cells[h.NAZWA_PLACOWKI] || '').trim();
             if (fac) qeAddPredictiveValueWithVariants(facility, fac);
         }
 
