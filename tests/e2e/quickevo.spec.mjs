@@ -740,6 +740,13 @@ test('v2: direct routes link and Back work, reload returns home', { tag: '@nativ
 });
 
 test('v2 debugger exports only operational fields', async ({ page }) => {
+    // Expose only this panel to Playwright in the test page. Production stays closed.
+    await page.addInitScript(() => {
+        const attach = Element.prototype.attachShadow;
+        Element.prototype.attachShadow = function (options) {
+            return attach.call(this, this.id === 'qe-debugger' ? { ...options, mode: 'open' } : options);
+        };
+    });
     await page.goto('v2/');
     await enterApp(page);
     await page.locator('#settings-open').click();
@@ -748,12 +755,11 @@ test('v2 debugger exports only operational fields', async ({ page }) => {
         window.QE_Debugger.push('map', { phase: 'cancelled', durationMs: 42, address: 'Sekret 12' });
         window.QE_Debugger.push('Sekret', { token: 'Sekret', message: 'Sekret' }, 'ERROR');
     });
-    const pending = page.waitForEvent('download');
-    // The settings panel uses a closed shadow root. Exercise keyboard access.
-    await page.locator('#settings-debugger summary').focus();
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter');
-    const json = await readFile(await (await pending).path(), 'utf8');
+    const button = page.locator('#qe-debugger').getByRole('button', { name: 'Eksport JSON', exact: true });
+    await expect(button).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+    expect(download.suggestedFilename()).toBe('QuickEvo-log.json');
+    const json = await readFile(await download.path(), 'utf8');
     expect(json).not.toContain('Sekret');
     expect(JSON.parse(json).entries).toContainEqual(expect.objectContaining({ level: 'CANCEL', msg: 'map · cancelled · 42 ms' }));
 });
