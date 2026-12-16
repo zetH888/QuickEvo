@@ -486,6 +486,7 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
+    drive.renamedRoute = "Trasa 18 (CMP).xlsx";
     const x = require('xlsx');
     const book = x.utils.book_new();
     const headers = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA'];
@@ -508,6 +509,7 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     const stops = page.locator('#preview-table .stop-card');
     await expect(tabs.locator('.route-days [aria-pressed=true]')).toHaveText('Wt');
     await expect(tabs.locator('button[value=table]')).toHaveText('Trasa · 1');
+    await expect(tabs.locator("button[value=map]")).toBeVisible();
     await expect(stops).toHaveCount(1);
     await expect(stops.first().locator('.stop-clock small')).toHaveText('01');
     await expect(stops.first().locator('.stop-copy strong')).toHaveText('Punkt Beta');
@@ -629,4 +631,44 @@ test('v2 split map follows the selected weekday and releases the previous map', 
     await expect(page.locator('.leaflet-container')).toHaveCount(1);
     await tabs.locator("button[value=map]").click();
     await expect(page.locator("dialog.full-map[open] .full-bar strong").first()).toContainText("Wtorek");
+});
+
+test('v2 opens a daily route without ADRES directly from the bottom map picker', async ({ page }) => {
+    test.setTimeout(75_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const queries = [];
+    await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
+        if (route.request().method() !== "POST") return route.abort();
+        const { address } = route.request().postDataJSON();
+        if (!address) return route.fulfill({ headers, json: { distance: 80, time: 20,
+            geometry: { type: 'LineString', coordinates: [[21, 52], [21.01, 52]] } } });
+        queries.push(address);
+        const first = address.includes('fikcyjna');
+        return route.fulfill({ headers, json: { candidates: [{
+            city: first ? 'Warszawa' : 'Testowo', street: first ? 'Fikcyjna' : 'Polna',
+            house: first ? '7' : '49', confidence: 1, point: [52, first ? 21 : 21.01]
+        }] } });
+    });
+    const drive = await mockDrive(page);
+    drive.renamedRoute = 'Trasa 16 (CMP).xlsx';
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    const columns = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA'];
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['PONIEDZIAŁEK', '', '', 'WTOREK'], [...columns, ...columns],
+        [1, '08:00', 'CMP, Fikcyjna 7, uwagi', 2, '08:00', 'Inny, Testowa 4'],
+        [2, '10:00', 'Punkt, Testowo, Polna 49']
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.goto('v2/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
+    await page.locator('#nav-map-button').click();
+    await page.locator('#route-picker .route-card').filter({ hasText: 'Trasa 16' }).click();
+    await expect(page.locator('dialog.full-map[open] .full-bar strong').first()).toContainText('Poniedziałek');
+    await expect(page.locator('dialog.full-map[open] .qe-map-number')).toHaveCount(2);
+    await expect.poll(() => queries).toEqual(['warszawa, fikcyjna 7', 'testowo, polna 49']);
 });

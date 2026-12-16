@@ -1,7 +1,7 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
-import { createDashboard } from '../ui/route-dashboard.js';
+import { createDashboard } from '../ui/route-dashboard.js?v=2';
 import { normalizeRouteCodeForLookup } from '../core/data-store.js';
 import { docsListFiles } from '../storage/docs-db.js?v=7';
 import { createNavigationApplication } from './navigation-application.js';

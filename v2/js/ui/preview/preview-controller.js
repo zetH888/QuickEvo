@@ -1,5 +1,5 @@
 import { routeDays } from '../../core/route-days.js';
-import { attachViews } from './route-views.js?v=days-1';
+import { attachViews } from './route-views.js?v=days-2';
 import { fuzzyNormalizeText } from '../../core/utils.js';
 
 export function createPreviewController(cfg) {
@@ -281,7 +281,7 @@ export function createPreviewController(cfg) {
             const active = renderBody(model, highlightRowIndex);
             if (model?.headerMap && tableBody?.rows?.length && filePreviewView) {
                 disposeMap = attachViews(filePreviewView, tableBody, model, active ? highlightRowIndex : null, {
-                    days: week?.days, day, mode,
+                    days: week?.days, day, mode, getRouteModels: cfg.getRouteModels,
                     onDayChange(next, currentMode) {
                         disposeMap?.();
                         clearElement(tableBody);

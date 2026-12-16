@@ -1,3 +1,4 @@
+import { supportsMap } from '../core/formatters/visit-address.js?v=2';
 import { routeDays } from "../core/route-days.js";
 import { routeVariant, groupVariants } from '../core/formatters/route-variant.js';
 
@@ -128,7 +129,7 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
     byId('nav-search-button').onclick = search;
     byId('nav-map-button').onclick = () => {
         const routes = getRoutes();
-        const files = Object.keys(routes).filter(f => routes[f]?.headerMap?.ADRES != null && routes[f].rows.length &&
+        const files = Object.keys(routes).filter(f => supportsMap(routes[f]) &&
             (routes[f].headerMap.DZIEN == null || routeDays(routes[f])));
         files.sort((a, b) => getRouteName(a).localeCompare(getRouteName(b), 'pl', { numeric:true }) || a.localeCompare(b));
         choose(files, { map:true, title:'Mapa trasy' });

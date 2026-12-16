@@ -132,6 +132,7 @@ export function createPreviewBindings(deps) {
     function ensurePreviewController() {
         if (previewController) return previewController;
         previewController = createPreviewController({
+            getRouteModels: () => Object.values(fullFileData),
             searchView: dom.searchView,
             filePreviewView: dom.filePreviewView,
             previewMeta: dom.previewMeta,

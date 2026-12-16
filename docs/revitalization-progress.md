@@ -1,5 +1,11 @@
 # QuickEvo v2 · postępy rewitalizacji
 
+## Etap 4a · uzupełnienie obsługi tras bez kolumny ADRES
+
+Poprzednia wersja wymagała osobnej kolumny adresowej zarówno w menu „Mapa”, jak i po otwarciu wyniku wyszukiwania. W obu miejscach v2 rozpoznaje teraz także adresy w opisie. Zmiana działa na istniejących wierszach bez ponownego importu. Wszystkie mapy v2 przyjmują Warszawę dla rozpoznanej ulicy z numerem bez miejscowości. Jawny adres ma pierwszeństwo. Nazwy placówek i swobodne uwagi nie powinny być traktowane jako adres. Wpisy bez adresu mogą pozostać nierozwiązane. Dla laboratorium bez adresu aplikacja sprawdza zgodność jawnych adresów z innych tras otwartego profilu.
+
+Testy regresji obejmują wybór przez dolną nawigację, znaczniki z symulowanego geokodowania, dostępność mapy z wyszukiwania oraz sprzeczne adresy laboratoriów. Testy lokalne na trzech skoroszytach dziennych objęły wybór z menu i dostępność mapy dla każdego dnia roboczego. Nie sprawdzano rzeczywistych współrzędnych dostawcy. Bez migracji bazy. Uzupełnienie miejscowości zmienia klucz geokodowania i może wymagać ponownego wyboru lokalizacji. Wycofanie przez odwrócenie poprawki na bazie `fbc50ef`.
+
 ## Etap 4a · mapa wybranego dnia (16 grudnia 2026)
 
 Baza `4673ff3`, lokalny commit kodu `6790ac6` na `codex/quickevo-stage4-day-maps`. Raport dotyczy weryfikacji lokalnej.

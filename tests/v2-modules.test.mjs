@@ -87,3 +87,25 @@ test('lab labels follow the current stop, not the shipment destination', () => {
     assert.equal(getLabLabel('Wołomin Laboratorium'), 'LAB WOŁOMIN');
     assert.equal(getLabLabel('CMP Wilanów'), '');
 });
+
+test('v2 map uses Warsaw only for unqualified streets and omits instructions', async () => {
+    const { mapAddress, supportsMap, labAddresses } = await import('../v2/js/core/formatters/visit-address.js');
+    const parse = (facility, address = '') => mapAddress({ facility, address });
+    assert.equal(parse('CMP, Polna 4, piętro 5\ntelefon 123'), 'Warszawa, Polna 4');
+    assert.equal(parse('CMP Ząbki, Fikcyjna 8'), 'Ząbki, Fikcyjna 8');
+    assert.equal(parse('Punkt, Testowo, Polna 3'), 'Testowo, Polna 3');
+    assert.equal(parse('Piaseczno, Polna 4 -Punkt'), 'Piaseczno, Polna 4');
+    assert.equal(parse('Polna 4 - CMP'), 'Warszawa, Polna 4');
+    assert.equal(parse('CMP - Polna 4'), 'Warszawa, Polna 4');
+    assert.equal(parse('CMP, piętro 5'), '');
+    assert.equal(parse('Placówka', 'Polna 2'), 'Warszawa, Polna 2');
+    assert.equal(parse('Placówka', 'Łódź, Polna 2'), 'Łódź, Polna 2');
+    assert.equal(parse('Placówka', 'Polna 2, Łódź'), 'Polna 2, Łódź');
+    const model = { headerMap: { NAZWA_PLACOWKI: 0 }, rows: [{cells:['Lab Dzika', 'Testowa 1']}] };
+    assert.equal(supportsMap(model), false);
+    model.headerMap.ADRES = 1;
+    const labs = () => labAddresses([model], getLabLabel, s => s.toLowerCase());
+    assert.equal(labs().get('LAB DZIKA'), 'Warszawa, Testowa 1');
+    model.rows.push({cells:['Lab Dzika', 'Inna 1']});
+    assert.equal(labs().get('LAB DZIKA'), '');
+});

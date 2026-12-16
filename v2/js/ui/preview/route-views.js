@@ -1,5 +1,5 @@
-import { displayVisit } from '../../core/formatters/visit-address.js';
-import { visits } from '../../features/maps/route-model.js?v=8';
+import { displayVisit, supportsMap, mapAddress, labAddresses } from '../../core/formatters/visit-address.js?v=2';
+import { visits, normalize } from '../../features/maps/route-model.js?v=8';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 
 const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
@@ -18,12 +18,12 @@ function action(parent, label, fn) {
 }
 
 // A single instance owns the table, timeline and Leaflet map for one source file.
-export function attachViews(view, body, model, selected, { trackHistory = true, days, day, onDayChange, mode: initialMode } = {}) {
+export function attachViews(view, body, model, selected, { trackHistory = true, getRouteModels, days, day, onDayChange, mode: initialMode } = {}) {
     const root = view.querySelector('#preview-container');
     const table = body.closest('.table-container');
     if (!root || !table) return;
     // Only a resolved day may be mapped. Never route across weekday boundaries.
-    const canMap = model.headerMap.ADRES != null &&
+    const canMap = supportsMap(model) &&
         (model.headerMap.DZIEN == null || (day != null && model.rows === day.rows));
     const tabs = add(root, 'div', '', 'qe-map-tabs');
     tabs.setAttribute('role','group');
@@ -66,6 +66,18 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     // Preserve each source row as the shared scroll and selection anchor.
     const sourceVisits = visits(model, facility => getLabLabel(facility, labs));
     const points = sourceVisits.map(displayVisit);
+    function prepareMapVisits() {
+        let knownLabs;
+        return sourceVisits.map(visit => {
+            let address = mapAddress(visit);
+            if (!address && visit.lab && getRouteModels) {
+                knownLabs ??= labAddresses(getRouteModels(), name => getLabLabel(name, labs), normalize);
+                address = knownLabs.get(visit.lab);
+            }
+            if (!address || address === visit.address) return visit;
+            return { ...visit, address, key: normalize(address) };
+        });
+    }
     let stopCount = 0;
     function showStops() {
         if (!points.length) return;
@@ -207,7 +219,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
             const module = await import('../../features/maps/map-controller.js?v=map-laps-' + (++attempts));
             if (disposed || !['map','split'].includes(mode)) return;
             panel.replaceChildren();
-            current = module.mount({ panel, body, model, sourceVisits, selected, onSelect:select, updateSummary });
+            current = module.mount({ panel, body, model, sourceVisits: prepareMapVisits(), selected, onSelect:select, updateSummary });
         } catch {
             if (disposed) return;
             panel.replaceChildren('Nie udało się załadować mapy. ');
