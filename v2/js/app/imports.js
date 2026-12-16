@@ -4,7 +4,8 @@ import { searchVisit } from '../core/formatters/visit-address.js';
 import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
 import * as excelProcessor from '../core/excel-processor.js';
-import { docsGetRouteSource } from '../storage/docs-db.js';
+import { compareSchedules } from '../core/schedule-changes.js';
+import { docsGetBlob, docsGetRouteSource } from '../storage/docs-db.js';
 /** @import { createDirectoryBindings } from './directory.js' */
 /** @import { createRoutesBindings } from './routes.js' */
 /** @import { createSearchBindings } from './search.js' */
@@ -165,7 +166,7 @@ export function createImportsBindings(deps) {
         } catch { }
     }
 
-    async function prepareDriveFile(file, blob, kind, signal) {
+    async function prepareDriveFile(file, blob, kind, signal, previousBlob) {
         const { name, key } = file;
         const processor = excelProcessor;
         const workbook = await processor.readDriveWorkbook(blob, name, { signal, registrations: kind === 'driver_registrations' });
@@ -188,7 +189,18 @@ export function createImportsBindings(deps) {
         if (kind === 'schedule') {
             const service = deps.directory.ensureScheduleService();
             const schedule = await service.prepareScheduleWorkbook(workbook, name);
-            return () => service.publishSchedule(schedule, key, file.driveModifiedAt);
+            const publish = () => service.publishSchedule(schedule, key, file.driveModifiedAt);
+            if (!file.previous?.key) return publish;
+            try {
+                const oldName = file.previous.name || name;
+                const oldBlob = previousBlob ?? await docsGetBlob(file.previous.key);
+                const oldWorkbook = await processor.readDriveWorkbook(oldBlob, oldName, { signal });
+                const before = await service.prepareScheduleWorkbook(oldWorkbook, oldName);
+                return { publish, scheduleReport: compareSchedules(before, schedule) };
+            } catch {
+                signal?.throwIfAborted();
+                return { publish, scheduleReport: compareSchedules(null, schedule) };
+            }
         }
 
         const table = processor.buildImportRouteModel(workbook);

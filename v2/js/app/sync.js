@@ -2,6 +2,7 @@
 import { logAction } from '../devtools/log-action.js';
 import { databaseName, profileSignal } from '../storage/profile.js';
 import { driveSources as sources } from '../config/drive.js';
+import { renderScheduleChanges } from '../core/schedule-changes.js';
 import { buildSimpleXlsxDiff } from '../core/simple-xlsx-diff.js';
 import * as driveService from '../services/drive-service.js';
 import { docsDeleteFiles, docsGetBlob, docsListFiles, docsPutBlob } from '../storage/docs-db.js';
@@ -108,6 +109,7 @@ export function createSyncBindings(deps) {
             invalidateScheduleFile: deps.directory.invalidateScheduleFile,
             invalidateDriverContactsFile: deps.directory.invalidateDriverContactsFile,
             invalidateDriverRegistrationsFile: deps.directory.invalidateDriverRegistrationsFile,
+            renderScheduleReports: reports => reports.length ? renderScheduleChanges(reports, escapeHtml) : '',
             prepareFile: deps.imports.prepareDriveFile,
             async rebuildCommittedIndex() {
                 await deps.imports.loadAllFiles({ fullReload: true, showProgress: true });
@@ -263,6 +265,20 @@ export function createSyncBindings(deps) {
             const remoteBuffer = await driveService.downloadFileArrayBuffer(fileId, safeToken, {
                 maxBytes: MAX_IMPORT_BYTES, signal
             });
+            if (change.qeKind === 'schedule') {
+                try {
+                    const { scheduleReport } = await deps.imports.prepareDriveFile(
+                        change, new Blob([remoteBuffer]), 'schedule', signal, localBlob
+                    );
+                    signal?.throwIfAborted();
+                    if (scheduleReport) {
+                        change.xlsxDiff = { scheduleReport };
+                        return change.xlsxDiff;
+                    }
+                } catch {
+                    signal?.throwIfAborted();
+                }
+            }
             const diff = await buildSimpleXlsxDiff({
                 fileName,
                 oldSource: localBlob,

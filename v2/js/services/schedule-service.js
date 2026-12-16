@@ -419,6 +419,8 @@ export function createScheduleService(cfg = {}) {
             year: meta.year,
             month: meta.month,
             fileName: String(fileName || ''),
+            days: [...dayToColumn.keys()].filter(day => day <= maxDays)
+                .map(day => isoDateFromParts(meta.year, meta.month, day)),
             byIsoDate,
             driverRows
         };

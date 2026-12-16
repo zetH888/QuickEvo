@@ -1,3 +1,4 @@
+import { renderScheduleChanges } from '../../core/schedule-changes.js';
 /**
  * Renderuje stan ładowania podglądu różnic XLSX.
  *
@@ -139,7 +140,9 @@ export function createXlsxDiffModalController(cfg = {}) {
         showDiff(fileName, diff) {
             modalController?.updateSecondary?.({
                 title: buildTitle(fileName),
-                content: renderXlsxDiff(diff, { escapeHtml }),
+                content: diff?.scheduleReport
+                    ? renderScheduleChanges([diff.scheduleReport], escapeHtml)
+                    : renderXlsxDiff(diff, { escapeHtml }),
                 className: 'qe-xlsx-diff-modal'
             });
         },

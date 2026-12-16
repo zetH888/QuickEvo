@@ -367,6 +367,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
          * - plików nadpisanych (istniały wcześniej),
          * - plików usuniętych lokalnie po wykryciu braku na Google Drive.
          */
+        const scheduleReports = [];
         const summary = { files: [], newFiles: [], updatedFiles: [], removedFiles: [], rawRouteFiles: [], failedFiles: [], skippedFiles, records: 0, errors: 0, unavailableSources, conflicts, uncertain };
         const before = cfg.getAllDataLength();
         cfg.onSyncAttempt?.('IN_PROGRESS');
@@ -486,6 +487,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         }
 
                         summary.files.push(name);
+                        if (prepared.scheduleReport) scheduleReports.push(prepared.scheduleReport);
                         if (prepared.rawRoute) summary.rawRouteFiles.push({ name, reason: 'Zaimportowano w trybie tabeli źródłowej' });
                         const nextUpdatedAt = Number.isFinite(Number(file?.driveModifiedAt)) && Number(file.driveModifiedAt) > 0 ? Number(file.driveModifiedAt) : Date.now();
                         const entry = { name, prevUpdatedAt, nextUpdatedAt };
@@ -545,7 +547,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
             cfg.setLoadingStatusText(message);
             cfg.setUploadStatusText(`Google Drive: ${message}.`);
             cfg.setLoadingProgress(100, '100%');
-            if (summary.status !== 'SUCCESS') {
+            if (profile?.signal.aborted) return;
+            if (summary.status !== 'SUCCESS' || scheduleReports.length) {
                 const details = [
                     summary.errors ? `Pliki z błędem: ${summary.errors}.` : '',
                     unavailableSources.length ? `Źródła bez odczytu: ${unavailableSources.length}.` : '',
@@ -553,7 +556,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     uncertain ? `Zachowane dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : '',
                     summary.status === 'CANCELLED' ? `Zakończone operacje: ${summary.files.length}.` : ''
                 ].filter(Boolean).join(' ');
-                cfg.showModal(message, details, [{ label: 'OK', class: 'modal-btn--primary', onClick: () => {} }]);
+                const report = cfg.renderScheduleReports?.(scheduleReports) || '';
+                cfg.showModal(message, details + report, [{ label: 'OK', class: 'modal-btn--primary', onClick: () => {} }]);
             }
         } catch (err) {
             if (profile?.signal.aborted) return;
