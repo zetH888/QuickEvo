@@ -59,10 +59,12 @@ function addFilters(panel, { hasTime, hasLabs, onApply, timedOnly }) {
     };
 }
 
-export function mount({ panel, body, model, selected, onSelect, updateSummary }, resolve = resolveRoute) {
+export function mount({ panel, body, model, sourceVisits, selected, onSelect, updateSummary }, resolve = resolveRoute) {
     const accountSignal = profileSignal();
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
-    const allVisits = visits(model, facility => getLabLabel(facility, labTokens));
+    // Map numbering, geocoding and manual choices must not mutate the preview.
+    const allVisits = sourceVisits ? sourceVisits.map(visit => ({ ...visit }))
+        : visits(model, facility => getLabLabel(facility, labTokens));
     // Stages, markers and selection share visit objects. Never change their source row.
     const sourceNumbers = new Map(allVisits.map(v => [v, v.number]));
     function numberOnMap(included) {

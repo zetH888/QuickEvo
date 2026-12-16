@@ -179,3 +179,19 @@ test('v2 never writes a map result from an earlier profile to the current cache'
     }), { name: 'AbortError' });
     assert.equal(writes, 0);
 });
+
+test('v2 preserves both Dzika laps across a filtered shared boundary and repeated addresses', async () => {
+    const v2 = await import('../v2/js/features/maps/route-model.js');
+    const rows = ['Dzika', 'A', 'Wilanów', 'Dzika', 'A', 'Dzika'].map((name, i) => ({
+        originalRowIndex: 12 + i * 2, cells: [name, 'Testowa 1', i === 3 ? '' : '08:15']
+    }));
+    const all = v2.visits({ rows, headerMap: { NAZWA_PLACOWKI: 0, ADRES: 1, GODZ: 2 } },
+        name => name === 'A' ? '' : name);
+    const stages = v2.routeStages(all);
+    assert.deepEqual(stages.map(s => s.kind), ['lap', 'lap']);
+    assert.equal(stages[0].visits.at(-1), stages[1].visits[0]);
+    const { included } = v2.filterVisits(all, { timed: true });
+    assert.deepEqual(stages.map(s => s.visits.filter(v => included.includes(v)).map(v => v.row)),
+        [[12, 14, 16], [20, 22]]);
+    assert.equal(new Set(stages.flatMap(s => s.visits)).size, 6);
+});

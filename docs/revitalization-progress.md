@@ -1,5 +1,16 @@
 # QuickEvo v2 · postępy rewitalizacji
 
+## Etap 4a · mapa wybranego dnia (16 grudnia 2026)
+
+Baza `4673ff3`, lokalny commit kodu `6790ac6` na `codex/quickevo-stage4-day-maps`. Raport dotyczy weryfikacji lokalnej.
+
+- **Zakres 8.1 i 8.2**. Wcześniej obecność kolumny DZIEN blokowała mapę również po wybraniu dnia. Teraz `route-dashboard.js` dopuszcza rozpoznane warianty, a `route-views.js` przekazuje wizyty wybranego dnia do `map-controller.js`. Mapa pracuje na kopiach wizyt, więc jej filtry i współrzędne nie zmieniają kart. Widok dzielony pozostaje aktywny po zmianie dnia. Pełny ekran pokazuje nazwę dnia.
+- **Decyzje**. Zachowano ciągłe numery widocznych markerów z `4673ff3` i identyfikatory źródłowych wierszy. Mapa wymaga kolumny ADRES. Adres rozpoznany jedynie w opisie pozostaje podpowiedzią w podglądzie. Warianty z nieznanym dniem nie są łączone w jedną trasę.
+- **R07 częściowo**. W `tests/maps.test.mjs` dodano regresję v2 dla dwóch kółek ze wspólnym laboratorium bez godziny. W `tests/e2e/quickevo.spec.mjs` sprawdzono wyszukanie wtorkowej wizyty, zmianę dnia w obie strony i liczbę map na ekranie 390 × 844. Dane, Drive i Worker były symulowane.
+- **Testy**. Końcowe `npm run check` z Chromium 158 przeszło kontrolę statyczną, 66/66 Node i 18/18 Playwright, 0 błędów i 0 pominiętych. W poprzednim przebiegu przekroczono czas startu aplikacji 844 × 390. Powtórzenie bez zwiększania limitu przeszło.
+- **Zgodność**. Bez migracji, zmian v1, Workera i uprawnień. Nie wykonywano pomiarów wydajności ani prób z rzeczywistymi kontami, w Firefox lub WebKit. Wycofanie wymaga odwrócenia commita funkcji i ponownej weryfikacji bez czyszczenia IndexedDB.
+- **Dalej**. Sprawdzić zapasowe mapy tras dziennych przy zmianie formatu pliku, anulowanie żądań w trakcie zmiany dnia i spójność indeksu wyszukiwarki z wizytami. R08 pozostaje otwarte. Sam Origin nie uwierzytelnia klientów Workera.
+
 ## Etap 3 · niezależność v2 i podział aplikacji
 
 Punktem wyjścia była rewizja `0779f66`. Zmiany architektury zawiera `080fb58`, a poprawkę otwierania grafiku `8e46d60`. Poniższe wpisy o etapach 0–2 opisują stan historyczny.

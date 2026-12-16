@@ -581,3 +581,52 @@ test('v2 renumbers filtered map visits without changing source row selection', a
     expect(result.again).toEqual(result.filtered);
     expect(result.revealed).toEqual(['1 – Adres 1', '2 – Adres 2', '3 – Adres 9', '4 – Adres 10']);
 });
+
+test('v2 split map follows the selected weekday and releases the previous map', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const addresses = [];
+    await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
+        addresses.push(route.request().postDataJSON().address);
+        return route.fulfill({ headers, json: { candidates: [] } });
+    });
+    const drive = await mockDrive(page);
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    const columns = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA', 'ADRES'];
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['PONIEDZIAŁEK', '', '', '', 'WTOREK'], [...columns, ...columns],
+        [1, '08:00', 'Punkt Alfa', 'Testowo, Polna 1', 2, '07:00', 'Punkt Beta', 'Testowo, Polna 49'],
+        [3, '14:45', 'Laboratorium Dzika', 'Testowo, Polna 2']
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers: { 'access-control-allow-origin': '*' },
+        contentType: workbookType, body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.goto('v2/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 20_000 });
+    await input.fill('Punkt Beta');
+    await page.locator('.result-row').first().click();
+    const tabs = page.locator('.qe-map-tabs');
+    const stops = page.locator('#preview-table .stop-card');
+    await expect(tabs.locator('.route-days [aria-pressed=true]')).toHaveText('Wt');
+    await tabs.locator('select').selectOption('split');
+    const list = page.locator('.qe-map-list');
+    await expect(list).toContainText('Punkt Beta');
+    await expect.poll(() => addresses.length).toBe(1);
+    expect(addresses[0]).toMatch(/polna 49/i);
+    await tabs.getByRole('button', { name: 'Poniedziałek' }).click();
+    await expect(tabs.locator('select')).toHaveValue('split');
+    await expect(list).toHaveCount(1);
+    await expect(list).toContainText('Punkt Alfa');
+    await expect(list).not.toContainText('Punkt Beta');
+    await expect(stops).toHaveCount(2);
+    await expect.poll(() => addresses.length).toBe(3);
+    await tabs.getByRole('button', { name: 'Wtorek' }).click();
+    await expect(list).toContainText('Punkt Beta');
+    await expect(list).not.toContainText('Punkt Alfa');
+    await expect(page.locator('.leaflet-container')).toHaveCount(1);
+    await tabs.locator("button[value=map]").click();
+    await expect(page.locator("dialog.full-map[open] .full-bar strong").first()).toContainText("Wtorek");
+});

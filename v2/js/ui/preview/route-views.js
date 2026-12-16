@@ -22,7 +22,9 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     const root = view.querySelector('#preview-container');
     const table = body.closest('.table-container');
     if (!root || !table) return;
-    const canMap = model.headerMap.ADRES != null && model.headerMap.DZIEN == null;
+    // Only a resolved day may be mapped. Never route across weekday boundaries.
+    const canMap = model.headerMap.ADRES != null &&
+        (model.headerMap.DZIEN == null || (day != null && model.rows === day.rows));
     const tabs = add(root, 'div', '', 'qe-map-tabs');
     tabs.setAttribute('role','group');
     tabs.setAttribute('aria-label','Widok trasy');
@@ -36,7 +38,8 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     const bar = add(full,'div','','full-bar');
     const close = action(bar, '←', exitFull);
     close.setAttribute('aria-label','Wróć do trasy');
-    add(bar, 'strong', document.getElementById('route-title')?.textContent || 'Mapa');
+    const title = document.getElementById('route-title')?.textContent || 'Mapa';
+    add(bar, 'strong', day ? day.name + ' · ' + title : title);
     const summary = action(bar, 'Punkty', () => current?.toggleSheet());
     summary.className = 'full-summary';
     summary.setAttribute('aria-label','Punkty, kółka i filtry');
@@ -61,7 +64,8 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         if (trackHistory && history.state?.view === 'preview') history.replaceState({ ...history.state, rowIndex:row }, '');
     }
     // Preserve each source row as the shared scroll and selection anchor.
-    const points = visits(model, facility => getLabLabel(facility, labs)).map(displayVisit);
+    const sourceVisits = visits(model, facility => getLabLabel(facility, labs));
+    const points = sourceVisits.map(displayVisit);
     let stopCount = 0;
     function showStops() {
         if (!points.length) return;
@@ -203,7 +207,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
             const module = await import('../../features/maps/map-controller.js?v=map-laps-' + (++attempts));
             if (disposed || !['map','split'].includes(mode)) return;
             panel.replaceChildren();
-            current = module.mount({ panel, body, model, selected, onSelect:select, updateSummary });
+            current = module.mount({ panel, body, model, sourceVisits, selected, onSelect:select, updateSummary });
         } catch {
             if (disposed) return;
             panel.replaceChildren('Nie udało się załadować mapy. ');
@@ -276,6 +280,6 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
             button.setAttribute('aria-pressed', String(item === day));
         }
     }
-    switchMode(initialMode === 'timeline' ? 'timeline' : 'table');
+    switchMode(initialMode === 'timeline' || (canMap && initialMode === 'split') ? initialMode : 'table');
     return dispose;
 }
