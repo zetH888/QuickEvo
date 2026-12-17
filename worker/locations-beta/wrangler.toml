@@ -1,6 +1,7 @@
 name = "quickevo-locations-beta"
 compatibility_date = "2026-01-15"
-workers_dev = false
+main = "api.mjs"
+workers_dev = true
 preview_urls = false
 
 [[d1_databases]]
