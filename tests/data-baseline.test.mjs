@@ -18,7 +18,6 @@ registerHooks({
 });
 
 const versions = [
-    { label: 'v1', path: '../js', database: 'quickevo_docs_v2' },
     { label: 'v2', path: '../v2/js', database: 'quickevo_mobile_preview_guest' }
 ];
 
@@ -47,8 +46,7 @@ for (const { label, path, database } of versions) {
         legacyDb.close();
 
         const docs = await import(path + '/storage/docs-db.js');
-        const db = label === 'v1' ? await docs.openDocsDb()
-            : await (await import('../v2/js/storage/legacy-docs-db.js')).openLegacyDocsDb();
+        const db = await (await import('../v2/js/storage/legacy-docs-db.js')).openLegacyDocsDb();
         assert.equal(db.version, 3);
         assert.deepEqual(Array.from(db.objectStoreNames), ['files', 'maps']);
         assert.deepEqual((await docs.docsListFiles()).map(file => file.name), [sample]);

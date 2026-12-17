@@ -1,13 +1,12 @@
-import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildV2, release } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
 export const stableBuild = 'a74c44ccc0563599d807';
 
-export async function buildBeta(output, files, sha, dirty) {
+export async function buildBeta(output, files, sha, dirty, root) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
     const destination = join(output, 'v2/beta');
     const inputs = files.filter(path => path.startsWith('v2/'));
@@ -15,10 +14,8 @@ export async function buildBeta(output, files, sha, dirty) {
         for (const path of inputs) {
             const target = join(source, path);
             await mkdir(dirname(target), { recursive: true });
-            await copyFile(path, target);
+            await copyFile(join(root, path), target);
         }
-        // Only apply the selected changes to a temporary source tree.
-        execFileSync('git', ['apply', '--whitespace=nowarn', resolve('beta/R1a.patch'), resolve('beta/R1b.patch'), resolve('beta/R1c.patch'), resolve('beta/R2.patch'), resolve('beta/R3.patch')], { cwd: source });
         for (const path of inputs.filter(path => path.startsWith('v2/js/') || path === 'v2/index.html')) {
             const file = join(source, path);
             const content = await readFile(file, 'utf8');

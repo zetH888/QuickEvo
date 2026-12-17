@@ -2,7 +2,7 @@
 
 # QuickEvo
 
-**[Otwórz QuickEvo v2](https://zeth888.github.io/QuickEvo/v2/)** · [Wersja klasyczna](https://zeth888.github.io/QuickEvo/) · [Wydanie na serwerze](https://zeth888.github.io/QuickEvo/release.json) · [Historia zmian](CHANGELOG.md)
+**[Otwórz QuickEvo v2](https://zeth888.github.io/QuickEvo/v2/)** · [Beta](https://zeth888.github.io/QuickEvo/v2/beta/) · [Wersja klasyczna](https://zeth888.github.io/QuickEvo-Legacy/) · [Wydanie na serwerze](https://zeth888.github.io/QuickEvo/release.json) · [Historia zmian](CHANGELOG.md)
 
 QuickEvo pomaga dyspozytorowi sprawdzić, kto jedzie do placówki, o której ma tam być i jakie punkty odwiedza po drodze. Wersja v2 ma status **Stable**. Numer otwartej wersji znajdziesz w Ustawieniach, a skrót commita w Debuggerze.
 

@@ -1,7 +1,5 @@
-# QuickEvo v1
+# QuickEvo Legacy
 
-[Wersja klasyczna](https://zeth888.github.io/QuickEvo/) pozostaje pod dotychczasowym adresem. Pliki `index.html`, `js/`, `css/` i `vendor/` w katalogu głównym obsługują v1. [Wersja v2](https://zeth888.github.io/QuickEvo/v2/) ma osobne kontrolery, konfigurację Drive i magazyny profili.
+[Repozytorium v1](https://github.com/zetH888/QuickEvo-Legacy) publikuje [aplikację](https://zeth888.github.io/QuickEvo-Legacy/) i [panel map](https://zeth888.github.io/QuickEvo-Legacy/tests/maps.html) z katalogu głównego własnej gałęzi main. Stare adresy zachowują parametry i fragment URL przez location.replace. Pliki źródłowe w chwili wydzielenia pochodzą z 5960e9c. Historia jest w QuickEvo i na gałęzi backup/pre-legacy-split-5960e9c.
 
-- Wersja v1 zachowuje bazę `quickevo_docs_v2`. Przejście na v2 wymaga synchronizacji odpowiedniego konta. Migracja opisana w [storage.md](storage.md) dotyczy wcześniejszego magazynu v2.
-- Obie wersje mają wspólny origin Pages i używają tej samej usługi map. Zmiany kontraktu sprawdzaj w obu klientach. Zachowaj dostępność [panelu testowego](https://zeth888.github.io/QuickEvo/tests/maps.html).
-- Nowe funkcje powstają w v2. Przy poprawkach wspólnych uruchom testy obu wersji. Przejście użytkownika do v1 nie cofa ani nie odtwarza bazy v2.
+Legacy zachowuje bazę quickevo_docs_v2. Każdy kanał ma osobne klucze w tym samym originie. Wspólny pozostaje Worker map. Sprawdzaj zgodność jego kontraktu z oboma klientami. Testy przeglądarkowe v1 uruchamia parametr ?test=1 w Legacy.

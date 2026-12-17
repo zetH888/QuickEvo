@@ -8,7 +8,7 @@
 
 1. Przygotuj indeks Git i sprawdź `git diff --cached --check`. Uruchom `npm run check`. Po zatwierdzeniu zmian zbuduj ponownie z czystego drzewa, aby uzyskać właściwy SHA.
 2. Workflow `.github/workflows/quickevo.yml` weryfikuje zmiany. Dla głównej gałęzi zachowuje przetestowany katalog `dist/pages` i przed publikacją sprawdza, czy commit nadal jest aktualny.
-3. Po sukcesie obu zadań porównaj [manifest](https://zeth888.github.io/QuickEvo/release.json) z commitem na main. Oczekuj `dirty=false`. Sprawdź stronę główną, `/QuickEvo/v2/`, zasoby `v2/build/<v2Build>/` i numer w Ustawieniach. Otwarta karta może zaproponować odświeżenie.
+3. Po sukcesie obu zadań porównaj [manifest](https://zeth888.github.io/QuickEvo/release.json) z zatwierdzonym SHA Stable. Oczekuj `dirty=false`. Sprawdź stronę główną, `/QuickEvo/v2/`, zasoby `v2/build/<v2Build>/` i numer w Ustawieniach. Otwarta karta może zaproponować odświeżenie.
 4. Worker nie jest częścią publikacji Pages. Jego wdrożenie wymaga osobnego zakresu i sprawdzenia obu klientów. [Konfiguracja](maps.md).
 
 ## Powrót do poprzedniego wydania
@@ -20,10 +20,10 @@ Punktem odniesienia przed 2.38.0 jest [5485023](https://github.com/zetH888/Quick
 3. W razie regresji ustal zakres wadliwej zmiany i utwórz commit odwracający ją przez `git revert <SHA>`. Zachowaj niezwiązane zmiany. Uruchom pełną weryfikację i standardową publikację. Nowy commit będzie miał własny SHA.
 4. Nie usuwaj IndexedDB. Przy powrocie do kodu sprzed migracji dokumentów stary magazyn może pokazywać starszy stan. Przed ponowną synchronizacją sprawdź [schemat i retencję](storage.md).
 
-## Kanał Beta od 17.12.2026
+## Rozdzielenie kanałów
 
-- Stable pozostaje pod /QuickEvo/v2/ z identyfikatorem a74c44ccc0563599d807 z fc0bdba. SHA publikacji Pages zmienia się przy wdrożeniach obu kanałów. Za rozpoznanie zmiany aplikacji odpowiada v2Build.
-- /QuickEvo/v2/beta/ korzysta z osobnego katalogu build, lokalnego release.json, prefiksu qe.mobile.beta: i baz quickevo_mobile_beta_*. Przy pierwszym użyciu zsynchronizuj Dysk osobno. Obie wersje mają ten sam origin, logowanie Google i limit Workera. Rozdzielenie pamięci jest logiczne i nie stanowi granicy bezpieczeństwa.
-- W celu zmiany Beta przygotuj kopię źródeł Stable i zastosuj kolejno poprawki z scripts/build-beta.mjs. Zapisz kolejny etap jako diff względem poprzedniego stanu Beta ze ścieżkami a/v2/ i b/v2/. Dodaj go do procesu budowania. Żaden plik poprawki nie trafia do publicznego katalogu Pages.
-- Testuj npm run check i sprawdź na Pages stronę główną, v2/, v2/beta/ oraz oba manifesty. Wycofanie R1a bez usuwania adresu Beta polega na wyłączeniu nakładania beta/R1a.patch i dostosowaniu jego testów. Nie czyść baz.
-- Zatwierdzenie wdrożenia Beta nie zatwierdza promocji. Dopiero po wyraźnej zgodzie właściciela zastosuj zaakceptowane poprawki do v2/, wycofaj ich ponowne nakładanie i po weryfikacji nowego identyfikatora uaktualnij stableBuild. Zachowaj rozdzielne magazyny.
+- main zawiera źródła Stable w v2/. Gałąź beta zawiera pełne źródła Bety w v2/ i znacznik .beta-source. Nie nakładaj plików patch. Nie scalaj w całości gałęzi beta do main.
+- Na main skrypt pobiera publiczną gałąź beta, na beta pobiera zatwierdzoną rewizję Stable. Z drugiego drzewa pobiera wyłącznie zwykłe pliki v2/. Do testu lokalnego można ustawić QE_SOURCE_REPO na lokalną kopię Git z obiema gałęziami i historią Stable.
+- Weryfikacja obejmuje SHA-256 wszystkich plików Stable i release.json. Kompilacja musi zachować identyfikator a74c44ccc0563599d807 i SHA 5960e9c58ae31100ceb0b7aba1470801f1ff30c6. Przy każdej publikacji sprawdź oddzielnie /QuickEvo/v2/beta/release.json z SHA gałęzi beta. Zmiana numeru wersji Stable lub sumy wymaga osobnego zatwierdzenia.
+- Publikuj pakiet Pages z main po pozytywnych testach obu kanałów. Ręczne powtórzenie przez Actions → QuickEvo checks and Pages → Run workflow → main. Błędy Bety wycofuj przez git revert na beta. Kopia sprzed migracji znajduje się na backup/pre-legacy-split-5960e9c.
+- Beta ma własne prefiksy qe.mobile.beta: i quickevo_mobile_beta_*. Nie kopiuj profili. Izolacja danych przeglądarki jest logiczna, a limit Workera jest wspólny.

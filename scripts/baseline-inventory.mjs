@@ -127,7 +127,7 @@ if (checking) {
     // Leaflet's default images are absent in the existing vendored copies.
     // QuickEvo's map controls and markers use their own rendering.
     const expectedMissing = new Set(
-        ['vendor/leaflet/leaflet.css', 'v2/vendor/leaflet/leaflet.css'].flatMap(file =>
+        ['v2/vendor/leaflet/leaflet.css'].flatMap(file =>
             ['layers.png', 'layers-2x.png', 'marker-icon.png'].map(image => file + ' -> images/' + image))
     );
     for (const reference of missing) {

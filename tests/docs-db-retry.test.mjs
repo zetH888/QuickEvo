@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openDocsDb } from '../js/storage/docs-db.js';
+import { openLegacyDocsDb as openDocsDb } from '../v2/js/storage/legacy-docs-db.js';
 
 test('a late IndexedDB request cannot replace or close the retry connection', async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });

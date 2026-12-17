@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, exactMatch, segments, visits, filterVisits, navigation, routeStages, navigationParts } from '../js/features/maps/route-model.js';
-import { resolveRoute } from '../js/services/maps-service.js';
+import { normalize, exactMatch, segments, visits, filterVisits, navigation, routeStages, navigationParts } from '../v2/js/features/maps/route-model.js';
+import { resolveRoute } from '../v2/js/services/maps-service.js';
 import { exactMatch as exactMatchV2 } from '../v2/js/features/maps/route-model.js';
 import worker, { plan, sanitize } from '../worker/maps.mjs';
 
@@ -53,7 +53,7 @@ test('cold cache, warm cache, changed order, changed times', async () => {
         calls.push(path);
         return data.points ? {geometry:{}} : {candidates:[data.address.startsWith('a') ? a : b]};
     };
-    const run = list => resolveRoute(list, new AbortController().signal, () => {}, read, call);
+    const run = list => resolveRoute(list, new AbortController().signal, () => {}, {read, call});
     assert.ok((await run(make())).complete);
     assert.deepEqual(calls, ['/address','/address','/route']);
     await run(make().map(v => ({...v, time:'12:00'})));
@@ -66,7 +66,7 @@ test('cold cache, warm cache, changed order, changed times', async () => {
 test('stop on quota error and respect cancellation', async () => {
     let count = 0;
     const c = new AbortController();
-    const run = () => resolveRoute(make(), c.signal, () => {}, () => {}, async () => { count++; throw Error('429'); });
+    const run = () => resolveRoute(make(), c.signal, () => {}, {read: () => {}, call: async () => { count++; throw Error('429'); }});
     assert.equal((await run()).complete, false);
     assert.equal(count, 1);
     c.abort();
@@ -154,10 +154,10 @@ test('progress counts selected visits separately from source numbers', async () 
 test('a replaced map job stops before assigning coordinates from a superseded lookup', async () => {
     const controller = new AbortController();
     const [visit] = make();
-    await assert.rejects(resolveRoute([visit], controller.signal, () => {}, async () => {
+    await assert.rejects(resolveRoute([visit], controller.signal, () => {}, {read: async () => {
         controller.abort();
         return { selected:a };
-    }), { name:'AbortError' });
+    }}), { name:'AbortError' });
     assert.equal(visit.point, undefined);
 });
 

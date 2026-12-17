@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -50,7 +49,7 @@ test('Pages artifact retains both versions and the existing diagnostics URL', as
     }
     const release = await request.get('release.json');
     await expect(release).toBeOK();
-    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const sha = '5960e9c58ae31100ceb0b7aba1470801f1ff30c6';
     const pkg = JSON.parse(await readFile('package.json', 'utf8'));
     const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
     expect(lock.packages[''].version).toBe(pkg.version);
@@ -64,7 +63,7 @@ test('Pages artifact retains both versions and the existing diagnostics URL', as
     }
 });
 
-for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
+for (const [label, url] of [['v2', 'v2/?test=1']]) {
     test(`${label}: existing browser assertions complete without failures`, async ({ page }) => {
         const failures = [];
         let passed = 0;
@@ -94,7 +93,6 @@ async function mockDrive(page) {
         account: 'test-account', failListing: false, delayOAuth: false,
         corruptRoute: false, denyRegistrations: false, downloads: 0
     };
-    await page.route('**/QuickEvo/js/entry/app.js', route => route.abort());
     await page.route('**/QuickEvo/v2/**/js/config/drive.js', route => {
         return route.fulfill({ contentType: 'text/javascript', body: sourceConfig });
     });
@@ -114,6 +112,7 @@ async function mockDrive(page) {
         });
     });
     const currentMetadata = id => {
+        if (state.removeStop && id === 'test-route') return { ...metadata(id), modifiedTime: '2026-12-14T11:00:00Z' };
         if (state.bulk && state.scheduleUpdate && id.startsWith('test-route')) {
             return { ...metadata('test-route'), id, modifiedTime: '2026-12-14T11:00:00Z' };
         }
@@ -158,6 +157,18 @@ async function mockDrive(page) {
         let body = state.corruptRoute && id === 'test-route'
             ? Buffer.from('Uszkodzony plik testowy')
             : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
+        if (id === 'test-route' && state.routeRows) {
+            const x = require('xlsx');
+            const book = x.utils.book_new();
+            const rows = Array.from({ length: 14 }, (_, i) =>
+                [String(i), '10:15', 'Testowa ' + i, 'Punkt ' + i]);
+            if (state.removeStop) rows.splice(3, 1);
+            if (state.editStop) rows[3][1] = '11:45';
+            x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+                ['NR PÓŁ', 'GODZINA', 'ADRES', 'NAZWA PLACÓWKI'], ...rows
+            ]), 'Test');
+            body = x.write(book, { type: 'buffer', bookType: 'xlsx' });
+        }
         if ((state.bulk || state.grid) && id === 'test-schedule') {
             const x = require('xlsx');
             const book = x.utils.book_new();
@@ -993,7 +1004,7 @@ test('v2 Beta retries an expired Google prompt only on demand and ignores its la
 test('v2 Beta has an independent release, profile, preferences and document store', async ({ page, request }) => {
     const stable = await (await request.get('release.json')).json();
     const beta = await (await request.get('v2/beta/release.json')).json();
-    expect(beta).toMatchObject({ channel: 'Beta', stableBuild: stable.v2Build, sha: stable.sha });
+    expect(beta).toMatchObject({ channel: 'Beta', stableBuild: stable.v2Build, sha: expect.stringMatching(/^[0-9a-f]{40}$/) });
     expect(beta.v2Build).not.toBe(stable.v2Build);
     const stableHtml = await (await request.get('v2/')).text();
     expect(stableHtml).not.toContain('v2 Beta');
@@ -1187,4 +1198,41 @@ test('Beta R3 keeps the home date and yields space to mobile search', async ({ b
         await expect(page.locator('.home-summary time')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
     } finally { await page.context().close(); }
+});
+
+test('Beta route sync reports a deleted stop once and preserves a later edit', async ({ page }) => {
+    test.setTimeout(80000);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const drive = await mockDrive(page);
+    drive.routeRows = true;
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    const modal = page.locator('#modal-overlay');
+    await sync.click();
+    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20000 });
+    drive.removeStop = true;
+    for (const edit of [false, true]) {
+        drive.editStop = edit;
+        await sync.click();
+        const point = modal.locator('.qe-route-row');
+        await expect(point).toHaveCount(1);
+        await expect(point).toContainText('Usunięto wiersz 5');
+        await expect(point.locator('del')).toContainText('Testowa 3');
+        await expect(modal.locator('.qe-cell-changes')).toHaveCount(edit ? 2 : 1);
+        if (edit) {
+            await expect(modal.locator('.qe-cell-changes ins')).toHaveText('11:45');
+            await expect(modal).toContainText('B5');
+        }
+        await modal.getByRole('button', { name: 'Anuluj' }).click();
+    }
+});
+
+test('Legacy redirects keep URL parameters and fragments', async ({page}) => {
+    await page.route('https://zeth888.github.io/QuickEvo-Legacy/**', route => route.fulfill({body:'Legacy'}));
+    for (const suffix of ['', 'tests/maps.html']) {
+        await page.goto('./' + suffix + '?test=1#home');
+        await expect(page).toHaveURL('https://zeth888.github.io/QuickEvo-Legacy/' + suffix + '?test=1#home');
+    }
 });
