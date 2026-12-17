@@ -1,0 +1,388 @@
+diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
+index 17f1a48..40289a4 100644
+--- a/v2/css/styles/modals.css
++++ b/v2/css/styles/modals.css
+@@ -1337,3 +1337,47 @@
+     .qe-assignment { animation: qe-arrive .22s ease-out; }
+     @keyframes qe-arrive { from { opacity: 0; transform: translateY(4px); } }
+ }
++
++/* R1a: navigation stays outside the scrolling comparison. */
++.qe-drive-modal[data-qe-drive-changes] { gap: 8px; }
++.qe-drive-change { overflow: clip; }
++.qe-drive-expandall[hidden] { display: none; }
++.qe-drive-expandall { color: var(--text-color); border-color: var(--border-color); width: 44px; height: 44px; }
++.qe-file-jumps { display: flex; flex: none; gap: 6px; overflow-x: auto; }
++.qe-file-jumps button, .qe-day-jump {
++    color: var(--primary-color);
++    border: 1px solid var(--border-color);
++    border-radius: 12px;
++    background: var(--bg-color);
++    font: 600 .85rem system-ui;
++    min-height: 44px;
++    padding: 6px 10px;
++    cursor: pointer;
++}
++.qe-file-jumps button {
++    flex: none;
++    max-width: 46%;
++    white-space: nowrap;
++    overflow: hidden;
++    text-overflow: ellipsis;
++}
++.qe-file-jumps [data-kind=schedule] { order: -1; background: var(--highlight-color); }
++.qe-day-jump { position: sticky; top: 0; z-index: 1; width: 100%; margin-top: 6px; }
++.qe-day summary { padding: 11px 0; min-height: 44px; box-sizing: border-box; }
++.qe-day { margin-top: 2px; }
++.qe-cell-changes { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
++.qe-cell-changes + .qe-cell-changes { margin-top: 14px; }
++.qe-cell-changes > b { color: var(--primary-color); }
++.qe-cell-changes > div { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border-color); }
++.qe-cell-changes strong { font-size: .82rem; }
++.qe-cell-changes :is(del,ins) { padding: 5px 8px; border-radius: 8px; white-space: pre-wrap; }
++.qe-cell-changes del { background: var(--qe-diff-removed-bg); }
++.qe-cell-changes ins { background: var(--qe-diff-added-bg); text-decoration: none; }
++.modal-content:has(.qe-timeline):not(.modal-overlay--drive *) { max-height: min(60dvh, 660px); }
++.modal-card:has(.qe-timeline, .qe-drive-modal) .modal-btn { min-height: 44px; }
++@media (max-height: 500px) {
++    .modal-overlay--drive .modal-card { max-height: 98dvh; padding: 8px; }
++    .modal-overlay--drive .modal-content { margin: 0 0 4px; max-height: none; }
++    .modal-overlay--drive .modal-title { margin: 0; font-size: 1rem; }
++    .qe-drive-modal[data-qe-drive-changes] { gap: 3px; }
++}
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 41fd7ed..107a271 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -75,67 +75,28 @@
+ }
+
+ .qe-import-chip {
+-    position: relative;
+-    display: inline-flex;
+-    align-items: center;
+-    gap: 8px;
+-    padding: 4px 10px;
+-    border-radius: 999px;
+-    border: 1px solid var(--border-color);
+-    background: var(--highlight-color);
+-    color: var(--text-color);
+-    cursor: default;
+-    font-weight: 900;
+-    letter-spacing: 0.12px;
+-    font-size: 0.82rem;
+-    line-height: 1.2;
++    min-width: 0;
+     max-width: 100%;
+-    overflow: visible;
++    font-size: .85rem;
++    color: var(--text-color);
+ }
+-
+ .qe-import-chip-label {
+-    display: inline-block;
+-    max-width: 100%;
+-    white-space: nowrap;
+-    overflow: hidden;
+-    text-overflow: ellipsis;
+-}
+-
+-.qe-import-chip:hover {
+-    background: var(--state-hover);
+-    border-color: var(--primary-color);
+-    transform: translateY(-1px);
+-}
+-
+-.qe-import-chip:active {
+-    background: var(--state-active);
+-    transform: translateY(0);
++    cursor: pointer;
++    padding: 12px;
++    min-height: 44px;
++    box-sizing: border-box;
++    overflow-wrap: anywhere;
++    border-radius: 14px;
++    font-weight: 700;
++    background: var(--highlight-color);
+ }
+-
++.qe-import-chip[open] { flex: 1 0 100%; }
+ .qe-import-chip-tooltip {
+-    position: absolute;
+-    z-index: 60;
+-    top: calc(100% + 10px);
+-    left: 0;
+-    min-width: 260px;
+-    max-width: 360px;
+-    padding: 10px 12px;
+-    border-radius: 12px;
+-    border: 1px solid var(--border-color);
+-    background: var(--card-gradient);
+-    box-shadow: 0 18px 32px rgba(0, 0, 0, 0.25);
+-    opacity: 0;
+-    pointer-events: none;
+-    transform: translateY(-2px);
+-    transition: opacity 140ms ease, transform 140ms ease;
++    padding: 10px;
++    overflow-wrap: anywhere;
++    border-bottom: 1px solid var(--border-color);
+ }
+-
+-.qe-import-chip:hover .qe-import-chip-tooltip,
+-.qe-import-chip:focus-visible .qe-import-chip-tooltip {
+-    opacity: 1;
+-    transform: translateY(0);
+-}
+-
++.qe-import-chip-tooltip .qe-drive-kv { flex-wrap: wrap; }
+ .qe-import-chip-tooltip-title {
+     font-weight: 900;
+     margin-bottom: 8px;
+diff --git a/v2/js/app/drive-unified-sync-application.js b/v2/js/app/drive-unified-sync-application.js
+index 8216c05..559c31d 100644
+--- a/v2/js/app/drive-unified-sync-application.js
++++ b/v2/js/app/drive-unified-sync-application.js
+@@ -621,6 +621,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
+         };
+         connectSession = session;
+         let profile;
++        let authorizing = true;
+
+         try { cfg.logAction?.('sync', { phase:'start', source:source || 'unknown', mode:'manual' }); } catch { }
+
+@@ -631,6 +632,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             cfg.setLoadingStatusText('Łączenie z Google Drive...');
+
+             const token = await api.getAccessToken();
++            authorizing = false;
+             if (session.cancelled) return;
+             const folderIdRoutes = String(cfg.getFolderIdRoutes() || '').trim();
+             const folderIdSchedule = String(cfg.getFolderIdSchedule() || '').trim();
+@@ -696,6 +698,15 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             try { cfg.logAction?.('sync', { phase: 'error', message: msg, source: source || 'unknown' }, 'ERROR'); } catch { }
+             const safeMsg = typeof cfg.escapeHtml === 'function' ? cfg.escapeHtml(msg) : msg;
+
++            if (authorizing && err?.code === 'timeout') {
++                cfg.setLoadingStatusText('Upłynął czas logowania.');
++                cfg.showModal('Upłynął czas logowania', 'Zamknij poprzednie okno Google i spróbuj ponownie.', [
++                    { label: 'Ponów logowanie', class: 'modal-btn--primary', onClick: () => start({ source }) },
++                    { label: 'Anuluj', onClick: () => {} }
++                ]);
++                return;
++            }
++            cfg.setLoadingStatusText('Błąd synchronizacji');
+             cfg.showModal('Błąd synchronizacji', `Wystąpił błąd podczas łączenia z Google Drive: ${safeMsg}`, [
+                 { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
+             ]);
+diff --git a/v2/js/app/sync.js b/v2/js/app/sync.js
+index 1ec9a63..7194025 100644
+--- a/v2/js/app/sync.js
++++ b/v2/js/app/sync.js
+@@ -199,9 +199,13 @@ export function createSyncBindings(deps) {
+                 const change = files[Number(slot.dataset.previewIndex)];
+                 const diff = await resolveDriveXlsxDiff(change, token, signal);
+                 if (signal.aborted || !slot.isConnected) return;
++                if (diff.scheduleReport) {
++                    const shortcut = root.querySelector(`[data-jump="${Number(slot.dataset.previewIndex)}"]`);
++                    if (shortcut) shortcut.append(' · ' + diff.scheduleReport.changes.length);
++                }
+                 setElementHtml(slot, diff.scheduleReport
+                     ? renderScheduleChanges([diff.scheduleReport], escapeHtml)
+-                    : renderXlsxDiff(diff, { escapeHtml }));
++                    : renderXlsxDiff(diff, { escapeHtml, inline: true }));
+             } catch {
+                 if (!signal.aborted && slot.isConnected) {
+                     slot.textContent = '⚠️ Nie udało się porównać pliku. Możesz anulować i spróbować ponownie.';
+diff --git a/v2/js/core/schedule-changes.js b/v2/js/core/schedule-changes.js
+index 3b51177..5f8cca5 100644
+--- a/v2/js/core/schedule-changes.js
++++ b/v2/js/core/schedule-changes.js
+@@ -80,6 +80,9 @@ export function renderScheduleChanges(reports, escape, now = new Date()) {
+         if ((a < today) !== (b < today)) return a < today ? 1 : -1;
+         return a < today ? b.localeCompare(a) : a.localeCompare(b);
+     });
++    const jump = dates.length > 1 ? '<select class="qe-day-jump" aria-label="Przejdź do dnia"><option value="">Przejdź do dnia</option>'
++        + dates.map((date, index) => '<option value="' + index + '">' + escape(date.split('-').reverse().join('.'))
++            + ' (' + groups.get(date).length + ')</option>').join('') + '</select>' : '';
+     const blocks = dates.map((date) => {
+         const delta = (Date.parse(date) - Date.parse(today)) / 86400000;
+         const label = delta === 0 ? 'Dzisiaj' : delta === 1 ? 'Jutro'
+@@ -90,5 +93,5 @@ export function renderScheduleChanges(reports, escape, now = new Date()) {
+             + ')</strong></summary>' + rows.join('') + '</details>';
+     });
+     return '<div class="qe-timeline"><div class="qe-drive-summary"><strong>Grafik · Zmiany przypisań: '
+-        + count + '</strong></div>' + blocks.join('') + notes.join('') + '</div>';
++        + count + '</strong></div>' + jump + blocks.join('') + notes.join('') + '</div>';
+ }
+diff --git a/v2/js/services/drive-service.js b/v2/js/services/drive-service.js
+index b4f5ec1..035c118 100644
+--- a/v2/js/services/drive-service.js
++++ b/v2/js/services/drive-service.js
+@@ -142,13 +142,16 @@ function requestAccessToken(prompt) {
+         const timer = window.setTimeout(() => {
+             const err = new Error('Przekroczono limit czasu oczekiwania na autoryzację Google');
+             err.code = 'timeout';
++            tokenClient = null;
+             settleOnce(reject, err);
+         }, timeoutMs);
+
+         ensureGisLoaded()
+             .then(() => {
++                if (settled) return;
+                 const client = getTokenClient();
+                 client.callback = (resp) => {
++                    if (settled) return;
+                     try { window.clearTimeout(timer); } catch { }
+                     const token = resp?.access_token ? String(resp.access_token) : '';
+                     if (!token) {
+@@ -183,7 +186,8 @@ function requestAccessToken(prompt) {
+ export async function getAccessToken() {
+     try {
+         return await requestAccessToken('select_account');
+-    } catch {
++    } catch (error) {
++        if (error?.code === 'timeout') throw error;
+         return await requestAccessToken('consent');
+     }
+ }
+diff --git a/v2/js/ui/drive/drive-changes-modal.js b/v2/js/ui/drive/drive-changes-modal.js
+index 0dc3fdc..9094ce9 100644
+--- a/v2/js/ui/drive/drive-changes-modal.js
++++ b/v2/js/ui/drive/drive-changes-modal.js
+@@ -99,12 +99,25 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+         </li>`;
+         }).join('');
+
++        const jumpLabels = new Map();
++        const shortcuts = safeList.length > 1 && safeList.some(canCompare)
++            ? `<nav class="qe-file-jumps" aria-label="Przejdź do pliku">${safeList.map((file, i) => {
++                const title = String(file.name || '').trim();
++                const route = title.match(/^trasa\s+([^\s(]+)/i);
++                const label = file.qeKind === 'schedule' ? 'Grafik'
++                    : route ? 'Trasa ' + route[1] : (formatFileName?.(title) || title);
++                const occurrence = (jumpLabels.get(label) || 0) + 1;
++                jumpLabels.set(label, occurrence);
++                const caption = occurrence > 1 ? label + ' (' + occurrence + ')' : label;
++                return `<button type="button" data-jump="${i}" data-kind="${escapeHtml(file.qeKind || '')}" title="${escapeHtml(title)}" aria-label="${i+1} · ${escapeHtml(label)} · ${escapeHtml(title)}">${escapeHtml(caption)}</button>`;
++            }).join('')}</nav>` : '';
+         const expandAllIcon = `<svg class="qe-drive-expandall-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.60"/><path d="M7 12l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+         return `<div class="qe-drive-modal" data-qe-drive-changes="1">
+         <div class="qe-drive-summary-row">
+             <div class="qe-drive-summary">${summaryText}</div>
+-            <button class="qe-drive-expandall" type="button" aria-pressed="false" aria-label="Rozwin wszystkie kafelki">${expandAllIcon}</button>
++            <button class="qe-drive-expandall" ${safeList.length < 2 ? 'hidden' : ''} type="button" aria-pressed="false" aria-label="Rozwiń szczegóły plików">${expandAllIcon}</button>
+         </div>
++        ${shortcuts}
+         <div class="qe-drive-scroll-wrap">
+             <div class="qe-drive-scroll" tabindex="0">
+                 <ul class="qe-drive-changes">${items}</ul>
+@@ -236,7 +249,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+             if (!expandAllBtn) return;
+             const allExpanded = computeExpandedState();
+             expandAllBtn.setAttribute('aria-pressed', allExpanded ? 'true' : 'false');
+-            expandAllBtn.setAttribute('aria-label', allExpanded ? 'Zwin wszystkie kafelki' : 'Rozwin wszystkie kafelki');
++            expandAllBtn.setAttribute('aria-label', allExpanded ? 'Zwiń szczegóły plików' : 'Rozwiń szczegóły plików');
+             expandAllBtn.classList.toggle('is-expanded', allExpanded);
+         };
+
+@@ -257,6 +270,13 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+
+         const onRootClick = (ev) => {
+             const eventTarget = ev.target instanceof Element ? ev.target : null;
++            const jump = eventTarget?.closest?.('[data-jump]');
++            if (jump) {
++                const item = items[Number(jump.dataset.jump)];
++                item.querySelector('.qe-drive-change-toggle').focus({ preventScroll: true });
++                scrollEl.scrollTop += item.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
++                return;
++            }
+             const toggle = eventTarget?.closest?.('.qe-drive-change-toggle');
+             if (!toggle) return;
+             const item = toggle.closest('.qe-drive-change');
+diff --git a/v2/js/ui/drive/xlsx-diff-modal.js b/v2/js/ui/drive/xlsx-diff-modal.js
+index 1fa8423..9fbe07c 100644
+--- a/v2/js/ui/drive/xlsx-diff-modal.js
++++ b/v2/js/ui/drive/xlsx-diff-modal.js
+@@ -69,6 +69,16 @@ export function renderXlsxDiff(diff, options = {}) {
+         <div class="qe-xlsx-diff-stat qe-xlsx-diff-stat--modified"><span>Zmienione</span><strong>${escapeHtml(summary.cellsModified ?? 0)}</strong></div>
+     </div>`;
+
++    if (options.inline) {
++        if (!hasChanges) return `<p>${escapeHtml(message)}</p>`;
++        const counts = `<p>Dodane ${summary.cellsAdded} · Usunięte ${summary.cellsRemoved} · Zmienione ${summary.cellsModified}</p>`;
++        return counts + groupedChanges.map(group => `<section class="qe-cell-changes"><b>${escapeHtml(group.label)}</b>
++            ${group.items.map(item => `<div>
++                <strong>${escapeHtml([item.address, item.columnHeader, formatChangeTypeLabel(item.type)].filter(Boolean).join(' · '))}</strong>
++                ${item.type !== 'added' ? `<del>${escapeHtml(item.oldFormatted.fullText)}</del>` : ''}
++                ${item.type !== 'removed' ? `<ins>${escapeHtml(item.newFormatted.fullText)}</ins>` : ''}
++            </div>`).join('')}</section>`).join('');
++    }
+     if (!hasChanges) {
+         return `<div class="qe-xlsx-diff">
+             <div class="qe-xlsx-diff-topbar">
+@@ -339,6 +349,7 @@ function formatCellValue(value, context = {}) {
+         raw,
+         normalized,
+         displayText: preview.text,
++        fullText: previewSource,
+         isEmpty: !normalized
+     };
+ }
+diff --git a/v2/js/ui/import/import-summary-renderer.js b/v2/js/ui/import/import-summary-renderer.js
+index 935352f..e8d2983 100644
+--- a/v2/js/ui/import/import-summary-renderer.js
++++ b/v2/js/ui/import/import-summary-renderer.js
+@@ -52,7 +52,7 @@ export function createImportSummaryRenderer(cfg) {
+             : (variant === 'removed' ? 'Usunięto lokalnie' : 'Zaimportowano');
+         const nextLabel = variant === 'removed' ? 'Status' : 'Teraz';
+         const nextValue = variant === 'removed' ? 'Usunięto lokalnie' : nextTs;
+-        return `<span class="qe-import-chip qe-import-chip--${variant}" data-file-name="${escapeHtml(safeName)}"><span class="qe-import-chip-label">${label}</span><span class="qe-import-chip-tooltip" role="tooltip"><div class="qe-import-chip-tooltip-title">${escapeHtml(typeLabel)}</div><div class="qe-drive-kv"><span class="qe-drive-k">Poprzednio</span><span class="qe-drive-v qe-drive-v--prev">${escapeHtml(prevTs)}</span></div><div class="qe-drive-kv"><span class="qe-drive-k">${escapeHtml(nextLabel)}</span><span class="qe-drive-v qe-drive-v--next">${escapeHtml(nextValue)}</span></div></span></span>`;
++        return `<details class="qe-import-chip qe-import-chip--${variant}" data-file-name="${escapeHtml(safeName)}"><summary class="qe-import-chip-label">${label}</summary><div class="qe-import-chip-tooltip"><div class="qe-import-chip-tooltip-title">${escapeHtml(typeLabel)}</div><div class="qe-drive-kv"><span class="qe-drive-k">Poprzednio</span><span class="qe-drive-v qe-drive-v--prev">${escapeHtml(prevTs)}</span></div><div class="qe-drive-kv"><span class="qe-drive-k">${escapeHtml(nextLabel)}</span><span class="qe-drive-v qe-drive-v--next">${escapeHtml(nextValue)}</span></div></div></details>`;
+     }
+
+     function buildSectionHtml(title, count, entries, variant) {
+diff --git a/v2/js/ui/preview/modal-controller.js b/v2/js/ui/preview/modal-controller.js
+index b6c9377..4b8470d 100644
+--- a/v2/js/ui/preview/modal-controller.js
++++ b/v2/js/ui/preview/modal-controller.js
+@@ -10,6 +10,16 @@ export function createModalController(cfg) {
+     const setElementHtml = typeof cfg?.setElementHtml === 'function' ? cfg.setElementHtml : ((el, html) => { if (el) el.innerHTML = String(html ?? ''); });
+     const clearElement = typeof cfg?.clearElement === 'function' ? cfg.clearElement : ((el) => { if (el) el.replaceChildren(); });
+     const onBeforeHide = typeof cfg?.onBeforeHide === 'function' ? cfg.onBeforeHide : (() => { });
++    modalContent?.addEventListener?.('change', event => {
++        const select = event.target;
++        if (!select.matches('.qe-day-jump') || !select.value) return;
++        const day = select.closest('.qe-timeline').querySelectorAll('.qe-day')[Number(select.value)];
++        const scroller = select.closest('.qe-drive-scroll') || modalContent;
++        select.value = '';
++        day.open = true;
++        day.querySelector('summary').focus({ preventScroll: true });
++        scroller.scrollTop += day.getBoundingClientRect().top - scroller.getBoundingClientRect().top - select.offsetHeight;
++    });
+     let secondaryModalState = null;
+     let lastFocusedBeforeOpen = null;
+
+diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
+index 8585c81..e8cc80d 100644
+--- a/v2/js/ui/route-dashboard.js
++++ b/v2/js/ui/route-dashboard.js
+@@ -104,6 +104,7 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
+         byId('sync-date').textContent = lastSuccess + lastAttempt;
+         if (input.value.trim()) return;
+         if (when) add(home, 'p', lastSuccess, 'v2-caption');
++        if (label && attempt.at) add(home, 'p', 'Ostatnia próba: ' + label, 'v2-caption');
+         const shortcut = add(home, 'div', '', 'today-link');
+         hasSchedule().then(available => {
+             if (version === generation && available) add(shortcut, 'button', 'Dzisiejsza obsada  →').onclick = today;
+@@ -116,7 +117,10 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
+             const grid = add(section, 'div', '', 'route-cards');
+             for (const f of files) card(grid, f, () => open(f, { scrollToTop:true }));
+         }
+-        if (!Object.keys(getRoutes()).length) {
++        const routeFiles = Object.keys(getRoutes()).length;
++        if (routeFiles) {
++            byId('status-indicator').textContent = 'Pliki tras: ' + routeFiles;
++        } else {
+             byId('status-indicator').textContent = 'Brak wczytanych tras.';
+             const empty = add(home, 'section', '', 'empty-start');
+             add(empty, 'h2', 'Wczytaj trasy z Dysku');

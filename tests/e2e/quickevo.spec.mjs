@@ -114,6 +114,9 @@ async function mockDrive(page) {
         });
     });
     const currentMetadata = id => {
+        if (state.bulk && state.scheduleUpdate && id.startsWith('test-route')) {
+            return { ...metadata('test-route'), id, modifiedTime: '2026-12-14T11:00:00Z' };
+        }
         if (state.scheduleUpdate && id === 'test-schedule') return { ...metadata(id), modifiedTime: '2026-12-14T11:00:00Z' };
         if (id === 'test-route-copy') return { ...metadata('test-route'), id };
         if (id === 'test-route' && state.removeOriginal) return { ...metadata(id), trashed: true };
@@ -145,6 +148,7 @@ async function mockDrive(page) {
             if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
             const xlsx = require('xlsx');
             const workbook = xlsx.read('GODZ,ADRES,NAZWA PLACÓWKI\n09:00,ul. Fikcyjna 9,Placówka Testowa Alfa', { type: 'string' });
+            if (state.bulk && state.scheduleUpdate) workbook.Sheets[workbook.SheetNames[0]].C2.v = 'Zmieniona placówka';
             return route.fulfill({ headers, contentType: workbookType, body: xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' }) });
         }
         if (!documents.has(id)) return route.fulfill({ headers, status: 404 });
@@ -154,7 +158,20 @@ async function mockDrive(page) {
         let body = state.corruptRoute && id === 'test-route'
             ? Buffer.from('Uszkodzony plik testowy')
             : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
-        if (state.scheduleUpdate && id === 'test-schedule') {
+        if (state.bulk && id === 'test-schedule') {
+            const x = require('xlsx');
+            const book = x.utils.book_new();
+            x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+                ['IMIĘ I NAZWISKO', 14, 15, 16, 17],
+                ...Array.from({ length: 11 }, (_, i) => ['Test Osoba' + String.fromCharCode(97 + i), ...Array(4).fill(state.scheduleUpdate ? '17' : '1')])
+            ]), 'Grafik');
+            body = x.write(book, { type: 'buffer', bookType: 'xlsx' });
+        } else if (state.bulk && state.scheduleUpdate && id === 'test-route') {
+            const x = require('xlsx');
+            const book = x.read(body);
+            book.Sheets[book.SheetNames[0]].C2.v = 'Test'.repeat(60);
+            body = x.write(book, { type: 'buffer', bookType: 'xlsx' });
+        } else if (state.scheduleUpdate && id === 'test-schedule') {
             const xlsx = require('xlsx');
             const workbook = xlsx.read(body);
             workbook.Sheets.Grafik.B2 = { t: 's', v: '17' };
@@ -893,4 +910,111 @@ test('v2 shows schedule changes before approval on mobile and permits cancellati
         await expect(modal.getByRole('button', { name: 'Anuluj' })).toBeInViewport();
         await modal.getByRole('button', { name: 'Anuluj' }).click();
     }
+});
+
+test('v2 Beta navigates two changed routes and 44 assignments before and after import', async ({ page }) => {
+    test.setTimeout(80000);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const drive = await mockDrive(page);
+    drive.bulk = drive.duplicateRoute = true;
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    const modal = page.locator('#modal-overlay');
+    const approve = () => modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await sync.click();
+    await approve();
+    await expect(page.locator('#status-indicator')).toHaveText('Pliki tras: 2', { timeout: 20000 });
+    const chip = page.locator('.qe-import-chip summary').last();
+    await expect(chip).toBeVisible();
+    for (let i = 0; i < 2; i++) {
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+        await chip.click();
+    }
+    drive.scheduleUpdate = true;
+    await sync.click();
+    const jump = modal.getByRole('combobox', { name: 'Przejdź do dnia' });
+    const rows = modal.locator('.qe-assignment');
+    await expect(rows).toHaveCount(44);
+    await expect(modal.locator('.qe-cell-changes ins')).toHaveCount(2);
+    await expect(modal.locator('[data-jump]')).toHaveCount(3);
+    await expect(modal.locator('[data-kind=schedule]')).toHaveText('Grafik · 44');
+    await modal.locator('[data-kind=schedule]').click();
+    await expect(jump).toBeInViewport();
+    await jump.selectOption('2');
+    await expect(modal.locator('.qe-day summary').nth(2)).toBeInViewport();
+    for (const [width, height] of [[360,800], [390,844], [500,862], [844,390]]) {
+        await page.setViewportSize({ width, height });
+        expect(await modal.locator('.qe-drive-scroll').evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight > 60)).toBe(true);
+        await expect(modal.getByRole('button', { name: 'Anuluj' })).toBeInViewport();
+    }
+    await page.setViewportSize({ width: 360, height: 800 });
+    await approve();
+    await expect(modal.getByRole('button', { name: 'OK' })).toBeVisible();
+    await expect(rows).toHaveCount(44);
+    await jump.selectOption('3');
+    await expect(modal.locator('.qe-day summary').last()).toBeInViewport();
+});
+
+test('v2 Beta retries an expired Google prompt only on demand and ignores its late callback', async ({ page }) => {
+    const drive = await mockDrive(page);
+    drive.delayOAuth = true;
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.evaluate(() => {
+        const original = window.setTimeout.bind(window);
+        window.setTimeout = (fn, ms, ...args) => {
+            if (ms !== 30000) return original(fn, ms, ...args);
+            window.expirePrompt = fn;
+            window.setTimeout = original;
+            return 0;
+        };
+    });
+    await page.locator('#import-google-drive-button').click();
+    await page.waitForFunction(() => window.finishTestOAuth && window.expirePrompt);
+    await page.evaluate(() => {
+        window.oldPrompt = window.finishTestOAuth;
+        window.expirePrompt();
+    });
+    await page.getByRole('button', { name: 'Ponów logowanie' }).click();
+    await page.waitForFunction(() => window.finishTestOAuth !== window.oldPrompt);
+    await page.evaluate(() => window.oldPrompt());
+    await expect(page.getByText('Łączenie z Google Drive...', { exact: true }).last()).toBeVisible();
+    await page.evaluate(() => window.finishTestOAuth());
+    await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+    expect(drive.downloads).toBe(0);
+});
+
+test('v2 Beta has an independent release, profile, preferences and document store', async ({ page, request }) => {
+    const stable = await (await request.get('release.json')).json();
+    const beta = await (await request.get('v2/beta/release.json')).json();
+    expect(beta).toMatchObject({ channel: 'Beta', stableBuild: stable.v2Build, sha: stable.sha });
+    expect(beta.v2Build).not.toBe(stable.v2Build);
+    const stableHtml = await (await request.get('v2/')).text();
+    expect(stableHtml).not.toContain('v2 Beta');
+    expect(stableHtml).toContain('build/' + stable.v2Build + '/js/entry/app.js');
+    const requests = [];
+    page.on('request', req => {
+        if (req.url().endsWith('/release.json')) requests.push(new URL(req.url()).pathname);
+    });
+    await page.goto('v2/');
+    await page.evaluate(() => {
+        localStorage.setItem('qe.mobile.v2:profile', 'a'.repeat(64));
+        localStorage.setItem('qe.mobile.v2:theme', 'light');
+    });
+    await page.goto('v2/beta/');
+    await expect(page).toHaveTitle(/Beta/);
+    await enterApp(page);
+    await expect(page.locator('.version-mark')).toHaveText('BETA');
+    await expect(page.locator('#qe-update')).toHaveCount(0);
+    expect(requests.at(-1)).toBe('/QuickEvo/v2/beta/release.json');
+    const result = await page.evaluate(async () => {
+        const profile = await import(window.qeModuleURL('../storage/profile.js'));
+        const initial = profile.databaseName();
+        profile.activateProfile('b'.repeat(64));
+        return [initial, profile.profileKey('stars'), localStorage.getItem('qe.mobile.v2:profile'),
+            localStorage.getItem('qe.mobile.v2:theme'), localStorage.getItem('qe.mobile.beta:profile')];
+    });
+    expect(result).toEqual(['quickevo_mobile_beta_guest', 'qe.mobile.beta:' + 'b'.repeat(64) + ':stars',
+        'a'.repeat(64), 'light', 'b'.repeat(64)]);
 });

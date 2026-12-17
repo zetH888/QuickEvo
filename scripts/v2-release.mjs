@@ -9,11 +9,13 @@ if (!/^\d+\.\d+\.\d+$/.test(release.version) || !['Stable', 'RC', 'Preview'].inc
 }
 
 // Relative imports, workers and Leaflet URLs all stay in one immutable namespace.
-export async function buildV2(output, files, sha) {
-    const hash = createHash('sha256').update(JSON.stringify(release));
+export async function buildV2(output, files, sha, {
+    source: sourceDir = '.', destination = join(output, 'v2'), metadata = release
+} = {}) {
+    const hash = createHash('sha256').update(JSON.stringify(metadata));
     const assets = new Map();
     for (const path of files.filter(f => f.startsWith('v2/')).sort()) {
-        const bytes = await readFile(path);
+        const bytes = await readFile(join(sourceDir, path));
         assets.set(path.slice(3), bytes);
     }
     // Use the exact module npm ci verified against package-lock, including its licence.
@@ -43,12 +45,12 @@ export async function buildV2(output, files, sha) {
     const prefix = 'build/' + version + '/';
     const html = assets.get('index.html').toString()
         .replace(/(src|href)="(js|css|assets|vendor)\//g, '$1="' + prefix + '$2/')
-        .replace('data-qe-release>QuickEvo v2', 'data-qe-release>QuickEvo ' + release.version + ' · ' + release.channel)
+        .replace('data-qe-release>QuickEvo v2', 'data-qe-release>QuickEvo ' + metadata.version + ' · ' + metadata.channel)
         .replace('<title>', '<meta name="qe-build" content="' + version + '">\n    <meta name="qe-commit" content="' + sha + '">\n    <script defer src="js/entry/release.js"></script>\n    <title>');
-    await writeFile(join(output,'v2/index.html'), html);
+    await writeFile(join(destination,'index.html'), html);
     assets.delete('index.html');
     for (const [file, bytes] of assets) {
-        const dest = join(output, 'v2', prefix, file);
+        const dest = join(destination, prefix, file);
         await mkdir(dirname(dest), {recursive:true});
         await writeFile(dest, bytes);
     }

@@ -19,3 +19,11 @@ Punktem odniesienia przed 2.38.0 jest [5485023](https://github.com/zetH888/Quick
 2. Podaj kolejno poprzedni artefakt, kandydata, poprzedni artefakt i ponownie kandydata. Po każdym przeładowaniu porównaj `qe-build` w HTML, wynik wyszukiwania, profil, motyw oraz współrzędne w cache.
 3. W razie regresji ustal zakres wadliwej zmiany i utwórz commit odwracający ją przez `git revert <SHA>`. Zachowaj niezwiązane zmiany. Uruchom pełną weryfikację i standardową publikację. Nowy commit będzie miał własny SHA.
 4. Nie usuwaj IndexedDB. Przy powrocie do kodu sprzed migracji dokumentów stary magazyn może pokazywać starszy stan. Przed ponowną synchronizacją sprawdź [schemat i retencję](storage.md).
+
+## Kanał Beta od 17.12.2026
+
+- Stable pozostaje pod /QuickEvo/v2/ z identyfikatorem a74c44ccc0563599d807 z fc0bdba. SHA publikacji Pages zmienia się przy wdrożeniach obu kanałów. Za rozpoznanie zmiany aplikacji odpowiada v2Build.
+- /QuickEvo/v2/beta/ korzysta z osobnego katalogu build, lokalnego release.json, prefiksu qe.mobile.beta: i baz quickevo_mobile_beta_*. Przy pierwszym użyciu zsynchronizuj Dysk osobno. Obie wersje mają ten sam origin, logowanie Google i limit Workera. Rozdzielenie pamięci jest logiczne i nie stanowi granicy bezpieczeństwa.
+- W celu zmiany Beta przygotuj kopię źródeł Stable i zastosuj kolejno poprawki z scripts/build-beta.mjs. Zapisz kolejny etap jako diff względem poprzedniego stanu Beta ze ścieżkami a/v2/ i b/v2/. Dodaj go do procesu budowania. Żaden plik poprawki nie trafia do publicznego katalogu Pages.
+- Testuj npm run check i sprawdź na Pages stronę główną, v2/, v2/beta/ oraz oba manifesty. Wycofanie R1a bez usuwania adresu Beta polega na wyłączeniu nakładania beta/R1a.patch i dostosowaniu jego testów. Nie czyść baz.
+- Zatwierdzenie wdrożenia Beta nie zatwierdza promocji. Dopiero po wyraźnej zgodzie właściciela zastosuj zaakceptowane poprawki do v2/, wycofaj ich ponowne nakładanie i po weryfikacji nowego identyfikatora uaktualnij stableBuild. Zachowaj rozdzielne magazyny.

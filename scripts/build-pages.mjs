@@ -1,3 +1,4 @@
+import { buildBeta, stableBuild } from './build-beta.mjs';
 import { buildV2, release } from './v2-release.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -19,6 +20,8 @@ for (const file of publicFiles) {
     await copyFile(file, target);
 }
 const v2Build = await buildV2(output, publicFiles, sha);
+if (v2Build !== stableBuild) throw Error('Stable build changed. Explicit promotion approval required.');
+await buildBeta(output, publicFiles, sha, dirty);
 await writeFile(join(output, '.nojekyll'), '');
 await writeFile(join(output, 'release.json'), JSON.stringify({ sha, dirty, v2Build, ...release }) + '\n');
 console.log(`Prepared ${publicFiles.length} static files for Pages (${sha}).`);
