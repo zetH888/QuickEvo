@@ -5,6 +5,25 @@ import { exactMatch, segments } from '../features/maps/route-model.js?v=5';
 const version = 'geoapify:drive:v1:';
 export const confirmPoint = (key, candidate) => cache(version + key, { selected: candidate });
 
+function cityKey(value) {
+    return (value || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD')
+        .replace(/\p{M}/gu, '').replace(/[–—‑]/g, '-').replace(/\s+/g, ' ').trim();
+}
+
+// Only infer a city from an explicit city/street pair, in either order.
+function addressParts(key) {
+    const parts = key.replace(/,\s*polska$/i, '').split(',').map(s =>
+        s.replace(/\b\d{2}-\d{3}\b/g, '').trim()).filter(Boolean);
+    if (parts.length !== 2) return;
+    const reversed = /\d/.test(parts[0]);
+    const [city, street] = reversed ? parts.reverse() : parts;
+    if (!/^[\p{L} .’'-]+$/u.test(city) || !/\d/.test(street)) return;
+    const full = cityKey(city) === 'warszawa'
+        ? street.replace(/^waryńskiego (?=\d)/i, 'ludwika waryńskiego ') : street;
+    return { city: cityKey(city), expanded: full !== street ? city + ', ' + full : '',
+        retry: (reversed ? city + ', ' + full : full + ', ' + city) + ', polska' };
+}
+
 async function post(path, data, signal) {
     if (!endpoint) throw Error('Mapa czeka na konfigurację usługi Cloudflare.');
     const res = await fetch(endpoint + path, {
@@ -48,8 +67,22 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
         if (!v.key || v.point) continue;
         if (!locations.has(v.key)) {
             const found = await lookup('/address', { address: v.key }, v.key, 86400000 * 30);
-            const candidates = found.candidates || [];
-            const selected = found.selected || exactMatch(v.key, candidates);
+            const parts = addressParts(v.key);
+            const local = rows => parts ? rows.filter(c => cityKey(c.city) === parts.city) : rows;
+            let candidates = local(found.candidates || []);
+            const match = rows => exactMatch(v.key, rows) ||
+                (parts?.expanded ? exactMatch(parts.expanded, rows) : null);
+            let selected = found.selected || match(candidates);
+            if (parts && !selected && !failure && (!candidates.length || parts.expanded)) {
+                const retry = await lookup('/address', { address: parts.retry },
+                    'retry:' + parts.retry, 86400000 * 30);
+                const alternatives = local(retry.candidates || []);
+                if (alternatives.length) {
+                    selected = match(alternatives);
+                    candidates = alternatives.concat(candidates.filter(c =>
+                        !alternatives.some(a => a.label === c.label)));
+                }
+            }
             locations.set(v.key, { candidates, point: selected?.point });
         }
         signal.throwIfAborted();

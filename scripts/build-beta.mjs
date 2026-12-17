@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { buildV2, release } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
-export const stableBuild = 'a74c44ccc0563599d807';
+export const stableBuild = 'd74a58ade7282235e116';
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));

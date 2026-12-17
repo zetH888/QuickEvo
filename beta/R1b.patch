@@ -85,10 +85,10 @@ diff --git a/v2/js/services/maps-service.js b/v2/js/services/maps-service.js
 index 6e637bf..254f38f 100644
 --- a/v2/js/services/maps-service.js
 +++ b/v2/js/services/maps-service.js
-@@ -53,7 +53,7 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
-             const found = await lookup('/address', { address: v.key }, v.key, 86400000 * 30);
-             const candidates = found.candidates || [];
-             const selected = found.selected || exactMatch(v.key, candidates);
+@@ -86,7 +86,7 @@ export async function resolveRoute
+                         !alternatives.some(a => a.label === c.label)));
+                 }
+             }
 -            locations.set(v.key, { candidates, point: selected?.point });
 +            locations.set(v.key, { candidates, point: selected?.point, lookupFailed: !found.candidates && !selected && !!failure });
          }
