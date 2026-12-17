@@ -1,12 +1,13 @@
 diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
 --- a/v2/js/ui/route-dashboard.js
 +++ b/v2/js/ui/route-dashboard.js
-@@ -128,21 +128,41 @@
+@@ -128,26 +128,42 @@
          }[attempt?.status];
          const lastAttempt = label && attempt.at ? ' · Ostatnia próba: ' + label + ' · ' + new Date(attempt.at).toLocaleString('pl') : '';
          byId('sync-date').textContent = lastSuccess + lastAttempt;
 -        if (input.value.trim()) return;
 -        if (when) add(home, 'p', lastSuccess, 'v2-caption');
+-        if (label && attempt.at) add(home, 'p', 'Ostatnia próba: ' + label, 'v2-caption');
 -        const shortcut = add(home, 'div', '', 'today-link');
 -        hasSchedule().then(available => {
 -            if (version === generation && available) add(shortcut, 'button', 'Dzisiejsza obsada  →').onclick = today;
@@ -19,7 +20,11 @@ diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
 -            const grid = add(section, 'div', '', 'route-cards');
 -            for (const f of files) card(grid, f, () => open(f, { scrollToTop:true }));
 -        }
--        if (!Object.keys(getRoutes()).length) {
+-        const routeFiles = Object.keys(getRoutes()).length;
+-        if (routeFiles) {
+-            byId('status-indicator').textContent = 'Pliki tras: ' + routeFiles;
+-        } else {
+-            byId('status-indicator').textContent = 'Brak wczytanych tras.';
 +        if (input.value.trim()) return;
 +        const count = Object.keys(getRoutes()).length;
 +        if (count) byId('status-indicator').textContent = 'Pliki tras: ' + count;
@@ -55,9 +60,10 @@ diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
 +            for (const f of files) card(grid, f, () => open(f, { scrollToTop:true }));
 +        }
 +        if (!count) {
-             byId('status-indicator').textContent = 'Brak wczytanych tras.';
++            byId('status-indicator').textContent = 'Brak wczytanych tras.';
              const empty = add(home, 'section', '', 'empty-start');
              add(empty, 'h2', 'Wczytaj trasy z Dysku');
+             add(empty, 'p', 'Wybierz konto Google, żeby wyszukiwać placówki i sprawdzać obsadę tras.');
 diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
 --- a/v2/css/styles/header.css
 +++ b/v2/css/styles/header.css
