@@ -1455,3 +1455,33 @@ body.light-theme #schedule-view .schedule-day-weekday {
         padding: 5px 4px;
     }
 }
+#drivers-view .qe-driver-group__toggle { min-height: 44px; }
+#schedule-fold { display: none; }
+#schedule-view .schedule-choice {
+    color: var(--schedule-text);
+    background: var(--card-bg);
+    border: 1px solid var(--schedule-border-strong);
+    border-radius: 18px;
+    width: min(320px, 85vw);
+}
+.schedule-choice::backdrop { background: rgb(0 0 0 / 55%); }
+#schedule-view .schedule-choice button {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    #schedule-view { gap: 4px; }
+    #schedule-view .schedule-toolbar { padding: 3px; gap: 4px; }
+    #schedule-view .schedule-toolbar-top-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 4px;
+    }
+    #schedule-fold { display: block; min-height: 36px; }
+    .schedule-toolbar:has(input.schedule-filter-input:not(:placeholder-shown)) #schedule-fold::after { content: " •"; color: var(--primary-color); }
+    #schedule-view .schedule-toolbar:has(#schedule-fold[aria-expanded=false]) #schedule-filters { display: none; }
+    #schedule-view .schedule-table :is(td, th) { padding-block: 2px; }
+    #schedule-view .schedule-filter-list { max-height: 30dvh; }
+}

@@ -330,3 +330,38 @@ body.light-theme {
 
     --phonepoint-bg: rgba(15, 23, 42, 0.05);
 }
+
+/* R2 • kolory semantyczne w obu podstawowych motywach */
+body.dark-theme:not(.matrix-theme) {
+    color-scheme: dark;
+    --bg-color: #0c1220;
+    --bg-gradient: radial-gradient(ellipse at 15% 0%, #14253a, transparent 56%), linear-gradient(#0c1220, #090f19);
+    --card-bg: #162235;
+    --card-gradient: linear-gradient(160deg, #1b2b42, var(--card-bg));
+    --border-color: #34475f;
+    --secondary-text: #b4c5db;
+    --primary-color: #63d4ff;
+    --qe-on-primary: #082039;
+    --qe-control: #8096b2;
+    --state-success: #69e4b7;
+    --state-warning: #ffce76;
+    --state-error: #ffa2ad;
+    --qe-positive: #103c37;
+    --qe-negative: #472632;
+}
+body.light-theme:not(.matrix-theme) {
+    color-scheme: light;
+    --bg-color: #edf3fa;
+    --bg-gradient: linear-gradient(165deg, #f5f9ff, #e6eef8);
+    --card-gradient: linear-gradient(#fff, #f8fbff);
+    --border-color: #cad7e7;
+    --secondary-text: #425570;
+    --primary-color: #164eb8;
+    --qe-on-primary: #fff;
+    --qe-control: #697e99;
+    --state-success: #086344;
+    --state-warning: #864600;
+    --state-error: #a3203c;
+    --qe-positive: #dcf7ed;
+    --qe-negative: #ffe8ec;
+}

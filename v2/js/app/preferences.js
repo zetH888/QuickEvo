@@ -20,45 +20,34 @@ export function createPreferencesBindings(deps) {
     function setupTheme() {
         let isMatrixThemeActive = (storageGet('matrixThemeActive') === 'true') || Boolean(window.isMatrixThemeActive);
 
-        window.addEventListener('qe:matrix-theme-changed', (ev) => {
-            isMatrixThemeActive = Boolean(ev && ev.detail && ev.detail.active);
-            try { window.isMatrixThemeActive = isMatrixThemeActive; } catch { }
-            // Przy aktywnym MATRIX® blokujemy przełącznik dark/light, aby nie mieszać dwóch systemów styli.
-            updateThemeToggleLock();
-            // Prze-renderowanie logo zapewnia spójne kolory w headerze i na ekranie powitalnym.
-            deps.welcome.ensureLogoRenderer().renderHeaderLogo(dom.appHeaderLogo);
-            deps.welcome.ensureLogoRenderer().refreshWelcomeGraphicIfPresent(dom.welcomeGraphic);
-        }, { passive: true });
+        const group = dom.themeToggle.closest('fieldset');
+        const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+        const saved = storageGet('theme');
+        let choice = ['light', 'system'].includes(saved) ? saved : 'dark';
 
-        function updateThemeToggleLock() {
-            if (!dom.themeToggle) return;
-            const container = dom.themeToggle.closest('.theme-switch-container');
-            dom.themeToggle.disabled = isMatrixThemeActive;
-            if (container) container.classList.toggle('matrix-theme-locked', isMatrixThemeActive);
+        function refresh() {
+            const resolved = scheme.matches ? 'dark' : 'light';
+            applyTheme(choice === 'system' ? resolved : choice);
+            group.disabled = isMatrixThemeActive;
+            group.classList.toggle('matrix-theme-locked', isMatrixThemeActive);
         }
 
-        const savedTheme = storageGet('theme') || 'dark';
-        applyTheme(savedTheme);
-        dom.themeToggle.checked = savedTheme === 'dark';
-        updateThemeToggleLock();
-
-        dom.themeToggle.addEventListener('click', (e) => {
-            if (!isMatrixThemeActive) return;
-            if (e && typeof e.preventDefault === 'function') e.preventDefault();
-            if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-        }, true);
-
-        dom.themeToggle.addEventListener('change', (e) => {
-            if (isMatrixThemeActive) {
-                if (e && typeof e.preventDefault === 'function') e.preventDefault();
-                if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-                dom.themeToggle.checked = document.body.classList.contains('dark-theme');
-                return;
-            }
-            const newTheme = dom.themeToggle.checked ? 'dark' : 'light';
-            applyTheme(newTheme);
-            storageSet('theme', newTheme);
-            deps.diagnostics.logClientEvent('theme', { theme: newTheme });
+        group.querySelector('input[value="' + choice + '"]').checked = true;
+        refresh();
+        group.addEventListener('change', event => {
+            if (isMatrixThemeActive) return;
+            choice = event.target.value;
+            storageSet('theme', choice);
+            refresh();
+            deps.diagnostics.logClientEvent('theme', { theme: choice });
+        });
+        scheme.addEventListener('change', () => {
+            if (choice === 'system' && !isMatrixThemeActive) refresh();
+        });
+        window.addEventListener('qe:matrix-theme-changed', event => {
+            isMatrixThemeActive = Boolean(event.detail?.active);
+            window.isMatrixThemeActive = isMatrixThemeActive;
+            refresh();
         });
     }
 

@@ -229,7 +229,11 @@ export function createSearchBindings(deps) {
                 });
                 return session.searchOrchestrator;
             },
-            setStatusText: (text) => { if (dom.statusIndicator) dom.statusIndicator.textContent = String(text ?? ''); },
+            setStatusText: (text) => {
+                const status = dom.statusIndicator;
+                if (status) status.textContent = !dom.searchInput.value.trim() && text === 'Dane gotowe.'
+                    ? status.dataset.homeStatus || text : String(text ?? '');
+            },
             setStatusHint: (isHint) => {
                 if (!dom.statusIndicator) return;
                 dom.statusIndicator.classList.toggle('status--hint', Boolean(isHint));
@@ -406,7 +410,7 @@ export function createSearchBindings(deps) {
             debouncedSearch.cancel(); debouncedLogSearch.cancel();
             deps.navigation.ensureNavigationService().setSearchState({ active: false, query: '' });
             if (query.length > 0) { dom.statusIndicator.textContent = 'Wpisz minimum 3 znaki, aby wyszukać...'; dom.statusIndicator.classList.add('status--hint'); }
-            else { dom.statusIndicator.textContent = 'Dane gotowe.'; dom.statusIndicator.classList.remove('status--hint'); }
+            else { dom.statusIndicator.textContent = dom.statusIndicator.dataset.homeStatus || 'Dane gotowe.'; dom.statusIndicator.classList.remove('status--hint'); }
             clearResults();
         }
     }

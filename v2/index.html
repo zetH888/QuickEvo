@@ -99,12 +99,13 @@
             </div>
             <dialog id="settings" class="v2-dialog" aria-labelledby="settings-heading">
                 <form method="dialog" class="dialog-heading"><h2 id="settings-heading">Ustawienia</h2><button class="v2-icon" aria-label="Zamknij">×</button></form>
-                <div class="theme-switch-container">
-                    <label class="theme-btn" for="theme-toggle">
-                        <span id="theme-icon" hidden></span>Ciemny motyw
-                        <input type="checkbox" id="theme-toggle" checked>
-                    </label>
-                </div>
+                <fieldset class="theme-switch-container">
+                    <legend>Motyw</legend>
+                    <span id="theme-icon" hidden></span>
+                    <label><input id="theme-toggle" name="theme" type="radio" value="dark" checked><span>Ciemny</span></label>
+                    <label><input name="theme" type="radio" value="light"><span>Jasny</span></label>
+                    <label><input name="theme" type="radio" value="system"><span>Systemowy</span></label>
+                </fieldset>
                 <button id="settings-sync" type="button">Synchronizuj lub zmień konto</button>
                 <p id="sync-date" class="v2-caption"></p>
                 <details id="settings-debugger">
@@ -211,6 +212,7 @@
                             </button>
                         </div>
 
+                        <button type="button" class="btn-secondary" id="schedule-fold" aria-controls="schedule-filters" aria-expanded="false">Filtry</button>
                         <button id="schedule-clear-filters" class="schedule-nav-btn schedule-nav-btn--ghost" type="button" aria-label="Wyczyść filtry grafiku" title="Wyczyść filtry">
                             <span class="schedule-clear-text">Wyczyść</span>
                             <span class="schedule-clear-icon" aria-hidden="true">🧹</span>
@@ -218,7 +220,7 @@
                     </div>
 
                     <!-- Wiersz dolny: 3 filtry umieszczone obok siebie — Wybór miesiąca (lewa), Kierowca (środek), Trasa / symbol (prawa) -->
-                    <div class="schedule-toolbar-bottom-row">
+                    <div id="schedule-filters" class="schedule-toolbar-bottom-row">
                         <div class="schedule-filter-field schedule-filter-field--month">
                             <span class="schedule-filter-label">Miesiąc</span>
                             <div class="schedule-filter-dropdown schedule-filter-dropdown--month" id="schedule-month-dropdown">

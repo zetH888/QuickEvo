@@ -621,6 +621,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
         };
         connectSession = session;
         let profile;
+        let authorizing = true;
 
         try { cfg.logAction?.('sync', { phase:'start', source:source || 'unknown', mode:'manual' }); } catch { }
 
@@ -631,6 +632,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             cfg.setLoadingStatusText('Łączenie z Google Drive...');
 
             const token = await api.getAccessToken();
+            authorizing = false;
             if (session.cancelled) return;
             const folderIdRoutes = String(cfg.getFolderIdRoutes() || '').trim();
             const folderIdSchedule = String(cfg.getFolderIdSchedule() || '').trim();
@@ -696,6 +698,15 @@ export function createDriveUnifiedSyncApplication(cfg) {
             try { cfg.logAction?.('sync', { phase: 'error', message: msg, source: source || 'unknown' }, 'ERROR'); } catch { }
             const safeMsg = typeof cfg.escapeHtml === 'function' ? cfg.escapeHtml(msg) : msg;
 
+            if (authorizing && err?.code === 'timeout') {
+                cfg.setLoadingStatusText('Upłynął czas logowania.');
+                cfg.showModal('Upłynął czas logowania', 'Zamknij poprzednie okno Google i spróbuj ponownie.', [
+                    { label: 'Ponów logowanie', class: 'modal-btn--primary', onClick: () => start({ source }) },
+                    { label: 'Anuluj', onClick: () => {} }
+                ]);
+                return;
+            }
+            cfg.setLoadingStatusText('Błąd synchronizacji');
             cfg.showModal('Błąd synchronizacji', `Wystąpił błąd podczas łączenia z Google Drive: ${safeMsg}`, [
                 { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
             ]);

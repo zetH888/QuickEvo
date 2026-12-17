@@ -57,7 +57,33 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
         items.replaceChildren();
         byId('picker-heading').textContent = title;
         const date = contextIsoDate ? new Date(contextIsoDate + 'T12:00:00') : undefined;
-        if (!files.length) {
+        const unavailable = [];
+        if (map && title === 'Mapa trasy') {
+            const routes = getRoutes();
+            const available = new Set(files);
+            for (const key of Object.keys(routes)) {
+                if (available.has(key)) continue;
+                const model = routes[key];
+                const reason = model?.sourceSheets ? 'Tabela źródłowa'
+                    : !model?.rows?.length ? 'Brak wierszy trasy'
+                    : !supportsMap(model) ? 'Nie rozpoznano kolumny adresu ani adresów w nazwach'
+                    : 'Nie rozpoznano podziału na dni';
+                unavailable.push({ key, reason });
+            }
+            if (unavailable.length) {
+                add(items, 'p', 'Mapa dostępna dla ' + files.length + ' z ' + Object.keys(routes).length + ' plików', 'v2-caption');
+                const group = add(items, 'details', '', 'route-card-group no-map');
+                add(group, 'summary', 'Bez mapy (' + unavailable.length + ') · otwórz listę');
+                for (const { key, reason } of unavailable) {
+                    const entry = card(group, key, () => {
+                        picker.close();
+                        open(key, { map: false, scrollToTop: true });
+                    }, date, true);
+                    add(entry, 'small', reason + ' → Otwórz trasę', 'map-reason');
+                }
+            }
+        }
+        if (!files.length && !unavailable.length) {
             add(items, 'p', 'Brak tras do wyświetlenia na mapie. Zsynchronizuj pliki z Dysku Google.');
             add(items, 'button', 'Synchronizuj').onclick = () => { picker.close(); sync(); };
         }
@@ -103,7 +129,18 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
         const lastAttempt = label && attempt.at ? ' · Ostatnia próba: ' + label + ' · ' + new Date(attempt.at).toLocaleString('pl') : '';
         byId('sync-date').textContent = lastSuccess + lastAttempt;
         if (input.value.trim()) return;
-        if (when) add(home, 'p', lastSuccess, 'v2-caption');
+        const count = Object.keys(getRoutes()).length;
+        const status = byId('status-indicator');
+        status.dataset.homeStatus = count ? 'Pliki tras: ' + count : 'Brak wczytanych tras.';
+        status.textContent = status.dataset.homeStatus;
+        const summary = add(home, 'div', '', 'home-summary');
+        const date = new Date();
+        const stamp = add(summary, 'time', date.toLocaleDateString('pl-PL', {
+            weekday:'long', day:'numeric', month:'long'
+        }));
+        stamp.dateTime = date.toLocaleDateString('sv-SE');
+        if (when) add(summary, 'small', lastSuccess);
+        if (lastAttempt) add(summary, 'small', lastAttempt.slice(3), 'home-attempt');
         const shortcut = add(home, 'div', '', 'today-link');
         hasSchedule().then(available => {
             if (version === generation && available) add(shortcut, 'button', 'Dzisiejsza obsada  →').onclick = today;
@@ -112,12 +149,22 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
         for (const [title, files] of [['Ulubione', starred], ['Ostatnie', saved('recent').filter(f => !starred.includes(f))]]) {
             if (!files.length) continue;
             const section = add(home, 'section', '');
-            add(section, 'h2', title);
+            const heading = add(section, 'h2', title);
             const grid = add(section, 'div', '', 'route-cards');
+            grid.id = 'home-' + title.toLowerCase();
+            if (files.length > 2) {
+                const toggle = add(heading, 'button', 'Wszystkie (' + files.length + ')', 'home-more');
+                toggle.setAttribute('aria-controls', grid.id);
+                toggle.setAttribute('aria-expanded', 'false');
+                toggle.onclick = () => {
+                    const expanded = grid.classList.toggle('expanded');
+                    toggle.setAttribute('aria-expanded', String(expanded));
+                    toggle.textContent = expanded ? 'Zwiń' : 'Wszystkie (' + files.length + ')';
+                };
+            }
             for (const f of files) card(grid, f, () => open(f, { scrollToTop:true }));
         }
-        if (!Object.keys(getRoutes()).length) {
-            byId('status-indicator').textContent = 'Brak wczytanych tras.';
+        if (!count) {
             const empty = add(home, 'section', '', 'empty-start');
             add(empty, 'h2', 'Wczytaj trasy z Dysku');
             add(empty, 'p', 'Wybierz konto Google, żeby wyszukiwać placówki i sprawdzać obsadę tras.');

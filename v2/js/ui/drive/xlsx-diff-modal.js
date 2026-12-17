@@ -69,6 +69,34 @@ export function renderXlsxDiff(diff, options = {}) {
         <div class="qe-xlsx-diff-stat qe-xlsx-diff-stat--modified"><span>Zmienione</span><strong>${escapeHtml(summary.cellsModified ?? 0)}</strong></div>
     </div>`;
 
+    if (options.inline) {
+        if (!hasChanges) return `<p>${escapeHtml(message)}</p>`;
+        const rows = new Map();
+        for (const item of preparedChanges) {
+            if (!item.rowChange) continue;
+            const key = item.rowChange + item.rowNumber;
+            if (!rows.has(key)) rows.set(key, []);
+            rows.get(key).push(item);
+        }
+        const edits = preparedChanges.filter(item => !item.rowChange);
+        const totals = buildVisibleSummary(edits);
+        const counts = edits.length
+            ? `<p>Komórki · Dodane ${totals.cellsAdded} · Usunięte ${totals.cellsRemoved} · Zmienione ${totals.cellsModified}</p>` : '';
+        const points = Array.from(rows.values(), items => {
+            const first = items[0];
+            const removed = first.rowChange === 'removed';
+            const tag = removed ? 'del' : 'ins';
+            const details = items.map(item => removed ? item.oldFormatted.fullText : item.newFormatted.fullText);
+            return `<section class="qe-cell-changes qe-route-row"><b>${removed ? 'Usunięto' : 'Dodano'} wiersz ${first.rowNumber}</b>
+                <div><${tag}>${escapeHtml(details.join(' · '))}</${tag}></div></section>`;
+        }).join('');
+        return points + counts + groupDiffsByRow(edits).map(group => `<section class="qe-cell-changes"><b>${escapeHtml(group.label)}</b>
+            ${group.items.map(item => `<div>
+                <strong>${escapeHtml([item.address, item.columnHeader, formatChangeTypeLabel(item.type)].filter(Boolean).join(' · '))}</strong>
+                ${item.type !== 'added' ? `<del>${escapeHtml(item.oldFormatted.fullText)}</del>` : ''}
+                ${item.type !== 'removed' ? `<ins>${escapeHtml(item.newFormatted.fullText)}</ins>` : ''}
+            </div>`).join('')}</section>`).join('');
+    }
     if (!hasChanges) {
         return `<div class="qe-xlsx-diff">
             <div class="qe-xlsx-diff-topbar">
@@ -339,6 +367,7 @@ function formatCellValue(value, context = {}) {
         raw,
         normalized,
         displayText: preview.text,
+        fullText: previewSource,
         isEmpty: !normalized
     };
 }
@@ -433,6 +462,7 @@ function prepareDiffItem(change) {
 
     return {
         address,
+        rowChange: change.rowChange,
         rowNumber: parsed.rowNumber || Number(change?.rowIndex) + 1 || 0,
         columnIndex: parsed.columnIndex ?? (Number.isFinite(change?.colIndex) ? Number(change.colIndex) : null),
         columnHeader: String(change?.columnHeader || '').trim(),

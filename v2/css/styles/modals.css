@@ -1337,3 +1337,47 @@
     .qe-assignment { animation: qe-arrive .22s ease-out; }
     @keyframes qe-arrive { from { opacity: 0; transform: translateY(4px); } }
 }
+
+/* R1a: navigation stays outside the scrolling comparison. */
+.qe-drive-modal[data-qe-drive-changes] { gap: 8px; }
+.qe-drive-change { overflow: clip; }
+.qe-drive-expandall[hidden] { display: none; }
+.qe-drive-expandall { color: var(--text-color); border-color: var(--border-color); width: 44px; height: 44px; }
+.qe-file-jumps { display: flex; flex: none; gap: 6px; overflow-x: auto; }
+.qe-file-jumps button, .qe-day-jump {
+    color: var(--primary-color);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-color);
+    font: 600 .85rem system-ui;
+    min-height: 44px;
+    padding: 6px 10px;
+    cursor: pointer;
+}
+.qe-file-jumps button {
+    flex: none;
+    max-width: 46%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.qe-file-jumps [data-kind=schedule] { order: -1; background: var(--highlight-color); }
+.qe-day-jump { position: sticky; top: 0; z-index: 1; width: 100%; margin-top: 6px; }
+.qe-day summary { padding: 11px 0; min-height: 44px; box-sizing: border-box; }
+.qe-day { margin-top: 2px; }
+.qe-cell-changes { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.qe-cell-changes + .qe-cell-changes { margin-top: 14px; }
+.qe-cell-changes > b { color: var(--primary-color); }
+.qe-cell-changes > div { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border-color); }
+.qe-cell-changes strong { font-size: .82rem; }
+.qe-cell-changes :is(del,ins) { padding: 5px 8px; border-radius: 8px; white-space: pre-wrap; }
+.qe-cell-changes del { background: var(--qe-diff-removed-bg); }
+.qe-cell-changes ins { background: var(--qe-diff-added-bg); text-decoration: none; }
+.modal-content:has(.qe-timeline):not(.modal-overlay--drive *) { max-height: min(60dvh, 660px); }
+.modal-card:has(.qe-timeline, .qe-drive-modal) .modal-btn { min-height: 44px; }
+@media (max-height: 500px) {
+    .modal-overlay--drive .modal-card { max-height: 98dvh; padding: 8px; }
+    .modal-overlay--drive .modal-content { margin: 0 0 4px; max-height: none; }
+    .modal-overlay--drive .modal-title { margin: 0; font-size: 1rem; }
+    .qe-drive-modal[data-qe-drive-changes] { gap: 3px; }
+}

@@ -75,67 +75,28 @@
 }
 
 .qe-import-chip {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--border-color);
-    background: var(--highlight-color);
+    min-width: 0;
+    max-width: 100%;
+    font-size: .85rem;
     color: var(--text-color);
-    cursor: default;
-    font-weight: 900;
-    letter-spacing: 0.12px;
-    font-size: 0.82rem;
-    line-height: 1.2;
-    max-width: 100%;
-    overflow: visible;
 }
-
 .qe-import-chip-label {
-    display: inline-block;
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    cursor: pointer;
+    padding: 12px;
+    min-height: 44px;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    border-radius: 14px;
+    font-weight: 700;
+    background: var(--highlight-color);
 }
-
-.qe-import-chip:hover {
-    background: var(--state-hover);
-    border-color: var(--primary-color);
-    transform: translateY(-1px);
-}
-
-.qe-import-chip:active {
-    background: var(--state-active);
-    transform: translateY(0);
-}
-
+.qe-import-chip[open] { flex: 1 0 100%; }
 .qe-import-chip-tooltip {
-    position: absolute;
-    z-index: 60;
-    top: calc(100% + 10px);
-    left: 0;
-    min-width: 260px;
-    max-width: 360px;
-    padding: 10px 12px;
-    border-radius: 12px;
-    border: 1px solid var(--border-color);
-    background: var(--card-gradient);
-    box-shadow: 0 18px 32px rgba(0, 0, 0, 0.25);
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-2px);
-    transition: opacity 140ms ease, transform 140ms ease;
+    padding: 10px;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--border-color);
 }
-
-.qe-import-chip:hover .qe-import-chip-tooltip,
-.qe-import-chip:focus-visible .qe-import-chip-tooltip {
-    opacity: 1;
-    transform: translateY(0);
-}
-
+.qe-import-chip-tooltip .qe-drive-kv { flex-wrap: wrap; }
 .qe-import-chip-tooltip-title {
     font-weight: 900;
     margin-bottom: 8px;

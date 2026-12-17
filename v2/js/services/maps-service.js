@@ -53,7 +53,7 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
             const found = await lookup('/address', { address: v.key }, v.key, 86400000 * 30);
             const candidates = found.candidates || [];
             const selected = found.selected || exactMatch(v.key, candidates);
-            locations.set(v.key, { candidates, point: selected?.point });
+            locations.set(v.key, { candidates, point: selected?.point, lookupFailed: !found.candidates && !selected && !!failure });
         }
         signal.throwIfAborted();
         Object.assign(v, locations.get(v.key));

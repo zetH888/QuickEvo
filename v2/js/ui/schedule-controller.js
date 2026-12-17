@@ -1220,12 +1220,45 @@ function createScheduleGrid(cfg = {}) {
         }
     }
 
+    function chooseAssignment(cell, routes) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'schedule-choice';
+        dialog.setAttribute('aria-label', 'Wybierz trasę');
+        const driver = cell.closest('tr').querySelector('[data-driver-name]');
+        dialog.textContent = [driver?.dataset.driverName, cell.dataset.isoDate.split('-').reverse().join('.')].join(' · ');
+        for (const route of routes) {
+            const button = route.cloneNode(true);
+            button.disabled = route.dataset.routeAvailable === 'false';
+            if (button.disabled) button.textContent += ' · brak pliku';
+            button.addEventListener('click', () => {
+                dialog.close();
+                route.click();
+            });
+            dialog.append(button);
+        }
+        const cancel = document.createElement('button');
+        cancel.className = 'btn-secondary';
+        cancel.textContent = 'Anuluj';
+        cancel.onclick = () => dialog.close();
+        dialog.append(cancel);
+        dialog.onclose = () => dialog.remove();
+        cell.closest('#schedule-view').append(dialog);
+        dialog.showModal();
+    }
+
+    let press;
+    function moved(event) {
+        return press && (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 9
+            || press.left !== tableContainer.scrollLeft || press.top !== tableContainer.scrollTop);
+    }
+
     /**
      * Obsługuje kliknięcia w nagłówku i treści tabeli.
      *
      * @param {MouseEvent} event
      */
     function handleTableClick(event) {
+        if (event.currentTarget === tableBody && event.detail && (press?.drag || moved(event))) return;
         const target = event?.target;
         if (!(target instanceof Element)) return;
 
@@ -1262,6 +1295,9 @@ function createScheduleGrid(cfg = {}) {
 
         const cell = target.closest('td[data-iso-date]');
         if (cell instanceof HTMLElement) {
+            const routes = cell.querySelectorAll('button[data-action="open-route"]');
+            if (routes.length === 1 && routes[0].dataset.routeAvailable === 'true') return routes[0].click();
+            if (routes.length > 1) return chooseAssignment(cell, routes);
             const isoDate = String(cell.dataset.isoDate || '').trim();
             if (isoDate) setSelectedDay(isoDate, { shouldScroll: true });
         }
@@ -1368,6 +1404,17 @@ function createScheduleGrid(cfg = {}) {
      */
     function attach() {
         tableHeaderRow?.addEventListener?.('click', handleTableClick);
+        const fold = document.getElementById('schedule-fold');
+        fold?.addEventListener('click', () => {
+            fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true'));
+        });
+        tableBody?.addEventListener('pointerdown', event => {
+            press = { x: event.clientX, y: event.clientY, left: tableContainer.scrollLeft, top: tableContainer.scrollTop };
+        });
+        tableBody?.addEventListener('pointermove', event => {
+            if (event.buttons && moved(event)) press.drag = true;
+        });
+        tableBody?.addEventListener('pointercancel', () => { if (press) press.drag = true; });
         tableBody?.addEventListener?.('click', handleTableClick);
         tableBody?.addEventListener?.('keydown', handleDriverKeydown);
         syncFullscreenButtonState();

@@ -141,7 +141,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
     const empty = node(frame, 'div', '', 'map-empty');
     empty.hidden = true;
     node(empty,'strong','Brak lokalizacji na mapie');
-    node(empty,'p','Sprawdź adresy na liście punktów lub ponów wyszukiwanie.');
+    const emptyHint = node(empty, 'p');
     button(empty,'Pokaż punkty', () => {
         drawer.open = true;
         if (panel.parentElement.dataset.mapMode === 'map') setSheet(true);
@@ -186,6 +186,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
     fitButton.className = 'map-fit';
     fitButton.setAttribute('aria-label','Pokaż całą trasę');
     const retry = button(frame,'Ponów', () => { retry.hidden = true; map.reloadTiles(); refresh(); });
+    const retryEmpty = button(empty, 'Ponów', () => retry.click());
     retry.className = 'map-retry';
     retry.hidden = true;
     const reveal = button(frame, 'Pokaż punkt', () => {
@@ -243,7 +244,8 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             filterList();
         }
         if (expanded) sheet.scrollTop = drawer.offsetTop - handle.offsetHeight;
-        if (entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
+        if (entry && expanded) entry.scrollIntoView({ block: 'nearest' });
+        else if (entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
     }
     const items = node(drawer, 'div', '', 'qe-map-list');
     const excluded = node(sheet, 'details', '', 'qe-map-omitted');
@@ -375,7 +377,11 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             node(entry, 'span', label(v));
             entry.classList.toggle('is-lab', !!v.lab);
             entry.classList.toggle('is-missing', !v.point);
-            const details = [v.lab || v.facility, v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
+            const issue = v.point ? '' : !v.address ? 'Uzupełnij adres w pliku'
+                : v.lookupFailed ? 'Usługa niedostępna · ponów'
+                : v.candidates?.length ? 'Wybierz lokalizację'
+                : v.candidates ? 'Brak dopasowania' : 'Sprawdzanie adresu';
+            const details = [v.lab || v.facility, issue].filter(Boolean).join(' · ');
             if (details) node(entry, 'small', details);
             buttons.set(v, entry);
             if (!v.point) {
@@ -491,14 +497,18 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             const min = Math.round(lines.reduce((s, l) => s + l.time, 0) / 60);
             const missing = list.filter(v => !v.point).length;
             const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + min + ' min jazdy';
-            status.textContent = [list.length + ' ' + ({one:'wizyta', few:'wizyty'}[new Intl.PluralRules('pl').select(list.length)] || 'wizyt'), complete ? stats : 'Trasa niepełna',
+            const coverage = 'Na mapie: ' + (list.length - missing) + ' z ' + list.length;
+            status.textContent = [coverage, complete ? stats : 'Trasa niepełna',
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
+            status.textContent += ' · Pominięte: ' + omitted.length;
             status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
             announce('Punkty · ' + list.length);
             retry.hidden = complete || (!failure && missing > 0 && list.every(v => v.point || !v.address));
             empty.hidden = missing !== list.length;
-            if (!complete) notice.textContent = 'Trasa niepełna' + (missing ? ' · Bez lokalizacji: ' + missing : '');
+            retryEmpty.hidden = retry.hidden;
+            emptyHint.textContent = failure || (retry.hidden ? 'Brak adresów w pliku.' : 'Sprawdź adresy na liście punktów.');
+            if (!complete) notice.textContent = missing ? coverage + ' · Braki: ' + missing : 'Trasa niepełna';
             if (active?.point && list.includes(active) && !expanded) {
                 if (panel.offsetWidth) select(active);
                 else focusOnShow = true;

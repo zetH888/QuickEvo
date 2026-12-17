@@ -99,12 +99,25 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
         </li>`;
         }).join('');
 
+        const jumpLabels = new Map();
+        const shortcuts = safeList.length > 1 && safeList.some(canCompare)
+            ? `<nav class="qe-file-jumps" aria-label="Przejdź do pliku">${safeList.map((file, i) => {
+                const title = String(file.name || '').trim();
+                const route = title.match(/^trasa\s+([^\s(]+)/i);
+                const label = file.qeKind === 'schedule' ? 'Grafik'
+                    : route ? 'Trasa ' + route[1] : (formatFileName?.(title) || title);
+                const occurrence = (jumpLabels.get(label) || 0) + 1;
+                jumpLabels.set(label, occurrence);
+                const caption = occurrence > 1 ? label + ' (' + occurrence + ')' : label;
+                return `<button type="button" data-jump="${i}" data-kind="${escapeHtml(file.qeKind || '')}" title="${escapeHtml(title)}" aria-label="${i+1} · ${escapeHtml(label)} · ${escapeHtml(title)}">${escapeHtml(caption)}</button>`;
+            }).join('')}</nav>` : '';
         const expandAllIcon = `<svg class="qe-drive-expandall-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.60"/><path d="M7 12l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
         return `<div class="qe-drive-modal" data-qe-drive-changes="1">
         <div class="qe-drive-summary-row">
             <div class="qe-drive-summary">${summaryText}</div>
-            <button class="qe-drive-expandall" type="button" aria-pressed="false" aria-label="Rozwin wszystkie kafelki">${expandAllIcon}</button>
+            <button class="qe-drive-expandall" ${safeList.length < 2 ? 'hidden' : ''} type="button" aria-pressed="false" aria-label="Rozwiń szczegóły plików">${expandAllIcon}</button>
         </div>
+        ${shortcuts}
         <div class="qe-drive-scroll-wrap">
             <div class="qe-drive-scroll" tabindex="0">
                 <ul class="qe-drive-changes">${items}</ul>
@@ -236,7 +249,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
             if (!expandAllBtn) return;
             const allExpanded = computeExpandedState();
             expandAllBtn.setAttribute('aria-pressed', allExpanded ? 'true' : 'false');
-            expandAllBtn.setAttribute('aria-label', allExpanded ? 'Zwin wszystkie kafelki' : 'Rozwin wszystkie kafelki');
+            expandAllBtn.setAttribute('aria-label', allExpanded ? 'Zwiń szczegóły plików' : 'Rozwiń szczegóły plików');
             expandAllBtn.classList.toggle('is-expanded', allExpanded);
         };
 
@@ -257,6 +270,13 @@ export function createDriveChangesModalController({ modalOverlay, modalContent, 
 
         const onRootClick = (ev) => {
             const eventTarget = ev.target instanceof Element ? ev.target : null;
+            const jump = eventTarget?.closest?.('[data-jump]');
+            if (jump) {
+                const item = items[Number(jump.dataset.jump)];
+                item.querySelector('.qe-drive-change-toggle').focus({ preventScroll: true });
+                scrollEl.scrollTop += item.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+                return;
+            }
             const toggle = eventTarget?.closest?.('.qe-drive-change-toggle');
             if (!toggle) return;
             const item = toggle.closest('.qe-drive-change');

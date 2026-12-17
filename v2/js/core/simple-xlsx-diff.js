@@ -57,12 +57,65 @@ const DIFF_HEADER_LABELS = {
     UWAGI: 'UWAGI'
 };
 
+// Keep physical row numbers on both sides. Equal rows consume one occurrence,
+// so repeated stops and returns to a laboratory are never deduplicated.
+function* rowPairs(before, after, align) {
+    if (!align) {
+        for (let i = 0; i < Math.max(before.length, after.length); i++) yield [i, i];
+        return;
+    }
+    function entries(matrix) {
+        return matrix.map((row, index) => {
+            const values = row.map(value => value.trim());
+            while (values.length && !values.at(-1)) values.pop();
+            return { index, values, key: JSON.stringify(values) };
+        }).filter(item => item.values.length);
+    }
+    const a = entries(before);
+    const b = entries(after);
+    let start = 0;
+    while (start < a.length && start < b.length && a[start].key === b[start].key) start++;
+    let endA = a.length, endB = b.length;
+    while (endA > start && endB > start && a[endA - 1].key === b[endB - 1].key) {
+        endA--;
+        endB--;
+    }
+    // Trim first, so even a deletion in a very long sheet has a tiny edit window.
+    const n = endA - start, m = endB - start;
+    if (n * m > 2000000) throw new Error('Zbyt duży zakres zmian do porównania tras.');
+    const width = m + 1;
+    const cost = new Uint32Array((n + 1) * width);
+    const step = new Uint8Array(cost.length);
+    for (let i = n; i >= 0; i--) {
+        for (let j = m; j >= 0; j--) {
+            const k = i * width + j;
+            if (i === n) { cost[k] = (m - j) * 3; step[k] = 2; continue; }
+            if (j === m) { cost[k] = (n - i) * 3; step[k] = 1; continue; }
+            const left = a[start + i], right = b[start + j];
+            const same = left.key === right.key;
+            const related = !same && left.values.some((v, col) => v && v === right.values[col]);
+            const pair = cost[k + width + 1] + (same ? 0 : related ? 2 : 4);
+            const remove = cost[k + width] + 3;
+            const insert = cost[k + 1] + 3;
+            cost[k] = Math.min(pair, remove, insert);
+            step[k] = cost[k] === pair ? 0 : cost[k] === remove ? 1 : 2;
+        }
+    }
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+        const action = step[i * width + j];
+        yield [action === 2 ? null : a[start + i++].index,
+            action === 1 ? null : b[start + j++].index];
+    }
+}
+
 /**
- * Buduje prosty diff XLSX dla pierwszego arkusza, porównując komórki po indeksach
+ * Buduje prosty diff XLSX dla pierwszego arkusza, dopasowując punkty tras lub porównując po indeksach
  * wiersza i kolumny. Moduł celowo nie obsługuje wielu arkuszy, stylów ani formuł.
  *
  * @param {{
  *   fileName?: string,
+ *   alignRoutes?: boolean,
  *   oldFileName?: string,
  *   signal?: AbortSignal,
  *   oldSource: Blob|ArrayBuffer|ArrayBufferView|{ arrayBuffer: Function },
@@ -93,7 +146,6 @@ export async function buildSimpleXlsxDiff(input) {
     const newMatrix = await readFirstSheetMatrix(input?.newSource, fileName, input?.signal);
     const oldColumnHeaders = detectDiffColumnHeaders(oldMatrix);
     const newColumnHeaders = detectDiffColumnHeaders(newMatrix);
-    const maxRows = Math.max(oldMatrix.length, newMatrix.length);
     const summary = {
         cellsAdded: 0,
         cellsRemoved: 0,
@@ -101,9 +153,11 @@ export async function buildSimpleXlsxDiff(input) {
     };
     const changes = [];
 
-    for (let rowIndex = 0; rowIndex < maxRows; rowIndex += 1) {
-        const oldRow = Array.isArray(oldMatrix[rowIndex]) ? oldMatrix[rowIndex] : [];
-        const newRow = Array.isArray(newMatrix[rowIndex]) ? newMatrix[rowIndex] : [];
+    for (const [oldIndex, newIndex] of rowPairs(oldMatrix, newMatrix, input.alignRoutes)) {
+        const rowIndex = newIndex ?? oldIndex;
+        const oldRow = oldMatrix[oldIndex] || [];
+        const newRow = newMatrix[newIndex] || [];
+        const rowChange = newIndex === null ? 'removed' : oldIndex === null ? 'added' : null;
         const maxCols = Math.max(oldRow.length, newRow.length);
 
         for (let colIndex = 0; colIndex < maxCols; colIndex += 1) {
@@ -124,6 +178,7 @@ export async function buildSimpleXlsxDiff(input) {
             changes.push({
                 address: XLSX.utils.encode_cell({ r: rowIndex, c: colIndex }),
                 rowIndex,
+                rowChange,
                 colIndex,
                 columnHeader: String(newColumnHeaders[colIndex] || oldColumnHeaders[colIndex] || ''),
                 type,

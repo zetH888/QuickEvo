@@ -10,6 +10,16 @@ export function createModalController(cfg) {
     const setElementHtml = typeof cfg?.setElementHtml === 'function' ? cfg.setElementHtml : ((el, html) => { if (el) el.innerHTML = String(html ?? ''); });
     const clearElement = typeof cfg?.clearElement === 'function' ? cfg.clearElement : ((el) => { if (el) el.replaceChildren(); });
     const onBeforeHide = typeof cfg?.onBeforeHide === 'function' ? cfg.onBeforeHide : (() => { });
+    modalContent?.addEventListener?.('change', event => {
+        const select = event.target;
+        if (!select.matches('.qe-day-jump') || !select.value) return;
+        const day = select.closest('.qe-timeline').querySelectorAll('.qe-day')[Number(select.value)];
+        const scroller = select.closest('.qe-drive-scroll') || modalContent;
+        select.value = '';
+        day.open = true;
+        day.querySelector('summary').focus({ preventScroll: true });
+        scroller.scrollTop += day.getBoundingClientRect().top - scroller.getBoundingClientRect().top - select.offsetHeight;
+    });
     let secondaryModalState = null;
     let lastFocusedBeforeOpen = null;
 

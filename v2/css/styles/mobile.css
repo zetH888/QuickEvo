@@ -314,3 +314,13 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
     display:flex; align-items:center; justify-content:center; flex:1 1 0;
     padding:4px 0; min-width:0; min-height:var(--qe-touch); font-size:.88rem;
 }
+
+/* R1b: the panel owns scrolling on full screen. */
+#picker-items .no-map summary { cursor:pointer; padding:12px 4px; color:var(--primary-color) }
+#picker-items .no-map .route-card { width:100%; margin-bottom:6px }
+#picker-items .map-reason { color:var(--state-warning) }
+.full-map .map-sheet.is-open .qe-map-stops[open] .qe-map-list { max-height:none; overflow:visible }
+.qe-map-frame:has(.map-empty:not([hidden])) :is(.map-retry,.map-fit,.map-names,.leaflet-control-zoom) { display:none }
+.qe-map-frame .map-empty button { margin:2px; min-height:44px }
+[data-map-mode=split] .qe-map-frame:has(.map-empty:not([hidden])) :is(.map-notice,.visit-rail) { display:none }
+[data-map-mode=split] .qe-map-frame .map-empty { width:96%; padding:8px; max-height:calc(100% - 32px); overflow:auto; top:46% }

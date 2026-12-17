@@ -175,7 +175,7 @@ export function createNavigationBindings(deps) {
             clearSearchUi: () => {
                 refreshDashboard();
                 deps.search.clearResults();
-                dom.statusIndicator.textContent = 'Dane gotowe.';
+                // refreshDashboard ustawia licznik aktywnego profilu.
                 dom.statusIndicator.classList.remove('status--hint');
             },
             restoreSearchScroll: ({ state, source } = {}) => {

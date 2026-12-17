@@ -199,9 +199,13 @@ export function createSyncBindings(deps) {
                 const change = files[Number(slot.dataset.previewIndex)];
                 const diff = await resolveDriveXlsxDiff(change, token, signal);
                 if (signal.aborted || !slot.isConnected) return;
+                if (diff.scheduleReport) {
+                    const shortcut = root.querySelector(`[data-jump="${Number(slot.dataset.previewIndex)}"]`);
+                    if (shortcut) shortcut.append(' · ' + diff.scheduleReport.changes.length);
+                }
                 setElementHtml(slot, diff.scheduleReport
                     ? renderScheduleChanges([diff.scheduleReport], escapeHtml)
-                    : renderXlsxDiff(diff, { escapeHtml }));
+                    : renderXlsxDiff(diff, { escapeHtml, inline: true }));
             } catch {
                 if (!signal.aborted && slot.isConnected) {
                     slot.textContent = '⚠️ Nie udało się porównać pliku. Możesz anulować i spróbować ponownie.';
@@ -250,6 +254,7 @@ export function createSyncBindings(deps) {
                 }
             }
             const diff = await buildSimpleXlsxDiff({
+                alignRoutes: change.qeKind === "route",
                 fileName,
                 oldSource: localBlob,
                 oldFileName: change.previous?.name,

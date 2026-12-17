@@ -52,7 +52,7 @@ export function createImportSummaryRenderer(cfg) {
             : (variant === 'removed' ? 'Usunięto lokalnie' : 'Zaimportowano');
         const nextLabel = variant === 'removed' ? 'Status' : 'Teraz';
         const nextValue = variant === 'removed' ? 'Usunięto lokalnie' : nextTs;
-        return `<span class="qe-import-chip qe-import-chip--${variant}" data-file-name="${escapeHtml(safeName)}"><span class="qe-import-chip-label">${label}</span><span class="qe-import-chip-tooltip" role="tooltip"><div class="qe-import-chip-tooltip-title">${escapeHtml(typeLabel)}</div><div class="qe-drive-kv"><span class="qe-drive-k">Poprzednio</span><span class="qe-drive-v qe-drive-v--prev">${escapeHtml(prevTs)}</span></div><div class="qe-drive-kv"><span class="qe-drive-k">${escapeHtml(nextLabel)}</span><span class="qe-drive-v qe-drive-v--next">${escapeHtml(nextValue)}</span></div></span></span>`;
+        return `<details class="qe-import-chip qe-import-chip--${variant}" data-file-name="${escapeHtml(safeName)}"><summary class="qe-import-chip-label">${label}</summary><div class="qe-import-chip-tooltip"><div class="qe-import-chip-tooltip-title">${escapeHtml(typeLabel)}</div><div class="qe-drive-kv"><span class="qe-drive-k">Poprzednio</span><span class="qe-drive-v qe-drive-v--prev">${escapeHtml(prevTs)}</span></div><div class="qe-drive-kv"><span class="qe-drive-k">${escapeHtml(nextLabel)}</span><span class="qe-drive-v qe-drive-v--next">${escapeHtml(nextValue)}</span></div></div></details>`;
     }
 
     function buildSectionHtml(title, count, entries, variant) {

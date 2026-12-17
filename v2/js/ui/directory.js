@@ -21,7 +21,7 @@ function directory(id, selector, label, describe, groups) {
     function refresh() {
         const words = fold(field.value).split(/\s+/);
         const items = view.querySelectorAll(selector);
-        bar.hidden = !items.length || (picker && items.length < 5);
+        bar.hidden = !items.length || (picker && items.length < 5 && !view.querySelector('.no-map'));
         let matches = 0;
         for (const item of items) {
             const key = fold(describe(item));
@@ -29,6 +29,9 @@ function directory(id, selector, label, describe, groups) {
             if (!item.classList.contains('filtered-out')) matches++;
         }
         for (const group of view.querySelectorAll(groups)) {
+            if (group.classList.contains('no-map') && field.value.trim()) {
+                group.open = !!group.querySelector('.route-card:not(.filtered-out)');
+            }
             group.classList.toggle('filtered-out', !!field.value.trim() &&
                 !group.querySelector(selector + ':not(.filtered-out)'));
         }
@@ -56,4 +59,4 @@ directory('drivers-view', '.qe-driver-tile', 'Imię lub nazwisko',
     tile => [...tile.querySelectorAll('.qe-driver-tile__line')].map(line => line.textContent).join(' '),
     '.qe-driver-section, .qe-role-segment');
 directory('route-picker', '.route-card', 'Trasa lub wariant',
-    card => card.innerText + ' ' + card.title, '.route-card-group');
+    card => card.textContent + ' ' + card.title, '.route-card-group');

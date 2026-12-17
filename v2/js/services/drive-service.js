@@ -142,13 +142,16 @@ function requestAccessToken(prompt) {
         const timer = window.setTimeout(() => {
             const err = new Error('Przekroczono limit czasu oczekiwania na autoryzację Google');
             err.code = 'timeout';
+            tokenClient = null;
             settleOnce(reject, err);
         }, timeoutMs);
 
         ensureGisLoaded()
             .then(() => {
+                if (settled) return;
                 const client = getTokenClient();
                 client.callback = (resp) => {
+                    if (settled) return;
                     try { window.clearTimeout(timer); } catch { }
                     const token = resp?.access_token ? String(resp.access_token) : '';
                     if (!token) {
@@ -183,7 +186,8 @@ function requestAccessToken(prompt) {
 export async function getAccessToken() {
     try {
         return await requestAccessToken('select_account');
-    } catch {
+    } catch (error) {
+        if (error?.code === 'timeout') throw error;
         return await requestAccessToken('consent');
     }
 }

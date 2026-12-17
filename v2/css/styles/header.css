@@ -85,3 +85,23 @@ html:has(dialog[open]) { overflow:hidden }
 @media(prefers-reduced-motion:reduce) {
     *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:0s!important; scroll-behavior:auto!important }
 }
+
+#route-dashboard .home-summary {
+    display:grid; gap:4px; padding:12px 0; border-bottom:1px solid var(--border-color);
+}
+.home-summary time { font-weight:700; font-size:1.04rem }
+.home-summary time::first-letter { text-transform:uppercase }
+.home-summary small { color:var(--secondary-text); font-variant-numeric:tabular-nums }
+.home-summary .home-attempt { color:var(--state-warning) }
+#route-dashboard .today-link:not(:empty) { margin-top:12px }
+#route-dashboard .today-link button { border:1px solid var(--primary-color) }
+#route-dashboard .route-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#route-dashboard .route-cards:not(.expanded) > :nth-child(n+3) { display:none }
+#route-dashboard .route-card { padding:12px; min-width:0 }
+#route-dashboard h2 .home-more { color:var(--primary-color); padding-inline:8px; font-size:.82rem }
+#route-dashboard h2:has(.home-more) { margin-block:6px 0 }
+#route-dashboard .empty-start { margin-top:16px }
+@media(max-width:980px) and (pointer:coarse) {
+    body:has(#search-input:focus) .primary-nav { display:none }
+    #results-list { scroll-padding-bottom:16px }
+}
