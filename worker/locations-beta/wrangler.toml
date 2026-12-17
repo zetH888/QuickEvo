@@ -1,0 +1,11 @@
+name = "quickevo-locations-beta"
+compatibility_date = "2026-01-15"
+workers_dev = false
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "quickevo-locations-beta"
+database_id = "e27b8a02-2d75-44cf-8748-edccf7c632c0"
+jurisdiction = "eu"
+migrations_dir = "migrations"
