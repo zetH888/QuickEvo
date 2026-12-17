@@ -1,7 +1,7 @@
 diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
 --- a/v2/js/ui/route-dashboard.js
 +++ b/v2/js/ui/route-dashboard.js
-@@ -128,26 +128,42 @@
+@@ -128,26 +128,43 @@
          }[attempt?.status];
          const lastAttempt = label && attempt.at ? ' · Ostatnia próba: ' + label + ' · ' + new Date(attempt.at).toLocaleString('pl') : '';
          byId('sync-date').textContent = lastSuccess + lastAttempt;
@@ -27,7 +27,9 @@ diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
 -            byId('status-indicator').textContent = 'Brak wczytanych tras.';
 +        if (input.value.trim()) return;
 +        const count = Object.keys(getRoutes()).length;
-+        if (count) byId('status-indicator').textContent = 'Pliki tras: ' + count;
++        const status = byId('status-indicator');
++        status.dataset.homeStatus = count ? 'Pliki tras: ' + count : 'Brak wczytanych tras.';
++        status.textContent = status.dataset.homeStatus;
 +        const summary = add(home, 'div', '', 'home-summary');
 +        const date = new Date();
 +        const stamp = add(summary, 'time', date.toLocaleDateString('pl-PL', {
@@ -60,7 +62,6 @@ diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
 +            for (const f of files) card(grid, f, () => open(f, { scrollToTop:true }));
 +        }
 +        if (!count) {
-+            byId('status-indicator').textContent = 'Brak wczytanych tras.';
              const empty = add(home, 'section', '', 'empty-start');
              add(empty, 'h2', 'Wczytaj trasy z Dysku');
              add(empty, 'p', 'Wybierz konto Google, żeby wyszukiwać placówki i sprawdzać obsadę tras.');
@@ -97,3 +98,40 @@ diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
 +    body:has(#search-input:focus) .primary-nav { display:none }
 +    #results-list { scroll-padding-bottom:16px }
 +}
+diff --git a/v2/js/app/navigation.js b/v2/js/app/navigation.js
+--- a/v2/js/app/navigation.js
++++ b/v2/js/app/navigation.js
+@@ -175,7 +175,7 @@
+             clearSearchUi: () => {
+                 refreshDashboard();
+                 deps.search.clearResults();
+-                dom.statusIndicator.textContent = 'Dane gotowe.';
++                // refreshDashboard ustawia licznik aktywnego profilu.
+                 dom.statusIndicator.classList.remove('status--hint');
+             },
+             restoreSearchScroll: ({ state, source } = {}) => {
+diff --git a/v2/js/app/search.js b/v2/js/app/search.js
+--- a/v2/js/app/search.js
++++ b/v2/js/app/search.js
+@@ -229,7 +229,11 @@
+                 });
+                 return session.searchOrchestrator;
+             },
+-            setStatusText: (text) => { if (dom.statusIndicator) dom.statusIndicator.textContent = String(text ?? ''); },
++            setStatusText: (text) => {
++                const status = dom.statusIndicator;
++                if (status) status.textContent = !dom.searchInput.value.trim() && text === 'Dane gotowe.'
++                    ? status.dataset.homeStatus || text : String(text ?? '');
++            },
+             setStatusHint: (isHint) => {
+                 if (!dom.statusIndicator) return;
+                 dom.statusIndicator.classList.toggle('status--hint', Boolean(isHint));
+@@ -406,7 +410,7 @@
+             debouncedSearch.cancel(); debouncedLogSearch.cancel();
+             deps.navigation.ensureNavigationService().setSearchState({ active: false, query: '' });
+             if (query.length > 0) { dom.statusIndicator.textContent = 'Wpisz minimum 3 znaki, aby wyszukać...'; dom.statusIndicator.classList.add('status--hint'); }
+-            else { dom.statusIndicator.textContent = 'Dane gotowe.'; dom.statusIndicator.classList.remove('status--hint'); }
++            else { dom.statusIndicator.textContent = dom.statusIndicator.dataset.homeStatus || 'Dane gotowe.'; dom.statusIndicator.classList.remove('status--hint'); }
+             clearResults();
+         }
+     }
