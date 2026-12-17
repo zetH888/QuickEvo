@@ -1,0 +1,207 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index e7ef6d8..3e7b146 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -209,4 +209,55 @@ body.light-theme .stop-list .stop-copy small { color:#924300 }
+         transition-duration:0s!important; animation-duration:.01ms!important;
+         animation-delay:0s!important; animation-iteration-count:1!important; scroll-behavior:auto!important;
+     }
+ }
++
++/* R2 • przełącznik i wspólne komponenty */
++#settings .theme-switch-container {
++    display:flex; gap:4px; min-width:0; padding:4px; margin:0 0 14px;
++    background:var(--bg-color); border:1px solid var(--border-color); border-radius:16px;
++}
++#settings legend { color:var(--secondary-text); font-size:.82rem; padding:0 6px }
++#settings .theme-switch-container label { flex:1 0 auto; position:relative }
++#settings .theme-switch-container input {
++    position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer;
++}
++#settings .theme-switch-container span:not([hidden]) {
++    display:grid; place-items:center; min-height:var(--qe-touch); border-radius:var(--qe-radius);
++    font:600 .82rem system-ui; padding:0 4px;
++}
++#settings input:checked + span {
++    background:var(--primary-color); color:var(--qe-on-primary, var(--bg-color));
++}
++#settings input:focus-visible + span,
++body:not(.matrix-theme) :is(button, input, select, summary, a, [tabindex]):focus-visible {
++    outline:2px solid var(--primary-color) !important; outline-offset:2px;
++}
++body:not(.matrix-theme) :is(.v2-dialog, .modal-card, .qe-map-panel .map-empty) {
++    background:var(--card-bg); color:var(--text-color); border:1px solid var(--border-color);
++    border-radius:18px; box-shadow:var(--shadow);
++}
++body:not(.matrix-theme) :is(#search-input, .directory-filter input, .point-filter input) {
++    color:var(--text-color); border-color:var(--qe-control); background-color:var(--card-bg);
++}
++body:not(.matrix-theme) :is(#search-input, .directory-filter input, .point-filter input)::placeholder {
++    color:var(--secondary-text); opacity:1;
++}
++body:not(.matrix-theme) :is(#settings-sync, .header-top .primary-nav-button.is-active) {
++    background:var(--primary-color); color:var(--qe-on-primary); border-radius:var(--qe-radius);
++}
++body:not(.matrix-theme) #schedule-view {
++    --schedule-selection-header-bg:var(--primary-color);
++    --schedule-selection-border:var(--primary-color);
++}
++body:not(.matrix-theme) #schedule-view .schedule-day-header.is-selected-day {
++    color:var(--qe-on-primary); --schedule-muted:var(--qe-on-primary);
++}
++body:not(.matrix-theme) #schedule-view .is-selected-day .schedule-day-header-btn:focus-visible {
++    outline-color:var(--qe-on-primary) !important; outline-offset:-3px;
++}
++body:not(.matrix-theme) :is(.qe-assignment, .qe-cell-changes) del {
++    color:var(--state-error); background:var(--qe-negative);
++}
++body:not(.matrix-theme) :is(.qe-assignment strong, .qe-cell-changes ins) {
++    color:var(--state-success); background:var(--qe-positive); box-shadow:none;
++}
+diff --git a/v2/css/styles/variables.css b/v2/css/styles/variables.css
+index 64b4e0b..e6de9fe 100644
+--- a/v2/css/styles/variables.css
++++ b/v2/css/styles/variables.css
+@@ -329,4 +329,39 @@ body.light-theme {
+     --driver-cell-divider: #E2E8F0;
+
+     --phonepoint-bg: rgba(15, 23, 42, 0.05);
+ }
++
++/* R2 • kolory semantyczne w obu podstawowych motywach */
++body.dark-theme:not(.matrix-theme) {
++    color-scheme: dark;
++    --bg-color: #0c1220;
++    --bg-gradient: radial-gradient(ellipse at 15% 0%, #14253a, transparent 56%), linear-gradient(#0c1220, #090f19);
++    --card-bg: #162235;
++    --card-gradient: linear-gradient(160deg, #1b2b42, var(--card-bg));
++    --border-color: #34475f;
++    --secondary-text: #b4c5db;
++    --primary-color: #63d4ff;
++    --qe-on-primary: #082039;
++    --qe-control: #8096b2;
++    --state-success: #69e4b7;
++    --state-warning: #ffce76;
++    --state-error: #ffa2ad;
++    --qe-positive: #103c37;
++    --qe-negative: #472632;
++}
++body.light-theme:not(.matrix-theme) {
++    color-scheme: light;
++    --bg-color: #edf3fa;
++    --bg-gradient: linear-gradient(165deg, #f5f9ff, #e6eef8);
++    --card-gradient: linear-gradient(#fff, #f8fbff);
++    --border-color: #cad7e7;
++    --secondary-text: #425570;
++    --primary-color: #164eb8;
++    --qe-on-primary: #fff;
++    --qe-control: #697e99;
++    --state-success: #086344;
++    --state-warning: #864600;
++    --state-error: #a3203c;
++    --qe-positive: #dcf7ed;
++    --qe-negative: #ffe8ec;
++}
+diff --git a/v2/index.html b/v2/index.html
+index dd340c6..3eaca6b 100644
+--- a/v2/index.html
++++ b/v2/index.html
+@@ -98,14 +98,15 @@
+                 </div>
+             </div>
+             <dialog id="settings" class="v2-dialog" aria-labelledby="settings-heading">
+                 <form method="dialog" class="dialog-heading"><h2 id="settings-heading">Ustawienia</h2><button class="v2-icon" aria-label="Zamknij">×</button></form>
+-                <div class="theme-switch-container">
+-                    <label class="theme-btn" for="theme-toggle">
+-                        <span id="theme-icon" hidden></span>Ciemny motyw
+-                        <input type="checkbox" id="theme-toggle" checked>
+-                    </label>
+-                </div>
++                <fieldset class="theme-switch-container">
++                    <legend>Motyw</legend>
++                    <span id="theme-icon" hidden></span>
++                    <label><input id="theme-toggle" name="theme" type="radio" value="dark" checked><span>Ciemny</span></label>
++                    <label><input name="theme" type="radio" value="light"><span>Jasny</span></label>
++                    <label><input name="theme" type="radio" value="system"><span>Systemowy</span></label>
++                </fieldset>
+                 <button id="settings-sync" type="button">Synchronizuj lub zmień konto</button>
+                 <p id="sync-date" class="v2-caption"></p>
+                 <details id="settings-debugger">
+                     <summary>Debugger</summary>
+diff --git a/v2/js/app/preferences.js b/v2/js/app/preferences.js
+index ea1da76..ad2773a 100644
+--- a/v2/js/app/preferences.js
++++ b/v2/js/app/preferences.js
+@@ -19,47 +19,36 @@ export function createPreferencesBindings(deps) {
+      */
+     function setupTheme() {
+         let isMatrixThemeActive = (storageGet('matrixThemeActive') === 'true') || Boolean(window.isMatrixThemeActive);
+
+-        window.addEventListener('qe:matrix-theme-changed', (ev) => {
+-            isMatrixThemeActive = Boolean(ev && ev.detail && ev.detail.active);
+-            try { window.isMatrixThemeActive = isMatrixThemeActive; } catch { }
+-            // Przy aktywnym MATRIX® blokujemy przełącznik dark/light, aby nie mieszać dwóch systemów styli.
+-            updateThemeToggleLock();
+-            // Prze-renderowanie logo zapewnia spójne kolory w headerze i na ekranie powitalnym.
+-            deps.welcome.ensureLogoRenderer().renderHeaderLogo(dom.appHeaderLogo);
+-            deps.welcome.ensureLogoRenderer().refreshWelcomeGraphicIfPresent(dom.welcomeGraphic);
+-        }, { passive: true });
++        const group = dom.themeToggle.closest('fieldset');
++        const scheme = window.matchMedia('(prefers-color-scheme: dark)');
++        const saved = storageGet('theme');
++        let choice = ['light', 'system'].includes(saved) ? saved : 'dark';
+
+-        function updateThemeToggleLock() {
+-            if (!dom.themeToggle) return;
+-            const container = dom.themeToggle.closest('.theme-switch-container');
+-            dom.themeToggle.disabled = isMatrixThemeActive;
+-            if (container) container.classList.toggle('matrix-theme-locked', isMatrixThemeActive);
++        function refresh() {
++            const resolved = scheme.matches ? 'dark' : 'light';
++            applyTheme(choice === 'system' ? resolved : choice);
++            group.disabled = isMatrixThemeActive;
++            group.classList.toggle('matrix-theme-locked', isMatrixThemeActive);
+         }
+
+-        const savedTheme = storageGet('theme') || 'dark';
+-        applyTheme(savedTheme);
+-        dom.themeToggle.checked = savedTheme === 'dark';
+-        updateThemeToggleLock();
+-
+-        dom.themeToggle.addEventListener('click', (e) => {
+-            if (!isMatrixThemeActive) return;
+-            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+-            if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+-        }, true);
+-
+-        dom.themeToggle.addEventListener('change', (e) => {
+-            if (isMatrixThemeActive) {
+-                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+-                if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+-                dom.themeToggle.checked = document.body.classList.contains('dark-theme');
+-                return;
+-            }
+-            const newTheme = dom.themeToggle.checked ? 'dark' : 'light';
+-            applyTheme(newTheme);
+-            storageSet('theme', newTheme);
+-            deps.diagnostics.logClientEvent('theme', { theme: newTheme });
++        group.querySelector('input[value="' + choice + '"]').checked = true;
++        refresh();
++        group.addEventListener('change', event => {
++            if (isMatrixThemeActive) return;
++            choice = event.target.value;
++            storageSet('theme', choice);
++            refresh();
++            deps.diagnostics.logClientEvent('theme', { theme: choice });
++        });
++        scheme.addEventListener('change', () => {
++            if (choice === 'system' && !isMatrixThemeActive) refresh();
++        });
++        window.addEventListener('qe:matrix-theme-changed', event => {
++            isMatrixThemeActive = Boolean(event.detail?.active);
++            window.isMatrixThemeActive = isMatrixThemeActive;
++            refresh();
+         });
+     }
+
+     /**

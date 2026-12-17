@@ -944,6 +944,7 @@ test('v2 Beta navigates two changed routes and 44 assignments before and after i
     await expect(modal.locator('[data-jump]')).toHaveCount(3);
     await expect(modal.locator('[data-kind=schedule]')).toHaveText('Grafik · 44');
     await modal.locator('[data-kind=schedule]').click();
+    await verifyPalette(page, ['.qe-assignment del', '.qe-assignment strong']);
     await expect(jump).toBeInViewport();
     await jump.selectOption('2');
     await expect(modal.locator('.qe-day summary').nth(2)).toBeInViewport();
@@ -1061,6 +1062,7 @@ test('v2 Beta keeps missing map controls separate from the empty message', async
     await expect(page.locator('.map-retry')).toBeHidden();
     await expect(page.locator('.map-empty').getByText('Ponów')).toBeVisible();
     await expect(page.locator('.map-sheet')).toContainText('Na mapie: 0 z 5');
+    await verifyPalette(page, ['.qe-map-panel .map-empty']);
     await expect(page.locator('.map-sheet')).toContainText('Pominięte: 1');
     await expect(page.locator('.qe-map-list')).toContainText('Brak dopasowania');
 });
@@ -1086,6 +1088,7 @@ test('Beta R1c tactile schedule', async ({ page }) => {
     await expect(rows).toHaveCount(58);
     const multi = rows.locator('td:has(button + button)');
     await expect(multi).toHaveCount(175);
+    await verifyPalette(page, ['.schedule-day-header.is-selected-day .schedule-day-weekday']);
     for (const width of [360, 390, 500, 844]) {
         await page.setViewportSize({ width, height: width === 844 ? 390 : 800 });
         await expect(rows.nth(2)).toBeInViewport({ ratio: 0.01 });
@@ -1108,4 +1111,55 @@ test('Beta R1c tactile schedule', async ({ page }) => {
     await rows.last().locator('td[data-iso-date="2026-12-07"]').click({ position: { x: 2, y: 2 } });
     await expect(page.locator('#file-preview-view')).toBeVisible();
     expect(errors).toEqual([]);
+});
+
+async function verifyPalette(page, selectors) {
+    for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => {
+            document.body.classList.remove('light-theme', 'dark-theme');
+            document.body.classList.add(theme + '-theme');
+        }, theme);
+        for (const selector of selectors) {
+            await expect.poll(() => page.locator(selector).first().evaluate(el => {
+                const channels = color => color.match(/[\d.]+/g).map(Number);
+                function luminance(rgb) {
+                    return rgb.slice(0, 3).reduce((sum, value, i) => {
+                        const c = value / 255;
+                        return sum + [0.2126, 0.7152, 0.0722][i] *
+                            (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+                    }, 0);
+                }
+                let bg = el;
+                while (bg && getComputedStyle(bg).backgroundColor === 'rgba(0, 0, 0, 0)') bg = bg.parentElement;
+                const fill = getComputedStyle(bg).backgroundColor;
+                if (!fill.startsWith('rgb(')) return 0;
+                const a = luminance(channels(getComputedStyle(el).color));
+                const b = luminance(channels(fill));
+                return (Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05);
+            }), { message: theme + ' ' + selector }).toBeGreaterThanOrEqual(4.5);
+        }
+    }
+}
+
+test('Beta R2 persists system preference and allows manual override', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await mockDrive(page);
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#settings-open').click();
+    const settings = page.locator('#settings');
+    expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await verifyPalette(page, ['#settings-sync', '#settings .v2-caption', '#settings input:checked + span']);
+    await settings.getByRole('radio', { name: 'Systemowy' }).check();
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('body')).toHaveClass(/light-theme/);
+    await page.reload();
+    await enterApp(page);
+    await expect(page.locator('body')).toHaveClass(/light-theme/);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('body')).toHaveClass(/dark-theme/);
+    await page.locator('#settings-open').click();
+    await settings.getByRole('radio', { name: 'Jasny' }).check();
+    await expect(page.locator('body')).toHaveClass(/light-theme/);
+    expect(await page.evaluate(() => localStorage.getItem('qe.mobile.beta:theme'))).toBe('light');
 });

@@ -24,3 +24,9 @@ Testy korzystają z `tests/fixtures/revitalization/` oraz skoroszytów generowan
 ### Beta R1c — Grafik i Ludzie
 
 Scenariusz Playwright „Beta R1c” korzysta z 58 fikcyjnych osób, 31 dni i 175 komórek z dwoma kodami. Sprawdza nagłówki grup, szerokości 360, 390, 500 i 844 px, trzy pełne wiersze przy 844 × 390, filtry, gest przesunięcia, anulowanie wyboru i otwarcie pojedynczej trasy. Na telefonie sprawdź też przewijanie bezwładnościowe, zmianę orientacji i widoczność aktywnych filtrów w obu motywach. Wycofanie przez revert commitu R1c usuwa nakładkę bez zmiany Stable.
+
+### Beta R2 — palety i ustawienia
+
+W Ustawieniach dostępne są tryby Ciemny, Jasny i Systemowy. Pierwsze uruchomienie zachowuje ciemny motyw. Beta korzysta z qe.mobile.beta:theme. Przy aktywnym Matrix wybór jest zablokowany. Po wyłączeniu Matrix ponownie obowiązuje wybrany tryb.
+
+Playwright sprawdza zmianę preferencji systemu i trwałość wyboru oraz wybrane pary tekstu i jednolitego tła w obu paletach (minimum 4,5 do 1). Przed R3 oceń na telefonie nagłówek dnia i obrys kolumny w grafiku, stare i nowe kody w raporcie oraz kartę pustej mapy. Test kontrastu nie uwzględnia gradientów ani kafelków mapy. Wycofanie przez revert commitu R2 przywraca R1c bez zmiany Stable.
