@@ -158,10 +158,14 @@ async function mockDrive(page) {
         let body = state.corruptRoute && id === 'test-route'
             ? Buffer.from('Uszkodzony plik testowy')
             : await readFile(new URL(encodeURIComponent(documents.get(id)), fixtureDir));
-        if (state.bulk && id === 'test-schedule') {
+        if ((state.bulk || state.grid) && id === 'test-schedule') {
             const x = require('xlsx');
             const book = x.utils.book_new();
-            x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+            x.utils.book_append_sheet(book, x.utils.aoa_to_sheet(state.grid ? [
+                ['IMIĘ I NAZWISKO', ...Array.from({ length: 31 }, (_, i) => i + 1)],
+                ...Array.from({ length: 58 }, (_, i) => ['Test Osoba' + String.fromCharCode(97 + i % 26, 97 + Math.floor(i / 26)),
+                    ...Array.from({ length: 31 }, (_, j) => i * 31 + j < 175 ? '1/17' : '1')])
+            ] : [
                 ['IMIĘ I NAZWISKO', 14, 15, 16, 17],
                 ...Array.from({ length: 11 }, (_, i) => ['Test Osoba' + String.fromCharCode(97 + i), ...Array(4).fill(state.scheduleUpdate ? '17' : '1')])
             ]), 'Grafik');
@@ -1059,4 +1063,49 @@ test('v2 Beta keeps missing map controls separate from the empty message', async
     await expect(page.locator('.map-sheet')).toContainText('Na mapie: 0 z 5');
     await expect(page.locator('.map-sheet')).toContainText('Pominięte: 1');
     await expect(page.locator('.qe-map-list')).toContainText('Brak dopasowania');
+});
+
+test('Beta R1c tactile schedule', async ({ page }) => {
+    test.setTimeout(75_000);
+    const errors = [];
+    const drive = await mockDrive(page);
+    page.on('pageerror', error => errors.push(error.message));
+    drive.grid = true;
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect.poll(() => drive.downloads).toBe(documents.size);
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
+    await page.locator("#nav-drivers-button").click();
+    const group = page.locator("#drivers-view .qe-driver-group__toggle:visible").first();
+    await expect(group).toBeVisible();
+    expect((await group.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.locator('#nav-schedule-button').click();
+    const rows = page.locator('#schedule-table-body tr');
+    await expect(rows).toHaveCount(58);
+    const multi = rows.locator('td:has(button + button)');
+    await expect(multi).toHaveCount(175);
+    for (const width of [360, 390, 500, 844]) {
+        await page.setViewportSize({ width, height: width === 844 ? 390 : 800 });
+        await expect(rows.nth(2)).toBeInViewport({ ratio: 0.01 });
+    }
+    const third = await rows.nth(2).boundingBox();
+    const box = await page.locator('#schedule-table-container').boundingBox();
+    expect(third.y + third.height).toBeLessThanOrEqual(box.y + box.height);
+    await page.locator('#schedule-fold').click();
+    await expect(page.locator('#schedule-filters')).toBeVisible();
+    await page.locator('#schedule-fold').click();
+    await multi.first().evaluate(cell => {
+        cell.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        cell.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 40 }));
+    });
+    await expect(page.locator('.schedule-choice')).toHaveCount(0);
+    await multi.first().click({ position: { x: 2, y: 2 } });
+    await expect(page.locator('.schedule-choice')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.schedule-choice')).toHaveCount(0);
+    await rows.last().locator('td[data-iso-date="2026-12-07"]').click({ position: { x: 2, y: 2 } });
+    await expect(page.locator('#file-preview-view')).toBeVisible();
+    expect(errors).toEqual([]);
 });

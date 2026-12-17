@@ -18,7 +18,7 @@ export async function buildBeta(output, files, sha, dirty) {
             await copyFile(path, target);
         }
         // Only apply the selected changes to a temporary source tree.
-        execFileSync('git', ['apply', '--whitespace=nowarn', resolve('beta/R1a.patch'), resolve('beta/R1b.patch')], { cwd: source });
+        execFileSync('git', ['apply', '--whitespace=nowarn', resolve('beta/R1a.patch'), resolve('beta/R1b.patch'), resolve('beta/R1c.patch')], { cwd: source });
         for (const path of inputs.filter(path => path.startsWith('v2/js/') || path === 'v2/index.html')) {
             const file = join(source, path);
             const content = await readFile(file, 'utf8');

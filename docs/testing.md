@@ -20,3 +20,7 @@ Testy korzystają z `tests/fixtures/revitalization/` oraz skoroszytów generowan
 4. Sprawdź grafik na granicy miesiąca, kilku kierowców, nieobecność i konto bez rejestracji. Zmień profil podczas odczytu. Wróć do pierwszego konta i zweryfikuj izolację.
 5. Sprawdź oba motywy, klawiaturę, ograniczenie ruchu oraz rozmiary 360×800, 390×844, 768×1024, 844×390 i 1280×800. Sprawdź pobrany JSON pod kątem danych prywatnych.
 6. Wykonaj [próbę powrotu](deployment.md) i sprawdź SHA publicznego wydania. Próby na rzeczywistym Drive i Geoapify dokumentuj oddzielnie.
+
+### Beta R1c — Grafik i Ludzie
+
+Scenariusz Playwright „Beta R1c” korzysta z 58 fikcyjnych osób, 31 dni i 175 komórek z dwoma kodami. Sprawdza nagłówki grup, szerokości 360, 390, 500 i 844 px, trzy pełne wiersze przy 844 × 390, filtry, gest przesunięcia, anulowanie wyboru i otwarcie pojedynczej trasy. Na telefonie sprawdź też przewijanie bezwładnościowe, zmianę orientacji i widoczność aktywnych filtrów w obu motywach. Wycofanie przez revert commitu R1c usuwa nakładkę bez zmiany Stable.
