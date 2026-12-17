@@ -1,7 +1,7 @@
-import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=7';
+import { mapVisits, numberOnMap, visitCount, visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js?v=8';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
-import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=6';
-import { renderMap } from './map-renderer.js?v=5';
+import { confirmPoint, resolveRoute } from '../../services/maps-service.js?v=7';
+import { renderMap, flask } from './map-renderer.js?v=6';
 
 const labTokens = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
 
@@ -26,7 +26,7 @@ function link(parent, text, list) {
     return a;
 }
 
-function addFilters(panel, { hasTime, hasLabs, onApply }) {
+function addFilters(panel, { hasLabs, onApply }) {
     const details = node(panel, 'details', '', 'qe-map-filters');
     node(details, 'summary', 'Filtry punktów');
     const form = node(details, 'form', '', 'qe-map-filter-fields');
@@ -39,7 +39,6 @@ function addFilters(panel, { hasTime, hasLabs, onApply }) {
         return input;
     }
 
-    const timed = hasTime ? checkbox('Tylko z poprawną godziną', true) : null;
     const addressed = checkbox('Tylko z wpisanym adresem', false);
     let kind;
     if (hasLabs) {
@@ -54,31 +53,29 @@ function addFilters(panel, { hasTime, hasLabs, onApply }) {
     apply.type = 'submit';
     form.onsubmit = event => {
         event.preventDefault();
-        onApply({ timed: timed?.checked, addressed: addressed.checked, kind: kind?.value });
+        onApply({ addressed: addressed.checked, kind: kind?.value });
     };
 }
 
 export function mount({ panel, body, model, selected, onSelect }, resolve = resolveRoute) {
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
-    const allVisits = visits(model, facility => getLabLabel(facility, labTokens));
+    const allVisits = mapVisits(visits(model, facility => getLabLabel(facility, labTokens)));
     const stages = routeStages(allVisits);
-    const hasTime = model.headerMap.GODZ != null;
-    let { included: list, omitted } = filterVisits(allVisits, { timed: hasTime });
+    let list = allVisits.slice(), omitted = [];
     const toolbar = node(panel, 'div', '', 'qe-map-toolbar');
-    addFilters(toolbar, { hasTime, hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
+    addFilters(toolbar, { hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
         const next = filterVisits(allVisits, options);
         const same = next.included.length === list.length && next.included.every((visit, index) => visit === list[index]);
         omitted = next.omitted;
         showOmitted();
         if (same) return;
         highlight(null);
-        list = next.included;
+        list = numberOnMap(next.included);
         updateRowFocus();
         map.draw([], [], false);
         showItems();
         refresh();
     } });
-    if (!hasTime) node(panel, 'small', 'Brak rozpoznanej kolumny z godziną. Filtr godzin jest niedostępny.', 'qe-map-note');
     const status = node(toolbar, 'div');
     status.setAttribute('role', 'status');
     const frame = node(panel, 'div', '', 'qe-map-frame');
@@ -124,8 +121,8 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
     const lifetime = new AbortController();
     let job, active = list.find(v => v.row === selected);
     const mobile = () => matchMedia('(max-width:900px)').matches;
-    const label = v => v.number + ' – ' + (v.address || 'Brak adresu');
-    const visitDetails = v => [v.time, v.lab ? 'LAB' : '', v.facility].filter(Boolean).join(' · ');
+    const label = v => (v.lab || v.number) + ' – ' + (v.address || 'Brak adresu');
+    const visitDetails = v => [v.time, v.lab ? '' : v.facility].filter(Boolean).join(' · ');
     const countLabel = () => list.length + ' z ' + allVisits.length;
     function highlight(v) {
         active = v;
@@ -148,7 +145,7 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
         if (mobile() && v.point) drawer.open = false;
         const content = document.createElement('div');
         if (group.length > 1) {
-            for (const visit of group) button(content, visit.number + ' · ' + (visit.time || '–'), () => select(visit, group));
+            for (const visit of group) button(content, [visit.lab || visit.number, visit.time].filter(Boolean).join(' · '), () => select(visit, group));
         }
         node(content, 'strong', label(v));
         const details = visitDetails(v);
@@ -170,11 +167,12 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
         items.replaceChildren();
         buttons.clear();
         drawer.hidden = !list.length;
-        summary.textContent = 'Punkty (' + countLabel() + ')';
+        summary.textContent = visitCount(list);
         for (const v of list) {
             const item = node(items, 'div');
             const entry = button(item, '', () => select(v));
-            node(entry, 'span', label(v));
+            const title = node(entry, 'span', v.lab && !v.time ? v.lab : label(v));
+            if (v.lab) title.prepend(flask());
             const details = [visitDetails(v), v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
             if (details) node(entry, 'small', details);
             buttons.set(v, entry);
@@ -211,7 +209,7 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
             node(group, 'strong', title);
             const missing = stops.filter(v => !v.point && !v.address);
             if (missing.length) {
-                node(group, 'small', 'Brak adresu · ' + missing.map(v => v.facility || 'punkt ' + v.number).join(', '));
+                node(group, 'small', 'Brak adresu · ' + missing.map(v => v.lab || v.facility || 'punkt ' + v.number).join(', '));
                 continue;
             }
             const actions = node(group, 'div', '', 'qe-map-stage-links');
@@ -257,7 +255,7 @@ export function mount({ panel, body, model, selected, onSelect }, resolve = reso
             status.textContent = [list.length + ' ' + ({one:'wizyta', few:'wizyty'}[new Intl.PluralRules('pl').select(list.length)] || 'wizyt'), complete ? stats : 'Trasa niepełna',
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
-            status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
+            status.textContent += ' · ' + visitCount(list) + ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
             drawer.open = missing > 0 || (mobile() && panel.parentElement.dataset.mapMode === 'split');
             if (active?.point) select(active);
             controls(complete);

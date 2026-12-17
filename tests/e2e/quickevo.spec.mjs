@@ -650,9 +650,9 @@ test('v2 renumbers filtered map visits without changing source row selection', a
     expect(result.pins).toEqual(['1', '2', '3']);
     expect(result.selected).toBe(108);
     expect(result.rail).toMatch(/^#2 /);
-    expect(result.restored[8]).toBe('9 – Adres 9');
+    expect(result.restored).toEqual(result.filtered);
     expect(result.again).toEqual(result.filtered);
-    expect(result.revealed).toEqual(['1 – Adres 1', '2 – Adres 2', '3 – Adres 9', '4 – Adres 10']);
+    expect(result.revealed).toEqual(result.filtered);
 });
 
 for (const delayed of [false, true]) test(delayed
@@ -1188,3 +1188,45 @@ test('Beta R3 keeps the home date and yields space to mobile search', async ({ b
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
     } finally { await page.context().close(); }
 });
+
+for (const path of ['v2/', 'v2/beta/', 'tests/maps.html?live']) {
+    test('map pickup and lab markers ' + path, async ({ page }) => {
+        await page.setViewportSize({ width: path.startsWith('tests') ? 1280 : 390, height: 820 });
+        await page.goto(path);
+        const result = await page.evaluate(async () => {
+            const { mount } = await import(location.pathname.endsWith('maps.html')
+                ? '../js/features/maps/map-controller.js' : window.qeModuleURL('../features/maps/map-controller.js'));
+            const host = document.createElement('div');
+            host.dataset.mapMode = 'map';
+            const panel = document.createElement('section');
+            panel.className = 'qe-map-panel';
+            const body = document.createElement('tbody');
+            host.append(panel);
+            document.body.append(host);
+            const rows = [
+                ['LAB Dzika','-', ''], ['A','09:00','Adres 1'], ['Tel','-', 'Adres 2'],
+                ['B','10:00','Adres 3'], ['LAB Dzika','11:00','']
+            ].map((cells,originalRowIndex) => {
+                body.insertRow();
+                return {cells,originalRowIndex};
+            });
+            const model = {rows,headerMap:{NAZWA_PLACOWKI:0,GODZ:1,ADRES:2}};
+            let sent;
+            const map = mount({panel,body,model,selected:2}, async list => {
+                sent = list.map(v=>v.key);
+                for (const v of list) v.point = [52,21+(v.number || 0)/1000];
+                return {lines:[],complete:true};
+            });
+            try {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                return {sent, labels:[...panel.querySelectorAll('.qe-map-list button span')].map(e=>e.textContent),
+                    flasks:panel.querySelectorAll('.qe-map-pin.lab .qe-flask').length,
+                    pins:[...panel.querySelectorAll('.qe-map-number')].map(e=>e.textContent).sort()};
+            } finally { map.destroy(); host.remove(); }
+        });
+        expect(result.sent).toEqual(['warszawa, dzika 4','adres 1','adres 3','warszawa, dzika 4']);
+        expect(result.labels).toEqual(['LAB DZIKA','1 – Adres 1','2 – Adres 3','LAB DZIKA – Warszawa, ul. Dzika 4']);
+        expect(result.flasks).toBe(1);
+        expect(result.pins).toEqual(['','1','2']);
+    });
+}

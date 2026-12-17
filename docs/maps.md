@@ -1,5 +1,11 @@
 # Mapy QuickEvo
 
+## Punkty mapy w Legacy, Stable i Beta
+
+Mapa, wyznaczanie przejazdu i nawigacja pomijają wizyty na telefon oraz wiersze bez prawidłowej godziny. Wyjątkiem są rozpoznane laboratoria. Każda wizyta w laboratorium pozostaje w kolejności trasy, z ikoną kolby i bez numeru. Numeracja obejmuje wyłącznie odbiory. Tabela źródłowa zachowuje wszystkie wiersze.
+
+Jeśli w trasie brakuje adresu laboratorium, mapa używa odpowiednio ul. Dzikiej 4 lub al. Rzeczypospolitej 5 w Warszawie, ul. Gdyńskiej 1/3 w Wołominie, ul. Mickiewicza 39 w Piasecznie i ul. Krakusa 28 w Łodzi. Przy kilku wejściach do budynku tylko wizyta w laboratorium może wybrać pojedynczy wynik oznaczony jako Synevo, laboratorium lub punkt pobrań pod dokładnym adresem. Rozwinięcie nazwiska wykorzystuje ostatni wyraz pełnej nazwy zwróconej przez usługę. Wymaga zgodności miejscowości i numeru, wysokiej pewności oraz jednoznacznego dopasowania wśród zwróconych wyników.
+
 ## Trasy w v2
 
 Dla trasy z podziałem na dni mapa korzysta z wybranego wariantu. W razie braku miejscowości aplikacja przyjmuje Warszawę. Powrót do laboratorium początkowego zamyka kółko. Przejazd Dzika → Wilanów → Dzika to jedno kółko. Odcinki przed i po kółkach można sprawdzić w widoku całej trasy.

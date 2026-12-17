@@ -192,7 +192,7 @@ test('v2 preserves both Dzika laps across a filtered shared boundary and repeate
     assert.equal(stages[0].visits.at(-1), stages[1].visits[0]);
     const { included } = v2.filterVisits(all, { timed: true });
     assert.deepEqual(stages.map(s => s.visits.filter(v => included.includes(v)).map(v => v.row)),
-        [[12, 14, 16], [20, 22]]);
+        [[12, 14, 16, 18], [18, 20, 22]]);
     assert.equal(new Set(stages.flatMap(s => s.visits)).size, 6);
 });
 
@@ -213,4 +213,58 @@ test('v2 cancels a stale map write even after put succeeds but before commit', a
     await cache(key, { day: 'obsolete' }, job.signal);
     assert.ok(job.signal.aborted);
     assert.deepEqual(await cache(key), { day: 'current' });
+});
+
+for (const root of ['../js', '../v2/js']) {
+    test(root + ' map keeps untimed labs, omits phone calls and numbers only pickups', async () => {
+        const { visits, mapVisits, routeStages, numberOnMap } = await import(root + '/features/maps/route-model.js');
+        const { getLabLabel } = await import(root + '/core/search-engine.js');
+        const rows = [
+            ['LAB Dzika','-', ''], ['A','08:00','Warszawa, Polna 2'],
+            ['B','-', 'test'], ['C','','test'], ['Na telefon','10:00','test'],
+            ['LAB Wilanów','11:00',''], ['LAB Wołomin','',''], ['LAB Piaseczno','',''],
+            ['LAB Łódź','',''], ['D','12:00','test'], ['LAB Dzika','','Adres z pliku']
+        ].map((cells,originalRowIndex) => ({cells, originalRowIndex}));
+        const source = visits({rows,headerMap:{NAZWA_PLACOWKI:0,GODZ:1,ADRES:2}}, name => getLabLabel(name));
+        const list = mapVisits(source);
+        assert.deepEqual(list.map(v=>v.row), [0,1,5,6,7,8,9,10]);
+        assert.deepEqual(list.map(v=>v.number), [null,1,null,null,null,null,2,null]);
+        assert.deepEqual(list.filter(v=>v.lab).map(v=>v.key), [
+            'warszawa, dzika 4','warszawa, al. rzeczypospolitej 5','wołomin, gdyńska 1/3',
+            'piaseczno, mickiewicza 39','łódź, krakusa 28','adres z pliku'
+        ]);
+        assert.equal(routeStages(list)[0].kind,'lap');
+        assert.equal(numberOnMap(list.slice(-2))[0].number,1);
+        assert.equal(source[0].address,'');
+        assert.equal(source[9].number,10);
+    });
+
+    test(root + ' surname must identify one street and the requested house', async () => {
+        const { exactMatch } = await import(root + '/features/maps/route-model.js');
+        const street = { ...a, street:'Adama Mickiewicza', label:'Adama Mickiewicza 1' };
+        assert.equal(exactMatch('A, Mickiewicza 1',[street]), street);
+        assert.equal(exactMatch('B, Mickiewicza 1',[street]), null);
+        assert.equal(exactMatch('A, Mickiewicza 1A',[street]), null);
+        assert.equal(exactMatch('A, Mickiewicza 1',[street,{...street,street:'Jana Mickiewicza'}]), null);
+        assert.equal(exactMatch('A, Mickiewicza 1',[{...street,confidence:0.89}]), null);
+    });
+}
+
+test('only the lab visit may choose a unique lab entrance at a shared address', async () => {
+    const key = 'warszawa, dzika 4';
+    const candidate = { city:'Warszawa', street:'Dzika', house:'4', confidence:0.9 };
+    const lab = { ...candidate, label:'Synevo, Dzika 4', point:[52,21] };
+    const shop = { ...candidate, label:'Sklep, Dzika 4', point:[52.001,21] };
+    for (const root of ['../js','../v2/js']) {
+        const { resolveRoute } = await import(root + '/services/maps-service.js');
+        const read = async () => undefined;
+        for (const candidates of [[shop,lab], [shop,lab,{...lab,point:[52.002,21]}]]) {
+            const list = [{key,lab:'LAB DZIKA'}, {key,number:1}];
+            const call = async () => ({ candidates });
+            await resolveRoute(list,new AbortController().signal,()=>{},
+                ...(root==='../js' ? [read,call] : [{read,call}]));
+            assert.deepEqual(list[0].point,candidates.length === 2 ? lab.point : undefined);
+            assert.equal(list[1].point,undefined);
+        }
+    }
 });

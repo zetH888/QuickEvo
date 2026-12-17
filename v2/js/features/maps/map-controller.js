@@ -1,9 +1,9 @@
 import { logAction } from '../../devtools/log-action.js';
 import { profileSignal } from '../../storage/profile.js';
-import { visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js';
+import { mapVisits, numberOnMap, visitCount, visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 import { confirmPoint, resolveRoute } from '../../services/maps-service.js';
-import { renderMap } from './map-renderer.js';
+import { renderMap, flask } from './map-renderer.js';
 
 const labTokens = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
 
@@ -28,7 +28,7 @@ function link(parent, text, list) {
     return a;
 }
 
-function addFilters(panel, { hasTime, hasLabs, onApply, timedOnly }) {
+function addFilters(panel, { hasLabs, onApply }) {
     const details = node(panel, 'details', '', 'qe-map-filters');
     node(details, 'summary', 'Filtry punktów');
     const form = node(details, 'form', '', 'qe-map-filter-fields');
@@ -41,7 +41,6 @@ function addFilters(panel, { hasTime, hasLabs, onApply, timedOnly }) {
         return input;
     }
 
-    const timed = hasTime ? checkbox('Tylko z poprawną godziną', timedOnly) : null;
     const addressed = checkbox('Tylko z wpisanym adresem', false);
     let kind;
     if (hasLabs) {
@@ -56,7 +55,7 @@ function addFilters(panel, { hasTime, hasLabs, onApply, timedOnly }) {
     apply.type = 'submit';
     form.onsubmit = event => {
         event.preventDefault();
-        onApply({ timed: timed?.checked, addressed: addressed.checked, kind: kind?.value });
+        onApply({ addressed: addressed.checked, kind: kind?.value });
     };
 }
 
@@ -64,14 +63,10 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
     const accountSignal = profileSignal();
     const rows = new Map(model.rows.map((r, i) => [r.originalRowIndex, body.rows[i]]));
     // Map numbering, geocoding and manual choices must not mutate the preview.
-    const allVisits = sourceVisits ? sourceVisits.map(visit => ({ ...visit }))
-        : visits(model, facility => getLabLabel(facility, labTokens));
-    // Stages, markers and selection share visit objects. Never change their source row.
+    const source = sourceVisits ?? visits(model, facility => getLabLabel(facility, labTokens));
+    const allVisits = mapVisits(source);
+    const skipped = source.length - allVisits.length;
     const sourceNumbers = new Map(allVisits.map(v => [v, v.number]));
-    function numberOnMap(included) {
-        included.forEach((visit, index) => { visit.number = index + 1; });
-        return included;
-    }
     const stages = routeStages(allVisits);
     const titles = { approach: 'Dojazd', transfer: 'Przejazd między kółkami', onward: 'Dalsza trasa', whole: 'Cała trasa' };
     let lap = 0;
@@ -79,11 +74,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         stage.title = stage.kind === 'lap' ? 'Kółko ' + ++lap + ' · ' + stage.visits[0].lab : titles[stage.kind];
         if (stage.kind === 'transfer' && lap === 0) stage.title = 'Dojazd do kółka';
     }
-    const hasTime = model.headerMap.GODZ != null;
-    const timed = filterVisits(allVisits, { timed:true });
-    const timedOnly = hasTime && timed.included.length > 0 && !timed.omitted.some(o => o.visit.row === selected);
-    let list = numberOnMap(timedOnly ? timed.included : allVisits);
-    let omitted = timedOnly ? timed.omitted : [];
+    let list = allVisits.slice(), omitted = [];
     const sheet = node(panel, 'section', '', 'map-sheet');
     sheet.setAttribute('aria-label', 'Punkty, kółka i filtry');
     const handle = button(sheet, 'Punkty, kółka i filtry  ↓', () => setSheet(false));
@@ -112,7 +103,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
     swipe(handle, false);
     const toolbar = node(sheet, 'div', '', 'qe-map-toolbar');
 
-    addFilters(toolbar, { hasTime, timedOnly, hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
+    addFilters(toolbar, { hasLabs: allVisits.some(visit => visit.lab), onApply: options => {
         const next = filterVisits(allVisits, options);
         const same = next.included.length === list.length && next.included.every((visit, index) => visit === list[index]);
         omitted = next.omitted;
@@ -127,7 +118,6 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         showItems();
         refresh();
     } });
-    if (!hasTime) node(sheet, 'small', 'Brak rozpoznanej kolumny z godziną. Filtr godzin jest niedostępny.', 'qe-map-note');
     const status = node(toolbar, 'div');
     status.setAttribute('role', 'status');
     const frame = node(panel, 'div', '', 'qe-map-frame');
@@ -167,9 +157,9 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         handles.replaceChildren();
         const visibleCount = groups.find(({ stage }) => stage === activeStage)?.visits.length ?? list.length;
         node(handles, 'strong', i < 0 ? 'Punkty · ' + visibleCount :
-            '#' + active.number + '  ·  ' + (active.time || 'Na telefon'));
+            [active.lab || '#' + active.number, active.time].filter(Boolean).join('  ·  '));
         node(handles, 'small', i < 0 ? activeStage?.title || 'Lista i filtry' :
-            [activeStage?.title, active.lab || active.facility || active.address || 'Brak adresu'].filter(Boolean).join(' · '));
+            [activeStage?.title, active.lab ? '' : active.facility || active.address || 'Brak adresu'].filter(Boolean).join(' · '));
     }
     handles.className = 'map-grip';
     swipe(handles,true);
@@ -307,9 +297,9 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
     }
 
     navigationStages.before(drawer);
-    const label = v => v.number + ' – ' + (v.address || 'Brak adresu');
-    const sourceLabel = v => 'Trasa #' + sourceNumbers.get(v);
-    const visitDetails = v => [v.time, v.lab ? 'LAB' : '', v.facility].filter(Boolean).join(' · ');
+    const label = v => (v.lab || v.number) + ' – ' + (v.address || 'Brak adresu');
+    const sourceLabel = v => v.lab || 'Trasa #' + sourceNumbers.get(v);
+    const visitDetails = v => [v.time, v.lab ? '' : v.facility].filter(Boolean).join(' · ');
     const countLabel = () => list.length + ' z ' + allVisits.length;
     function highlight(v) {
         active = v;
@@ -339,7 +329,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         if (group.length > 1) {
             const times = node(content, 'div', '', 'popup-times');
             for (const visit of group) {
-                const b = button(times, visit.number + ' · ' + (visit.time || 'Tel.'), () => select(visit));
+                const b = button(times, [visit.lab || visit.number, visit.time].filter(Boolean).join(' · '), () => select(visit));
                 b.setAttribute('aria-current', String(visit === v));
             }
         }
@@ -367,15 +357,16 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         items.replaceChildren();
         buttons.clear();
         drawer.hidden = !list.length;
-        summary.textContent = 'Punkty (' + countLabel() + ')';
+        summary.textContent = visitCount(list);
         for (const v of list) {
             const item = node(items, 'div');
             const entry = button(item, '', () => select(v));
-            node(entry, 'strong', v.time || 'Tel.');
-            node(entry, 'span', label(v));
+            const clock = node(entry, 'strong', v.time);
+            if (v.lab) clock.prepend(flask());
+            node(entry, 'span', v.lab && !v.time ? v.lab : label(v));
             entry.classList.toggle('is-lab', !!v.lab);
             entry.classList.toggle('is-missing', !v.point);
-            const details = [v.lab || v.facility, v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
+            const details = [v.lab ? '' : v.facility, v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
             if (details) node(entry, 'small', details);
             buttons.set(v, entry);
             if (!v.point) {
@@ -426,7 +417,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             }
             const missing = stops.filter(v => !v.point && !v.address);
             if (missing.length) {
-                node(group, 'small', 'Brak adresu · ' + missing.map(v => v.facility || (shown.has(v) ? 'punkt ' + v.number : sourceLabel(v))).join(', '));
+                node(group, 'small', 'Brak adresu · ' + missing.map(v => v.lab || v.facility || (shown.has(v) ? 'punkt ' + v.number : sourceLabel(v))).join(', '));
                 continue;
             }
             const actions = node(group, 'div', '', 'qe-map-stage-links');
@@ -454,7 +445,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         notice.textContent = '';
         warning.textContent = '';
         retry.hidden = true;
-        announce('Punkty · ' + list.length);
+        announce(visitCount(list));
         navigationStages.replaceChildren();
         if (!list.length) {
             routeLoading = '';
@@ -494,8 +485,9 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             status.textContent = [list.length + ' ' + ({one:'wizyta', few:'wizyty'}[new Intl.PluralRules('pl').select(list.length)] || 'wizyt'), complete ? stats : 'Trasa niepełna',
                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
-            status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
-            announce('Punkty · ' + list.length);
+            if (skipped || omitted.length) status.textContent += ' · Pominięte: ' + (skipped + omitted.length);
+            status.textContent += ' · ' + visitCount(list) + ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
+            announce(visitCount(list));
             retry.hidden = complete || (!failure && missing > 0 && list.every(v => v.point || !v.address));
             empty.hidden = missing !== list.length;
             if (!complete) notice.textContent = 'Trasa niepełna' + (missing ? ' · Bez lokalizacji: ' + missing : '');

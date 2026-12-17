@@ -48,19 +48,19 @@ index 2028a25..a9fdfd1 100644
      const items = node(drawer, 'div', '', 'qe-map-list');
      const excluded = node(sheet, 'details', '', 'qe-map-omitted');
 @@ -375,7 +377,11 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
-             node(entry, 'span', label(v));
+             node(entry, 'span', v.lab && !v.time ? v.lab : label(v));
              entry.classList.toggle('is-lab', !!v.lab);
              entry.classList.toggle('is-missing', !v.point);
--            const details = [v.lab || v.facility, v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
+-            const details = [v.lab ? '' : v.facility, v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
 +            const issue = v.point ? '' : !v.address ? 'Uzupełnij adres w pliku'
 +                : v.lookupFailed ? 'Usługa niedostępna · ponów'
 +                : v.candidates?.length ? 'Wybierz lokalizację'
 +                : v.candidates ? 'Brak dopasowania' : 'Sprawdzanie adresu';
-+            const details = [v.lab || v.facility, issue].filter(Boolean).join(' · ');
++            const details = [v.lab ? '' : v.facility, issue].filter(Boolean).join(' · ');
              if (details) node(entry, 'small', details);
              buttons.set(v, entry);
              if (!v.point) {
-@@ -491,14 +497,18 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+@@ -491,15 +497,18 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
              const min = Math.round(lines.reduce((s, l) => s + l.time, 0) / 60);
              const missing = list.filter(v => !v.point).length;
              const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + min + ' min jazdy';
@@ -69,9 +69,9 @@ index 2028a25..a9fdfd1 100644
 +            status.textContent = [coverage, complete ? stats : 'Trasa niepełna',
                  missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
              const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
-+            status.textContent += ' · Pominięte: ' + omitted.length;
-             status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
-             announce('Punkty · ' + list.length);
+             if (skipped || omitted.length) status.textContent += ' · Pominięte: ' + (skipped + omitted.length);
+             status.textContent += ' · ' + visitCount(list) + ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
+             announce(visitCount(list));
              retry.hidden = complete || (!failure && missing > 0 && list.every(v => v.point || !v.address));
              empty.hidden = missing !== list.length;
 -            if (!complete) notice.textContent = 'Trasa niepełna' + (missing ? ' · Bez lokalizacji: ' + missing : '');

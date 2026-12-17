@@ -16,12 +16,43 @@ export function visits({ headerMap: h, rows }, lab) {
     return result;
 }
 
+const labDefaults = new Map([
+    ['LAB DZIKA', 'Warszawa, ul. Dzika 4'],
+    ['LAB WILANÓW', 'Warszawa, al. Rzeczypospolitej 5'],
+    ['LAB WOŁOMIN', 'Wołomin, ul. Gdyńska 1/3'],
+    ['LAB PIASECZNO', 'Piaseczno, ul. Mickiewicza 39'],
+    ['LAB ŁÓDŹ', 'Łódź, ul. Krakusa 28']
+]);
+
+export function isPickup(v) {
+    return !v.lab && !!parseTimeString(v.time) && !/\bna\s+telefon\b/i.test([v.facility, v.notes].join(' '));
+}
+
+export function numberOnMap(list) {
+    let n = 0;
+    for (const v of list) v.number = isPickup(v) ? ++n : null;
+    return list;
+}
+
+// Exclude on-call rows before building stages, routing or applying user filters.
+export function mapVisits(source) {
+    return numberOnMap(source.filter(v => v.lab || isPickup(v)).map(v => {
+        const address = v.address || labDefaults.get(v.lab) || '';
+        return { ...v, address, key: normalize(address), time: parseTimeString(v.time) || '' };
+    }));
+}
+
+export function visitCount(list) {
+    const labs = list.filter(v => v.lab).length;
+    return 'Odbiory: ' + (list.length - labs) + ' · Wizyty w lab.: ' + labs;
+}
+
 export function filterVisits(visits, { timed, addressed, kind } = {}) {
     const included = [], omitted = [];
     for (const visit of visits) {
         let reason;
-        if (timed && !visit.time) reason = 'Brak godziny';
-        else if (timed && !parseTimeString(visit.time)) reason = 'Godzina do sprawdzenia (' + visit.time + ')';
+        if (timed && !visit.lab && !visit.time) reason = 'Brak godziny';
+        else if (timed && !visit.lab && !parseTimeString(visit.time)) reason = 'Godzina do sprawdzenia (' + visit.time + ')';
         else if (addressed && !visit.address) reason = 'Brak adresu';
         else if (kind === 'labs' && !visit.lab) reason = 'Placówka poza filtrem laboratoriów';
         else if (kind === 'other' && visit.lab) reason = 'Laboratorium poza filtrem';
@@ -74,17 +105,29 @@ export function navigationParts(visits) {
 
 export function exactMatch(key, candidates) {
     const fold = s => normalize(s).replace(/ł/g, 'l').normalize('NFD')
-        .replace(/\p{M}/gu, '').replace(/[^\p{L}\d/-]+/gu, ' ').trim();
-    const query = fold(key);
+        .replace(/\p{M}/gu, '').replace(/[–—‑]/g, '-').replace(/[^\p{L}\d/-]+/gu, ' ').trim();
+    const streetName = s => s.replace(/^al /, 'aleja ').replace(/^pl /, 'plac ')
+        .replace(/^gen /, 'generala ').replace(/^dr /, 'doktora ');
+    const query = fold(key).replace(/(?:^| )\d{2}-\d{3}(?= |$)/g, ' ')
+        .replace(/ +polska *$/, '').replace(/ +/g, ' ').trim();
     const matches = candidates.filter(c => {
         if (!c.city || !c.street || !c.house || !(c.confidence >= 0.9)) return false;
         const city = fold(c.city);
-        const street = fold(c.street);
+        const street = streetName(fold(c.street));
         const short = street.replace(/^doktora /, '').replace(/^aleja jerzego waszyngtona$/, 'waszyngtona');
-        return [street, short].some(name => {
-            const address = name + ' ' + fold(c.house);
-            return [city + ' ' + address, address + ' ' + city].includes(query);
-        });
+        const house = fold(c.house).replace(/^(\d+) ([a-z])$/, '$1$2');
+        const spacedHouse = house.replace(/^(\d+)([a-z])$/, '$1 $2');
+        const streets = [street, short, street.replace(/^aleja /, 'al ').replace(/^plac /, 'pl ')
+            .replace(/^generala /, 'gen ').replace(/^doktora /, 'dr ')];
+        // Accept a single surname only as a whole final token of a returned street.
+        // Existing city, house, confidence and ambiguity checks still apply.
+        if (/^(?!aleja |plac |rondo |osiedle |skwer |park |ulica )(?:[a-z-]+ ){1,3}[a-z-]+$/.test(street)) {
+            streets.push(street.split(' ').at(-1));
+        }
+        return streets.some(name => [house, spacedHouse].some(number => {
+            const address = name + ' ' + number;
+            return query === city + ' ' + address || query === address + ' ' + city;
+        }));
     });
     if (matches.length <= 1) return matches[0] ?? null;
     // Many POIs may occupy one building. Never merge across streets or remote entrances.

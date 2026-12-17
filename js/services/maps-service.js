@@ -1,6 +1,6 @@
 import { endpoint } from '../config/maps.js';
 import { cache } from '../storage/maps-db.js?v=6';
-import { exactMatch, segments } from '../features/maps/route-model.js?v=5';
+import { exactMatch, segments } from '../features/maps/route-model.js?v=8';
 
 const version = 'geoapify:drive:v1:';
 export const confirmPoint = (key, candidate) => cache(version + key, { selected: candidate });
@@ -18,10 +18,8 @@ function addressParts(key) {
     const reversed = /\d/.test(parts[0]);
     const [city, street] = reversed ? parts.reverse() : parts;
     if (!/^[\p{L} .’'-]+$/u.test(city) || !/\d/.test(street)) return;
-    const full = cityKey(city) === 'warszawa'
-        ? street.replace(/^waryńskiego (?=\d)/i, 'ludwika waryńskiego ') : street;
-    return { city: cityKey(city), expanded: full !== street ? city + ', ' + full : '',
-        retry: (reversed ? city + ', ' + full : full + ', ' + city) + ', polska' };
+    return { city: cityKey(city),
+        retry: (reversed ? city + ', ' + street : street + ', ' + city) + ', polska' };
 }
 
 async function post(path, data, signal) {
@@ -63,22 +61,20 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
     }
     for (const [index, v] of list.entries()) {
         signal.throwIfAborted();
-        progress('Geokodowanie ' + (index + 1) + '/' + list.length + ' · punkt nr ' + v.number);
+        progress('Geokodowanie ' + (index + 1) + '/' + list.length + ' · ' + (v.lab || 'punkt nr ' + v.number));
         if (!v.key || v.point) continue;
         if (!locations.has(v.key)) {
             const found = await lookup('/address', { address: v.key }, v.key, 86400000 * 30);
             const parts = addressParts(v.key);
             const local = rows => parts ? rows.filter(c => cityKey(c.city) === parts.city) : rows;
             let candidates = local(found.candidates || []);
-            const match = rows => exactMatch(v.key, rows) ||
-                (parts?.expanded ? exactMatch(parts.expanded, rows) : null);
-            let selected = found.selected || match(candidates);
-            if (parts && !selected && !failure && (parts.expanded || (found.candidates?.length && !candidates.length))) {
+            let selected = found.selected || exactMatch(v.key, candidates);
+            if (parts && !selected && !failure && found.candidates?.length && !candidates.length) {
                 const retry = await lookup('/address', { address: parts.retry },
                     'retry:' + parts.retry, 86400000 * 30);
                 const alternatives = local(retry.candidates || []);
                 if (alternatives.length) {
-                    selected = match(alternatives);
+                    selected = exactMatch(v.key, alternatives);
                     candidates = alternatives.concat(candidates.filter(c =>
                         !alternatives.some(a => a.label === c.label)));
                 }
@@ -87,6 +83,13 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
         }
         signal.throwIfAborted();
         Object.assign(v, locations.get(v.key));
+        // A lab may share its street number with several unrelated entrances.
+        // Never reuse this visit-specific choice for another facility.
+        if (v.lab && !v.point) {
+            const labs = v.candidates.filter(c => /^(?:Synevo|Laboratorium|Punkt pobrań)\b/i.test(c.label)
+                && exactMatch(v.key, [c]));
+            if (labs.length === 1) v.point = labs[0].point;
+        }
     }
     signal.throwIfAborted();
     progress('Wyznaczanie przejazdu…');

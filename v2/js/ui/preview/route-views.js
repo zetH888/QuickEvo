@@ -1,5 +1,5 @@
-import { displayVisit, supportsMap, mapAddress, labAddresses } from '../../core/formatters/visit-address.js';
-import { visits, normalize } from '../../features/maps/route-model.js';
+import { displayVisit, supportsMap, mapAddress } from '../../core/formatters/visit-address.js';
+import { visits, numberOnMap } from '../../features/maps/route-model.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 
 const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
@@ -18,7 +18,7 @@ function action(parent, label, fn) {
 }
 
 // A single instance owns the table, timeline and Leaflet map for one source file.
-export function attachViews(view, body, model, selected, { trackHistory = true, getRouteModels, days, day, onDayChange, mode: initialMode } = {}) {
+export function attachViews(view, body, model, selected, { trackHistory = true, days, day, onDayChange, mode: initialMode } = {}) {
     const root = view.querySelector('#preview-container');
     const table = body.closest('.table-container');
     if (!root || !table) return;
@@ -65,18 +65,9 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     }
     // Preserve each source row as the shared scroll and selection anchor.
     const sourceVisits = visits(model, facility => getLabLabel(facility, labs));
-    const points = sourceVisits.map(displayVisit);
+    const points = numberOnMap(sourceVisits.map(v => displayVisit({ ...v })));
     function prepareMapVisits() {
-        let knownLabs;
-        return sourceVisits.map(visit => {
-            let address = mapAddress(visit);
-            if (!address && visit.lab && getRouteModels) {
-                knownLabs ??= labAddresses(getRouteModels(), name => getLabLabel(name, labs), normalize);
-                address = knownLabs.get(visit.lab);
-            }
-            if (!address || address === visit.address) return visit;
-            return { ...visit, address, key: normalize(address) };
-        });
+        return sourceVisits.map(v => ({ ...v, address: mapAddress(v) }));
     }
     let stopCount = 0;
     function showStops() {
@@ -99,21 +90,21 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
             const face = add(details,'summary');
             face.addEventListener('keydown', e => e.stopPropagation());
             const clock = add(face,'span','','stop-clock');
-            clock.setAttribute('aria-label', 'Punkt ' + v.number + ', ' + (v.time || 'bez godziny'));
-            if (v.time) add(clock,'strong',v.time);
-            else {
+            clock.setAttribute('aria-label', [v.lab || (v.number ? 'Punkt ' + v.number : 'Na telefon'), v.time].filter(Boolean).join(', '));
+            if (v.time && (v.number || v.lab)) add(clock,'strong',v.time);
+            else if (!v.lab) {
                 row.classList.add('on-call');
                 clock.title = 'Na telefon';
-                clock.setAttribute('aria-label','Punkt ' + v.number + ', na telefon');
+                clock.setAttribute('aria-label','Na telefon');
                 clock.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4c0 1-1 2-3 2C10 21 3 14 2 6c0-2 1-3 2-3Z"/></svg>';
             }
-            add(clock,'small',String(v.number).padStart(2,'0'));
+            if (v.lab || v.number) add(clock,'small',v.lab ? 'LAB' : String(v.number).padStart(2,'0'));
             const copy = add(face,'span','','stop-copy');
             add(copy,'strong',v.lab || v.facility || 'Bez nazwy');
             if (v.address) add(copy,'span',v.address);
             if (v.notes && (v.time || !/^na telefon$/i.test(v.notes))) add(copy,'small',v.notes);
             const fields = add(details,'dl');
-            if (!v.time) {
+            if (!v.number && !v.lab) {
                 add(fields,'dt','Rodzaj wizyty');
                 add(fields,'dd','Na telefon');
             }
@@ -122,14 +113,14 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
                 add(fields,'dt',model.headers[i] || 'Kolumna ' + (i+1));
                 add(fields,'dd',String(value));
             });
-            if (canMap) {
+            if (canMap && (v.lab || v.number)) {
                 const pin = action(card,'',() => {
                     select(v.row);
                     current?.pick(v.row);
                     switchMode('map');
                 });
                 pin.className = 'stop-pin';
-                pin.setAttribute('aria-label','Pokaż punkt ' + v.number + ' na mapie');
+                pin.setAttribute('aria-label','Pokaż ' + (v.lab || 'punkt ' + v.number) + ' na mapie');
                 pin.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>';
             }
         }
@@ -142,8 +133,8 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
             const line = add(details, 'summary');
             entries.set(v.row, details);
             if (v.row === selected) details.setAttribute('aria-current','true');
-            add(line,'span', String(v.number), 'visit-number');
-            add(line,'time',v.time || 'Tel.');
+            add(line,'span', v.lab ? 'LAB' : String(v.number ?? ''), 'visit-number');
+            add(line,'time',v.lab ? v.time : v.number ? v.time : 'Tel.');
             const copy = add(line,'span');
             add(copy,'strong', v.lab || v.facility || 'Bez nazwy');
             if (v.address) add(copy,'small',v.address);
@@ -163,7 +154,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
                 switchMode(next);
             };
             action(tools,'Na trasie',() => jump('table'));
-            if (canMap) action(tools,'Na mapie',() => jump('map'));
+            if (canMap && (v.lab || v.number)) action(tools,'Na mapie',() => jump('map'));
         }
         if (!entries.size) add(timeline,'li','Brak wizyt do wyświetlenia.');
     }

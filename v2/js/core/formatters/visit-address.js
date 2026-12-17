@@ -1,3 +1,5 @@
+import { getLabLabel } from '../search-engine.js';
+
 // Display only. The original worksheet text remains available in the details.
 export function displayVisit(visit) {
     if (visit.address || !visit.facility.includes(',')) return visit;
@@ -59,7 +61,7 @@ export function supportsMap(model) {
     const h = model?.headerMap;
     if (!model?.rows?.length || !h) return false;
     return h.ADRES != null || (h.NAZWA_PLACOWKI != null &&
-        model.rows.some(row => inlineAddress(row.cells[h.NAZWA_PLACOWKI])));
+        model.rows.some(row => inlineAddress(row.cells[h.NAZWA_PLACOWKI]) || getLabLabel(row.cells[h.NAZWA_PLACOWKI])));
 }
 
 // Apply only to an isolated street and house number. Preserve qualified addresses.

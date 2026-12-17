@@ -102,7 +102,8 @@ test('v2 map uses Warsaw only for unqualified streets and omits instructions', a
     assert.equal(parse('Placówka', 'Łódź, Polna 2'), 'Łódź, Polna 2');
     assert.equal(parse('Placówka', 'Polna 2, Łódź'), 'Polna 2, Łódź');
     const model = { headerMap: { NAZWA_PLACOWKI: 0 }, rows: [{cells:['Lab Dzika', 'Testowa 1']}] };
-    assert.equal(supportsMap(model), false);
+    assert.equal(supportsMap(model), true);
+    assert.equal(supportsMap({ ...model, rows: [{cells:['Zwykła placówka']}] }), false);
     model.headerMap.ADRES = 1;
     const labs = () => labAddresses([model], getLabLabel, s => s.toLowerCase());
     assert.equal(labs().get('LAB DZIKA'), 'Warszawa, Testowa 1');

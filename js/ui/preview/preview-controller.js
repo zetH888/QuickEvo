@@ -1,3 +1,4 @@
+import { getLabLabel } from '../../core/search-engine.js';
 import { normalizeText } from '../../core/utils.js';
 
 export function createPreviewController(cfg) {
@@ -188,7 +189,10 @@ export function createPreviewController(cfg) {
         renderHeader(tableModel?.headers);
         disposeMap?.();
         const active = renderBody(tableModel, highlightRowIndex);
-        if (tableModel?.headerMap?.ADRES != null && tableBody?.rows?.length && filePreviewView) {
+        const columns = tableModel?.headerMap;
+        const hasLab = columns?.NAZWA_PLACOWKI != null &&
+            tableModel.rows.some(r => getLabLabel(r.cells[columns.NAZWA_PLACOWKI]));
+        if ((columns?.ADRES != null || hasLab) && tableBody?.rows?.length && filePreviewView) {
             disposeMap = attachMaps(filePreviewView, tableBody, tableModel, highlightRowIndex);
         }
         return active;
@@ -238,7 +242,7 @@ function attachMaps(view, body, model, selected) {
         if (pending) return;
         pending = true;
         panel.textContent = 'Ładowanie mapy…';
-        import('../../features/maps/map-controller.js?v=8').then(({ mount }) => {
+        import('../../features/maps/map-controller.js?v=9').then(({ mount }) => {
             pending = false;
             if (disposed || root.dataset.mapMode === 'table') return;
             panel.replaceChildren();

@@ -97,3 +97,8 @@
     background:var(--bg-color); color:var(--secondary-text);
 }
 :is(.dark-theme,.matrix-theme) .qe-map-panel .leaflet-control-attribution a { color:var(--primary-color) }
+
+.qe-flask { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
+.qe-map-panel .qe-map-pin.lab > .qe-map-number { background:#51e1cf; border-color:#09544e; color:#073630; display:inline-flex; align-items:center; justify-content:center }
+.qe-map-list .qe-flask { color:var(--state-success,#20bc91); margin-inline-end:3px }
+.qe-map-list .is-lab strong .qe-flask { display:block; margin:auto }

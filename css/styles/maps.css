@@ -89,3 +89,8 @@
     .qe-map-panel:has(.qe-map-stops[open]) .qe-map-canvas { height:45dvh }
     .qe-map-tools { font-size:.85rem }
 }
+
+.qe-flask { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
+.qe-map-panel .qe-map-pin.lab > .qe-map-number { background:#51e1cf; border-color:#09544e; color:#073630; display:inline-flex; align-items:center; justify-content:center }
+.qe-map-list .qe-flask { color:var(--state-success,#20bc91); margin-inline-end:3px }
+.qe-map-list .is-lab strong .qe-flask { display:block; margin:auto }

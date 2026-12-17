@@ -131,8 +131,8 @@ if (location.search === '?live') {
             return;
         }
         output.textContent = '';
-        draw('Adresy wpisane ręcznie', () => ({headerMap:{ ADRES:0 }, rows: addresses.map((address, i) =>
-            ({ originalRowIndex: i, cells:[address] }))}));
+        draw('Adresy wpisane ręcznie', () => ({headerMap:{ ADRES:0, GODZ:1 }, rows: addresses.map((address, i) =>
+            ({ originalRowIndex: i, cells:[address, '00:00'] }))}));
     };
 } else if (!location.search) {
     const shortcut = document.createElement('a');
@@ -201,7 +201,7 @@ if (location.search === '?live') {
         });
         function check(ok, name) { if (!ok) throw Error(name); }
         check(!root.querySelector('.qe-map-loading').hidden, 'widoczny wskaźnik ładowania');
-        check(root.querySelector('.qe-map-omitted li')?.textContent.includes('Brak godziny'), 'powód pominięcia');
+        check(!root.querySelector('.qe-map-omitted li'), 'brak punktów na telefon na liście');
         finishLoading();
         await new Promise(resolve => setTimeout(resolve, 300));
         check(root.querySelector('.qe-map-loading').hidden, 'koniec ładowania');
@@ -229,11 +229,11 @@ if (location.search === '?live') {
         check(badge.getBoundingClientRect().height <= 23, 'rozmiar numeru');
         check(!root.querySelector('[title="5 – D"]'), 'pomijanie punktu bez godziny');
         const filterForm = root.querySelector('.qe-map-filter-fields');
-        const [timed, addressed] = filterForm.querySelectorAll('input');
-        timed.checked = false;
+        const [addressed] = filterForm.querySelectorAll('input');
+
         filterForm.requestSubmit();
         await new Promise(resolve => setTimeout(resolve, 0));
-        check(root.querySelector('[title="5 – D"]'), 'przywrócenie punktu bez godziny');
+        check(root.querySelectorAll('.qe-map-pin').length === 3, 'filtry nie przywracają punktów bez godziny');
         filterForm.querySelector('select').value = 'labs';
         filterForm.requestSubmit();
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -242,7 +242,7 @@ if (location.search === '?live') {
         addressed.checked = true;
         filterForm.requestSubmit();
         await new Promise(resolve => setTimeout(resolve, 0));
-        check(root.querySelectorAll('.qe-map-pin').length === 3, 'filtrowanie pozostałych placówek');
+        check(root.querySelectorAll('.qe-map-pin').length === 2, 'filtrowanie pozostałych placówek');
         instance.destroy();
         check(!root.querySelector('.leaflet-pane'), 'sprzątanie');
         report('OK');
