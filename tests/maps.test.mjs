@@ -268,3 +268,27 @@ test('only the lab visit may choose a unique lab entrance at a shared address', 
         }
     }
 });
+
+test('qualified localities bypass stale suggestions but preserve confirmed pins', async () => {
+    for (const root of ['../js','../v2/js']) {
+        const { resolveRoute } = await import(root + '/services/maps-service.js');
+        const pin = { ...a, city:'Bielawa', label:'Test 1, 05-520 Bielawa' };
+        const wrong = { ...pin, label:'Test 1, 58-260 Bielawa', point:[50,16] };
+        const key = 'konstancin jeziorna (bielawa), test 1';
+        let saved = { expires:Date.now()+60000, candidates:[wrong] };
+        const read = async (_,value) => value ? saved=value : saved;
+        const calls = [];
+        const call = async (_,data) => { calls.push(data.address); return { candidates:[wrong,pin] }; };
+        async function run() {
+            const v = {key,number:1};
+            await resolveRoute([v],new AbortController().signal,()=>{},
+                ...(root==='../js' ? [read,call] : [{read,call}]));
+            return v;
+        }
+        assert.deepEqual((await run()).candidates,[pin]);
+        assert.equal((await run()).point,pin.point);
+        saved = {selected:wrong};
+        assert.equal((await run()).point,wrong.point);
+        assert.deepEqual(calls,['05-520 bielawa, test 1']);
+    }
+});

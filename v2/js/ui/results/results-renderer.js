@@ -17,9 +17,10 @@ export function createResultsRenderer(cfg) {
         const subtitle = normalize(info.label) === normalize(info.title) ? '' : info.label;
         const parts = groupVisits(group.items);
         function chip({ item, time }) {
-            const phone = !time || /^[-–—]$/.test(time);
+            const untimed = !time || /^[-–—]$/.test(time);
+            const phone = untimed && !rowMatchesKeyLab(item.cells?.[item.headerMap?.NAZWA_PLACOWKI] || '');
             const day = item.cells?.[item.headerMap?.DZIEN];
-            const label = item.sheetName || [day, phone ? 'Na telefon' : time].filter(Boolean).join(' · ');
+            const label = item.sheetName || [day, phone ? 'Na telefon' : untimed ? 'LAB' : time].filter(Boolean).join(' · ');
             const source = Number(item.sourceRowIndex ?? item.rowIndex) + 1;
             return '<button type="button" class="result-row' + (phone && !item.sheetName ? ' result-row--phonepoint' : '') +
                 '" data-row-index="' + Number(item.rowIndex) + '" data-file-name="' + escapeHtml(fileName) +

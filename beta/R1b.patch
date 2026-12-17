@@ -86,7 +86,7 @@ index 6e637bf..254f38f 100644
 --- a/v2/js/services/maps-service.js
 +++ b/v2/js/services/maps-service.js
 @@ -86,7 +86,7 @@ export async function resolveRoute
-                         !alternatives.some(a => a.label === c.label)));
+                     selected = exactMatch(query, candidates);
                  }
              }
 -            locations.set(v.key, { candidates, point: selected?.point });

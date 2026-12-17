@@ -10,6 +10,13 @@ function cityKey(value) {
         .replace(/\p{M}/gu, '').replace(/[–—‑]/g, '-').replace(/\s+/g, ' ').trim();
 }
 
+// These route labels denote a district or a village within the named municipality.
+function searchAddress(key) {
+    return key.replace(/^cmp wilan[oó]w, /i, 'warszawa, ')
+        .replace(/^konstancin[- ]jeziorna \(bielawa\), /i, '05-520 bielawa, ')
+        .replace(/^konstancin jeziorna, /i, 'konstancin-jeziorna, ');
+}
+
 // Only infer a city from an explicit city/street pair, in either order.
 function addressParts(key) {
     const parts = key.replace(/,\s*polska$/i, '').split(',').map(s =>
@@ -18,8 +25,10 @@ function addressParts(key) {
     const reversed = /\d/.test(parts[0]);
     const [city, street] = reversed ? parts.reverse() : parts;
     if (!/^[\p{L} .’'-]+$/u.test(city) || !/\d/.test(street)) return;
-    return { city: cityKey(city),
-        retry: (reversed ? city + ', ' + street : street + ', ' + city) + ', polska' };
+    const postcode = key.match(/\b\d{2}-\d{3}\b/)?.[0];
+    const place = postcode ? postcode + ' ' + city : city;
+    return { city: cityKey(city), postcode,
+        retry: (reversed ? place + ', ' + street : street + ', ' + place) + ', polska' };
 }
 
 async function post(path, data, signal) {
@@ -44,12 +53,14 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
     let failure = '';
     async function lookup(path, data, key, ttl) {
         const saved = await read(version + key);
-        if (saved?.selected || saved?.expires > Date.now()) return saved;
+        const sameQuery = path !== '/address' || data.address === (saved?.query ?? key.replace(/^retry:/, ''));
+        if (saved?.selected || (sameQuery && saved?.expires > Date.now())) return saved;
         signal.throwIfAborted();
         if (failure) return {};
         try {
             const value = await call(path, data, signal);
             signal.throwIfAborted();
+            if (path === '/address' && data.address !== key) value.query = data.address;
             value.expires = Date.now() + ttl;
             await read(version + key, value);
             return value;
@@ -64,19 +75,21 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
         progress('Geokodowanie ' + (index + 1) + '/' + list.length + ' · ' + (v.lab || 'punkt nr ' + v.number));
         if (!v.key || v.point) continue;
         if (!locations.has(v.key)) {
-            const found = await lookup('/address', { address: v.key }, v.key, 86400000 * 30);
-            const parts = addressParts(v.key);
-            const local = rows => parts ? rows.filter(c => cityKey(c.city) === parts.city) : rows;
+            const query = searchAddress(v.key);
+            const found = await lookup('/address', { address: query }, v.key, 86400000 * 30);
+            const parts = addressParts(query);
+            const local = rows => parts ? rows.filter(c => cityKey(c.city) === parts.city &&
+                (!parts.postcode || c.label?.includes(parts.postcode))) : rows;
             let candidates = local(found.candidates || []);
-            let selected = found.selected || exactMatch(v.key, candidates);
-            if (parts && !selected && !failure && found.candidates?.length && !candidates.length) {
+            let selected = found.selected || exactMatch(query, candidates);
+            if (parts && !selected && !failure && found.candidates?.length && candidates.length !== 1) {
                 const retry = await lookup('/address', { address: parts.retry },
                     'retry:' + parts.retry, 86400000 * 30);
                 const alternatives = local(retry.candidates || []);
                 if (alternatives.length) {
-                    selected = exactMatch(v.key, alternatives);
                     candidates = alternatives.concat(candidates.filter(c =>
-                        !alternatives.some(a => a.label === c.label)));
+                        !alternatives.some(a => a.label === c.label && String(a.point) === String(c.point))));
+                    selected = exactMatch(query, candidates);
                 }
             }
             locations.set(v.key, { candidates, point: selected?.point });
@@ -86,8 +99,8 @@ export async function resolveRoute(list, signal, progress, read = cache, call = 
         // A lab may share its street number with several unrelated entrances.
         // Never reuse this visit-specific choice for another facility.
         if (v.lab && !v.point) {
-            const labs = v.candidates.filter(c => /^(?:Synevo|Laboratorium|Punkt pobrań)\b/i.test(c.label)
-                && exactMatch(v.key, [c]));
+            const labs = v.candidates.filter(c => /^(?:Synevo|Laboratorium|Punkt pobrań)(?:[ ,.-]|$)/i.test(c.label)
+                && exactMatch(searchAddress(v.key), [c]));
             if (labs.length === 1) v.point = labs[0].point;
         }
     }

@@ -32,7 +32,7 @@ export function createResultsRenderer(cfg) {
 
     function isPhonePointTime(value) {
         const t = String(value ?? '').trim();
-        return t === '' || t === '-';
+        return t === '' || /^[-–—]$/.test(t);
     }
 
     function extractThreeParts(result) {
@@ -51,7 +51,7 @@ export function createResultsRenderer(cfg) {
         const timeTextHtml = highlightText(time, query);
         const addressTextHtml = highlightText(address, query);
         const timeHtml = isPhonePointTime(time)
-            ? PHONE_ICON_SVG
+            ? (isLab ? 'LAB' : PHONE_ICON_SVG)
             : (useVariantA ? `${CLOCK_ICON_SVG}${timeTextHtml}` : timeTextHtml);
         const addressHtml = useVariantA && addressTextHtml.trim()
             ? `${PIN_ICON_SVG}${addressTextHtml}`
@@ -86,7 +86,7 @@ export function createResultsRenderer(cfg) {
             // Dopasowanie laboratoriów wykonuj wyłącznie na nazwie placówki, aby uniknąć fałszywych trafień
             // z innych kolumn (np. „do lab. Dzika” w uwagach).
             const isLab = isComplete ? rowMatchesKeyLab(parts.facility) : false;
-            const isPhonePoint = isPhonePointTime(parts.time);
+            const isPhonePoint = !isLab && isPhonePointTime(parts.time);
             const rowClass = [
                 'result-row',
                 isComplete ? 'result-row--complete' : 'result-row--incomplete',
