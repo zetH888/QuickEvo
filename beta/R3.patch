@@ -1,0 +1,93 @@
+diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
+--- a/v2/js/ui/route-dashboard.js
++++ b/v2/js/ui/route-dashboard.js
+@@ -128,21 +128,41 @@
+         }[attempt?.status];
+         const lastAttempt = label && attempt.at ? ' · Ostatnia próba: ' + label + ' · ' + new Date(attempt.at).toLocaleString('pl') : '';
+         byId('sync-date').textContent = lastSuccess + lastAttempt;
+-        if (input.value.trim()) return;
+-        if (when) add(home, 'p', lastSuccess, 'v2-caption');
+-        const shortcut = add(home, 'div', '', 'today-link');
+-        hasSchedule().then(available => {
+-            if (version === generation && available) add(shortcut, 'button', 'Dzisiejsza obsada  →').onclick = today;
+-        }).catch(() => {});
+-        const starred = saved('stars');
+-        for (const [title, files] of [['Ulubione', starred], ['Ostatnie', saved('recent').filter(f => !starred.includes(f))]]) {
+-            if (!files.length) continue;
+-            const section = add(home, 'section', '');
+-            add(section, 'h2', title);
+-            const grid = add(section, 'div', '', 'route-cards');
+-            for (const f of files) card(grid, f, () => open(f, { scrollToTop:true }));
+-        }
+-        if (!Object.keys(getRoutes()).length) {
++        if (input.value.trim()) return;
++        const count = Object.keys(getRoutes()).length;
++        if (count) byId('status-indicator').textContent = 'Pliki tras: ' + count;
++        const summary = add(home, 'div', '', 'home-summary');
++        const date = new Date();
++        const stamp = add(summary, 'time', date.toLocaleDateString('pl-PL', {
++            weekday:'long', day:'numeric', month:'long'
++        }));
++        stamp.dateTime = date.toLocaleDateString('sv-SE');
++        if (when) add(summary, 'small', lastSuccess);
++        if (lastAttempt) add(summary, 'small', lastAttempt.slice(3), 'home-attempt');
++        const shortcut = add(home, 'div', '', 'today-link');
++        hasSchedule().then(available => {
++            if (version === generation && available) add(shortcut, 'button', 'Dzisiejsza obsada  →').onclick = today;
++        }).catch(() => {});
++        const starred = saved('stars');
++        for (const [title, files] of [['Ulubione', starred], ['Ostatnie', saved('recent').filter(f => !starred.includes(f))]]) {
++            if (!files.length) continue;
++            const section = add(home, 'section', '');
++            const heading = add(section, 'h2', title);
++            const grid = add(section, 'div', '', 'route-cards');
++            grid.id = 'home-' + title.toLowerCase();
++            if (files.length > 2) {
++                const toggle = add(heading, 'button', 'Wszystkie (' + files.length + ')', 'home-more');
++                toggle.setAttribute('aria-controls', grid.id);
++                toggle.setAttribute('aria-expanded', 'false');
++                toggle.onclick = () => {
++                    const expanded = grid.classList.toggle('expanded');
++                    toggle.setAttribute('aria-expanded', String(expanded));
++                    toggle.textContent = expanded ? 'Zwiń' : 'Wszystkie (' + files.length + ')';
++                };
++            }
++            for (const f of files) card(grid, f, () => open(f, { scrollToTop:true }));
++        }
++        if (!count) {
+             byId('status-indicator').textContent = 'Brak wczytanych tras.';
+             const empty = add(home, 'section', '', 'empty-start');
+             add(empty, 'h2', 'Wczytaj trasy z Dysku');
+diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
+--- a/v2/css/styles/header.css
++++ b/v2/css/styles/header.css
+@@ -82,6 +82,26 @@
+     :root { --nav-height:calc(52px + var(--safe-bottom)) }
+     .header-top .primary-nav-button { height:44px; flex-direction:row; gap:6px }
+ }
+-@media(prefers-reduced-motion:reduce) {
+-    *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:0s!important; scroll-behavior:auto!important }
+-}
++@media(prefers-reduced-motion:reduce) {
++    *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:0s!important; scroll-behavior:auto!important }
++}
++
++#route-dashboard .home-summary {
++    display:grid; gap:4px; padding:12px 0; border-bottom:1px solid var(--border-color);
++}
++.home-summary time { font-weight:700; font-size:1.04rem }
++.home-summary time::first-letter { text-transform:uppercase }
++.home-summary small { color:var(--secondary-text); font-variant-numeric:tabular-nums }
++.home-summary .home-attempt { color:var(--state-warning) }
++#route-dashboard .today-link:not(:empty) { margin-top:12px }
++#route-dashboard .today-link button { border:1px solid var(--primary-color) }
++#route-dashboard .route-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
++#route-dashboard .route-cards:not(.expanded) > :nth-child(n+3) { display:none }
++#route-dashboard .route-card { padding:12px; min-width:0 }
++#route-dashboard h2 .home-more { color:var(--primary-color); padding-inline:8px; font-size:.82rem }
++#route-dashboard h2:has(.home-more) { margin-block:6px 0 }
++#route-dashboard .empty-start { margin-top:16px }
++@media(max-width:980px) and (pointer:coarse) {
++    body:has(#search-input:focus) .primary-nav { display:none }
++    #results-list { scroll-padding-bottom:16px }
++}

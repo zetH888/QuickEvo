@@ -30,3 +30,7 @@ Scenariusz Playwright „Beta R1c” korzysta z 58 fikcyjnych osób, 31 dni i 17
 W Ustawieniach dostępne są tryby Ciemny, Jasny i Systemowy. Pierwsze uruchomienie zachowuje ciemny motyw. Beta korzysta z qe.mobile.beta:theme. Przy aktywnym Matrix wybór jest zablokowany. Po wyłączeniu Matrix ponownie obowiązuje wybrany tryb.
 
 Playwright sprawdza zmianę preferencji systemu i trwałość wyboru oraz wybrane pary tekstu i jednolitego tła w obu paletach (minimum 4,5 do 1). Przed R3 oceń na telefonie nagłówek dnia i obrys kolumny w grafiku, stare i nowe kody w raporcie oraz kartę pustej mapy. Test kontrastu nie uwzględnia gradientów ani kafelków mapy. Wycofanie przez revert commitu R2 przywraca R1c bez zmiany Stable.
+
+### Beta R3 — ekran startowy
+
+Licznik obejmuje pliki tras aktualnego profilu. Sekcje Ulubione i Ostatnie pokazują po dwa skróty, pozostałe rozwija przycisk Wszystkie. Na ekranie dotykowym do 980 px dolny pasek znika podczas wpisywania i wraca po opuszczeniu pola. Sprawdź klawiaturę telefonu, datę, powrót z podglądu, zmianę profilu i odświeżenie #home. Wycofanie przez revert R3.

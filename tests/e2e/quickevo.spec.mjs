@@ -1163,3 +1163,28 @@ test('Beta R2 persists system preference and allows manual override', async ({ p
     await expect(page.locator('body')).toHaveClass(/light-theme/);
     expect(await page.evaluate(() => localStorage.getItem('qe.mobile.beta:theme'))).toBe('light');
 });
+
+test('Beta R3 keeps the home date and yields space to mobile search', async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+    try {
+        await mockDrive(page);
+        await page.goto('v2/beta/');
+        await enterApp(page);
+        await expect(page.locator('.home-summary time')).toBeVisible();
+        await expect(page.locator('.empty-start button')).toBeVisible();
+        await page.locator('#import-google-drive-button').click();
+        await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+        const field = page.locator('#search-input');
+        await expect(field).toBeEnabled({ timeout: 20000 });
+        await field.focus();
+        await expect(page.locator('.primary-nav')).toBeHidden();
+        await field.fill('Testowa Alfa');
+        await expect(page.locator('.home-summary')).toHaveCount(0);
+        await field.fill('');
+        await field.blur();
+        await expect(page.locator('.primary-nav')).toBeVisible();
+        await expect(page.locator('#status-indicator')).toHaveText('Pliki tras: 1');
+        await expect(page.locator('.home-summary time')).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    } finally { await page.context().close(); }
+});
