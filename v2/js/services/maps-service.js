@@ -76,7 +76,7 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
             const match = rows => exactMatch(v.key, rows) ||
                 (parts?.expanded ? exactMatch(parts.expanded, rows) : null);
             let selected = found.selected || match(candidates);
-            if (parts && !selected && !failure && (!candidates.length || parts.expanded)) {
+            if (parts && !selected && !failure && (parts.expanded || (found.candidates?.length && !candidates.length))) {
                 const retry = await lookup('/address', { address: parts.retry },
                     'retry:' + parts.retry, 86400000 * 30);
                 const alternatives = local(retry.candidates || []);
