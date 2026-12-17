@@ -1018,3 +1018,45 @@ test('v2 Beta has an independent release, profile, preferences and document stor
     expect(result).toEqual(['quickevo_mobile_beta_guest', 'qe.mobile.beta:' + 'b'.repeat(64) + ':stars',
         'a'.repeat(64), 'light', 'b'.repeat(64)]);
 });
+
+test('v2 Beta finds a source-only route through the map picker', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const drive = await mockDrive(page);
+    drive.rawRoute = true;
+    drive.renamedRoute = 'Trasa 24.xlsx';
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 15000 });
+    const ok = page.getByRole('button', { name: 'OK', exact: true });
+    if (await ok.isVisible()) await ok.click();
+    await page.locator('#nav-map-button').click();
+    const picker = page.locator('#route-picker');
+    await expect(picker).toContainText('Mapa dostępna dla 0 z 1');
+    await picker.getByRole('searchbox').fill('24');
+    await expect(picker.locator('.map-reason')).toContainText('Tabela źródłowa');
+    await picker.locator('.no-map .route-card').click();
+    await expect(page.getByRole('combobox', { name: 'Zakładka arkusza' })).toBeVisible();
+});
+
+test('v2 Beta keeps missing map controls separate from the empty message', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await mockDrive(page);
+    await page.route('https://quickevo-maps.zrth888.workers.dev/**', route =>
+        route.fulfill({ headers, json: { candidates: [] } }));
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 15000 });
+    await page.locator('#search-input').fill('Testowa Alfa');
+    await page.locator('.result-row').first().click();
+    await page.locator('.qe-map-tabs select').selectOption('split');
+    await expect(page.locator('.map-empty')).toBeVisible();
+    await expect(page.locator('.map-retry')).toBeHidden();
+    await expect(page.locator('.map-empty').getByText('Ponów')).toBeVisible();
+    await expect(page.locator('.map-sheet')).toContainText('Na mapie: 0 z 5');
+    await expect(page.locator('.map-sheet')).toContainText('Pominięte: 1');
+    await expect(page.locator('.qe-map-list')).toContainText('Brak dopasowania');
+});

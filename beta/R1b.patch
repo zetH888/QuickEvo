@@ -1,0 +1,164 @@
+diff --git a/v2/css/styles/mobile.css b/v2/css/styles/mobile.css
+index 94fd7b6..5365036 100644
+--- a/v2/css/styles/mobile.css
++++ b/v2/css/styles/mobile.css
+@@ -314,3 +314,13 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
+     display:flex; align-items:center; justify-content:center; flex:1 1 0;
+     padding:4px 0; min-width:0; min-height:var(--qe-touch); font-size:.88rem;
+ }
++
++/* R1b: the panel owns scrolling on full screen. */
++#picker-items .no-map summary { cursor:pointer; padding:12px 4px; color:var(--primary-color) }
++#picker-items .no-map .route-card { width:100%; margin-bottom:6px }
++#picker-items .map-reason { color:var(--state-warning) }
++.full-map .map-sheet.is-open .qe-map-stops[open] .qe-map-list { max-height:none; overflow:visible }
++.qe-map-frame:has(.map-empty:not([hidden])) :is(.map-retry,.map-fit,.map-names,.leaflet-control-zoom) { display:none }
++.qe-map-frame .map-empty button { margin:2px; min-height:44px }
++[data-map-mode=split] .qe-map-frame:has(.map-empty:not([hidden])) :is(.map-notice,.visit-rail) { display:none }
++[data-map-mode=split] .qe-map-frame .map-empty { width:96%; padding:8px; max-height:calc(100% - 32px); overflow:auto; top:46% }
+diff --git a/v2/js/features/maps/map-controller.js b/v2/js/features/maps/map-controller.js
+index 2028a25..a9fdfd1 100644
+--- a/v2/js/features/maps/map-controller.js
++++ b/v2/js/features/maps/map-controller.js
+@@ -141,7 +141,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+     const empty = node(frame, 'div', '', 'map-empty');
+     empty.hidden = true;
+     node(empty,'strong','Brak lokalizacji na mapie');
+-    node(empty,'p','Sprawdź adresy na liście punktów lub ponów wyszukiwanie.');
++    const emptyHint = node(empty, 'p');
+     button(empty,'Pokaż punkty', () => {
+         drawer.open = true;
+         if (panel.parentElement.dataset.mapMode === 'map') setSheet(true);
+@@ -186,6 +186,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+     fitButton.className = 'map-fit';
+     fitButton.setAttribute('aria-label','Pokaż całą trasę');
+     const retry = button(frame,'Ponów', () => { retry.hidden = true; map.reloadTiles(); refresh(); });
++    const retryEmpty = button(empty, 'Ponów', () => retry.click());
+     retry.className = 'map-retry';
+     retry.hidden = true;
+     const reveal = button(frame, 'Pokaż punkt', () => {
+@@ -243,7 +244,8 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+             filterList();
+         }
+         if (expanded) sheet.scrollTop = drawer.offsetTop - handle.offsetHeight;
+-        if (entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
++        if (entry && expanded) entry.scrollIntoView({ block: 'nearest' });
++        else if (entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
+     }
+     const items = node(drawer, 'div', '', 'qe-map-list');
+     const excluded = node(sheet, 'details', '', 'qe-map-omitted');
+@@ -375,7 +377,11 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+             node(entry, 'span', label(v));
+             entry.classList.toggle('is-lab', !!v.lab);
+             entry.classList.toggle('is-missing', !v.point);
+-            const details = [v.lab || v.facility, v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
++            const issue = v.point ? '' : !v.address ? 'Uzupełnij adres w pliku'
++                : v.lookupFailed ? 'Usługa niedostępna · ponów'
++                : v.candidates?.length ? 'Wybierz lokalizację'
++                : v.candidates ? 'Brak dopasowania' : 'Sprawdzanie adresu';
++            const details = [v.lab || v.facility, issue].filter(Boolean).join(' · ');
+             if (details) node(entry, 'small', details);
+             buttons.set(v, entry);
+             if (!v.point) {
+@@ -491,14 +497,18 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+             const min = Math.round(lines.reduce((s, l) => s + l.time, 0) / 60);
+             const missing = list.filter(v => !v.point).length;
+             const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + min + ' min jazdy';
+-            status.textContent = [list.length + ' ' + ({one:'wizyta', few:'wizyty'}[new Intl.PluralRules('pl').select(list.length)] || 'wizyt'), complete ? stats : 'Trasa niepełna',
++            const coverage = 'Na mapie: ' + (list.length - missing) + ' z ' + list.length;
++            status.textContent = [coverage, complete ? stats : 'Trasa niepełna',
+                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
+             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
++            status.textContent += ' · Pominięte: ' + omitted.length;
+             status.textContent += ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
+             announce('Punkty · ' + list.length);
+             retry.hidden = complete || (!failure && missing > 0 && list.every(v => v.point || !v.address));
+             empty.hidden = missing !== list.length;
+-            if (!complete) notice.textContent = 'Trasa niepełna' + (missing ? ' · Bez lokalizacji: ' + missing : '');
++            retryEmpty.hidden = retry.hidden;
++            emptyHint.textContent = failure || (retry.hidden ? 'Brak adresów w pliku.' : 'Sprawdź adresy na liście punktów.');
++            if (!complete) notice.textContent = missing ? coverage + ' · Braki: ' + missing : 'Trasa niepełna';
+             if (active?.point && list.includes(active) && !expanded) {
+                 if (panel.offsetWidth) select(active);
+                 else focusOnShow = true;
+diff --git a/v2/js/services/maps-service.js b/v2/js/services/maps-service.js
+index 6e637bf..254f38f 100644
+--- a/v2/js/services/maps-service.js
++++ b/v2/js/services/maps-service.js
+@@ -53,7 +53,7 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
+             const found = await lookup('/address', { address: v.key }, v.key, 86400000 * 30);
+             const candidates = found.candidates || [];
+             const selected = found.selected || exactMatch(v.key, candidates);
+-            locations.set(v.key, { candidates, point: selected?.point });
++            locations.set(v.key, { candidates, point: selected?.point, lookupFailed: !found.candidates && !selected && !!failure });
+         }
+         signal.throwIfAborted();
+         Object.assign(v, locations.get(v.key));
+diff --git a/v2/js/ui/directory.js b/v2/js/ui/directory.js
+index a9330da..0715dba 100644
+--- a/v2/js/ui/directory.js
++++ b/v2/js/ui/directory.js
+@@ -21,7 +21,7 @@ function directory(id, selector, label, describe, groups) {
+     function refresh() {
+         const words = fold(field.value).split(/\s+/);
+         const items = view.querySelectorAll(selector);
+-        bar.hidden = !items.length || (picker && items.length < 5);
++        bar.hidden = !items.length || (picker && items.length < 5 && !view.querySelector('.no-map'));
+         let matches = 0;
+         for (const item of items) {
+             const key = fold(describe(item));
+@@ -29,6 +29,9 @@ function directory(id, selector, label, describe, groups) {
+             if (!item.classList.contains('filtered-out')) matches++;
+         }
+         for (const group of view.querySelectorAll(groups)) {
++            if (group.classList.contains('no-map') && field.value.trim()) {
++                group.open = !!group.querySelector('.route-card:not(.filtered-out)');
++            }
+             group.classList.toggle('filtered-out', !!field.value.trim() &&
+                 !group.querySelector(selector + ':not(.filtered-out)'));
+         }
+@@ -56,4 +59,4 @@ directory('drivers-view', '.qe-driver-tile', 'Imię lub nazwisko',
+     tile => [...tile.querySelectorAll('.qe-driver-tile__line')].map(line => line.textContent).join(' '),
+     '.qe-driver-section, .qe-role-segment');
+ directory('route-picker', '.route-card', 'Trasa lub wariant',
+-    card => card.innerText + ' ' + card.title, '.route-card-group');
++    card => card.textContent + ' ' + card.title, '.route-card-group');
+diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
+index e8cc80d..64773cf 100644
+--- a/v2/js/ui/route-dashboard.js
++++ b/v2/js/ui/route-dashboard.js
+@@ -57,7 +57,33 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
+         items.replaceChildren();
+         byId('picker-heading').textContent = title;
+         const date = contextIsoDate ? new Date(contextIsoDate + 'T12:00:00') : undefined;
+-        if (!files.length) {
++        const unavailable = [];
++        if (map && title === 'Mapa trasy') {
++            const routes = getRoutes();
++            const available = new Set(files);
++            for (const key of Object.keys(routes)) {
++                if (available.has(key)) continue;
++                const model = routes[key];
++                const reason = model?.sourceSheets ? 'Tabela źródłowa'
++                    : !model?.rows?.length ? 'Brak wierszy trasy'
++                    : !supportsMap(model) ? 'Nie rozpoznano kolumny adresu ani adresów w nazwach'
++                    : 'Nie rozpoznano podziału na dni';
++                unavailable.push({ key, reason });
++            }
++            if (unavailable.length) {
++                add(items, 'p', 'Mapa dostępna dla ' + files.length + ' z ' + Object.keys(routes).length + ' plików', 'v2-caption');
++                const group = add(items, 'details', '', 'route-card-group no-map');
++                add(group, 'summary', 'Bez mapy (' + unavailable.length + ') · otwórz listę');
++                for (const { key, reason } of unavailable) {
++                    const entry = card(group, key, () => {
++                        picker.close();
++                        open(key, { map: false, scrollToTop: true });
++                    }, date, true);
++                    add(entry, 'small', reason + ' → Otwórz trasę', 'map-reason');
++                }
++            }
++        }
++        if (!files.length && !unavailable.length) {
+             add(items, 'p', 'Brak tras do wyświetlenia na mapie. Zsynchronizuj pliki z Dysku Google.');
+             add(items, 'button', 'Synchronizuj').onclick = () => { picker.close(); sync(); };
+         }

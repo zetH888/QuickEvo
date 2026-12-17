@@ -86,3 +86,9 @@ Ręczne wpisywanie adresów i diagnostyka są dostępne w rozwijanej sekcji.
 - Po wdrożeniu sprawdź w narzędziach sieciowych brak zapytań przy synchronizacji,
   ponownym otwarciu (poza kafelkami), zmianie uwag i godzin. Sprawdź też brak
   budynku, dwie wizyty pod tym samym adresem, zmianę kolejności, 429 i utratę sieci.
+
+## R1b • tylko Beta
+
+Wybór mapy uwzględnia również pliki bez obsługiwanej mapy w rozwijanej sekcji. Licznik dotyczy plików, także wariantów. Dla tabel źródłowych, brakujących wierszy, nierozpoznanych adresów lub dni dostępne jest przejście do podglądu. Po wybraniu trasy porównaj liczbę wierszy, pominiętych wizyt i wizyt z lokalizacją. Brak adresu, brak dopasowania, kandydaci do wyboru i niedostępność usługi są rozróżniane. Przypisanie punktu nadal wymaga prawidłowych danych lub wyboru użytkownika. Nie zmieniono źródeł ani Workera.
+
+Testy syntetyczne R1b obejmują otwarcie tabeli przez selektor mapy oraz brak dopasowań w podziale. Wycofanie przez cofnięcie commitu R1b pozostawia R1a.
