@@ -1,3 +1,4 @@
+import { identity, roleFor } from './google.mjs';
 const origin = 'https://zeth888.github.io';
 const pageSize = 100;
 
@@ -36,8 +37,14 @@ export default {
         if (request.method !== 'GET') return reply({error:'method'},405);
         const {pathname,searchParams} = new URL(request.url);
         if (pathname === '/health') return reply({service:'quickevo-locations',channel:'beta',version:1});
-        if (!await authorized(request,env.CATALOG_READ_TOKEN)) return reply({error:'unauthorized'},401);
         try {
+            if (!await authorized(request,env.CATALOG_READ_TOKEN)) {
+                const user = await identity(request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1]);
+                if (!user) return reply({error:'unauthorized'},401);
+                const role = await roleFor(env.DB,user);
+                if (!role) return reply({error:'forbidden'},403);
+                if (pathname === '/v1/me') return reply({role,email:user.email});
+            }
             if (pathname === '/v1/changes') {
                 const cursor = searchParams.get('after') ?? '0';
                 if (!/^(0|[1-9][0-9]*)$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))

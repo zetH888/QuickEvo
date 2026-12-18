@@ -1230,3 +1230,37 @@ for (const path of ['v2/', 'v2/beta/', 'tests/maps.html?live']) {
         expect(result.pins).toEqual(['','1','2']);
     });
 }
+
+test('Beta confirms the synchronized Google account without forwarding the Drive token', async ({page}) => {
+    await mockDrive(page);
+    const email = 'beta@example.test';
+    const credential = 'mock.'+Buffer.from(JSON.stringify({email,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.signed';
+    await page.route('https://www.googleapis.com/drive/v3/about*',route=>
+        route.fulfill({headers,json:{user:{permissionId:'test-account',emailAddress:email}}}));
+    let auth;
+    await page.route('https://quickevo-locations-beta.zrth888.workers.dev/v1/me',route=>{
+        auth=route.request().headers().authorization;
+        return route.fulfill({headers,json:{email,role:'admin'}});
+    });
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button',{name:'Nadpisz zmienione'}).click();
+    await expect(page.locator('#search-input')).toBeEnabled({timeout:20000});
+    await page.evaluate(token=>{
+        window.google.accounts.id={
+            initialize(cfg){this.config=cfg;},
+            renderButton(el){
+                const b=document.createElement('button');
+                b.textContent='Confirm '+this.config.login_hint;
+                b.onclick=()=>this.config.callback({credential:token});
+                el.append(b);
+            }
+        };
+    },credential);
+    await page.locator('#settings-open').click();
+    await page.getByText('Baza lokalizacji · Beta').click();
+    await page.getByText('Confirm '+email).click();
+    await expect(page.getByText('Administrator bazy lokalizacji')).toBeVisible();
+    expect(auth).toBe('Bearer '+credential);
+});

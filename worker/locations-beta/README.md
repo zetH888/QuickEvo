@@ -20,3 +20,9 @@ https://quickevo-locations-beta.zrth888.workers.dev
 - GET /v1/changes?after=0 rozpoczyna synchronizację. Stosuj items kolejno według revision, zastępując wpis i jego aliasy albo usuwając wpis przy removed. Zapisuj next dopiero po trwałym zastosowaniu strony. Przy more pobierz kolejną stronę. To bieżący stan, nie historia wersji.
 
 Obie ścieżki /v1 wymagają Authorization: Bearer z sekretem CATALOG_READ_TOKEN. To klucz serwisowy, nigdy nie umieszczaj go w aplikacji przeglądarkowej. Bez sekretu odczyt jest zamknięty. Zapis jest wyłączony. Wdrożenie tylko z konfiguracją worker/locations-beta/wrangler.toml. W razie problemu wyłącz dedykowanego Workera bez usuwania D1.
+
+## Google w Becie
+
+Po synchronizacji Dysku w tej karcie otwórz Ustawienia → Baza lokalizacji · Beta. Google potwierdza konto klienta QuickEvo. Worker sprawdza podpis RS256 z kluczy Google, odbiorcę, wystawcę, ważność i zweryfikowany adres. GET /v1/me wymaga Google ID token jako Bearer i zwraca email oraz role. Token Dysku pozostaje po stronie QuickEvo. Ścieżki odczytu przyjmują również Google ID token uprawnionego użytkownika.
+
+Tabela catalog_roles jest zarządzana poza aplikacją. Przy pierwszym logowaniu Gmail przypisuje identyfikator sub do uprzednio dopuszczonego skrótu SHA-256 adresu pisanego małymi literami. Od tego momentu wymagane są oba identyfikatory. Usunięcie roli blokuje kolejne żądania użytkownika. Admin nie ma jeszcze endpointów edycji placówek. Przy wycofaniu wyłącz nakładanie catalog-auth.patch i przywróć poprzednią wersję Workera bez usuwania danych D1.

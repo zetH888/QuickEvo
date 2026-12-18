@@ -46,3 +46,41 @@ test('Beta API protects the catalog and synchronizes verification, aliases and w
     assert.deepEqual((await (await get('/v1/changes?after=3')).json()).items,[{id:'a',revision:4,removed:true}]);
     db.close();
 });
+
+import { identity, roleFor } from '../worker/locations-beta/google.mjs';
+
+test('Beta Google identity requires the QuickEvo audience, signature, issuer, expiry and verified email', async () => {
+    const keys = await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,
+        publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+    const jwk = await crypto.subtle.exportKey('jwk',keys.publicKey);
+    const getKeys = async () => [{...jwk,kid:'test',use:'sig'}];
+    const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const now = Math.floor(Date.now()/1000);
+    const sign = async extra => {
+        const data = encode({alg:'RS256',kid:'test'})+'.'+encode({
+            iss:'https://accounts.google.com',sub:'123',email:'User@gmail.com',email_verified:true,
+            aud:'254832331994-8hj0p8ffq977k9nh25bo2p893r0k8q0v.apps.googleusercontent.com',
+            iat:now,exp:now+600,...extra
+        });
+        return data+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,Buffer.from(data))).toString('base64url');
+    };
+    const valid = await sign({});
+    assert.deepEqual(await identity(valid,getKeys),{email:'user@gmail.com',sub:'123'});
+    for (const bad of [{aud:'other'},{iss:'other'},{exp:now-5},{email_verified:false}])
+        assert.equal(await identity(await sign(bad),getKeys),null);
+    assert.equal(await identity(valid.slice(0,-6)+'AAAAAA',getKeys),null);
+});
+
+test('Beta role is bound once to the verified subject and cannot transfer with the email', async () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(readFileSync(new URL('../worker/locations-beta/migrations/0002_roles.sql', import.meta.url),'utf8'));
+    const d1 = {prepare:sql=>({bind:(...args)=>({first:()=>db.prepare(sql).get(...args)})})};
+    const user = {email:'test@gmail.com',sub:'123'};
+    assert.equal(await roleFor(d1,user),null);
+    const hash = Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(user.email))).toString('hex');
+    db.prepare("INSERT INTO catalog_roles(email_hash,role) VALUES(?,'admin')").run(hash);
+    assert.equal(await roleFor(d1,user),'admin');
+    assert.equal(await roleFor(d1,{...user,sub:'456'}),null);
+    assert.equal(await roleFor(d1,user),'admin');
+    db.close();
+});
