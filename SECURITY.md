@@ -19,4 +19,4 @@ Przed kolejnym wydaniem ponownie oceń dostęp obu klientów, weryfikację tożs
 
 ## Zależności
 
-Wydanie v2 korzysta z SheetJS 0.18.5 i Leaflet 1.9.4. Przypięcie wersji zapewnia powtarzalność. Sprawdzaj komunikaty bezpieczeństwa zależności i testuj aktualizacje na odrębnych danych. Przetwarzaj wyłącznie pliki od zaufanych dostawców. CSP jest deklarowana w HTML przez `meta`. Dla wdrożenia na własnym serwerze osobno sprawdź nagłówki odpowiedzi i wymagania OAuth.
+Wydanie v2 Stable korzysta z SheetJS 0.18.5 i Leaflet 1.9.4. SheetJS 0.18.5 ma znane podatności (CVE-2023-30533, CVE-2024-22363). Kanał Beta korzysta już z SheetJS 0.20.3 z cdn.sheetjs.com, bo pakiet `xlsx` w npm nie dostaje poprawek. Przypięcie wersji zapewnia powtarzalność. Sprawdzaj komunikaty bezpieczeństwa zależności i testuj aktualizacje na odrębnych danych. Przetwarzaj wyłącznie pliki od zaufanych dostawców. CSP jest deklarowana w HTML przez `meta`. Dla wdrożenia na własnym serwerze osobno sprawdź nagłówki odpowiedzi i wymagania OAuth.
