@@ -1,0 +1,276 @@
+diff --git a/v2/js/app/navigation-application.js b/v2/js/app/navigation-application.js
+index f4a5b71..602e3ca 100644
+--- a/v2/js/app/navigation-application.js
++++ b/v2/js/app/navigation-application.js
+@@ -31,6 +31,7 @@
+  * @param {() => boolean} cfg.isHomeState
+  * @param {(e: any) => boolean} cfg.shouldIgnoreHomeClick
+  * @param {() => void} cfg.onScrollTop
++ * @param {(ctx: { state: any, y: (number|null), done: () => void }) => boolean} [cfg.restoreScroll]
+  * @param {(event: string, payload?: any) => void} cfg.logClientEvent
+  */
+ export function createNavigationApplication(cfg) {
+@@ -58,7 +59,8 @@ export function createNavigationApplication(cfg) {
+                 return true;
+             },
+             shouldIgnoreHomeClick: (e) => cfg.shouldIgnoreHomeClick(e),
+-            onScrollTop: () => cfg.onScrollTop()
++            onScrollTop: () => cfg.onScrollTop(),
++            onRestoreScroll: (ctx) => cfg.restoreScroll?.(ctx)
+         };
+     }
+ 
+diff --git a/v2/js/app/navigation.js b/v2/js/app/navigation.js
+index c46cd53..0636cac 100644
+--- a/v2/js/app/navigation.js
++++ b/v2/js/app/navigation.js
+@@ -191,11 +191,44 @@ export function createNavigationBindings(deps) {
+                 try { if (dom.resultsList) dom.resultsList.scrollTo({ top: 0, left: 0, behavior: 'auto' }); } catch { try { if (dom.resultsList) dom.resultsList.scrollTop = 0; } catch { } }
+                 try { window.scrollTo({ top: 0, left: 0, behavior: 'auto' }); } catch { try { window.scrollTo(0, 0); } catch { } }
+             },
++            restoreScroll: restoreWindowScroll,
+             logClientEvent: deps.diagnostics.logClientEvent
+         });
+         return navigationApplication;
+     }
+ 
++    let scrollRestoreToken = 0;
++
++    /**
++     * Po Back czeka, aż docelowy ekran będzie widoczny i dość wysoki, i wraca do zapamiętanej pozycji.
++     * Wyniki wyszukiwania po powrocie z podglądu przywraca results.js względem klikniętego wiersza.
++     *
++     * @param {{ state: any, y: (number|null), done: () => void }} ctx
++     * @returns {boolean} true, gdy `done` zostanie wywołane później
++     */
++    function restoreWindowScroll({ state, y, done }) {
++        const token = ++scrollRestoreToken;
++        const view = state?.view === 'home' ? 'home' : String(state?.view || '');
++        const anchored = view === 'home' && Boolean(session.pendingResultsScrollRestore);
++        const target = Number.isFinite(y) && !anchored ? y : null;
++        let attempts = 0;
++        const step = () => {
++            if (token !== scrollRestoreToken) return;
++            const shown = dom.appShell.dataset.view === view;
++            const room = document.documentElement.scrollHeight - window.innerHeight;
++            attempts++;
++            if (shown && (target == null || room >= target - 1 || attempts > 60)) {
++                if (target != null) window.scrollTo({ top: target, behavior: 'instant' });
++                done();
++                return;
++            }
++            if (attempts > 120) { done(); return; }
++            window.requestAnimationFrame(step);
++        };
++        window.requestAnimationFrame(step);
++        return true;
++    }
++
+     function ensureNavigationService() {
+         if (navigationService) return navigationService;
+         navigationService = createNavigationService(ensureNavigationApplication().createServiceConfig());
+@@ -282,6 +315,7 @@ export function createNavigationBindings(deps) {
+         }
+ 
+         currentViewEnteredFrom = prev;
++        if (next !== prev) ensureNavigationService().saveScroll();
+         if (next !== prev && next !== 'preview') window.scrollTo({ top:0, behavior:'instant' });
+         session.currentVisibleView = next || prev || 'home';
+         dom.appShell.dataset.view = session.currentVisibleView;
+diff --git a/v2/js/app/preview.js b/v2/js/app/preview.js
+index 5418cad..a4914d8 100644
+--- a/v2/js/app/preview.js
++++ b/v2/js/app/preview.js
+@@ -76,7 +76,11 @@ export function createPreviewBindings(deps) {
+ 
+         // Jeśli zażądano przewinięcia, wykonaj scroll strony na samą górę.
+         if (scrollToTop || !Number.isInteger(highlightRowIndex)) deps.results.scrollDocumentToTop();
+-        if (opts.map) document.querySelector('.qe-map-tabs [value=map]')?.click();
++        if (opts.map) {
++            // A map opened from the navigation bar is one step: Back returns to the previous screen.
++            if (!skipPush && history.state?.view === 'preview') history.replaceState({ ...history.state, fullMap: true }, '');
++            document.querySelector('.qe-map-tabs [value=map]')?.click();
++        }
+     }
+ 
+     function ensurePreviewApplication() {
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index 0386628..7a336b1 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -164,6 +164,8 @@ export function createResultsBindings(deps) {
+      */
+     function requestResultsScrollRestore(opts = {}) {
+         if (!session.pendingResultsScrollRestore || !dom.resultsList) return;
++        // Layout observers fire while the preview opens. Keep the position until the list is visible again.
++        if (dom.searchView?.classList.contains('view-hidden')) return;
+         if (pendingResultsScrollRestoreRunner) return;
+ 
+         pendingResultsScrollRestoreRunner = {
+diff --git a/v2/js/services/navigation-service.js b/v2/js/services/navigation-service.js
+index cf6533a..6816f76 100644
+--- a/v2/js/services/navigation-service.js
++++ b/v2/js/services/navigation-service.js
+@@ -35,15 +35,46 @@ export function createNavigationService(cfg = {}) {
+     const canOpenPreview = typeof cfg?.canOpenPreview === 'function' ? cfg.canOpenPreview : (() => true);
+     const shouldIgnoreHomeClick = typeof cfg?.shouldIgnoreHomeClick === 'function' ? cfg.shouldIgnoreHomeClick : (() => false);
+ 
++    const onRestoreScroll = typeof cfg?.onRestoreScroll === 'function' ? cfg.onRestoreScroll : (() => { });
++
+     let boundBackClick = null;
+     let boundHomeClick = null;
+ 
++    // Every history entry gets a key. Window scroll positions stay in memory under that key,
++    // so Back returns to the same place and a new screen always starts at the top.
++    const keyPrefix = Math.random().toString(36).slice(2, 8) + ':';
++    let keySeq = 0;
++    let displayedKey = '';
++    const scrollByKey = new Map();
++
++    function nextKey() { return keyPrefix + (++keySeq); }
++
++    function currentKey() {
++        const key = historyRef.state?.qeKey;
++        return typeof key === 'string' && key ? key : '';
++    }
++
++    /**
++     * Zapamiętuje przewinięcie widocznego ekranu. Wywołuj tuż przed zmianą widoku:
++     * po ukryciu ekranu dokument się skraca i pozycja spada do zera.
++     */
++    function saveScroll() {
++        if (!displayedKey) return;
++        const y = Number(windowRef.scrollY);
++        scrollByKey.set(displayedKey, Number.isFinite(y) ? Math.max(0, Math.round(y)) : 0);
++    }
++
++    function keyed(state, key = currentKey() || nextKey()) {
++        displayedKey = key;
++        return { ...state, qeKey: key };
++    }
++
+     function replaceHome({ search = false, query = '' } = {}) {
+-        safeReplaceState(historyRef, { view: 'home', search: Boolean(search), query: String(query || '') }, search ? '#search' : '#home', (e) => onLog('navigation', { error: 'replaceState home failed', msg: e?.message }, 'WARN'));
++        safeReplaceState(historyRef, keyed({ view: 'home', search: Boolean(search), query: String(query || '') }, nextKey()), search ? '#search' : '#home', (e) => onLog('navigation', { error: 'replaceState home failed', msg: e?.message }, 'WARN'));
+     }
+ 
+     function pushHome() {
+-        safePushState(historyRef, { view: 'home', search: false }, '#home', (e) => onLog('navigation', { error: 'pushState home failed', msg: e?.message }, 'WARN'));
++        safePushState(historyRef, keyed({ view: 'home', search: false }, nextKey()), '#home', (e) => onLog('navigation', { error: 'pushState home failed', msg: e?.message }, 'WARN'));
+     }
+ 
+     function setSearchState({ active, query } = {}) {
+@@ -51,11 +82,11 @@ export function createNavigationService(cfg = {}) {
+         const q = String(query ?? '');
+         const currentHistoryState = historyRef.state || {};
+         if (isActive) {
+-            if (!currentHistoryState.search) safePushState(historyRef, { view: 'home', search: true, query: q }, '#search', (e) => onLog('navigation', { error: 'pushState search failed', msg: e?.message }, 'WARN'));
+-            else safeReplaceState(historyRef, { view: 'home', search: true, query: q }, '#search', () => { });
++            if (!currentHistoryState.search) { saveScroll(); safePushState(historyRef, keyed({ view: 'home', search: true, query: q }, nextKey()), '#search', (e) => onLog('navigation', { error: 'pushState search failed', msg: e?.message }, 'WARN')); }
++            else safeReplaceState(historyRef, keyed({ view: 'home', search: true, query: q }), '#search', () => { });
+             return;
+         }
+-        if (currentHistoryState.search) safeReplaceState(historyRef, { view: 'home', search: false }, '#home', () => { });
++        if (currentHistoryState.search) safeReplaceState(historyRef, keyed({ view: 'home', search: false }), '#home', () => { });
+     }
+ 
+     /**
+@@ -72,7 +103,7 @@ export function createNavigationService(cfg = {}) {
+         const url = `#preview/${safeEncodeHashSegment(safeFileName)}`;
+         return safePushState(
+             historyRef,
+-            { view: 'preview', fileName: safeFileName, rowIndex: idx, contextIsoDate: iso },
++            keyed({ view: 'preview', fileName: safeFileName, rowIndex: idx, contextIsoDate: iso }, nextKey()),
+             url,
+             (e) => onLog('navigation', { error: 'pushState preview failed', msg: e?.message }, 'WARN')
+         );
+@@ -91,7 +122,7 @@ export function createNavigationService(cfg = {}) {
+         const url = `#schedule/${safeEncodeHashSegment(safeYm)}`;
+         return safePushState(
+             historyRef,
+-            { view: 'schedule', ym: safeYm, selectedIsoDate: iso },
++            keyed({ view: 'schedule', ym: safeYm, selectedIsoDate: iso }, nextKey()),
+             url,
+             (e) => onLog('navigation', { error: 'pushState schedule failed', msg: e?.message }, 'WARN')
+         );
+@@ -100,7 +131,7 @@ export function createNavigationService(cfg = {}) {
+     function pushRoutes() {
+         return safePushState(
+             historyRef,
+-            { view: 'routes' },
++            keyed({ view: 'routes' }, nextKey()),
+             '#routes',
+             (e) => onLog('navigation', { error: 'pushState routes failed', msg: e?.message }, 'WARN')
+         );
+@@ -109,7 +140,7 @@ export function createNavigationService(cfg = {}) {
+     function pushDrivers() {
+         return safePushState(
+             historyRef,
+-            { view: 'drivers' },
++            keyed({ view: 'drivers' }, nextKey()),
+             '#drivers',
+             (e) => onLog('navigation', { error: 'pushState drivers failed', msg: e?.message }, 'WARN')
+         );
+@@ -141,6 +172,7 @@ export function createNavigationService(cfg = {}) {
+             replaceHome();
+             return;
+         }
++        dest = keyed(dest);
+         safeReplaceState(historyRef, dest, hash, () => {});
+         handlePopstate({ state:dest });
+     }
+@@ -164,6 +196,24 @@ export function createNavigationService(cfg = {}) {
+         if (state?.view === 'preview') {
+             // Allow the active route to switch its own map without losing the list, filters or scroll.
+             if (windowRef.dispatchEvent && !windowRef.dispatchEvent(new CustomEvent('qe:preview-history', { detail:state, cancelable:true }))) return;
++        }
++        // The outgoing screen is still visible here, so its position is current.
++        saveScroll();
++        // Until the target screen is shown, view changes must not overwrite any saved position.
++        displayedKey = '';
++        const key = typeof state?.qeKey === 'string' ? state.qeKey : '';
++        const y = key && state?.view !== 'preview' && scrollByKey.has(key) ? scrollByKey.get(key) : null;
++        const done = () => { if (key && currentKey() === key) displayedKey = key; };
++        // Routes, People and the schedule render asynchronously; restore once the screen is complete.
++        let shown;
++        try { shown = showState(state); } catch { }
++        Promise.resolve(shown).catch(() => { }).then(() => {
++            if (safeCall(onRestoreScroll, { state, y, done }) !== true) done();
++        });
++    }
++
++    function showState(state) {
++        if (state?.view === 'preview') {
+             if (!canOpenPreview(state?.fileName)) {
+                 onShowHome({ source: 'popstate_preview_missing_data', search: false });
+                 return;
+@@ -174,18 +224,15 @@ export function createNavigationService(cfg = {}) {
+         }
+ 
+         if (state?.view === 'schedule') {
+-            onShowSchedule({ ym: state.ym, selectedIsoDate: state.selectedIsoDate, skipPush: true, source: 'popstate' });
+-            return;
++            return onShowSchedule({ ym: state.ym, selectedIsoDate: state.selectedIsoDate, skipPush: true, source: 'popstate' });
+         }
+ 
+         if (state?.view === 'routes') {
+-            onShowRoutes({ skipPush: true, source: 'popstate' });
+-            return;
++            return onShowRoutes({ skipPush: true, source: 'popstate' });
+         }
+ 
+         if (state?.view === 'drivers') {
+-            onShowDrivers({ skipPush: true, source: 'popstate' });
+-            return;
++            return onShowDrivers({ skipPush: true, source: 'popstate' });
+         }
+ 
+         if (state?.view === 'home') {
+@@ -240,6 +287,7 @@ export function createNavigationService(cfg = {}) {
+     return Object.freeze({
+         attach, restoreLocation,
+         detach,
++        saveScroll,
+         replaceHome,
+         pushHome,
+         setSearchState,

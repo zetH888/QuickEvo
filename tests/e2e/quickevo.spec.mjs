@@ -124,6 +124,7 @@ async function mockDrive(page) {
         }
         if (state.scheduleUpdate && id === 'test-schedule') return { ...metadata(id), modifiedTime: '2026-12-14T11:00:00Z' };
         if (id === 'test-route-copy') return { ...metadata('test-route'), id };
+        if (id.startsWith('test-route-extra-')) return { ...metadata('test-route'), id, name: `Trasa ${200 + Number(id.slice(17))} (CMP).xlsx` };
         if (id === 'test-route' && state.removeOriginal) return { ...metadata(id), trashed: true };
         if (id === 'test-route' && (state.corruptRoute || state.renamedRoute || state.rawRoute)) {
             return { ...metadata(id), name: state.renamedRoute || routeFile, modifiedTime: '2026-12-14T09:00:00Z' };
@@ -140,7 +141,8 @@ async function mockDrive(page) {
             if (state.failListing && parent === 'test-routes') {
                 return route.fulfill({ headers, status: 503, json: { error: { message: 'Test Drive niedostępny' } } });
             }
-            const routes = [!state.removeOriginal && 'test-route', state.duplicateRoute && 'test-route-copy'].filter(Boolean);
+            const routes = [!state.removeOriginal && 'test-route', state.duplicateRoute && 'test-route-copy',
+                ...Array.from({ length: state.extraRoutes || 0 }, (_, i) => 'test-route-extra-' + i)].filter(Boolean);
             const ids = { 'test-routes': routes, 'test-schedules': ['test-schedule'] }[parent] || [];
             return route.fulfill({ headers, json: { files: ids.map(currentMetadata) } });
         }
@@ -148,6 +150,12 @@ async function mockDrive(page) {
         if (state.inaccessibleOriginal && id === 'test-route') return route.fulfill({ headers, status: 404 });
         if (state.denyRegistrations && id === 'test-registrations') {
             return route.fulfill({ headers, status: 403, json: { error: { message: 'Test access denied' } } });
+        }
+        if (id.startsWith('test-route-extra-')) {
+            if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
+            const xlsx = require('xlsx');
+            const workbook = xlsx.read('GODZ,ADRES,NAZWA PLACÓWKI\n10:00,Inna 1,Placówka Dodatkowa', { type: 'string' });
+            return route.fulfill({ headers, contentType: workbookType, body: xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' }) });
         }
         if (id === 'test-route-copy') {
             if (url.searchParams.get('alt') !== 'media') return route.fulfill({ headers, json: currentMetadata(id) });
@@ -720,6 +728,80 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     await chips.first().click();
     await expect(page.locator('.qe-map-tabs .route-days [aria-pressed=true]')).toHaveText('Pn');
     await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(2);
+});
+
+test('v2 Beta Back returns to the same place in results and routes, and a new screen starts at the top', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 360, height: 640 });
+    const drive = await mockDrive(page);
+    drive.extraRoutes = 40;
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA'],
+        ...Array.from({ length: 40 }, (_, i) => [i + 1, `${String(7 + (i >> 2)).padStart(2, '0')}:${String(i % 4 * 15).padStart(2, '0')}`, `Testowo, Polna ${i + 1}`, `Punkt ${i + 1}`])
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 30_000 });
+    const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+    const top = locator => locator.evaluate(el => Math.round(el.getBoundingClientRect().top));
+    const back = page.locator('#back-to-search');
+
+    // Results: Back (arrow and system) keeps the tapped stop where it was.
+    await input.fill('Testowo');
+    const row = page.locator('#results-list .result-row').nth(24);
+    await expect(row).toBeAttached();
+    await input.blur();
+    await page.evaluate(() => document.querySelectorAll('#results-list .result-row')[24].scrollIntoView({ block: 'center' }));
+    const rowTop = await top(row);
+    for (const goBack of [() => back.click(), () => page.goBack()]) {
+        await row.click();
+        const stop = page.locator('#table-body tr.highlighted-row');
+        await expect(stop).toBeInViewport();
+        await goBack();
+        await expect(page).toHaveURL(/#search$/);
+        await expect.poll(() => top(row)).toBe(rowTop);
+    }
+
+    // A new screen starts at the top; Back returns to the saved position of the previous one.
+    const resultsY = await scrollY();
+    await page.locator('#nav-routes-button').click();
+    await expect(page).toHaveURL(/#routes$/);
+    expect(await scrollY()).toBe(0);
+    await page.goBack();
+    await expect.poll(scrollY).toBe(resultsY);
+
+    await page.locator('#nav-routes-button').click();
+    await expect(page.locator('#routes-view .qe-tile')).toHaveCount(41);
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    await expect.poll(scrollY).toBeGreaterThan(100);
+    const tile = page.locator('#routes-view .qe-tile').last();
+    await expect(tile).toBeInViewport();
+    const routesY = await scrollY();
+    for (const goBack of [() => back.click(), () => page.goBack()]) {
+        await tile.click();
+        await expect(page).toHaveURL(/#preview\//);
+        expect(await scrollY()).toBe(0);
+        await goBack();
+        await expect(page).toHaveURL(/#routes$/);
+        await expect.poll(scrollY).toBe(routesY);
+    }
+
+    // A map opened from the navigation bar closes with a single Back.
+    await page.locator('#nav-map-button').click();
+    await page.locator('#picker-items button:visible').first().click();
+    const map = page.locator('dialog.full-map');
+    await expect(map).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/#routes$/);
+    await expect(map).toBeHidden();
+    await expect.poll(scrollY).toBe(routesY);
 });
 
 test('v2 renumbers filtered map visits without changing source row selection', async ({ page }) => {
