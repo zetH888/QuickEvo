@@ -671,7 +671,8 @@ test('v2 Beta groups search results by route and leads places and stops with the
         const line = page.locator('#results-list .place-card .place-name');
         await expect(page.locator('#results-list .result-place')).toHaveCount(1);
         await expect(line).toHaveText('Lipowa 7, Punkt Beta');
-        await expect(line.locator('.highlight')).toHaveText('Punkt Beta');
+        // Each word of the query is highlighted on its own.
+        await expect(line.locator('.highlight')).toHaveText(['Punkt', 'Beta']);
         // Both phone visits of that place merge into one label and stay highlighted together.
         await expect(page.locator('#results-list .result-place .result-row')).toHaveCount(1);
         await page.locator('#results-list .result-row').first().click();

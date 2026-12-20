@@ -99,3 +99,17 @@ test('time search and Polish letters keep working', async () => {
     assert.deepEqual(titles(await search('ŁUKISKA')), expected);
     assert.deepEqual(titles(await search('  Łukiska  ')), expected);
 });
+
+test('several words match across the address, facility and notes of one row, in any order', async () => {
+    const both = ['Trasa 1 (Medicover)', 'Trasa 6', 'Trasa 38 Medicover piątek'];
+    assert.deepEqual(titles(await search('medicover prosta')), both);
+    assert.deepEqual(titles(await search('prosta medicover')), both);
+    assert.deepEqual(titles(await search('prosta 36')), both);
+    assert.deepEqual(titles(await search('Prosta 36, CM')), both);
+    // Words from two different rows of one route are no hit.
+    assert.deepEqual(await search('medicover łukiska'), []);
+    const { highlightText } = await load('core/formatters/highlight.js');
+    assert.equal(highlightText('CM Medicover <Prosta>', 'prosta MEDICOVER'),
+        'CM <span class="highlight">Medicover</span> &lt;<span class="highlight">Prosta</span>&gt;');
+    assert.equal(highlightText(' Łukiska 5', 'lukiska'), ' <span class="highlight">Łukiska</span> 5');
+});
