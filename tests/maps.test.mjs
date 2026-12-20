@@ -316,7 +316,7 @@ test('R08: v1 accepts anonymous callers, /v2 requires a Google ID token and limi
     const original = globalThis.caches;
     globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
     t.after(() => { if (original) globalThis.caches = original; else delete globalThis.caches; });
-    const network = t.mock.method(globalThis,'fetch',async url => String(url).startsWith('https://www.googleapis.com/oauth2/v3/certs')
+    const network = t.mock.method(globalThis,'fetch',async url => new URL(url).href === 'https://www.googleapis.com/oauth2/v3/certs'
         ? Response.json({keys:[jwk]}) : Response.json({results:[{lat:52,lon:21,formatted:'Test 1'}]}));
     const ask = (path,token) => worker.fetch(new Request('https://maps.test'+path,{method:'POST',
         headers:{Origin:env.APP_ORIGIN,'Content-Type':'application/json',...token && {Authorization:'Bearer '+token}},
@@ -327,7 +327,7 @@ test('R08: v1 accepts anonymous callers, /v2 requires a Google ID token and limi
     assert.deepEqual(permits.map(p=>p[0]),['geoapify']);
 
     permits.length = 0;
-    const geoapifyCalls = () => network.mock.calls.filter(c=>String(c.arguments[0]).startsWith('https://api.geoapify.com')).length;
+    const geoapifyCalls = () => network.mock.calls.filter(c=>new URL(c.arguments[0]).hostname === 'api.geoapify.com').length;
     const before = geoapifyCalls();
     const denied = await ask('/v2/address');
     assert.equal(denied.status,401);
