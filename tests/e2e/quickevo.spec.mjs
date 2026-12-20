@@ -602,7 +602,7 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await expect(page.locator('.route-timeline')).toBeVisible();
 });
 
-test('v2 Beta leads search cards and route stops with the address', async ({ page }) => {
+test('v2 Beta groups search results by route and leads places and stops with the address', async ({ page }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -613,7 +613,8 @@ test('v2 Beta leads search cards and route stops with the address', async ({ pag
         ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA', 'UWAGI'],
         [1, '08:00', 'Testowo, Polna 49', 'Punkt Alfa', 'Brama od podwórza'],
         [2, '-', '', 'Punkt Beta, Lipowa 7', ''],
-        [3, '09:30', 'Testowo, Leśna 4', 'Laboratorium Dzika', '']
+        [3, '09:30', 'Testowo, Leśna 4', 'Laboratorium Dzika', ''],
+        [4, '-', '', 'Punkt Beta, Lipowa 7', '']
     ]), 'Plan');
     drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
         body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
@@ -635,20 +636,30 @@ test('v2 Beta leads search cards and route stops with the address', async ({ pag
             await expect(title).toHaveText('Punkt Alfa');
             continue;
         }
-        expect(order).toEqual(['result-group', 'result-place']);
-        await expect(title).toHaveText('Testowo, Polna 49');
-        await expect(card.locator('.result-place .place-name')).toHaveText('Punkt Alfa');
-        const weights = await card.locator('.result-place > *').evaluateAll(list => list.map(el => getComputedStyle(el).fontWeight));
+        // One card per route: the route heads it and each place carries its own visit time.
+        await expect(page.locator('#results-list .place-card')).toHaveCount(1);
+        expect(order).toEqual(['result-group', 'result-place', 'result-place']);
+        const places = card.locator('.result-place');
+        await expect(places.first().locator('.place-text > :first-child')).toHaveText('Testowo, Polna 49');
+        await expect(places.first().locator('.place-name')).toHaveText('Punkt Alfa');
+        await expect(places.first().locator('.result-row')).toHaveText('08:00');
+        await expect(places.last().locator('.place-text > :first-child')).toHaveText('Testowo, Leśna 4');
+        await expect(places.last().locator('.result-row')).toHaveText('09:30');
+        const weights = await places.first().locator('.place-text > *').evaluateAll(list => list.map(el => getComputedStyle(el).fontWeight));
         expect(Number(weights[0])).toBeGreaterThan(Number(weights[1]));
-        // A one-line card has no address cell, so the street moves ahead of the facility.
+        const [text, times] = await Promise.all(['.place-text', '.route-times'].map(sel => places.first().locator(sel).boundingBox()));
+        expect(times.x).toBeGreaterThan(text.x + 100);
+        // A one-line place has no address cell, so the street moves ahead of the facility.
+        // Its two visits on the same route share one row.
         await input.fill('Punkt Beta');
         const line = page.locator('#results-list .place-card .place-name');
-        await expect(page.locator('#results-list .place-card')).toHaveCount(1);
+        await expect(page.locator('#results-list .result-place')).toHaveCount(1);
         await expect(line).toHaveText('Lipowa 7, Punkt Beta');
         await expect(line.locator('.highlight')).toHaveText('Punkt Beta');
+        await expect(page.locator('#results-list .result-place .result-row')).toHaveCount(2);
         await page.locator('#results-list .result-row').first().click();
         const stops = page.locator('#preview-table .stop-card');
-        await expect(stops).toHaveCount(3);
+        await expect(stops).toHaveCount(4);
         await expect(stops.nth(0).locator('.stop-copy strong')).toHaveText('Testowo, Polna 49');
         await expect(stops.nth(0).locator('.stop-copy span')).toHaveText('Punkt Alfa');
         await expect(stops.nth(0).locator('.stop-copy small')).toHaveText('Brama od podwórza');

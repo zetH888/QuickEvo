@@ -1,0 +1,115 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index a635d83..b66497d 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -157,6 +157,14 @@
+     #results-list .route-label .group-link { width:auto; flex-shrink:0; max-width:60% }
+ }
+ 
++/* Beta: one card per route, places below with their visit times on the right. */
++#results-list .route-card .result-group { grid-template-columns:minmax(0,1fr) }
++#results-list .route-card .result-place {
++    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px;
++}
++#results-list .route-card .place-text { flex:1 1 140px; min-width:0 }
++#results-list .route-card .route-times { flex:0 1 auto; margin-left:auto }
++
+ /* Route preview: keep source rows as map anchors, draw one continuous itinerary. */
+ #file-preview-view .stop-list #table-body tr {
+     position:relative; margin:0; border:0; border-radius:0; background:transparent;
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index b25836a..49d253a 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -4,23 +4,19 @@ import { displayVisit } from '../../core/formatters/visit-address.js';
+ export function createResultsRenderer(cfg) {
+     const { extractRouteCodeFromFileName, getDriverForRouteOnDate, buildDriverBadgesHtml,
+         escapeHtml, setElementHtml, rowMatchesKeyLab, toTitleCase, highlightText } = cfg;
+-    // Each category owns its own index, including during incremental rendering.
+-    const indexes = new WeakMap();
+     const normalize = value => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pl');
+     function addressFirst(text) {
+         const visit = displayVisit({ facility: text, address: '', notes: '' });
+         return visit.address ? [visit.address, visit.facility, ...visit.notes.split(/\r?\n/)].filter(Boolean).join(', ') : text;
+     }
++    // One card per route: the route heads the card and each matching place follows it.
+     function appendGroup(container, group, index, query) {
+-        if (!indexes.has(container) || !container.childElementCount) indexes.set(container, new Map());
+-        const places = indexes.get(container);
+         const fileName = String(group.fileName);
+         const name = cfg.getRouteName?.(fileName) ?? fileName;
+         const info = routeVariant(name, cfg.getModel?.(fileName));
+         const code = extractRouteCodeFromFileName(fileName);
+         const drivers = code ? buildDriverBadgesHtml(getDriverForRouteOnDate(code, new Date())) : '';
+         const subtitle = normalize(info.label) === normalize(info.title) ? '' : info.label;
+-        const parts = groupVisits(group.items);
+         function chip({ item, time }) {
+             const untimed = !time || /^[-–—]$/.test(time);
+             const phone = untimed && !rowMatchesKeyLab(item.cells?.[item.headerMap?.NAZWA_PLACOWKI] || '');
+@@ -32,40 +28,36 @@ export function createResultsRenderer(cfg) {
+                 '" aria-label="' + escapeHtml(label) + ' · wiersz ' + source + '" title="Wiersz ' + source + '">' +
+                 highlightText(label, query) + '</button>';
+         }
+-        parts.forEach(({ facility, address, visits }) => {
+-            const first = visits[0].item;
+-            const label = facility || (!address ? first.displayText : 'Bez nazwy') || 'Wizyta';
+-            const complete = [facility, address].every(v => v && !/^[-–—]+$/.test(v));
+-            const key = complete ? JSON.stringify([normalize(facility), normalize(address)]) : Symbol();
+-            let card = places.get(key);
+-            if (!card) {
+-                card = document.createElement('article');
+-                card.className = 'place-card';
+-                const isLab = rowMatchesKeyLab(facility);
+-                const name = isLab ? toTitleCase(label) : label;
+-                // The address leads. A one-line card names the street first, then the facility.
+-                const place = address ? '<strong class="place-address">' + highlightText(address, query) + '</strong>' +
+-                    '<span class="place-name' + (isLab ? ' is-lab' : '') + '">' + highlightText(name, query) + '</span>'
+-                    : '<strong class="place-name' + (isLab ? ' is-lab' : '') + '">' + highlightText(addressFirst(name), query) + '</strong>';
+-                setElementHtml(card, '<div class="result-place">' + place + '</div>');
+-                places.set(key, card);
+-                container.appendChild(card);
+-            }
+-            const route = document.createElement('div');
+-            route.className = 'result-group';
+-            route.dataset.index = index;
+-            route.title = name;
++        // Visits of one place share a row, also when the sheet has no address column.
++        const places = new Map();
++        for (const part of groupVisits(group.items)) {
++            const { facility, address, visits } = part;
++            const label = facility || (!address ? visits[0].item.displayText : 'Bez nazwy') || 'Wizyta';
++            const isLab = rowMatchesKeyLab(facility);
++            const shown = isLab ? toTitleCase(label) : label;
++            const title = address || addressFirst(shown);
++            const key = normalize(title) + '\n' + (address ? normalize(shown) : '');
++            if (places.has(key)) places.get(key).visits.push(...visits);
++            else places.set(key, { title, name: address ? shown : '', isLab, visits: [...visits] });
++        }
++        const card = document.createElement('article');
++        card.className = 'place-card route-card';
++        const rows = [...places.values()].map(({ title, name, isLab, visits }) => {
+             const limit = visits.length > 4 ? 3 : 4;
+             const extra = visits.length > limit ? '<details class="other-visits"><summary aria-label="Pozostałe wizyty: ' +
+                 (visits.length - limit) + '">+' + (visits.length - limit) + '</summary><div class="visit-chips">' + visits.slice(limit).map(chip).join('') + '</div></details>' : '';
+-            setElementHtml(route, '<div class="route-label"><button type="button" class="group-link">' +
+-                escapeHtml(info.title) + (subtitle ? '<span>' + escapeHtml(subtitle) + '</span>' : '') + '</button>' +
+-                (drivers ? '<div class="result-driver">' + drivers + '</div>' : '') + '</div>' +
+-                '<div class="route-times"><div class="visit-chips">' + visits.slice(0,limit).map(chip).join('') +
+-                '</div>' + extra + '</div>');
+-            // Routes come first. The place block closes the card.
+-            card.insertBefore(route, card.querySelector(':scope > .result-place'));
++            const lab = isLab ? ' is-lab' : '';
++            const text = name ? '<strong class="place-address">' + highlightText(title, query) + '</strong>' +
++                '<span class="place-name' + lab + '">' + highlightText(name, query) + '</span>'
++                : '<strong class="place-name' + lab + '">' + highlightText(title, query) + '</strong>';
++            return '<div class="result-place"><div class="place-text">' + text + '</div>' +
++                '<div class="route-times"><div class="visit-chips">' + visits.slice(0,limit).map(chip).join('') + '</div>' + extra + '</div></div>';
+         });
++        setElementHtml(card, '<div class="result-group" data-index="' + Number(index) + '" title="' + escapeHtml(name) + '">' +
++            '<div class="route-label"><button type="button" class="group-link">' +
++            escapeHtml(info.title) + (subtitle ? '<span>' + escapeHtml(subtitle) + '</span>' : '') + '</button>' +
++            (drivers ? '<div class="result-driver">' + drivers + '</div>' : '') + '</div></div>' + rows.join(''));
++        container.appendChild(card);
+     }
+     return { appendGroup };
+ }
