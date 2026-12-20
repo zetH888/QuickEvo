@@ -34,3 +34,9 @@ Playwright sprawdza zmianę preferencji systemu i trwałość wyboru oraz wybran
 ### Beta R3 — ekran startowy
 
 Licznik obejmuje pliki tras aktualnego profilu. Sekcje Ulubione i Ostatnie pokazują po dwa skróty, pozostałe rozwija przycisk Wszystkie. Na ekranie dotykowym do 980 px dolny pasek znika podczas wpisywania i wraca po opuszczeniu pola. Sprawdź klawiaturę telefonu, datę, powrót z podglądu, zmianę profilu i odświeżenie #home. Wycofanie przez revert R3.
+
+### Beta — adres jako tytuł
+
+Poprawka `beta/address-first.patch` zmienia tylko wygląd. W podglądzie trasy (lista i oś czasu) adres jest pogrubionym tytułem, a nazwa placówki albo etykieta LAB opisem pod nim. Godzina, numer i żółte uwagi zostają na miejscu. Punkt bez adresu, w tym LAB bez adresu, nadal pokazuje nazwę jako tytuł. W wynikach wyszukiwania karta zaczyna się od bloku trasy, a blok punktu zamyka ją: adres na górze, nazwa pod nim. Karta jednowierszowa bez kolumny adresu pokazuje ulicę przed nazwą, np. „Lipowa 7, Punkt Beta”, według tych samych reguł co podgląd trasy (`displayVisit`). Podświetlenie frazy i dane źródłowe w szczegółach pozostają bez zmian.
+
+Playwright „v2 Beta leads search cards and route stops with the address” sprawdza kolejność bloków, tytuł i opis karty, kartę jednowierszową, punkt na telefon i LAB w Beta oraz niezmieniony układ Stable. Na telefonie oceń długie adresy z miastem i kartę z kilkoma trasami: blok punktu jest wtedy pod ostatnią trasą. Wycofanie: usuń `address-first` z `betaPatches` w `scripts/build-beta.mjs` (albo revert commitu).

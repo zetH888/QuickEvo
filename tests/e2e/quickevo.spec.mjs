@@ -602,6 +602,66 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await expect(page.locator('.route-timeline')).toBeVisible();
 });
 
+test('v2 Beta leads search cards and route stops with the address', async ({ page }) => {
+    test.setTimeout(75_000);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const drive = await mockDrive(page);
+    drive.renamedRoute = 'Trasa 18 (CMP).xlsx';
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA', 'UWAGI'],
+        [1, '08:00', 'Testowo, Polna 49', 'Punkt Alfa', 'Brama od podwórza'],
+        [2, '-', '', 'Punkt Beta, Lipowa 7', ''],
+        [3, '09:30', 'Testowo, Leśna 4', 'Laboratorium Dzika', '']
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    for (const channel of ['v2/beta/', 'v2/']) {
+        await page.goto(channel);
+        await enterApp(page);
+        await page.locator('#import-google-drive-button').click();
+        await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+        const input = page.locator('#search-input');
+        await expect(input).toBeEnabled({ timeout: 20_000 });
+        await input.fill('Testowo');
+        const card = page.locator('#results-list .place-card').filter({ hasText: 'Punkt Alfa' });
+        await expect(card).toHaveCount(1);
+        const order = await card.evaluate(el => [...el.children].map(child => child.className));
+        const title = card.locator('.result-place > :first-child');
+        if (channel === 'v2/') {
+            // Stable keeps the facility first until a promotion is approved.
+            expect(order).toEqual(['result-place', 'result-group']);
+            await expect(title).toHaveText('Punkt Alfa');
+            continue;
+        }
+        expect(order).toEqual(['result-group', 'result-place']);
+        await expect(title).toHaveText('Testowo, Polna 49');
+        await expect(card.locator('.result-place .place-name')).toHaveText('Punkt Alfa');
+        const weights = await card.locator('.result-place > *').evaluateAll(list => list.map(el => getComputedStyle(el).fontWeight));
+        expect(Number(weights[0])).toBeGreaterThan(Number(weights[1]));
+        // A one-line card has no address cell, so the street moves ahead of the facility.
+        await input.fill('Punkt Beta');
+        const line = page.locator('#results-list .place-card .place-name');
+        await expect(page.locator('#results-list .place-card')).toHaveCount(1);
+        await expect(line).toHaveText('Lipowa 7, Punkt Beta');
+        await expect(line.locator('.highlight')).toHaveText('Punkt Beta');
+        await page.locator('#results-list .result-row').first().click();
+        const stops = page.locator('#preview-table .stop-card');
+        await expect(stops).toHaveCount(3);
+        await expect(stops.nth(0).locator('.stop-copy strong')).toHaveText('Testowo, Polna 49');
+        await expect(stops.nth(0).locator('.stop-copy span')).toHaveText('Punkt Alfa');
+        await expect(stops.nth(0).locator('.stop-copy small')).toHaveText('Brama od podwórza');
+        await expect(stops.nth(1).locator('.stop-copy strong')).toHaveText('Lipowa 7');
+        await expect(stops.nth(1).locator('.stop-copy span')).toHaveText('Punkt Beta');
+        const lab = page.locator('#table-body tr.highlight-lab');
+        await expect(lab.locator('.stop-copy strong')).toHaveText('Testowo, Leśna 4');
+        await expect(lab.locator('.stop-copy span')).toHaveText('LAB DZIKA');
+        const color = await lab.locator('.stop-copy span').evaluate(el => getComputedStyle(el).color);
+        await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
+    }
+});
+
 test('v2 renumbers filtered map visits without changing source row selection', async ({ page }) => {
     await page.goto('v2/');
     const result = await page.evaluate(async () => {
