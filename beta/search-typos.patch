@@ -1,0 +1,224 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 107a271..836e102 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -585,3 +585,19 @@ button.result-driver-badge {
+         word-break: break-word;
+     }
+ }
++
++.search-suggestion {
++    margin: 0 0 10px;
++}
++
++.search-suggestion-button {
++    font: inherit;
++    font-weight: 700;
++    color: inherit;
++    background: none;
++    border: 0;
++    padding: 4px 2px;
++    min-height: 32px;
++    text-decoration: underline;
++    cursor: pointer;
++}
+diff --git a/v2/js/app/search.js b/v2/js/app/search.js
+index 1220e94..57d4da2 100644
+--- a/v2/js/app/search.js
++++ b/v2/js/app/search.js
+@@ -241,7 +241,10 @@ export function createSearchBindings(deps) {
+                 dom.statusIndicator.classList.toggle('status--hint', Boolean(isHint));
+             },
+             setLastQuery: (q) => { dataStore.setLastQuery(q); },
+-            setMatchedResults: (results) => { dataStore.setMatchedResults(results); },
++            setMatchedResults: (results) => {
++                session.searchSuggestion = String(results?.suggestion || '');
++                dataStore.setMatchedResults(results);
++            },
+             setCurrentResults: (results) => {
+                 const list = Array.isArray(results) ? results : [];
+                 const sorted = sortSearchResultGroups(list, { mode: session.searchResultsSortMode, now: new Date(), formatRouteNameForResults });
+@@ -330,10 +333,12 @@ export function createSearchBindings(deps) {
+             const targetCats = uniqueCats.length > 0 ? uniqueCats : ['STANDARD'];
+             for (const category of targetCats) {
+                 const section = sections.get(category);
+-                if (section) renderer.appendGroup(section.inner || section.body, group, index, query);
++                if (section) renderer.appendGroup(section.inner || section.body, group, index, session.searchSuggestion || query);
+             }
+         }
+ 
++        // Sections clear the list when they are built, so the suggestion goes in afterwards.
++        if (!append && startIndex === 0) appendSuggestion();
+         deps.results.ensureResultsCategoryController().updateCounts(sections, currentResults);
+         deps.results.ensureResultsCategoryController().syncHeights(sections);
+         if (!append && startIndex === 0) {
+@@ -369,6 +374,7 @@ export function createSearchBindings(deps) {
+         dataStore.clearMatchedResults();
+         dataStore.clearCurrentResults();
+         dataStore.resetLastRenderedSearch();
++        session.searchSuggestion = '';
+         clearElement(dom.resultsList);
+         dom.resultsInfo.textContent = '';
+         deps.results.clearActiveResultRow();
+@@ -381,8 +387,33 @@ export function createSearchBindings(deps) {
+      * Obsługuje brak wyników wyszukiwania.
+      */
+     function handleNoSearchResults() {
++        const suggestion = session.searchSuggestion;
+         clearResults({ preserveQuery: true });
+         dom.resultsInfo.textContent = 'Brak wyników.'; dom.statusIndicator.textContent = 'Dane gotowe.';
++        session.searchSuggestion = suggestion;
++        appendSuggestion();
++    }
++
++    /**
++     * Pokazuje „Czy chodziło o: …?”, gdy zapytanie ma tylko trafienia z literówką albo żadnych.
++     * Kliknięcie podstawia propozycję do pola i wyszukuje ją.
++     */
++    function appendSuggestion() {
++        const suggestion = String(session.searchSuggestion || '');
++        if (!suggestion || !dom.resultsList) return;
++        const box = document.createElement('p');
++        box.className = 'search-suggestion';
++        box.append('Czy chodziło o: ');
++        const button = document.createElement('button');
++        button.type = 'button';
++        button.className = 'search-suggestion-button';
++        button.textContent = suggestion;
++        button.addEventListener('click', () => {
++            dom.searchInput.value = suggestion;
++            dom.searchInput.dispatchEvent(new Event('input', { bubbles: true }));
++        });
++        box.append(button, '?');
++        dom.resultsList.prepend(box);
+     }
+ 
+     /**
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index e943ad5..df01994 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -215,19 +215,30 @@ export async function executeSearch(args) {
+     }
+ 
+     // Each word must occur somewhere in the row: address, facility and notes together, in any order.
++    // A word of five or more letters found nowhere in the data may match with one typo, ranked below exact hits.
+     const terms = queryTerms(query);
+-    const filtered = allData.filter((item) => matchesAllTerms(rowSearchText(item), terms));
++    const nameTerms = terms.filter(term => term !== 'trasa');
++    const rowText = allData.map(rowSearchText);
++    const matcher = createTermMatcher(terms, [...rowText, ...routes.map(route => route.text)]);
++    const levels = new Map();
++    const filtered = allData.filter((item, idx) => {
++        const level = matcher.match(rowText[idx]);
++        if (level) levels.set(item, level);
++        return level > 0;
++    });
+     const grouped = groupSearchResults(filtered, { getRouteCategoriesFromFileName });
+-    for (const group of grouped) group.rank = 2;
++    for (const group of grouped) group.rank = group.items.some(item => levels.get(item) === 1) ? 2 : 3;
+     // The route name, its variant and the file name are searchable too.
+-    const nameTerms = terms.filter(term => term !== 'trasa');
+     if (nameTerms.join(' ').length >= 3) {
++        const nameMatcher = createTermMatcher(nameTerms, [...rowText, ...routes.map(route => route.text)]);
+         const found = new Set(grouped.map(group => group.fileName));
+         for (const route of routes) {
+-            if (found.has(route.fileName) || !matchesAllTerms(route.text, nameTerms)) continue;
+-            grouped.push(routeGroup(route, 2));
++            const level = found.has(route.fileName) ? 0 : nameMatcher.match(route.text);
++            if (level) grouped.push(routeGroup(route, level === 1 ? 2 : 3));
+         }
+     }
++    // Only fuzzy hits, or none: offer the corrected query.
++    if (matcher.suggestion && !grouped.some(group => group.rank < 3)) grouped.suggestion = matcher.suggestion;
+     updateSearchCache(searchCache, query, grouped);
+     return grouped;
+ }
+@@ -333,13 +344,18 @@ export function matchRouteCode(routes, codeKey) {
+  */
+ export function queryTerms(query) {
+     const terms = [];
+-    for (const raw of fuzzyNormalizeText(query).split(/[\s,;/\\()[\]{}"'„”]+/)) {
++    for (const raw of splitLettersAndDigits(fuzzyNormalizeText(query)).split(/[\s,;/\\()[\]{}"'„”]+/)) {
+         const term = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+         if (term && !terms.includes(term)) terms.push(term);
+     }
+     return terms;
+ }
+ 
++/** „jerozolimskie96” → „jerozolimskie 96”. Krótkie kody jak „ł1” lub „s1” zostają bez zmian. */
++export function splitLettersAndDigits(text) {
++    return String(text ?? '').replace(/(\p{L}{3,})(?=\p{N})/gu, '$1 ');
++}
++
+ const rowTexts = new WeakMap();
+ 
+ /**
+@@ -355,12 +371,63 @@ export function rowSearchText(item) {
+     if (cached !== undefined) return cached;
+     const shelf = item.headerMap?.NR_POL;
+     const cells = Array.isArray(item.cells) ? item.cells.filter((_, idx) => idx !== shelf) : [String(item.displayText ?? '')];
+-    const text = fuzzyNormalizeText([...cells, item.visit?.address ?? ''].join(' ')).replace(/\s+/g, ' ');
++    const text = splitLettersAndDigits(fuzzyNormalizeText([...cells, item.visit?.address ?? ''].join(' '))).replace(/\s+/g, ' ');
+     rowTexts.set(item, text);
+     return text;
+ }
+ 
+-/** Każde słowo musi wystąpić gdzieś w tekście, w dowolnej kolejności. */
+-export function matchesAllTerms(text, terms) {
+-    return terms.length > 0 && terms.every(term => text.includes(term));
++/** Odległość Levenshteina co najwyżej 1. */
++export function withinOneEdit(a, b) {
++    if (a === b) return true;
++    const la = a.length, lb = b.length;
++    if (Math.abs(la - lb) > 1) return false;
++    let i = 0;
++    while (i < la && i < lb && a[i] === b[i]) i++;
++    if (la === lb) return a.slice(i + 1) === b.slice(i + 1);
++    return la > lb ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
++}
++
++const wordPattern = /[\p{L}\p{N}]+(?:[-:.][\p{L}\p{N}]+)*/gu;
++const letterCount = term => (term.match(/\p{L}/gu) || []).length;
++
++/**
++ * Dopasowanie słów: dokładne (podciąg) albo rozmyte dla słowa od 5 liter, którego nie ma nigdzie w danych.
++ * Rozmyte dopuszcza jedną literówkę względem słowa w danych lub jego początku.
++ *
++ * @param {string[]} terms
++ * @param {string[]} texts wszystkie przeszukiwane teksty (wiersze i nazwy tras)
++ * @returns {{ match: (text: string) => 0|1|2, suggestion: string }} 0 brak, 1 dokładne, 2 rozmyte
++ */
++export function createTermMatcher(terms, texts) {
++    const fuzzy = new Map();
++    for (const term of terms) {
++        if (letterCount(term) < 5 || texts.some(text => text.includes(term))) continue;
++        fuzzy.set(term, new Map());
++    }
++    if (fuzzy.size > 0) {
++        const seen = new Map();
++        for (const text of texts) {
++            for (const [word] of text.matchAll(wordPattern)) seen.set(word, (seen.get(word) || 0) + 1);
++        }
++        for (const [term, close] of fuzzy) {
++            for (const [word, count] of seen) {
++                if (word.length < term.length - 1) continue;
++                // A whole word with one typo, or the start of a longer word that is still being typed.
++                const hit = withinOneEdit(term, word) ? word
++                    : [term.length - 1, term.length, term.length + 1].map(n => word.slice(0, n)).find(start => start.length < word.length && withinOneEdit(term, start));
++                if (hit) close.set(hit, (close.get(hit) || 0) + count);
++            }
++            if (close.size === 0) fuzzy.delete(term);
++        }
++    }
++    const exact = terms.filter(term => !fuzzy.has(term));
++    const alternatives = [...fuzzy.values()].map(close => [...close.keys()]);
++    function match(text) {
++        if (!exact.every(term => text.includes(term))) return 0;
++        if (alternatives.length === 0) return terms.length > 0 ? 1 : 0;
++        return alternatives.every(words => words.some(word => text.includes(word))) ? 2 : 0;
++    }
++    const best = close => [...close.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
++    const suggestion = fuzzy.size > 0 ? terms.map(term => fuzzy.has(term) ? best(fuzzy.get(term)) : term).join(' ') : '';
++    return { match, suggestion };
+ }
