@@ -138,3 +138,12 @@ test('letters stuck to a number are split, and one typo in a long word still fin
     // A word that exists in the data is never widened, so „lukiska” keeps its exact routes.
     assert.ok((await search('lukiska')).every(group => group.rank === 2));
 });
+
+test('a hit only in the route name or code is a compact card without stops', async () => {
+    const [first] = await search('trasa 16');
+    assert.deepEqual([first.routeOnly, first.items.length, first.stops], [true, 0, 2]);
+    // A row hit still lists its stops, also on a route whose name matches.
+    const rows = await search('medicover');
+    assert.ok(rows.find(group => routeName(group.fileName) === 'Trasa 1 (Medicover).xlsx').items.length > 0);
+    assert.ok((await search('piątek')).every(group => group.routeOnly));
+});
