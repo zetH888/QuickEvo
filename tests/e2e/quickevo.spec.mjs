@@ -656,7 +656,8 @@ test('v2 Beta groups search results by route and leads places and stops with the
         await expect(places.first().locator('.place-text > :first-child')).toHaveText('Testowo, Polna 49');
         await expect(places.first().locator('.place-name')).toHaveText('Punkt Alfa');
         await expect(places.first().locator('.result-row')).toHaveText('08:00');
-        await expect(places.last().locator('.place-text > :first-child')).toHaveText('Testowo, Leśna 4');
+        // A recognised lab shows its label instead of the address.
+        await expect(places.last().locator('.place-text > *')).toHaveText(['LAB DZIKA']);
         await expect(places.last().locator('.result-row')).toHaveText('09:30');
         const weights = await places.first().locator('.place-text > *').evaluateAll(list => list.map(el => getComputedStyle(el).fontWeight));
         expect(Number(weights[0])).toBeGreaterThan(Number(weights[1]));
@@ -683,9 +684,10 @@ test('v2 Beta groups search results by route and leads places and stops with the
         await expect(stops.nth(1).locator('.stop-copy strong')).toHaveText('Lipowa 7');
         await expect(stops.nth(1).locator('.stop-copy span')).toHaveText('Punkt Beta');
         const lab = page.locator('#table-body tr.highlight-lab');
-        await expect(lab.locator('.stop-copy strong')).toHaveText('Testowo, Leśna 4');
-        await expect(lab.locator('.stop-copy span')).toHaveText('LAB DZIKA');
-        const color = await lab.locator('.stop-copy span').evaluate(el => getComputedStyle(el).color);
+        await expect(lab.locator('.stop-copy strong')).toHaveText('LAB DZIKA');
+        await expect(lab.locator('.stop-copy span')).toHaveCount(0);
+        await expect(lab.locator('.stop-copy')).not.toContainText('Leśna');
+        const color = await lab.locator('.stop-copy strong').evaluate(el => getComputedStyle(el).color);
         await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
     }
 });
