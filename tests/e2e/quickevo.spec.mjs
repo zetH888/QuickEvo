@@ -652,8 +652,10 @@ test('v2 Beta groups search results by route and leads places and stops with the
         await expect(places.last().locator('.result-row')).toHaveText('09:30');
         const weights = await places.first().locator('.place-text > *').evaluateAll(list => list.map(el => getComputedStyle(el).fontWeight));
         expect(Number(weights[0])).toBeGreaterThan(Number(weights[1]));
-        const [text, times] = await Promise.all(['.place-text', '.route-times'].map(sel => places.first().locator(sel).boundingBox()));
+        // The time shares the facility line, on the right.
+        const [text, times] = await Promise.all(['.place-name', '.route-times'].map(sel => places.first().locator(sel).boundingBox()));
         expect(times.x).toBeGreaterThan(text.x + 100);
+        expect(Math.abs(times.y + times.height / 2 - (text.y + text.height / 2))).toBeLessThan(12);
         // A one-line place has no address cell, so the street moves ahead of the facility.
         // Its two visits on the same route share one row.
         await input.fill('Punkt Beta');
@@ -661,10 +663,12 @@ test('v2 Beta groups search results by route and leads places and stops with the
         await expect(page.locator('#results-list .result-place')).toHaveCount(1);
         await expect(line).toHaveText('Lipowa 7, Punkt Beta');
         await expect(line.locator('.highlight')).toHaveText('Punkt Beta');
-        await expect(page.locator('#results-list .result-place .result-row')).toHaveCount(2);
+        // Both phone visits of that place merge into one label and stay highlighted together.
+        await expect(page.locator('#results-list .result-place .result-row')).toHaveCount(1);
         await page.locator('#results-list .result-row').first().click();
         const stops = page.locator('#preview-table .stop-card');
         await expect(stops).toHaveCount(4);
+        await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(2);
         await expect(stops.nth(0).locator('.stop-copy strong')).toHaveText('Testowo, Polna 49');
         await expect(stops.nth(0).locator('.stop-copy span')).toHaveText('Punkt Alfa');
         await expect(stops.nth(0).locator('.stop-copy small')).toHaveText('Brama od podwórza');
@@ -676,6 +680,44 @@ test('v2 Beta groups search results by route and leads places and stops with the
         const color = await lab.locator('.stop-copy span').evaluate(el => getComputedStyle(el).color);
         await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
     }
+});
+
+test('v2 Beta shortens visit labels and merges repeated visits of one day', async ({ page }) => {
+    test.setTimeout(75_000);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const drive = await mockDrive(page);
+    drive.renamedRoute = 'Trasa 18 (CMP).xlsx';
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    const headers = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA'];
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['PONIEDZIAŁEK', '', '', 'WTOREK'], [...headers, ...headers],
+        [1, '-', 'Punkt Gamma, Lipowa 7', 1, '-', 'Punkt Gamma, Lipowa 7'],
+        [2, '08:00', 'Punkt Delta, Polna 3'],
+        [3, '-', 'Punkt Gamma, Lipowa 7']
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 20_000 });
+    await input.fill('Punkt Delta');
+    const chips = page.locator('#results-list .result-place .result-row');
+    await expect(chips).toHaveText(['Pn 08:00']);
+    await input.fill('Punkt Gamma');
+    await expect(chips).toHaveCount(2);
+    await expect(chips).toHaveText(['Pn', 'Wt']);
+    await expect(chips.locator('svg')).toHaveCount(2);
+    await expect(chips.first()).toHaveAttribute('aria-label', /^Pn na telefon · 2 wizyty/);
+    // The labels sit on the facility line, so the place keeps two lines.
+    const place = await page.locator('#results-list .result-place').boundingBox();
+    expect(place.height).toBeLessThan(80);
+    await chips.first().click();
+    await expect(page.locator('.qe-map-tabs .route-days [aria-pressed=true]')).toHaveText('Pn');
+    await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(2);
 });
 
 test('v2 renumbers filtered map visits without changing source row selection', async ({ page }) => {

@@ -41,7 +41,9 @@ Poprawka `beta/address-first.patch` zmienia tylko wygląd. W podglądzie trasy (
 
 Poprawka `beta/route-cards.patch` (po `address-first`) grupuje wyniki według trasy: jedna karta na trasę, na górze trasa z wariantem i kierowcą, pod nią każdy pasujący punkt w osobnym wierszu z adresem, nazwą i godziną (albo „Na telefon”, dzień) po prawej. Wizyty tego samego punktu na tej samej trasie, także bez kolumny adresu, dzielą jeden wiersz. Liczniki kategorii już wcześniej liczyły trasy, więc się nie zmieniają.
 
-Playwright „v2 Beta groups search results by route and leads places and stops with the address” sprawdza grupowanie, godzinę przy punkcie, kolejność bloków, tytuł i opis karty, kartę jednowierszową, punkt na telefon i LAB w Beta oraz niezmieniony układ Stable. Na telefonie oceń długie adresy z miastem i kartę z kilkoma trasami: blok punktu jest wtedy pod ostatnią trasą. Wycofanie: usuń `address-first` z `betaPatches` w `scripts/build-beta.mjs` (albo revert commitu).
+Playwright „v2 Beta groups search results by route and leads places and stops with the address” sprawdza grupowanie, godzinę przy punkcie, kolejność bloków, tytuł i opis karty, kartę jednowierszową, punkt na telefon i LAB w Beta oraz niezmieniony układ Stable. Poprawka `beta/compact-chips.patch` skraca etykiety wizyt: skrót dnia (Pn, Wt, Śr, Cz, Pt, Sb, Nd), a potem godzina albo ikona telefonu dla punktu na telefon, np. „Pn 08:00”. Etykiety stoją po prawej w linii nazwy placówki. Wizyty jednego punktu z tą samą etykietą łączą się w jedną (`data-also-rows`). Po jej kliknięciu podgląd trasy wyróżnia wszystkie te wiersze wybranego dnia (`also-match`), a wybór innego punktu na mapie zdejmuje to wyróżnienie. Playwright „v2 Beta shortens visit labels and merges repeated visits of one day” sprawdza skróty, ikonę, połączenie, wysokość wiersza i dwa wyróżnione punkty.
+
+Na telefonie oceń długie adresy z miastem i punkty z wieloma dniami. Wycofanie: usuń z `betaPatches` w `scripts/build-beta.mjs` `compact-chips` (etykiety), `route-cards` (grupowanie wg trasy) albo `address-first` (adres jako tytuł), od końca listy, albo zrób revert commitu.
 
 ### Beta — bez ekranu powitalnego
 
