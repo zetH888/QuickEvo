@@ -17,6 +17,8 @@ Skontaktuj się prywatnie z właścicielem repozytorium. Jeżeli GitHub udostęp
 
 Przed kolejnym wydaniem ponownie oceń dostęp obu klientów, weryfikację tożsamości po stronie serwera i limity na konto. Akceptacja nie obejmuje zwiększania budżetu.
 
+Stan 20 grudnia 2026: Worker map ma w kodzie interfejs `/v2` z weryfikacją Google ID token i limitem na konto ([opis](docs/maps.md)). Nie jest jeszcze wdrożony ani używany przez klientów. R08 pozostaje otwarte, dopóki v1 przyjmuje ruch anonimowy.
+
 ## Zależności
 
 Wydanie v2 Stable korzysta z SheetJS 0.18.5 i Leaflet 1.9.4. SheetJS 0.18.5 ma znane podatności (CVE-2023-30533, CVE-2024-22363). Kanał Beta korzysta już z SheetJS 0.20.3 z cdn.sheetjs.com, bo pakiet `xlsx` w npm nie dostaje poprawek. Przypięcie wersji zapewnia powtarzalność. Sprawdzaj komunikaty bezpieczeństwa zależności i testuj aktualizacje na odrębnych danych. Przetwarzaj wyłącznie pliki od zaufanych dostawców. CSP jest deklarowana w HTML przez `meta`. Dla wdrożenia na własnym serwerze osobno sprawdź nagłówki odpowiedzi i wymagania OAuth.
