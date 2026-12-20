@@ -58,7 +58,9 @@ for (const [key, name] of names) {
 const routeName = key => names.get(key) ?? key;
 async function search(query) {
     const groups = await engine.executeSearch({ query, allData, getRouteName: routeName, getRouteCategoriesFromFileName: () => [] });
-    return sortSearchResultGroups(groups, { formatRouteNameForResults: key => routeName(key).replace(/\.xlsx$/, '') });
+    const sorted = sortSearchResultGroups(groups, { formatRouteNameForResults: key => routeName(key).replace(/\.xlsx$/, '') });
+    if (groups.suggestion) sorted.suggestion = groups.suggestion;
+    return sorted;
 }
 const titles = groups => groups.map(group => routeName(group.fileName).replace(/\.xlsx$/, ''));
 
@@ -112,4 +114,27 @@ test('several words match across the address, facility and notes of one row, in 
     assert.equal(highlightText('CM Medicover <Prosta>', 'prosta MEDICOVER'),
         'CM <span class="highlight">Medicover</span> &lt;<span class="highlight">Prosta</span>&gt;');
     assert.equal(highlightText(' Łukiska 5', 'lukiska'), ' <span class="highlight">Łukiska</span> 5');
+});
+
+test('letters stuck to a number are split, and one typo in a long word still finds the place', async () => {
+    const { splitLettersAndDigits, withinOneEdit } = await load('core/search-engine.js');
+    assert.equal(splitLettersAndDigits('jerozolimskie96'), 'jerozolimskie 96');
+    assert.equal(splitLettersAndDigits('l1 s1 96a'), 'l1 s1 96a');
+    const stuck = await search('Jerozolimskie96');
+    assert.deepEqual(titles(stuck), titles(await search('Jerozolimskie 96')));
+    assert.deepEqual(titles(stuck), ['Trasa 1 (Medicover)', 'Trasa 6', 'Trasa 38 Medicover piątek', 'Trasa S-1']);
+    assert.ok(withinOneEdit('medikover', 'medicover') && withinOneEdit('medcover', 'medicover') && !withinOneEdit('mdikover', 'medicover'));
+
+    const typo = await search('medikover');
+    assert.deepEqual(titles(typo), titles(await search('medicover')));
+    assert.equal(typo.suggestion, 'medicover');
+    assert.ok(typo.every(group => group.rank === 3));
+    assert.equal((await search('medicover')).suggestion, undefined);
+    assert.equal((await search('medikover prosta')).length, 3);
+    // Short words and unknown words stay exact: no guesses and no suggestion.
+    const none = await search('zzzxq');
+    assert.deepEqual([none.length, none.suggestion], [0, undefined]);
+    assert.deepEqual(await search('plna'), []);
+    // A word that exists in the data is never widened, so „lukiska” keeps its exact routes.
+    assert.ok((await search('lukiska')).every(group => group.rank === 2));
 });
