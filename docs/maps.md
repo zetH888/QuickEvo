@@ -71,6 +71,14 @@ CORS ogranicza przeglądarki do originu Pages, nie uwierzytelnia użytkowników.
 Poza przeglądarką można wykorzystać publiczny limit. Przed szerszym udostępnieniem
 rozważ uwierzytelnianie i reguły ograniczania ruchu. Nie loguj danych zapytań ani klucza.
 
+### Interfejs /v2 z kontem Google (przygotowany, nieużywany przez klientów)
+
+Ścieżki `/v2/address`, `/v2/route` i `/v2/tile/{z}/{x}/{y}.png` mają ten sam kontrakt co v1, ale wymagają nagłówka `Authorization: Bearer <Google ID token>` klienta QuickEvo. Worker sprawdza podpis RS256 kluczami Google, odbiorcę, wystawcę, ważność i zweryfikowany adres (moduł `worker/locations-beta/google.mjs`, wspólny z katalogiem Beta). Bez ważnego tokenu odpowiada 401 przed odczytem cache i bez wywołania Geoapify. Nie loguje tokenu ani adresu e-mail.
+
+Każde konto ma osobny Durable Object nazwany skrótem SHA-256 identyfikatora `sub` i limit 2400 jednostek (600 kredytów szacunkowych) na dzień UTC. Limit konta jest sprawdzany przed limitem globalnym, który pozostaje bez zmian. Trafienia w cache nie zużywają żadnego limitu. Przekroczenie zwraca 429 z `{"error":"quota","scope":"account"}` albo `"global"`. Każde żądanie /v2 bez trafienia w cache to dwa wywołania Durable Objects.
+
+Ograniczenia: każde konto Google może uzyskać token dla publicznego identyfikatora klienta, więc /v2 rozlicza konta, ale ich nie autoryzuje. Kafelki /v2 wymagają nagłówka, dlatego klient musi pobierać je przez `fetch`, a nie przez zwykłe `<img>` Leafleta. Dopóki działa v1, ryzyko R08 pozostaje otwarte: ruch anonimowy nadal może zużyć limit globalny. Kolejne kroki to przełączenie Bety na /v2 po wdrożeniu Workera, a następnie decyzja właściciela o Stable i wyłączeniu v1. Wdrożenie: `cd worker && npx wrangler@4 deploy` (bez nowych sekretów i migracji). Wycofanie: poprzednia wersja Workera albo odwrócenie commita; v1 działa bez zmian.
+
 Podkład osm-bright-smooth i usługi Geoapify. Zachowaj widoczne odnośniki
 [Geoapify](https://www.geoapify.com/) i [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 Leaflet 1.9.4 jest dołączony z licencją BSD-2-Clause w vendor/leaflet.

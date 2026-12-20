@@ -292,3 +292,88 @@ test('qualified localities bypass stale suggestions but preserve confirmed pins'
         assert.deepEqual(calls,['05-520 bielawa, test 1']);
     }
 });
+
+import { Quota, ACCOUNT_UNITS } from '../worker/maps.mjs';
+import { DatabaseSync } from 'node:sqlite';
+
+test('R08: v1 accepts anonymous callers, /v2 requires a Google ID token and limits each account', async t => {
+    const keys = await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,
+        publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+    const jwk = {...await crypto.subtle.exportKey('jwk',keys.publicKey),kid:'test',use:'sig'};
+    const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const now = Math.floor(Date.now()/1000);
+    const sign = async extra => {
+        const data = encode({alg:'RS256',kid:'test'})+'.'+encode({iss:'https://accounts.google.com',sub:'123',
+            email:'user@gmail.com',email_verified:true,iat:now,exp:now+600,
+            aud:'254832331994-8hj0p8ffq977k9nh25bo2p893r0k8q0v.apps.googleusercontent.com',...extra});
+        return data+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,Buffer.from(data))).toString('base64url');
+    };
+    const permits = [];
+    let accountOk = true;
+    const env = { APP_ORIGIN:'https://app.test', GEOAPIFY_API_KEY:'test-only', QUOTA:{ idFromName:name => name,
+        get:name => ({ fetch:async url => { permits.push([name,url]);
+            return new Response(null,{status:name.startsWith('account:') && !accountOk ? 429 : 200}); } }) } };
+    const original = globalThis.caches;
+    globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+    t.after(() => { if (original) globalThis.caches = original; else delete globalThis.caches; });
+    const network = t.mock.method(globalThis,'fetch',async url => String(url).startsWith('https://www.googleapis.com/oauth2/v3/certs')
+        ? Response.json({keys:[jwk]}) : Response.json({results:[{lat:52,lon:21,formatted:'Test 1'}]}));
+    const ask = (path,token) => worker.fetch(new Request('https://maps.test'+path,{method:'POST',
+        headers:{Origin:env.APP_ORIGIN,'Content-Type':'application/json',...token && {Authorization:'Bearer '+token}},
+        body:JSON.stringify({address:'Test 1, A'})}),env,{waitUntil(){}});
+
+    // The problem: v1 spends the shared budget without any identity.
+    assert.equal((await ask('/address')).status,200);
+    assert.deepEqual(permits.map(p=>p[0]),['geoapify']);
+
+    permits.length = 0;
+    const geoapifyCalls = () => network.mock.calls.filter(c=>String(c.arguments[0]).startsWith('https://api.geoapify.com')).length;
+    const before = geoapifyCalls();
+    const denied = await ask('/v2/address');
+    assert.equal(denied.status,401);
+    assert.equal(denied.headers.get('WWW-Authenticate'),'Bearer');
+    for (const bad of [{aud:'other'},{exp:now-5},{email_verified:false}]) assert.equal((await ask('/v2/address',await sign(bad))).status,401);
+    const valid = await sign({});
+    assert.equal((await ask('/v2/address',valid.slice(0,-6)+'AAAAAA')).status,401);
+    assert.equal(geoapifyCalls(),before);
+    assert.deepEqual(permits,[]);
+
+    const ok = await ask('/v2/address',valid);
+    assert.equal(ok.status,200);
+    assert.equal((await ok.json()).candidates[0].label,'Test 1');
+    assert.equal(permits.length,2);
+    assert.match(permits[0][0],/^account:[0-9a-f]{64}$/);
+    assert.equal(permits[0][1],'https://quota/4?limit='+ACCOUNT_UNITS+'&gap=0');
+    assert.equal(permits[1][0],'geoapify');
+
+    const other = await ask('/v2/address',await sign({sub:'456'}));
+    assert.equal(other.status,200);
+    assert.notEqual(permits[2][0],permits[0][0]);
+
+    accountOk = false;
+    const limited = await ask('/v2/address',valid);
+    assert.equal(limited.status,429);
+    assert.deepEqual(await limited.json(),{error:'quota',scope:'account'});
+    assert.equal(permits.at(-1)[0],permits[0][0]);
+
+    const preflight = await worker.fetch(new Request('https://maps.test/v2/route',{method:'OPTIONS',headers:{Origin:env.APP_ORIGIN}}),env,{});
+    assert.match(preflight.headers.get('Access-Control-Allow-Headers'),/Authorization/);
+    const v1Preflight = await worker.fetch(new Request('https://maps.test/route',{method:'OPTIONS',headers:{Origin:env.APP_ORIGIN}}),env,{});
+    assert.equal(v1Preflight.headers.get('Access-Control-Allow-Headers'),'Content-Type');
+});
+
+test('quota keeps separate daily limits per instance', async () => {
+    const make = () => {
+        const db = new DatabaseSync(':memory:');
+        return new Quota({storage:{sql:{exec:(q,...args) => {
+            const s = db.prepare(q);
+            return /^\s*SELECT/i.test(q) ? {toArray:()=>s.all(...args)} : (s.run(...args), {toArray:()=>[]});
+        }}}});
+    };
+    const account = make();
+    assert.equal((await account.fetch(new Request('https://quota/'+ACCOUNT_UNITS+'?limit='+ACCOUNT_UNITS+'&gap=0'))).status,200);
+    assert.equal((await account.fetch(new Request('https://quota/1?limit='+ACCOUNT_UNITS+'&gap=0'))).status,429);
+    const shared = make();
+    assert.equal((await shared.fetch(new Request('https://quota/'+ACCOUNT_UNITS))).status,200);
+    assert.equal((await shared.fetch(new Request('https://quota/1'))).status,200);
+});
