@@ -1,0 +1,26 @@
+name: TEMP SheetJS integrity
+on:
+  push:
+    branches: ['claude/project-thread-ylf57g']
+permissions:
+  contents: read
+jobs:
+  hash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+      - name: Hash tarball
+        run: |
+          curl -fsSL -o x.tgz https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+          echo "INTEGRITY sha512-$(openssl dgst -sha512 -binary x.tgz | base64 -w0)"
+          sha256sum x.tgz
+          rm x.tgz
+      - name: npm lockfile
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git diff package-lock.json
