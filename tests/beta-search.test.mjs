@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { betaPatches } from '../scripts/build-beta.mjs';
+
+// The Beta search lives in patches. Apply them to a copy of v2/ and import the result.
+const dir = await mkdtemp(join(tmpdir(), 'qe-beta-search-'));
+test.after(() => rm(dir, { recursive: true, force: true }));
+for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await copyFile(path, join(dir, path));
+}
+execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
+const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
+const engine = await load('core/search-engine.js');
+const { isSearchQuery, parseRouteQuery } = await load('core/search-engine.js');
+const { sortSearchResultGroups } = await load('features/search/search-results-sort.js');
+const { fuzzyNormalizeText, normalizeText } = await load('core/utils.js');
+
+// Synthetic routes shaped like the Drive files: Trasa 1–19, two variants of 37 and 38, Saturday, Sunday and Łódź.
+const h = { GODZ: 0, ADRES: 1, NAZWA_PLACOWKI: 2, UWAGI: 3 };
+const medicover = ['Warszawa, Prosta 36', 'CM Medicover'];
+const jerozolimskie = ['Warszawa, Al. Jerozolimskie 96', 'Punkt Pobrań Alfa'];
+const lukiska = ['Warszawa, Łukiska 5', 'Przychodnia Beta'];
+const routes = {
+    'Trasa 1 (Medicover).xlsx': [['07:30', ...medicover], ['08:10', ...jerozolimskie], ['10:40', ...lukiska]],
+    'Trasa 6.xlsx': [['09:00', ...medicover], ['09:20', ...jerozolimskie], ['11:00', ...lukiska]],
+    'Trasa 4.xlsx': [['12:00', ...lukiska]],
+    'Trasa 38 Medicover piątek.xlsx': [['13:00', 'Warszawa, Prosta 36', 'CM Medicover Prosta'], ['14:00', ...jerozolimskie], ['15:00', ...lukiska]],
+    'Trasa 38 (CMP).xlsx': [['13:30', 'Warszawa, Testowa 3', 'CMP Gamma']],
+    'Trasa 37 poniedziałek.xlsx': [['08:00', 'Warszawa, Polna 1', 'Punkt Delta']],
+    'Trasa 37 czwartek.xlsx': [['08:00', 'Warszawa, Polna 1', 'Punkt Delta']],
+    'Trasa S-1.xlsx': [['10:40', ...jerozolimskie], ['11:30', 'Warszawa, Sobotnia 2', 'Punkt Sobota']],
+    'Trasa S-2.xlsx': [['09:00', ...lukiska]],
+    'Trasa S-10.xlsx': [['09:30', 'Warszawa, Sobotnia 10', 'Punkt Dziesięć']],
+    'Trasa N-2.xlsx': [['10:00', 'Warszawa, Niedzielna 2', 'Punkt Niedziela']],
+    'Trasa Ł1.xlsx': [['10:00', 'Łódź, Piotrkowska 1', 'Punkt Łódź']]
+};
+for (const n of [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 31]) {
+    // Routes 16–18 mention another route in a cell. That text must not make them a hit for „trasa 1”.
+    const lab = n >= 16 && n <= 18 ? 'LAB DZIKA +24 (Trasa ' + n + ')' : 'Punkt ' + n;
+    routes['Trasa ' + n + '.xlsx'] = [[n < 20 ? '10:40' : '06:00', 'Warszawa, Numerowa ' + n, lab], ['17:00', 'Warszawa, Wieczorna ' + n, 'Punkt Wieczór ' + n]];
+}
+const names = new Map(Object.keys(routes).map((name, i) => ['drive-' + i, name]));
+const allData = [];
+for (const [key, name] of names) {
+    routes[name].forEach((cells, rowIndex) => {
+        cells = [...cells, ''];
+        const text = cells[0] + ' | ' + cells[1] + ' | ' + cells[2] + ' ' + name + ' ' + cells.join(' ');
+        allData.push({ fileName: key, rowIndex, cells, headerMap: h, isComplete: true, displayText: cells.slice(0, 3).join(' | '),
+            addressKey: engine.addressKey(cells[1]), searchable: normalizeText(text), searchableFuzzy: fuzzyNormalizeText(text) });
+    });
+}
+const routeName = key => names.get(key) ?? key;
+async function search(query) {
+    const groups = await engine.executeSearch({ query, allData, getRouteName: routeName, getRouteCategoriesFromFileName: () => [] });
+    return sortSearchResultGroups(groups, { formatRouteNameForResults: key => routeName(key).replace(/\.xlsx$/, '') });
+}
+const titles = groups => groups.map(group => routeName(group.fileName).replace(/\.xlsx$/, ''));
+
+test('route numbers and codes bypass the three-character limit, others keep it', () => {
+    for (const query of ['1', '38', 's-1', 'S - 1', 'n-2', 'ł1', 'Ł1', 'trasa 38', 'trasa s-1', 'Trasa N-2']) {
+        assert.ok(isSearchQuery(query), query);
+    }
+    for (const query of ['', 'a', 'ab', '1:', 'ul']) assert.equal(isSearchQuery(query), false, query);
+    assert.equal(parseRouteQuery('trasa s-1'), 's1');
+    assert.equal(parseRouteQuery('Ł1'), 'l1');
+    assert.equal(parseRouteQuery('10:40'), '');
+    assert.equal(parseRouteQuery('prosta 36'), '');
+});
+
+test('a route code lists the exact route first, then routes whose code starts with it', async () => {
+    assert.deepEqual(titles(await search('s-1')).slice(0, 2), ['Trasa S-1', 'Trasa S-10']);
+    assert.deepEqual(titles(await search('trasa s-1')).slice(0, 1), ['Trasa S-1']);
+    assert.deepEqual(titles(await search('n-2')), ['Trasa N-2']);
+    assert.deepEqual(titles(await search('ł1')), ['Trasa Ł1']);
+    assert.deepEqual(titles(await search('trasa 1')),
+        ['Trasa 1 (Medicover)', ...[10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map(n => 'Trasa ' + n)]);
+    // Each variant of a route is a result of its own.
+    assert.deepEqual(titles(await search('38')).sort(), ['Trasa 38 (CMP)', 'Trasa 38 Medicover piątek']);
+    assert.equal((await search('trasa 37')).length, 2);
+    // A number that is no route finds nothing instead of every house number.
+    assert.deepEqual(await search('99'), []);
+});
+
+test('the route name, its variant and the file name are searchable', async () => {
+    assert.ok(titles(await search('piątek')).includes('Trasa 38 Medicover piątek'));
+    assert.deepEqual(titles(await search('CMP')), ['Trasa 38 (CMP)']);
+});
+
+test('time search and Polish letters keep working', async () => {
+    assert.equal((await search('10:40')).length, 12);
+    const expected = ['Trasa 1 (Medicover)', 'Trasa 4', 'Trasa 6', 'Trasa 38 Medicover piątek', 'Trasa S-2'];
+    assert.deepEqual(titles(await search('lukiska')), expected);
+    assert.deepEqual(titles(await search('ŁUKISKA')), expected);
+    assert.deepEqual(titles(await search('  Łukiska  ')), expected);
+});
