@@ -1,0 +1,87 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 836e102..7cbbeb9 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -601,3 +601,23 @@ button.result-driver-badge {
+     text-decoration: underline;
+     cursor: pointer;
+ }
++
++.route-card--compact .route-summary {
++    display: flex;
++    align-items: center;
++    justify-content: space-between;
++    gap: 10px;
++}
++
++.route-card--compact .route-stops {
++    color: var(--secondary-text);
++    font-size: .86rem;
++}
++
++#results-list .route-card--compact .route-open {
++    width: auto;
++    flex-shrink: 0;
++    padding: 0 12px;
++    border: 1px solid var(--border-color);
++    border-radius: 8px;
++}
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index 7a336b1..b4150ea 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -346,6 +346,11 @@ export function createResultsBindings(deps) {
+         const group = e.target.closest('.result-group');
+         if (group) {
+             const index = parseInt(group.dataset.index), groupData = currentResults[index];
++            // A compact route card has no stops: open the route from its top.
++            if (groupData?.routeOnly) {
++                deps.preview.showFilePreview(groupData.fileName, null, { scrollToTop: true });
++                return;
++            }
+             if (groupData) {
+                 const firstRow = group.querySelector('.result-row');
+                 capturePendingResultsScrollRestore(firstRow || group, { fileName: groupData.fileName, rowIndex: Number(firstRow?.dataset.rowIndex ?? groupData.items[0].rowIndex) });
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index df01994..cfe13e7 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -201,9 +201,10 @@ export async function executeSearch(args) {
+  
+     if (searchCache?.has?.(query)) return searchCache.get(query);
+     const routes = buildRouteIndex(allData, args?.getRouteName);
++    // A hit only in the route name or code is a compact card: no stops are listed.
+     const routeGroup = (route, rank) => ({
+-        fileName: route.fileName, isComplete: Boolean(route.rows[0]?.isComplete), items: route.rows,
+-        categories: getCategories(route.fileName), rank, routeHit: true
++        fileName: route.fileName, isComplete: Boolean(route.rows[0]?.isComplete), items: [],
++        categories: getCategories(route.fileName), rank, routeOnly: true, stops: route.rows.length
+     });
+ 
+     // A route number or code lists the routes: exact code first, then codes that start with it.
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index e65c1cd..a62d6ac 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -27,6 +27,21 @@ export function createResultsRenderer(cfg) {
+         const code = extractRouteCodeFromFileName(fileName);
+         const drivers = code ? buildDriverBadgesHtml(getDriverForRouteOnDate(code, new Date())) : '';
+         const subtitle = normalize(info.label) === normalize(info.title) ? '' : info.label;
++        if (group.routeOnly) {
++            const card = document.createElement('article');
++            card.className = 'place-card route-card route-card--compact';
++            const stops = Number(group.stops) || 0;
++            const many = stops % 10 >= 2 && stops % 10 <= 4 && (stops % 100 < 12 || stops % 100 > 14);
++            const count = stops + ' ' + (stops === 1 ? 'przystanek' : many ? 'przystanki' : 'przystanków');
++            setElementHtml(card, '<div class="result-group" data-index="' + Number(index) + '" title="' + escapeHtml(name) + '">' +
++                '<div class="route-label"><button type="button" class="group-link">' +
++                escapeHtml(info.title) + (subtitle ? '<span>' + escapeHtml(subtitle) + '</span>' : '') + '</button>' +
++                (drivers ? '<div class="result-driver">' + drivers + '</div>' : '') + '</div>' +
++                '<div class="route-summary"><span class="route-stops">' + count + '</span>' +
++                '<button type="button" class="group-link route-open">Otwórz trasę</button></div></div>');
++            container.appendChild(card);
++            return;
++        }
+         // Short labels keep a place to one row: a weekday abbreviation and a time or a phone icon.
+         function describe({ item, time }) {
+             const untimed = !time || /^[-–—]$/.test(time);

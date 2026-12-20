@@ -731,6 +731,61 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(2);
 });
 
+test('v2 Beta search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const drive = await mockDrive(page);
+    drive.extraRoutes = 12;
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 30_000 });
+    const cards = page.locator('#results-list .route-card');
+    const compact = page.locator('#results-list .route-card--compact');
+    const rows = page.locator('#results-list .result-row');
+    const suggestion = page.locator('#results-list .search-suggestion-button');
+
+    // Two characters are enough for a route code. The exact code comes first, then codes that start with it.
+    await input.fill('21');
+    await expect(compact).toHaveCount(2);
+    await expect(compact.first().locator('.route-label')).toContainText('Trasa 210');
+    await expect(compact.first()).toContainText('1 przystanek');
+    await expect(rows).toHaveCount(0);
+    await input.fill('trasa 20');
+    await expect(compact).toHaveCount(10);
+    await expect(compact.first().locator('.route-label')).toContainText('Trasa 200');
+    await input.fill('ab');
+    await expect(page.locator('#status-indicator')).toHaveText('Wpisz minimum 3 znaki, aby wyszukać...');
+    await expect(cards).toHaveCount(0);
+
+    // Words from the address and the facility of one row, in any order, list the stops.
+    await input.fill('dodatkowa inna1');
+    await expect(rows).toHaveCount(12);
+    await expect(compact).toHaveCount(0);
+    await expect(page.locator('#results-list .highlight').first()).toBeVisible();
+
+    // A typo in a long word finds the place and offers the corrected query.
+    await input.fill('Placówka Dodatkowo');
+    await expect(suggestion).toHaveText('placowka dodatkowa');
+    await expect(rows).toHaveCount(12);
+    await suggestion.click();
+    await expect(input).toHaveValue('placowka dodatkowa');
+    await expect(suggestion).toHaveCount(0);
+    await expect(rows).toHaveCount(12);
+    await input.fill('zzzxq');
+    await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
+    await expect(suggestion).toHaveCount(0);
+
+    // A compact card opens its route from the top.
+    await input.fill('211');
+    await expect(compact).toHaveCount(1);
+    await compact.getByRole('button', { name: 'Otwórz trasę' }).click();
+    await expect(page).toHaveURL(/#preview\//);
+    await expect(page.locator('#table-body tr').first()).toBeAttached();
+});
+
 test('v2 Beta Back returns to the same place in results and routes, and a new screen starts at the top', async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 360, height: 640 });
