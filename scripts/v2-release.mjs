@@ -10,7 +10,9 @@ if (!/^\d+\.\d+\.\d+$/.test(release.version) || !['Stable', 'RC', 'Preview'].inc
 
 // Relative imports, workers and Leaflet URLs all stay in one immutable namespace.
 export async function buildV2(output, files, sha, {
-    source: sourceDir = '.', destination = join(output, 'v2'), metadata = release
+    source: sourceDir = '.', destination = join(output, 'v2'), metadata = release,
+    // Directory of the SheetJS package to vendor. Beta may ship a newer release than Stable.
+    xlsx: xlsxDir = 'node_modules/xlsx'
 } = {}) {
     const hash = createHash('sha256').update(JSON.stringify(metadata));
     const assets = new Map();
@@ -30,8 +32,9 @@ export async function buildV2(output, files, sha, {
         if (result.includes('https://esm.sh/')) throw Error('Unpinned CDN import: ' + file);
         assets.set(file, Buffer.from(result));
     }
-    assets.set('vendor/xlsx/xlsx.js', await readFile('node_modules/xlsx/xlsx.mjs'));
-    assets.set('vendor/xlsx/LICENSE', await readFile('node_modules/xlsx/LICENSE'));
+    // The source pin above names the import to replace; xlsxDir decides which release is shipped.
+    assets.set('vendor/xlsx/xlsx.js', await readFile(join(xlsxDir, 'xlsx.mjs')));
+    assets.set('vendor/xlsx/LICENSE', await readFile(join(xlsxDir, 'LICENSE')));
     assets.set('index.html', Buffer.from(assets.get('index.html').toString().replaceAll(' https://esm.sh ', ' ')));
     // Inline the local CSS imports in order. Relative URLs would need rebasing.
     const css = assets.get('css/style.css').toString().replace(/@import "(styles\/[^"]+\.css)";/g, (_, file) => {
