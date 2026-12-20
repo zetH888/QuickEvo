@@ -85,7 +85,12 @@ for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
 }
 
 async function enterApp(page) {
-    await page.locator('#loading-continue-button').click({ timeout: 25_000 });
+    if (page.url().includes('/v2/beta/')) {
+        // Beta has no welcome screen. Wait until the first load has reported its result.
+        await expect(page.locator('#status-indicator')).not.toHaveText('Ładowanie...', { timeout: 25_000 });
+    } else {
+        await page.locator('#loading-continue-button').click({ timeout: 25_000 });
+    }
     await expect(page.locator('#app-shell')).toBeVisible();
 }
 
@@ -1275,6 +1280,41 @@ test('Beta R2 persists system preference and allows manual override', async ({ p
     await settings.getByRole('radio', { name: 'Jasny' }).check();
     await expect(page.locator('body')).toHaveClass(/light-theme/);
     expect(await page.evaluate(() => localStorage.getItem('qe.mobile.beta:theme'))).toBe('light');
+});
+
+test('Beta opens straight into the app without a welcome screen or logo animation', async ({ page }) => {
+    const requested = [];
+    page.on('request', request => requested.push(new URL(request.url()).pathname));
+    await page.goto('v2/beta/');
+    await expect(page.locator('#loading-overlay')).toHaveCount(0);
+    await expect(page.locator('#loading-continue-button')).toHaveCount(0);
+    const shell = page.locator('#app-shell');
+    await expect(shell).toBeVisible();
+    await expect(shell).not.toHaveClass(/app-shell-hidden/);
+    await expect(shell).not.toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('#status-indicator')).toHaveText('Brak wczytanych tras.', { timeout: 25_000 });
+    const logo = page.locator('#app-header-logo svg');
+    await expect(logo).toHaveCount(1);
+    const dots = () => logo.evaluate(svg => [...svg.querySelectorAll('[data-qe-orbit-dot]')].map(dot => dot.getAttribute('cx') + ',' + dot.getAttribute('cy')).join(' '));
+    const before = await dots();
+    await page.waitForTimeout(400);
+    expect(await dots()).toBe(before);
+    const animations = await logo.evaluate(svg => [...svg.querySelectorAll('*')].map(node => getComputedStyle(node).animationName).filter(name => name !== 'none'));
+    expect(animations).toEqual([]);
+    for (const module of ['welcome-loading-overlay-controller.js', 'loading-title.js', 'loading-progress-controller.js', 'logo-renderer.js', 'welcome-progress-renderer.js', 'loading-application.js']) {
+        expect(requested.filter(path => path.endsWith('/' + module))).toEqual([]);
+    }
+    // A failed first load stays visible in the status line instead of an overlay.
+    const broken = await page.context().newPage();
+    await broken.addInitScript(() => { indexedDB.open = () => { throw new Error('synthetic IndexedDB failure'); }; });
+    await broken.goto('v2/beta/');
+    await expect(broken.locator('#status-indicator')).toHaveText('Błąd ładowania danych. Uruchom synchronizację z Google Drive.', { timeout: 25_000 });
+    await expect(broken.locator('#app-shell')).toBeVisible();
+    await broken.close();
+    // Stable keeps its welcome screen until a promotion is approved.
+    await page.goto('v2/');
+    await expect(page.locator('#loading-overlay')).toHaveCount(1);
+    await enterApp(page);
 });
 
 test('Beta R3 keeps the home date and yields space to mobile search', async ({ browser }) => {
