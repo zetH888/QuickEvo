@@ -1,0 +1,350 @@
+diff --git a/v2/js/app/imports.js b/v2/js/app/imports.js
+index 5bab864..55bfc66 100644
+--- a/v2/js/app/imports.js
++++ b/v2/js/app/imports.js
+@@ -6,6 +6,7 @@ import { profileSignal } from '../storage/profile.js';
+ import * as excelProcessor from '../core/excel-processor.js';
+ import { compareSchedules } from '../core/schedule-changes.js';
+ import { docsGetBlob, docsGetRouteSource } from '../storage/docs-db.js';
++import { isSearchQuery } from '../core/search-engine.js';
+ /** @import { createDirectoryBindings } from './directory.js' */
+ /** @import { createRoutesBindings } from './routes.js' */
+ /** @import { createSearchBindings } from './search.js' */
+@@ -66,7 +67,7 @@ export function createImportsBindings(deps) {
+ 
+             deps.predictive.schedulePredictiveIndexRebuild({ reason: 'load_all_files_done' });
+             const activeQuery = String(dataStore.getLastQuery() || '').trim();
+-            if (session.isSearchEnabled && activeQuery.length >= 3) {
++            if (session.isSearchEnabled && isSearchQuery(activeQuery)) {
+                 deps.search.performSearch(activeQuery);
+             }
+         } catch (error) {
+diff --git a/v2/js/app/navigation.js b/v2/js/app/navigation.js
+index 0636cac..0dbce7c 100644
+--- a/v2/js/app/navigation.js
++++ b/v2/js/app/navigation.js
+@@ -8,6 +8,7 @@ import { createNavigationApplication } from './navigation-application.js';
+ import { createNavigationService } from '../services/navigation-service.js';
+ import { buildTodayIsoDate } from './driver-model.js';
+ import { clearElement } from './display.js';
++import { isSearchQuery } from '../core/search-engine.js';
+ /** @import { createPreviewBindings } from './preview.js' */
+ /** @import { createSearchBindings } from './search.js' */
+ /** @import { createResultsBindings } from './results.js' */
+@@ -97,7 +98,7 @@ export function createNavigationBindings(deps) {
+             const currentQuery = String(dom.searchInput?.value || '').trim();
+             goHome();
+             ensureNavigationService().replaceHome({
+-                search: currentQuery.length >= 3,
++                search: isSearchQuery(currentQuery),
+                 query: currentQuery
+             });
+             return;
+@@ -366,7 +367,7 @@ export function createNavigationBindings(deps) {
+                 session.primaryNavTransitionToken++;
+                 goHome();
+                 const query = dom.searchInput.value.trim();
+-                ensureNavigationService().replaceHome({ search:query.length >= 3, query });
++                ensureNavigationService().replaceHome({ search:isSearchQuery(query), query });
+                 window.scrollTo({ top:0, behavior:'instant' });
+                 if (session.isSearchEnabled) dom.searchInput.focus({ preventScroll:true });
+             }
+diff --git a/v2/js/app/profiles.js b/v2/js/app/profiles.js
+index 29502c3..91a0558 100644
+--- a/v2/js/app/profiles.js
++++ b/v2/js/app/profiles.js
+@@ -3,6 +3,7 @@ import { logAction } from '../devtools/log-action.js';
+ import { driveProfile, activateProfile } from '../storage/profile.js';
+ import { docsListFiles } from '../storage/docs-db.js';
+ import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME } from '../features/search/search-results-sort.js';
++import { isSearchQuery } from '../core/search-engine.js';
+ /** @import { createRoutesBindings } from './routes.js' */
+ /** @import { createDirectoryBindings } from './directory.js' */
+ /** @import { createNavigationBindings } from './navigation.js' */
+@@ -82,7 +83,7 @@ export function createProfilesBindings(deps) {
+ 
+             // 3. Wyniki wyszukiwania
+             const q = String(dataStore.getLastQuery() || '').trim();
+-            if (q.length >= 3 && Boolean(session.isSearchEnabled)) {
++            if (isSearchQuery(q) && Boolean(session.isSearchEnabled)) {
+                 deps.search.performSearch(q);
+             }
+         } catch (err) {
+diff --git a/v2/js/app/search-application.js b/v2/js/app/search-application.js
+index a82a48a..1178290 100644
+--- a/v2/js/app/search-application.js
++++ b/v2/js/app/search-application.js
+@@ -10,6 +10,8 @@
+  * - udostępnienie jednego API do: wyszukiwania, predykcji i przebudowy indeksów.
+  */
+ 
++import { isSearchQuery } from '../core/search-engine.js';
++
+ /**
+  * Tworzy serwis aplikacyjny odpowiedzialny za wyszukiwanie oraz predykcje.
+  *
+@@ -51,7 +53,7 @@ export function createSearchApplication(cfg) {
+         const signal = cfg.signal;
+         if (signal?.aborted) return;
+         const trimmedQuery = String(query || '').trim();
+-        if (trimmedQuery.length < 3) {
++        if (!isSearchQuery(trimmedQuery)) {
+             try { cfg.handleShortQuery?.(); } catch { }
+             return;
+         }
+diff --git a/v2/js/app/search.js b/v2/js/app/search.js
+index caf85c7..1220e94 100644
+--- a/v2/js/app/search.js
++++ b/v2/js/app/search.js
+@@ -4,6 +4,7 @@ import { logAction } from '../devtools/log-action.js';
+ import { profileSignal } from '../storage/profile.js';
+ import * as searchEngine from '../core/search-engine.js';
+ import { createSearchApplication } from './search-application.js';
++import { isSearchQuery } from '../core/search-engine.js';
+ import { createSearchOrchestrator } from '../features/search/search-orchestrator.js';
+ import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME, sortSearchResultGroups } from '../features/search/search-results-sort.js';
+ import { createPredictiveGhostController } from '../ui/search/predictive-ghost.js';
+@@ -91,7 +92,7 @@ export function createSearchBindings(deps) {
+ 
+             const hasResults = Array.isArray(currentResults) && currentResults.length > 0;
+             const activeQuery = String(dataStore.getLastQuery() || '').trim();
+-            if (hasResults && activeQuery.length >= 3) {
++            if (hasResults && isSearchQuery(activeQuery)) {
+                 const sorted = sortSearchResultGroups(currentResults, { mode: session.searchResultsSortMode, now: new Date(), formatRouteNameForResults });
+                 dataStore.setCurrentResults(sorted);
+                 void renderResults(activeQuery, { append: false, startIndex: 0 }).catch((err) => console.error(err));
+@@ -192,7 +193,7 @@ export function createSearchBindings(deps) {
+      */
+     async function performSearch(query) {
+         const trimmed = String(query || '').trim();
+-        if (trimmed.length >= 3) {
++        if (isSearchQuery(trimmed)) {
+             const renderedMatchesQuery = String(lastRenderedSearch?.query || '').trim() === trimmed;
+             const renderedMatchesData = Number(lastRenderedSearch?.dataRevision) === dataStore.getRevision();
+             const lastMatchesQuery = String(dataStore.getLastQuery() || '').trim() === trimmed;
+@@ -220,6 +221,7 @@ export function createSearchBindings(deps) {
+                     searchCache: session.searchCache,
+                     predictiveSuggestionsCache: session.predictiveSuggestionsCache,
+                     getRouteCategoriesFromFileName: deps.routes.getRouteCategoriesForFile,
++                    getRouteName: routeName,
+                     formatRouteNameForResults,
+                     normalizeText,
+                     fuzzyNormalizeText,
+@@ -402,7 +404,7 @@ export function createSearchBindings(deps) {
+      * Obsługuje wejście wyszukiwania.
+      */
+     function handleSearchInput(query, debouncedSearch, debouncedLogSearch) {
+-        const isSearchActive = query.length >= 3;
++        const isSearchActive = isSearchQuery(query);
+         if (isSearchActive) {
+             deps.navigation.ensureNavigationService().setSearchState({ active: true, query });
+             debouncedSearch(query); debouncedLogSearch(query);
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index fa47050..801669b 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -18,6 +18,7 @@
+  
+ import { KEY_LAB_TOKEN_SETS as CONFIG_KEY_LAB_TOKEN_SETS } from '../config/constants.js';
+ import { fuzzyNormalizeText, normalizeText } from './utils.js';
++import { extractRouteCodeFromFileName } from './data-store.js';
+  
+ /**
+  * Zestawy tokenów do wykrywania wierszy związanych z laboratorium.
+@@ -192,17 +193,134 @@ export function updateSearchCache(searchCache, query, results) {
+  * @returns {Promise<any>}
+  */
+ export async function executeSearch(args) {
+-    const query = String(args?.query ?? '');
++    const query = String(args?.query ?? '').trim();
+     const allData = Array.isArray(args?.allData) ? args.allData : [];
+     const searchCache = args?.searchCache;
+     const getRouteCategoriesFromFileName = args?.getRouteCategoriesFromFileName;
++    const getCategories = typeof getRouteCategoriesFromFileName === 'function' ? getRouteCategoriesFromFileName : () => [];
+  
+     if (searchCache?.has?.(query)) return searchCache.get(query);
++    const routes = buildRouteIndex(allData, args?.getRouteName);
++    const routeGroup = (route, rank) => ({
++        fileName: route.fileName, isComplete: Boolean(route.rows[0]?.isComplete), items: route.rows,
++        categories: getCategories(route.fileName), rank, routeHit: true
++    });
++
++    // A route number or code lists the routes: exact code first, then codes that start with it.
++    const codeHits = matchRouteCode(routes, parseRouteQuery(query));
++    if (codeHits.length > 0 || query.length < 3) {
++        const grouped = codeHits.map(({ route, rank }) => routeGroup(route, rank));
++        updateSearchCache(searchCache, query, grouped);
++        return grouped;
++    }
++
+     const lowerQuery = normalizeText(query);
+     const fuzzyQuery = fuzzyNormalizeText(query);
+     const addressQuery = addressKey(fuzzyQuery);
+     const filtered = allData.filter((item) => matchItem(item, lowerQuery, fuzzyQuery, addressQuery));
+     const grouped = groupSearchResults(filtered, { getRouteCategoriesFromFileName });
++    for (const group of grouped) group.rank = 2;
++    // The route name, its variant and the file name are searchable too.
++    const nameQuery = fuzzyQuery.replace(/\btrasa\b/g, ' ').replace(/\s+/g, ' ').trim();
++    if (nameQuery.length >= 3) {
++        const found = new Set(grouped.map(group => group.fileName));
++        for (const route of routes) {
++            if (found.has(route.fileName) || !route.text.includes(nameQuery)) continue;
++            grouped.push(routeGroup(route, 2));
++        }
++    }
+     updateSearchCache(searchCache, query, grouped);
+     return grouped;
+ }
++
++// Zapytania o trasę, indeks nazw tras, słowa i literówki (Beta).
++
++/** Klucz porównania kodu trasy: „S - 1”, „s-1” i „S1” dają „s1”, „Ł1” daje „l1”. */
++export function routeCodeKey(value) {
++    return fuzzyNormalizeText(value).replace(/[\s\-–—_.]+/g, '');
++}
++
++const routeCodePattern = /^(?:trasa\s*)?(?:[a-z]\s*[-–—]?\s*\d{1,3}|\d{1,3})$/;
++const routeLetterPattern = /^trasa\s+[a-z]$/;
++
++/**
++ * Zwraca klucz kodu trasy, gdy zapytanie wygląda na numer lub kod trasy, w przeciwnym razie ''.
++ *
++ * @param {unknown} query
++ * @returns {string}
++ */
++export function parseRouteQuery(query) {
++    const q = fuzzyNormalizeText(query).replace(/\s+/g, ' ').trim();
++    if (!routeCodePattern.test(q) && !routeLetterPattern.test(q)) return '';
++    return routeCodeKey(q.replace(/^trasa\s*/, ''));
++}
++
++/** Zapytanie o kod trasy omija limit 3 znaków. */
++export function isSearchQuery(query) {
++    const q = String(query ?? '').trim();
++    return q.length >= 3 || Boolean(parseRouteQuery(q));
++}
++
++/**
++ * Kod trasy z nazwy pliku. Bez słowa „Trasa” przyjmuje kod na początku nazwy, np. „S-2 sobota.xlsx”.
++ *
++ * @param {string} name
++ * @returns {string}
++ */
++export function routeCodeFromName(name) {
++    const code = extractRouteCodeFromFileName(name);
++    if (code) return code;
++    const lead = String(name ?? '').trim().match(/^([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]\s*[-–]?\s*\d{1,3}|\d{1,3})(?![\p{L}\p{N}])/u);
++    return lead ? lead[1].replace(/\s*[-–]\s*/g, '-').toUpperCase() : '';
++}
++
++/**
++ * Tekst nazwy trasy do wyszukiwania słowami: nazwa pliku bez rozszerzenia i bez słowa „trasa”.
++ *
++ * @param {string} name
++ */
++export function routeNameText(name) {
++    return fuzzyNormalizeText(String(name ?? '').replace(/\.(xlsx?|csv)$/i, ''))
++        .replace(/\btrasa\b/g, ' ').replace(/[()[\]{}_,;]+/g, ' ').replace(/\s+/g, ' ').trim();
++}
++
++/**
++ * Indeks tras z wczytanych wierszy: jedna pozycja na plik.
++ *
++ * @param {Array<any>} allData
++ * @param {(fileName: string) => string} getRouteName
++ * @returns {Array<{ fileName: string, name: string, code: string, codeKey: string, text: string, rows: Array<any> }>}
++ */
++export function buildRouteIndex(allData, getRouteName) {
++    const byFile = new Map();
++    for (const item of Array.isArray(allData) ? allData : []) {
++        const fileName = String(item?.fileName ?? '');
++        if (!fileName) continue;
++        let route = byFile.get(fileName);
++        if (!route) {
++            const name = String((typeof getRouteName === 'function' ? getRouteName(fileName) : '') || fileName);
++            const code = routeCodeFromName(name);
++            route = { fileName, name, code, codeKey: routeCodeKey(code), text: routeNameText(name), rows: [] };
++            byFile.set(fileName, route);
++        }
++        route.rows.push(item);
++    }
++    return Array.from(byFile.values());
++}
++
++/**
++ * Trasy pasujące do kodu: najpierw dokładne (rank 0), potem zaczynające się od kodu (rank 1).
++ *
++ * @param {ReturnType<typeof buildRouteIndex>} routes
++ * @param {string} codeKey
++ */
++export function matchRouteCode(routes, codeKey) {
++    const hits = [];
++    if (!codeKey) return hits;
++    for (const route of routes) {
++        if (!route.codeKey) continue;
++        if (route.codeKey === codeKey) hits.push({ route, rank: 0 });
++        else if (route.codeKey.startsWith(codeKey)) hits.push({ route, rank: 1 });
++    }
++    return hits;
++}
+diff --git a/v2/js/features/search/search-orchestrator.js b/v2/js/features/search/search-orchestrator.js
+index 568aeb1..6c0f05c 100644
+--- a/v2/js/features/search/search-orchestrator.js
++++ b/v2/js/features/search/search-orchestrator.js
+@@ -673,7 +673,8 @@ export function createSearchOrchestrator(cfg = {}) {
+             query,
+             allData: Array.isArray(getAllData()) ? getAllData() : [],
+             searchCache,
+-            getRouteCategoriesFromFileName
++            getRouteCategoriesFromFileName,
++            getRouteName: cfg.getRouteName
+         });
+     }
+ 
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index 76af9c8..26f6eaf 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -148,6 +148,8 @@ export function sortSearchResultGroups(groups, opts = {}) {
+         : (fileName) => String(fileName || '');
+ 
+     const collator = new Intl.Collator('pl', { numeric: true, sensitivity: 'base' });
++    // A better match stays above a weaker one in both modes: an exact route code, a partial code, then the rest.
++    const rankOf = (group) => Number(group?.rank) || 0;
+ 
+     const getSortLabel = (group) => formatRouteNameForResults(String(group?.fileName || ''));
+     const getSortCode = (group) => {
+@@ -180,6 +182,7 @@ export function sortSearchResultGroups(groups, opts = {}) {
+         }
+ 
+         const sortedGroups = list.slice().sort((a, b) => {
++            if (rankOf(a) !== rankOf(b)) return rankOf(a) - rankOf(b);
+             const ma = meta.get(a) || { key: Number.POSITIVE_INFINITY };
+             const mb = meta.get(b) || { key: Number.POSITIVE_INFINITY };
+             if (ma.key !== mb.key) return ma.key - mb.key;
+@@ -190,6 +193,7 @@ export function sortSearchResultGroups(groups, opts = {}) {
+     }
+ 
+     list.sort((a, b) => {
++        if (rankOf(a) !== rankOf(b)) return rankOf(a) - rankOf(b);
+         const la = getSortCode(a);
+         const lb = getSortCode(b);
+         const ba = getAlphanumSortBucket(la);
+diff --git a/v2/js/services/navigation-service.js b/v2/js/services/navigation-service.js
+index 6816f76..8d12de9 100644
+--- a/v2/js/services/navigation-service.js
++++ b/v2/js/services/navigation-service.js
+@@ -1,3 +1,4 @@
++import { isSearchQuery } from '../core/search-engine.js';
+ function safeCall(fn, ...args) {
+     try { return fn?.(...args); } catch { return undefined; }
+ }
+@@ -245,7 +246,7 @@ export function createNavigationService(cfg = {}) {
+             }
+             const q = String(state?.query || '');
+             onSetSearchInputValue(q);
+-            if (q.trim().length >= 3) onPerformSearch(q);
++            if (isSearchQuery(q)) onPerformSearch(q);
+             safeCall(onRestoreSearchScroll, { state: state || {}, source: 'popstate_home_search' });
+             return;
+         }

@@ -8,7 +8,7 @@ import { buildV2, release } from './v2-release.mjs';
 export const stableBuild = 'ee8016bc32077720bd2c';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
-export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll'];
+export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes'];
 
 // SheetJS 0.20.3 from cdn.sheetjs.com (fixes CVE-2023-30533 and CVE-2024-22363). Stable keeps node_modules/xlsx.
 export const betaXlsx = 'node_modules/xlsx-beta';
