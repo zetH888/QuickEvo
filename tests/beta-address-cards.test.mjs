@@ -16,8 +16,8 @@ for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' })
 }
 execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
 const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
-const { addressKey, buildAddressIndex, parseVisitAddress, sameStreet } = await load('core/search-engine.js');
-const { buildAddressCards } = await load('features/search/search-results-sort.js');
+const { addressKey, buildAddressIndex, findDrivers, parseVisitAddress, sameStreet } = await load('core/search-engine.js');
+const { buildAddressCards, createResultCards } = await load('features/search/search-results-sort.js');
 const { searchVisit } = await load('core/formatters/visit-address.js');
 const { createDriverRegistrationsService } = await load('services/driver-registrations-service.js');
 
@@ -185,4 +185,66 @@ test('1800 rows are indexed and turned into cards quickly', () => {
     const elapsed = performance.now() - start;
     assert.ok(cards.length > 100);
     assert.ok(elapsed < 1000, 'took ' + Math.round(elapsed) + ' ms');
+});
+
+// The results list: `hits` are the rows a query found, `rows` all rows of the routes.
+const listOf = (rows, hits, query, opts = {}) => createResultCards(groupsOf(hits, opts.categories), { index: buildAddressIndex(rows), now: monday, query, getCategories: () => ['STANDARD'], ...opts });
+const namesOf = cards => cards.map(card => [card.route.title, card.address.label, card.days[0].day + ' ' + card.days[0].pickups[0].time].join(' | '));
+
+test('an address hit lists every pickup at the address, a facility hit only its own', () => {
+    const rows = [
+        row('Trasa 2.xlsx', { time: '09:10', address: 'Wzorcowa 3', facility: 'Stomatologia Beta', shelf: '12' }),
+        row('Trasa 2.xlsx', { time: '12:30', address: 'ul. WZORCOWA 3 lok. 2', facility: 'Poradnia Gamma', shelf: '14' })
+    ];
+    const [byAddress] = listOf(rows, rows.slice(0, 1), 'wzorcowa 3').nearest;
+    assert.deepEqual([byAddress.addressHit, byAddress.days[0].pickups.map(({ time }) => time), byAddress.days[0].shelves], [2, ['09:10', '12:30'], [12, 14]]);
+    const [byFacility] = listOf(rows, rows.slice(0, 1), 'stomatologia').nearest;
+    assert.deepEqual([byFacility.addressHit, byFacility.days[0].pickups.map(({ time }) => time), byFacility.days[0].shelves], [0, ['09:10'], [12]]);
+});
+
+test('the exact building leads, then the nearest pickup, and a number in an hour is no hit', () => {
+    const rows = [
+        row('Trasa 1.xlsx', { time: '08:10', address: 'Próbna 70' }), row('Trasa 2.xlsx', { time: '12:00', address: 'Próbna 7' }), row('Trasa 3.xlsx', { time: '10:00', address: 'Próbna 7' }),
+        row('Trasa 4.xlsx', { time: '07:45', address: 'Inna 1', facility: 'Punkt przy Próbnej' })
+    ];
+    assert.deepEqual(namesOf(listOf(rows, rows, 'próbna 7').nearest), ['Trasa 3 | Próbna 7 | dziś 10:00', 'Trasa 2 | Próbna 7 | dziś 12:00', 'Trasa 1 | Próbna 70 | dziś 08:10']);
+});
+
+test('the day filter offers only days with pickups and keeps each row once', () => {
+    const rows = [
+        row('Trasa 1.xlsx', { time: '10:00', address: 'Dniowa 1', day: 'PONIEDZIAŁEK' }), row('Trasa 1.xlsx', { time: '11:00', address: 'Dniowa 1', day: 'ŚRODA' }),
+        row('Trasa 2.xlsx', { time: '07:00', address: 'Dniowa 2', day: 'PONIEDZIAŁEK' })
+    ];
+    const list = listOf(rows, rows, 'dniowa');
+    // Monday 07:00 is over, so route 2 comes back in a week.
+    assert.deepEqual(list.days.map(({ day }) => day), ['dziś', 'Śr', 'Pn']);
+    assert.deepEqual(namesOf(list.forDay(list.days[1].isoDate)), ['Trasa 1 | Dniowa 1 | Śr 11:00']);
+    // A chosen day is the whole day: next Monday also has the pickup of route 1.
+    assert.deepEqual(namesOf(list.forDay(list.days[2].isoDate)), ['Trasa 2 | Dniowa 2 | Pn 07:00', 'Trasa 1 | Dniowa 1 | Pn 10:00']);
+    assert.equal(pickupCount(list.nearest), rows.length);
+    assert.equal(pickupCount(list.forDay(list.days[1].isoDate)), 2);
+    assert.deepEqual(list.forDay('2026-12-22'), []);
+    // Rows without a day repeat on every working day of their route, not at the weekend.
+    const daily = [row('Trasa 3.xlsx', { address: 'Codzienna 1' })];
+    const everyDay = listOf(daily, daily, 'codzienna');
+    assert.deepEqual(everyDay.days.map(({ day }) => day), ['dziś', 'jutro', 'Śr', 'Cz', 'Pt']);
+    assert.equal(everyDay.repeats(everyDay.nearest[0]), 'pn–pt');
+    assert.equal(list.repeats(list.nearest[0]), '');
+});
+
+test('other routes at the address are known even when the query did not find them', () => {
+    const rows = [row('Trasa 2.xlsx', { address: 'Wzorcowa 3', facility: 'Stomatologia' }), row('Trasa 5.xlsx', { time: '08:15', address: 'Wzorcowa 3', facility: 'Poradnia' })];
+    const list = listOf(rows, rows.slice(0, 1), 'stomatologia');
+    assert.deepEqual(list.nearest.map(card => card.route.title), ['Trasa 2']);
+    assert.deepEqual(list.routesAt(list.nearest[0].address.key).map(card => card.route.title), ['Trasa 5', 'Trasa 2']);
+});
+
+test('drivers are found by surname first, by a given name, and through a typo', () => {
+    const names = ['Testowska Anna', 'Wzorowicz Jan', 'Annowska Ewa'];
+    const found = query => findDrivers(query, names).map(({ name, surname, fuzzy }) => [name, Boolean(surname), Boolean(fuzzy)]);
+    assert.deepEqual(found('testowska'), [['Testowska Anna', true, false]]);
+    assert.deepEqual(found('jan wzorowicz'), [['Wzorowicz Jan', true, false]]);
+    assert.deepEqual(found('anna'), [['Testowska Anna', false, false]]);
+    assert.deepEqual(found('testofska'), [['Testowska Anna', false, true]]);
+    assert.deepEqual(found('zzzxq'), []);
 });

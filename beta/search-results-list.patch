@@ -1,0 +1,1395 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 79ae2a5..fded290 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -654,57 +654,168 @@ button.result-driver-badge {
+     color: var(--text-color, inherit);
+ }
+ 
+-/* Beta: karta placówki z osią czasu najbliższych odbiorów. */
+-#results-list .place-timeline .place-head {
+-    display: flex;
+-    flex-direction: column;
+-    gap: 2px;
+-    padding: 10px 12px 8px;
+-    background: var(--highlight-color);
++/* Beta: karta „jedna trasa pod jednym adresem”. */
++.qe-spoken {
++    position: absolute;
++    width: 1px;
++    height: 1px;
++    overflow: hidden;
++    clip-path: inset(50%);
++    white-space: nowrap;
+ }
+ 
+-#results-list .place-timeline .place-head .place-address { font-size: 0.98rem; }
+-#results-list .place-timeline .place-head .place-name { font-size: 0.84rem; color: var(--secondary-text); }
++#results-list { gap: 8px; }
++.trip-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
++
++/* The days scroll sideways inside the bar, so the page itself never does. */
++.day-filter {
++    display: flex;
++    gap: 6px;
++    min-width: 0;
++    overflow-x: auto;
++    scrollbar-width: none;
++    padding: 2px;
++}
++.day-filter::-webkit-scrollbar { display: none; }
++.day-filter button {
++    flex: none;
++    min-width: 44px;
++    min-height: 44px;
++    padding: 0 12px;
++    border: 1px solid var(--border-color);
++    border-radius: 12px;
++    background: var(--card-bg);
++    color: var(--text-color);
++    font: 600 .9rem system-ui;
++    cursor: pointer;
++}
++.day-filter button[aria-pressed="true"] { background: var(--highlight-color); border-color: var(--primary-color); color: var(--primary-color); }
+ 
+-#results-list .place-timeline .pickups { display: flex; flex-direction: column; }
++.trip-card {
++    position: relative;
++    min-width: 0;
++    border: 1px solid var(--border-color);
++    border-radius: 14px;
++    background: var(--card-bg);
++    color: var(--text-color);
++    overflow: hidden;
++}
+ 
+-#results-list .place-timeline .result-row.pickup {
++/* Source order is the reading order. The grid only lifts the time to the first line. */
++.trip-toggle {
+     display: grid;
+-    grid-template-columns: 6.6rem minmax(0, 1fr) auto;
+-    align-items: center;
+-    gap: 8px;
++    grid-template: "route when" auto "place place" auto "meta meta" auto / fit-content(60%) minmax(0, 1fr);
++    gap: 3px 10px;
+     width: 100%;
+-    min-height: var(--qe-touch, 44px);
++    min-height: 44px;
+     margin: 0;
+-    padding: 6px 12px;
++    padding: 8px 12px;
+     border: 0;
+-    border-top: 1px solid var(--border-color);
+-    border-radius: 0;
+-    background: transparent;
++    background: none;
++    color: inherit;
++    font: 400 .9375rem/1.3 system-ui;
+     text-align: left;
+-    font-size: 0.88rem;
+-}
+-
+-#results-list .place-timeline .result-row.pickup:first-child { border-top: 0; }
+-#results-list .place-timeline .pickup-when { font-weight: 700; color: var(--primary-color); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+-#results-list .place-timeline .pickup-day { color: var(--text-color, inherit); font-weight: 600; }
+-#results-list .place-timeline .result-row--phonepoint .pickup-when { color: var(--secondary-text); }
+-#results-list .place-timeline .pickup-route { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-#results-list .place-timeline .pickup-driver { display: flex; justify-content: flex-end; min-width: 0; }
+-#results-list .place-timeline .pickup-driver .result-driver-badge { max-width: 9.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-
+-#results-list .place-timeline .place-more summary {
+     cursor: pointer;
+-    min-height: var(--qe-touch, 44px);
++}
++.trip-toggle:focus-visible { outline-offset: -3px !important; border-radius: 14px; }
++.trip-route { grid-area: route; min-width: 0; overflow-wrap: anywhere; font-size: 1.3125rem; line-height: 1.2; font-weight: 700; color: var(--primary-color); }
++.trip-when { grid-area: when; min-width: 0; align-self: center; text-align: right; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
++.trip-when > :is(.trip-day, .trip-day + .trip-hour) { font-weight: 700; }
++.trip-hour { white-space: nowrap; }
++.trip-hour .result-phone { display: inline-block; margin-right: 3px; vertical-align: -2px; color: var(--primary-color); }
++.trip-place { grid-area: place; min-width: 0; overflow-wrap: anywhere; }
++.trip-address { font-size: 1.0625rem; font-weight: 700; }
++.trip-facilities { margin-left: 4px; color: var(--secondary-text); }
++.trip-more { white-space: nowrap; font-weight: 600; }
++.trip-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; }
++.trip-shelf { flex: none; max-width: 100%; padding: 1px 8px; border-radius: 7px; background: var(--primary-color); color: var(--qe-on-primary, var(--bg-color)); font-weight: 700; }
++.trip-driver { flex: 1 1 min-content; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; min-width: 0; }
++.trip-driver.is-missing { color: var(--secondary-text); }
++/* One line high: given names that do not fit wrap below and are hidden, the surname never is. */
++.trip-driver-name { flex: 1 1 min-content; display: flex; flex-wrap: wrap; column-gap: .3em; height: 1.3em; overflow: hidden; }
++.trip-driver-name > span { white-space: nowrap; }
++.trip-plate { flex: none; margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
++.trip-plate.is-stale { color: var(--state-warning); }
++.trip-plate small { margin-left: 4px; font-size: .8125rem; font-weight: 500; }
++
++.trip-details { display: grid; gap: 10px; padding: 10px 12px 12px; border-top: 1px solid var(--border-color); }
++.trip-actions { display: flex; gap: 8px; }
++.trip-actions > * {
++    flex: 1;
+     display: flex;
+     align-items: center;
+-    padding: 0 12px;
+-    border-top: 1px solid var(--border-color);
++    justify-content: center;
++    min-height: 44px;
++    box-sizing: border-box;
++    padding: 4px 10px;
++    border: 1px solid var(--primary-color);
++    border-radius: 12px;
++    background: none;
+     color: var(--primary-color);
+-    font-size: 0.84rem;
+-    font-weight: 600;
++    font: 650 .9375rem system-ui;
++    text-decoration: none;
++    cursor: pointer;
++}
++.trip-actions .trip-open { background: var(--primary-color); color: var(--qe-on-primary, var(--bg-color)); }
++.trip-section { min-width: 0; }
++.trip-section h3 { margin: 0 0 2px; font-size: .9375rem; font-weight: 700; }
++.trip-section h3 small { font-weight: 500; color: var(--secondary-text); }
++.trip-person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; }
++.trip-driver-link {
++    min-height: 44px;
++    min-width: 44px;
++    padding: 0;
++    border: 0;
++    background: none;
++    color: var(--primary-color);
++    font: 600 .9375rem system-ui;
++    text-align: left;
++    text-decoration: underline;
++    text-underline-offset: 3px;
++    overflow-wrap: anywhere;
++    cursor: pointer;
++}
++#results-list .result-row.trip-pickup {
++    display: flex;
++    flex-wrap: wrap;
++    justify-content: flex-start;
++    gap: 2px 10px;
++    width: 100%;
++    margin: 0 0 4px;
++    padding: 6px 10px;
++    border-radius: 10px;
++    color: var(--text-color);
++    font: 400 .9375rem/1.3 system-ui;
++    text-align: left;
++}
++.trip-pickup-time { font-weight: 700; font-variant-numeric: tabular-nums; }
++.trip-pickup-place { flex: 1 1 7rem; min-width: 0; overflow-wrap: anywhere; }
++.trip-note { margin: 0; font-size: .875rem; color: var(--secondary-text); }
++.trip-others, .driver-today { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
++.trip-other {
++    min-height: 44px;
++    max-width: 100%;
++    padding: 4px 12px;
++    border: 1px solid var(--border-color);
++    border-radius: 12px;
++    background: none;
++    color: var(--primary-color);
++    font: 650 .9375rem system-ui;
++    text-align: left;
++    overflow-wrap: anywhere;
++    cursor: pointer;
++}
++.trip-other span { color: var(--text-color); font-weight: 500; }
++.driver-card { padding: 4px 12px 8px; }
++.driver-card .trip-driver-link { font-size: 1.0625rem; font-weight: 700; }
++.driver-code { min-width: 0; overflow-wrap: anywhere; }
++.trip-show-more {
++    width: 100%;
++    min-height: 48px;
++    border: 1px solid var(--border-color);
++    border-radius: 14px;
++    background: var(--card-bg);
++    color: var(--primary-color);
++    font: 650 .9375rem system-ui;
++    cursor: pointer;
+ }
+-
+-#results-list .place-timeline .place-more[open] summary { color: var(--secondary-text); }
+-#results-list .place-timeline .pickup-window { font-size: 0.78rem; font-weight: 600; }
+-#results-list .place-timeline .result-row.pickup { grid-template-columns: 7.4rem minmax(0, 1fr) auto; }
+diff --git a/v2/js/app/directory.js b/v2/js/app/directory.js
+index 517010c..527f950 100644
+--- a/v2/js/app/directory.js
++++ b/v2/js/app/directory.js
+@@ -103,10 +103,12 @@ export function createDirectoryBindings(deps) {
+         ensureDriverRegistrationsService().invalidateDriverRegistrationsFile(fileName);
+     }
+ 
+-    async function loadDriverRegistrationsFiles({ fullReload } = { fullReload: false }) {
+-        return await ensureDriverRegistrationsService().loadDriverRegistrationsFiles({
+-            fullReload: Boolean(fullReload)
+-        });
++    let registrationsLoad = Promise.resolve();
++
++    /** Wczytania idą po kolei. Równoległe dodałyby ten sam arkusz dwa razy i zmieniły kolejność miesięcy. */
++    function loadDriverRegistrationsFiles({ fullReload } = { fullReload: false }) {
++        const load = () => ensureDriverRegistrationsService().loadDriverRegistrationsFiles({ fullReload: Boolean(fullReload) });
++        return registrationsLoad = registrationsLoad.then(load, load);
+     }
+ 
+     function getDriverRegistrationInfoForNameOnIsoDate(driverName, isoDate) {
+diff --git a/v2/js/app/imports.js b/v2/js/app/imports.js
+index 55bfc66..e076dc1 100644
+--- a/v2/js/app/imports.js
++++ b/v2/js/app/imports.js
+@@ -66,6 +66,7 @@ export function createImportsBindings(deps) {
+             }
+ 
+             deps.predictive.schedulePredictiveIndexRebuild({ reason: 'load_all_files_done' });
++            deps.search.prepareResults();
+             const activeQuery = String(dataStore.getLastQuery() || '').trim();
+             if (session.isSearchEnabled && isSearchQuery(activeQuery)) {
+                 deps.search.performSearch(activeQuery);
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index b4150ea..2c2a02d 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -1,10 +1,16 @@
+ /** @import { getAppDomRefs } from '../core/dom-refs.js' */
+-import { createResultsCategoryController, createResultsRenderer, updateResultsCountInfoDom } from '../ui/ui-components.js';
++import { createResultsCategoryController, createResultsRenderer } from '../ui/ui-components.js';
+ import { highlightText } from '../core/formatters/highlight.js';
+ import { toTitleCase } from '../core/formatters/title-case.js';
+ import { ROUTE_CATEGORIES_ORDER, ROUTE_CATEGORY_STORAGE_PREFIX } from '../config/constants.js';
+ import { debounce, escapeHtml } from '../core/utils.js';
++import { profileSignal } from '../storage/profile.js';
+ import { setElementHtml, isEmptyCell } from './display.js';
++import { buildAddressIndex, findDrivers, getLabLabel } from '../core/search-engine.js';
++import { labAddresses } from '../core/formatters/visit-address.js';
++import { navigation as mapsLink, normalize as normalizeAddress } from '../features/maps/route-model.js';
++import { createResultCards, warmSearchTexts } from '../features/search/search-results-sort.js';
++import { buildDriverRegistrationDisplayModel, buildTodayIsoDate, normalizeDriverDisplayName } from './driver-model.js';
+ /** @import { createPreferencesBindings } from './preferences.js' */
+ /** @import { createNavigationBindings } from './navigation.js' */
+ /** @import { createRoutesBindings } from './routes.js' */
+@@ -12,13 +18,17 @@ import { setElementHtml, isEmptyCell } from './display.js';
+ /** @import { createDriverGridBindings } from './driver-grid.js' */
+ /** @import { createSearchBindings } from './search.js' */
+ /** @import { createPreviewBindings } from './preview.js' */
++/** @import { createPeopleBindings } from './people.js' */
++
++// Cards drawn at once; „Pokaż kolejne” adds the next ones.
++const CARDS_PER_PAGE = 20;
++const MAX_DRIVER_CARDS = 5;
+ 
+ /**
+  * @param {object} deps
+  * @param {any} deps.dataStore
+  * @param {ReturnType<typeof getAppDomRefs>} deps.dom
+  * @param {any} deps.session
+- * @param {any} deps.loadedFiles
+  * @param {any} deps.fullFileData
+  * @param {any} deps.routeName
+  * @param {any} deps.formatRouteNameForResults
+@@ -31,16 +41,15 @@ import { setElementHtml, isEmptyCell } from './display.js';
+  * @param {ReturnType<typeof createDriverGridBindings>} deps.driverGrid
+  * @param {ReturnType<typeof createSearchBindings>} deps.search
+  * @param {ReturnType<typeof createPreviewBindings>} deps.preview
++ * @param {ReturnType<typeof createPeopleBindings>} deps.people
+  */
+ export function createResultsBindings(deps) {
+-    const { dataStore, dom, session, loadedFiles, fullFileData, routeName, formatRouteNameForResults, extractRouteCodeFromFileName, currentResults } = deps;
++    const { dataStore, dom, session, fullFileData, routeName, formatRouteNameForResults, extractRouteCodeFromFileName, currentResults } = deps;
+ 
+     let resultsCategoryController = null;
+ 
+     let resultsRenderer = null;
+ 
+-    const matchedResults = dataStore.getMatchedResults();
+-
+     let pendingResultsScrollRestoreRunner = null;
+ 
+     let resultsListLayoutObservers = { resize: null, mutation: null };
+@@ -84,13 +93,18 @@ export function createResultsBindings(deps) {
+         return v.replace(/["\\\]]/g, '\\$&');
+     }
+ 
+-    function findResultRowElement(fileName, rowIndex) {
++    function findResultRowElement(fileName, rowIndex, cardKey = '') {
+         if (!dom.resultsList) return null;
+         const safeName = String(fileName ?? '');
+         const idx = Number(rowIndex);
+         if (!safeName || !Number.isFinite(idx)) return null;
++        const scope = cardKey ? findTripCard(cardKey) : dom.resultsList;
+         const selector = `.result-row[data-file-name="${cssEscapeAttrValue(safeName)}"][data-row-index="${String(idx)}"]`;
+-        try { return dom.resultsList.querySelector(selector); } catch { return null; }
++        try { return scope?.querySelector(selector) ?? null; } catch { return null; }
++    }
++
++    function findTripCard(cardKey) {
++        return [...(dom.resultsList?.querySelectorAll('.trip-card') || [])].find(card => card.dataset.cardKey === cardKey) ?? null;
+     }
+ 
+     function clearActiveResultRow() {
+@@ -117,13 +131,16 @@ export function createResultsBindings(deps) {
+             return true;
+         }
+ 
+-        const rowEl = findResultRowElement(session.pendingResultsScrollRestore.fileName, session.pendingResultsScrollRestore.rowIndex);
++        const { cardKey } = session.pendingResultsScrollRestore;
++        const row = findResultRowElement(session.pendingResultsScrollRestore.fileName, session.pendingResultsScrollRestore.rowIndex, cardKey);
++        // A card stays the anchor: its row may be tapped through „Otwórz trasę” or not be listed any more.
++        const rowEl = cardKey ? findTripCard(cardKey) : row;
+         if (!rowEl) return false;
+ 
+         const details = rowEl.closest('details');
+         if (details) details.open = true;
+         clearActiveResultRow();
+-        try { rowEl.classList.add('result-row--active'); } catch { }
++        try { row?.classList.add('result-row--active'); } catch { }
+ 
+         const rowRect = rowEl.getBoundingClientRect();
+         const containerRect = dom.resultsList.getBoundingClientRect();
+@@ -149,7 +166,7 @@ export function createResultsBindings(deps) {
+             const afterContainerRect = dom.resultsList.getBoundingClientRect();
+             const margin = 10;
+             const isVisible = afterRowRect.top >= afterContainerRect.top + margin && afterRowRect.bottom <= afterContainerRect.bottom - margin;
+-            if (!isVisible && typeof rowEl.scrollIntoView === 'function') rowEl.scrollIntoView({ block: 'nearest' });
++            if (!cardKey && !isVisible && typeof rowEl.scrollIntoView === 'function') rowEl.scrollIntoView({ block: 'nearest' });
+         } catch { }
+ 
+         session.pendingResultsScrollRestore = null;
+@@ -205,11 +222,13 @@ export function createResultsBindings(deps) {
+ 
+         cancelResultsScrollRestore();
+ 
++        const card = anchorEl?.closest?.('.trip-card');
++        const position = card ?? anchorEl;
+         const scrollTop = Number(dom.resultsList.scrollTop) || 0;
+         let rowOffsetTop = 0;
+         try {
+-            if (anchorEl && typeof anchorEl.getBoundingClientRect === 'function') {
+-                const rowRect = anchorEl.getBoundingClientRect();
++            if (position && typeof position.getBoundingClientRect === 'function') {
++                const rowRect = position.getBoundingClientRect();
+                 const containerRect = dom.resultsList.getBoundingClientRect();
+                 const off = rowRect.top - containerRect.top;
+                 if (Number.isFinite(off)) rowOffsetTop = off;
+@@ -222,13 +241,14 @@ export function createResultsBindings(deps) {
+             rowIndex: idx,
+             scrollTop,
+             rowOffsetTop,
+-            viewportY: anchorEl?.getBoundingClientRect().top,
++            cardKey: card?.dataset.cardKey || '',
++            viewportY: position?.getBoundingClientRect().top,
+             ts: Date.now()
+         };
+ 
+         const rowEl = anchorEl && anchorEl.classList && anchorEl.classList.contains('result-row')
+             ? anchorEl
+-            : findResultRowElement(safeName, idx);
++            : findResultRowElement(safeName, idx, card?.dataset.cardKey);
+         if (rowEl) {
+             clearActiveResultRow();
+             try { rowEl.classList.add('result-row--active'); } catch { }
+@@ -279,11 +299,235 @@ export function createResultsBindings(deps) {
+         });
+     }
+ 
++    // Lista wyników: karty „jedna trasa pod jednym adresem” (Beta).
++
++    let addressIndex = null, addressIndexRevision = -1;
++
++    /** Indeks adresów wszystkich tras. Budowany po wczytaniu danych, żeby pierwsze zapytanie na niego nie czekało. */
++    function getAddressIndex() {
++        if (!addressIndex || addressIndexRevision !== dataStore.getRevision()) {
++            addressIndex = buildAddressIndex(dataStore.getAllData());
++            addressIndexRevision = dataStore.getRevision();
++        }
++        return addressIndex;
++    }
++
++    /** Przygotowuje indeks i rejestracje. Lista nie czeka na rejestracje: dochodzą do kart, gdy się wczytają. */
++    async function prepareResults() {
++        warmSearchTexts(dataStore.getAllData(), getAddressIndex());
++        // One dry run over all rows: the browser compiles this code now, not during the first query.
++        const rows = new Map();
++        for (const item of dataStore.getAllData()) {
++            if (!rows.has(item.fileName)) rows.set(item.fileName, []);
++            rows.get(item.fileName).push(item);
++        }
++        createResultCards([...rows].map(([fileName, items]) => ({ fileName, items, categories: deps.routes.getRouteCategoriesForFile(fileName) })), { ...cardOptions(), query: 'warszawa' });
++        const signal = profileSignal();
++        await deps.directory.loadDriverRegistrationsFiles({ fullReload: false });
++        if (!signal.aborted && view && dom.resultsList.childElementCount > 0) renderResultCards(view.query, { refresh: true });
++    }
++
++    /**
++     * Stan listy dla jednego zapytania. Zostaje przy powrocie z trasy i przy odświeżeniu danych.
++     * @type {{ query: string, highlight: string, day: string, limit: number, open: Set<string>, extra: Map<string, string[]>, autoOpened: string|null, model: any, drivers: any[] }|null}
++     */
++    let view = null;
++
++    const cardOptions = () => ({
++        index: getAddressIndex(),
++        getCategories: fileName => deps.routes.getRouteCategoriesForFile(fileName),
++        getRouteName: routeName,
++        getRows: fileName => fullFileData[fileName]?.rows || null,
++        getDrivers: deps.directory.getDriverForRouteOnIsoDate,
++        getRegistration: deps.directory.getDriverRegistrationInfoForNameOnIsoDate
++    });
++
++    /** Kierowcy z grafiku bieżącego miesiąca pasujący do zapytania, z dzisiejszą trasą. */
++    function searchDrivers(query, hasOtherResults) {
++        try {
++            const isoDate = buildTodayIsoDate();
++            const [year, month] = isoDate.split('-').map(Number);
++            const rows = deps.directory.ensureScheduleService().getMonthScheduleTable(year, month)?.rows || [];
++            const names = [...new Set(rows.map(row => normalizeDriverDisplayName(row?.driverName)).filter(Boolean))];
++            const found = findDrivers(query, names).filter(({ fuzzy }) => !fuzzy || !hasOtherResults);
++            if (!found.length) return [];
++            const today = deps.directory.buildDriverTodayScheduleIndex(isoDate);
++            return found.sort((a, b) => Number(b.surname) - Number(a.surname) || a.name.localeCompare(b.name, 'pl')).slice(0, MAX_DRIVER_CARDS).map(driver => {
++                const { registration, sourceIsoDate } = deps.directory.getDriverRegistrationInfoForNameOnIsoDate(driver.name, isoDate);
++                return { ...driver, isoDate, tokens: today.get(driver.name) || [], registration, sourceIsoDate };
++            });
++        } catch {
++            // A broken schedule must not stop the list of routes.
++            return [];
++        }
++    }
++
++    /** Pozycje listy w kolejności: kierowca o tym nazwisku, trasy po kodzie, trafienia w adres, trasy po nazwie, reszta odbiorów, pozostali kierowcy. */
++    function listEntries() {
++        const { model, day, drivers, extra } = view;
++        const cards = (day ? model.forDay(day) : model.nearest).flatMap(card => {
++            const added = (extra.get(card.key) || []).flatMap(key => model.routesAt(card.address.key).filter(other => other.key === key));
++            return [card, ...added.map(other => ({ ...other, added: true }))].map(item => ({ kind: 'trip', card: item }));
++        });
++        const people = drivers.map(driver => ({ kind: 'driver', driver }));
++        const named = day ? [] : currentResults.flatMap((group, index) => group.routeOnly ? [{ kind: 'route', group, index }] : []);
++        const rank = entry => entry.kind === 'driver' ? (entry.driver.surname || !cards.length ? 0 : 5)
++            : entry.kind === 'route' ? (entry.group.rank < 2 ? 1 : 3) : entry.card.addressHit ? 2 : 4;
++        const ranks = new Map();
++        // A card added after another one keeps its place next to it.
++        let last = 4;
++        for (const entry of cards) ranks.set(entry, last = entry.card.added ? last : rank(entry));
++        return [...people, ...named, ...cards].map(entry => ({ entry, rank: ranks.get(entry) ?? rank(entry) }))
++            .sort((a, b) => a.rank - b.rank).map(({ entry }) => entry);
++    }
++
++    const plural = (count, one, few, many) => count + ' ' + (count === 1 ? one : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? few : many);
++
++    function describeCount(entries) {
++        const cards = entries.filter(({ kind, card }) => kind === 'trip' && !card.added).map(({ card }) => card);
++        const files = entries.filter(({ kind }) => kind === 'route').map(({ group }) => 'file ' + group.fileName);
++        const routes = new Set([...cards.map(card => card.route.key), ...files]).size;
++        const addresses = new Set(cards.map(card => card.address.key)).size;
++        const drivers = entries.filter(({ kind }) => kind === 'driver').length;
++        return [drivers && plural(drivers, 'kierowca', 'kierowców', 'kierowców'), routes && plural(routes, 'trasa', 'trasy', 'tras'),
++            addresses && plural(addresses, 'adres', 'adresy', 'adresów')].filter(Boolean).join(' · ');
++    }
++
++    function tripDetails(card) {
++        const { address } = card;
++        const item = getAddressIndex().itemsAt(address.key)[0];
++        let destination = address.exact ? (address.city || 'Warszawa') + ', ' + address.label : item?.visit?.address || '';
++        if (address.isLab) destination = labAddresses(Object.values(fullFileData), text => getLabLabel(text), normalizeAddress).get(address.label) || '';
++        const others = view.model.routesAt(address.key).filter(({ key }) => key !== card.key);
++        return {
++            card, query: view.highlight, repeats: view.model.repeats(card),
++            mapUrl: destination ? mapsLink([{ address: destination }]) : '',
++            others: others.map(({ key, route, days: [day] }) => ({ key, title: route.title, day: day.day, pickup: day.pickups[day.lead] }))
++        };
++    }
++
++    function createEntryElement(entry) {
++        const renderer = ensureResultsRenderer();
++        if (entry.kind === 'driver') return renderer.createDriverCard(entry.driver, view.highlight);
++        if (entry.kind === 'route') {
++            const holder = document.createDocumentFragment();
++            renderer.appendGroup(holder, entry.group, entry.index, view.highlight);
++            return holder;
++        }
++        const card = view.model.withDrivers(entry.card);
++        const element = renderer.createTripCard(card, view.highlight);
++        if (view.open.has(card.key)) renderer.setTripOpen(element, tripDetails(card));
++        return element;
++    }
++
+     /**
+-     * Aktualizuje informację o liczbie znalezionych wyników.
++     * Rysuje listę: licznik, filtr dni i pierwsze karty.
++     *
++     * @param {string} query
++     * @param {{ highlight?: string, refresh?: boolean }} [opts] refresh: te same wyniki, nowe dane pomocnicze
++     * @returns {boolean} false, gdy nie ma nic do pokazania
+      */
+-    function updateResultsCountInfo() {
+-        updateResultsCountInfoDom(dom.resultsInfo, { matchedCount: matchedResults.length, loadedFileCount: loadedFiles.size });
++    function renderResultCards(query, { highlight = query, refresh = false } = {}) {
++        const sameQuery = view?.query === query;
++        const model = createResultCards(currentResults, { ...cardOptions(), query: refresh ? view.highlight : highlight, now: new Date() });
++        view = {
++            query, highlight: refresh ? view.highlight : highlight, day: '', limit: CARDS_PER_PAGE, open: new Set(), extra: new Map(), autoOpened: null,
++            ...(sameQuery ? { day: view.day, limit: view.limit, open: view.open, extra: view.extra, autoOpened: view.autoOpened } : {}),
++            model, drivers: searchDrivers(query, currentResults.length > 0)
++        };
++        // A suggestion belongs to the query it was made for.
++        if (!refresh) dom.resultsList.querySelector('.search-suggestion')?.remove();
++        if (view.day && !model.days.some(({ isoDate }) => isoDate === view.day)) view.day = '';
++        drawResultCards();
++        return dom.resultsList.childElementCount > 0;
++    }
++
++    function drawResultCards() {
++        const focused = dom.resultsList.contains(document.activeElement) ? document.activeElement : null;
++        const focusedCard = focused?.closest('.trip-card')?.dataset.cardKey, focusedDay = focused?.dataset.day;
++        const suggestion = dom.resultsList.querySelector('.search-suggestion');
++        const entries = listEntries();
++        const trips = entries.filter(({ kind }) => kind === 'trip');
++        // A single result opens by itself, once: the person may close it again.
++        if (entries.length === 1 && trips.length === 1 && view.autoOpened !== view.day) {
++            view.autoOpened = view.day;
++            view.open.add(trips[0].card.key);
++        }
++        const list = document.createElement('div');
++        list.className = 'trip-list';
++        list.append(...entries.slice(0, view.limit).map(createEntryElement));
++        const { days } = view.model;
++        dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day) : null, entries.length ? list : null].filter(Boolean));
++        appendMoreButton(list, entries.length);
++        dom.resultsInfo.setAttribute('role', 'status');
++        dom.resultsInfo.textContent = describeCount(entries);
++        if (focusedCard) findTripCard(focusedCard)?.querySelector('.trip-toggle')?.focus({ preventScroll: true });
++        else if (focusedDay != null) dom.resultsList.querySelector('.day-filter [aria-pressed="true"]')?.focus({ preventScroll: true });
++    }
++
++    function appendMoreButton(list, total) {
++        dom.resultsList.querySelector('.trip-show-more')?.remove();
++        if (total <= view.limit) return;
++        const more = document.createElement('button');
++        more.type = 'button';
++        more.className = 'trip-show-more';
++        more.textContent = 'Pokaż kolejne (' + (total - view.limit) + ')';
++        list.after(more);
++    }
++
++    function showMoreCards() {
++        const list = dom.resultsList.querySelector('.trip-list');
++        const entries = listEntries();
++        const start = view.limit;
++        view.limit += CARDS_PER_PAGE;
++        const before = list.childElementCount;
++        list.append(...entries.slice(start, view.limit).map(createEntryElement));
++        appendMoreButton(list, entries.length);
++        list.children[before]?.querySelector('button')?.focus({ preventScroll: true });
++    }
++
++    const findCard = key => listEntries().find(({ kind, card }) => kind === 'trip' && card.key === key)?.card;
++
++    function toggleTripCard(element) {
++        const key = element.dataset.cardKey;
++        const card = findCard(key);
++        if (!card) return;
++        const open = !view.open.has(key);
++        if (open) view.open.add(key); else view.open.delete(key);
++        ensureResultsRenderer().setTripOpen(element, open ? tripDetails(view.model.withDrivers(card)) : null);
++    }
++
++    /** Przełącza na kartę innej trasy pod tym adresem. Karta spoza wyników albo wybranego dnia dochodzi obok bieżącej. */
++    function switchToRoute(fromElement, key) {
++        const fromKey = fromElement.dataset.cardKey;
++        const current = findCard(fromKey);
++        if (!current) return;
++        view.open.delete(fromKey);
++        view.open.add(key);
++        if (!findCard(key)) {
++            const anchor = [...view.extra].find(([, keys]) => keys.includes(fromKey))?.[0] ?? fromKey;
++            view.extra.set(anchor, [...(view.extra.get(anchor) || []), key]);
++        }
++        const position = listEntries().findIndex(({ kind, card }) => kind === 'trip' && card.key === key);
++        while (view.limit <= position) view.limit += CARDS_PER_PAGE;
++        drawResultCards();
++        const target = findTripCard(key);
++        target?.scrollIntoView({ block: 'nearest' });
++        target?.querySelector('.trip-toggle').focus({ preventScroll: true });
++    }
++
++    /** Zapomina otwarte karty i dzień, gdy pole wyszukiwania zostaje wyczyszczone. */
++    function resetResultCards() { view = null; }
++
++    function openPickup(button) {
++        const fileName = button.dataset.fileName, rowIndex = parseInt(button.dataset.rowIndex);
++        if (!fileName || isNaN(rowIndex)) return;
++        capturePendingResultsScrollRestore(button, { fileName, rowIndex });
++        deps.preview.showFilePreview(fileName, rowIndex, { contextIsoDate: button.dataset.isoDate || null });
++        // A merged label stands for several visits. Mark the others on the same day too.
++        for (const extra of String(button.dataset.alsoRows || '').split(' ').filter(Boolean)) {
++            document.querySelector('#table-body tr[data-source-row="' + Number(extra) + '"]')?.classList.add('highlighted-row', 'also-match');
++        }
+     }
+ 
+     function ensureResultsCategoryController() {
+@@ -308,6 +552,7 @@ export function createResultsBindings(deps) {
+         resultsRenderer = createResultsRenderer({
+             getModel: key => fullFileData[key],
+             getRouteName: routeName,
++            describePlate: info => buildDriverRegistrationDisplayModel(info),
+             category: name => toTitleCase(deps.routes.getRouteCategoriesForFile(name)[0]),
+             formatRouteNameForResults,
+             extractRouteCodeFromFileName,
+@@ -329,19 +574,32 @@ export function createResultsBindings(deps) {
+             toggleRouteCategorySection(categoryToggle.dataset.category);
+             return;
+         }
+-        const row = e.target.closest('.result-row');
+-        if (row) {
+-            const fileName = row.dataset.fileName, rowIndex = parseInt(row.dataset.rowIndex);
+-            if (fileName && !isNaN(rowIndex)) {
+-                capturePendingResultsScrollRestore(row, { fileName, rowIndex });
+-                deps.preview.showFilePreview(fileName, rowIndex);
+-                // A merged label stands for several visits. Mark the others on the same day too.
+-                for (const extra of String(row.dataset.alsoRows || '').split(' ').filter(Boolean)) {
+-                    document.querySelector('#table-body tr[data-source-row="' + Number(extra) + '"]')?.classList.add('highlighted-row', 'also-match');
+-                }
+-            }
++        const button = e.target.closest('button');
++        const card = e.target.closest('.trip-card');
++        if (button?.dataset.driverName) {
++            deps.people.openDriverFromPreviewBadge(button.dataset.driverName).catch(() => { });
+             return;
+         }
++        if (button?.dataset.routeCode) {
++            deps.navigation.openRouteFromSchedule(button.dataset.routeCode, button.dataset.isoDate);
++            return;
++        }
++        if (button?.dataset.fileName) {
++            openPickup(button);
++            return;
++        }
++        if (view && button) {
++            if (button.classList.contains('trip-toggle')) return toggleTripCard(card);
++            if (button.classList.contains('trip-other')) return switchToRoute(card, button.dataset.cardKey);
++            if (button.classList.contains('trip-show-more')) return showMoreCards();
++            if (button.dataset.day != null) {
++                view.day = button.dataset.day;
++                view.limit = CARDS_PER_PAGE;
++                view.extra.clear();
++                drawResultCards();
++                return;
++            }
++        }
+         if (!e.target.closest('.group-link')) return;
+         const group = e.target.closest('.result-group');
+         if (group) {
+@@ -359,5 +617,5 @@ export function createResultsBindings(deps) {
+         }
+     });
+ 
+-    return { setupResultsListLayoutObservers, clearActiveResultRow, cancelResultsScrollRestore, requestResultsScrollRestore, syncRouteCategorySectionHeights, scrollDocumentToTop, updateResultsCountInfo, ensureResultsCategoryController, ensureResultsRenderer };
++    return { setupResultsListLayoutObservers, clearActiveResultRow, cancelResultsScrollRestore, requestResultsScrollRestore, syncRouteCategorySectionHeights, scrollDocumentToTop, prepareResults, renderResultCards, resetResultCards, ensureResultsCategoryController, ensureResultsRenderer };
+ }
+diff --git a/v2/js/app/search.js b/v2/js/app/search.js
+index 9959b40..127cb34 100644
+--- a/v2/js/app/search.js
++++ b/v2/js/app/search.js
+@@ -93,7 +93,7 @@ export function createSearchBindings(deps) {
+             if (hasResults && isSearchQuery(activeQuery)) {
+                 const sorted = sortSearchResultGroups(currentResults, { mode: session.searchResultsSortMode, now: new Date(), formatRouteNameForResults });
+                 dataStore.setCurrentResults(sorted);
+-                void renderResults(activeQuery, { append: false, startIndex: 0 }).catch((err) => console.error(err));
++                void renderResults(activeQuery).catch((err) => console.error(err));
+             }
+ 
+             deps.diagnostics.logClientEvent('search_sort_mode', { mode: session.searchResultsSortMode });
+@@ -308,60 +308,20 @@ export function createSearchBindings(deps) {
+     /**
+      * Renderuje listę wyników wyszukiwania.
+      */
+-    async function renderResults(query, { append = false, startIndex = 0, signal = profileSignal() } = {}) {
+-        const reduceMotion = deps.navigation.prefersReducedMotion();
++    async function renderResults(query, { signal = profileSignal() } = {}) {
+         // Avoid queuing a delayed DOM clear behind a newer keystroke.
+         if (signal.aborted) return;
+-        if (!append) dom.resultsList.replaceChildren();
+ 
+         if (currentResults.length === 0) {
+             handleNoResultsToRender();
+             deps.results.requestResultsScrollRestore({ reason: 'render_results_empty' });
+             return;
+         }
+-        deps.results.updateResultsCountInfo();
+-
+-        const shouldAnimateEnter = !reduceMotion;
+-        const renderer = deps.results.ensureResultsRenderer();
+-        // Places view: one card per place with its next pickups across routes, nearest first.
+-        if (startIndex === 0) {
+-            dom.resultsList.replaceChildren();
+-            const timeline = document.createElement('div');
+-            timeline.className = 'results-timeline results-places';
+-            dom.resultsList.appendChild(timeline);
+-            renderer.renderPlaces(timeline, currentResults, session.searchSuggestion || query);
+-            if (!append && startIndex === 0) {
+-                appendSuggestion();
+-                dataStore.setLastRenderedSearch(query, dataStore.getRevision());
+-            }
+-            window.requestAnimationFrame(() => {
+-                if (signal.aborted) return;
+-                deps.results.requestResultsScrollRestore({ reason: 'render_results' });
+-            });
+-            return;
+-        }
+-        const sections = deps.results.ensureResultsCategoryController().ensureSections({ animate: shouldAnimateEnter && !append });
+-        for (let index = startIndex; index < currentResults.length; index++) {
+-            const group = currentResults[index];
+-            const cats = Array.isArray(group?.categories) && group.categories.length > 0 ? group.categories : ['STANDARD'];
+-            const uniqueCats = Array.from(new Set(cats.map(c => String(c || '').trim()).filter(Boolean)));
+-            const targetCats = uniqueCats.length > 0 ? uniqueCats : ['STANDARD'];
+-            for (const category of targetCats) {
+-                const section = sections.get(category);
+-                if (section) renderer.appendGroup(section.inner || section.body, group, index, session.searchSuggestion || query);
+-            }
+-        }
+-
+-        // Sections clear the list when they are built, so the suggestion goes in afterwards.
+-        if (!append && startIndex === 0) appendSuggestion();
+-        deps.results.ensureResultsCategoryController().updateCounts(sections, currentResults);
+-        deps.results.ensureResultsCategoryController().syncHeights(sections);
+-        if (!append && startIndex === 0) {
+-            dataStore.setLastRenderedSearch(query, dataStore.getRevision());
+-        }
++        deps.results.renderResultCards(query, { highlight: session.searchSuggestion || query });
++        appendSuggestion();
++        dataStore.setLastRenderedSearch(query, dataStore.getRevision());
+         window.requestAnimationFrame(() => {
+             if (signal.aborted) return;
+-            try { deps.results.syncRouteCategorySectionHeights(sections); } catch { }
+             deps.results.requestResultsScrollRestore({ reason: 'render_results' });
+         });
+     }
+@@ -385,7 +345,10 @@ export function createSearchBindings(deps) {
+     function clearResults({ preserveQuery = false } = {}) {
+         session.searchApplication?.cancelSearch();
+         if (session.debouncedPredictiveRef?.cancel) session.debouncedPredictiveRef.cancel();
+-        if (!preserveQuery) dataStore.clearLastQuery();
++        if (!preserveQuery) {
++            dataStore.clearLastQuery();
++            deps.results.resetResultCards();
++        }
+         dataStore.clearMatchedResults();
+         dataStore.clearCurrentResults();
+         dataStore.resetLastRenderedSearch();
+@@ -404,6 +367,11 @@ export function createSearchBindings(deps) {
+     function handleNoSearchResults() {
+         const suggestion = session.searchSuggestion;
+         clearResults({ preserveQuery: true });
++        // Nobody and nothing on the routes matches, but the query may name a driver from the schedule.
++        if (deps.results.renderResultCards(String(dataStore.getLastQuery() || ''))) {
++            dom.statusIndicator.textContent = 'Dane gotowe.';
++            return;
++        }
+         dom.resultsInfo.textContent = 'Brak wyników.'; dom.statusIndicator.textContent = 'Dane gotowe.';
+         session.searchSuggestion = suggestion;
+         appendSuggestion();
+@@ -471,5 +439,10 @@ export function createSearchBindings(deps) {
+         dom.statusIndicator.classList.add('status--hint'); clearResults();
+     }
+ 
+-    return { ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
++    /** Po wczytaniu tras przygotowuje dane kart, żeby pierwsze zapytanie na nie nie czekało. */
++    function prepareResults() {
++        deps.results.prepareResults().catch(err => logAction('search', { phase: 'prepare_results', message: err?.message }, 'WARN'));
++    }
++
++    return { prepareResults, ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
+ }
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index 0334008..52b8b0e 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -445,6 +445,24 @@ export function createTermMatcher(terms, texts) {
+     return { match, suggestion };
+ }
+ 
++/**
++ * Kierowcy pasujący do zapytania. Każde słowo musi zaczynać imię lub nazwisko; literówka liczy się tylko,
++ * gdy nikt nie pasuje dokładnie. `surname` = zapytanie zawiera całe nazwisko („Nazwisko Imię”).
++ *
++ * @param {string} query
++ * @param {string[]} names
++ * @returns {Array<{ name: string, surname: boolean, fuzzy: boolean }>}
++ */
++export function findDrivers(query, names) {
++    const terms = queryTerms(query);
++    if (parseRouteQuery(query) || !terms.some(term => term.length >= 3)) return [];
++    const people = names.map(name => ({ name, words: queryTerms(name) }));
++    const found = people.filter(({ words }) => terms.every(term => words.some(word => word.startsWith(term))));
++    const matcher = found.length ? null : createTermMatcher(terms, people.map(({ words }) => words.join(' ')));
++    const close = matcher ? people.filter(({ words }) => matcher.match(words.join(' ')) === 2) : found;
++    return close.map(({ name, words }) => ({ name, surname: terms.includes(words[0]), fuzzy: Boolean(matcher) }));
++}
++
+ // Jeden budynek mimo różnych zapisów adresu (Beta). Czyste funkcje, bez DOM.
+ 
+ // Localities outside Warsaw that the sheets may name. A district is still Warsaw.
+diff --git a/v2/js/entry/app.js b/v2/js/entry/app.js
+index 89ed7f3..9a9402e 100644
+--- a/v2/js/entry/app.js
++++ b/v2/js/entry/app.js
+@@ -137,7 +137,6 @@ const results = createResultsBindings({
+     dataStore,
+     dom,
+     session,
+-    loadedFiles,
+     fullFileData,
+     routeName,
+     formatRouteNameForResults,
+@@ -149,7 +148,8 @@ const results = createResultsBindings({
+     get directory() { return directory; },
+     get driverGrid() { return driverGrid; },
+     get search() { return search; },
+-    get preview() { return preview; }
++    get preview() { return preview; },
++    get people() { return people; }
+ });
+ 
+ const preview = createPreviewBindings({
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index cbd6c2b..4db3878 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -7,9 +7,8 @@
+  */
+ 
+ import { extractRouteCodeFromFileName } from '../../core/data-store.js';
+-import { addressKey, getLabLabel } from '../../core/search-engine.js';
++import { addressKey, queryTerms, rowSearchText, splitLettersAndDigits } from '../../core/search-engine.js';
+ import { visitPlace } from '../../core/formatters/visit-address.js';
+-import { fuzzyNormalizeText } from '../../core/utils.js';
+ 
+ export const SEARCH_RESULTS_SORT_MODE_ALPHANUM = 'alphanum';
+ export const SEARCH_RESULTS_SORT_MODE_TIME = 'time';
+@@ -30,7 +29,16 @@ const WEEKDAY_PATTERNS = [/^(?:pon|pn)/, /^wt/, /^(?:sr|sro)/, /^(?:czw|cz)/, /^
+  * @returns {number|null}
+  */
+ export function parseVisitWeekday(value) {
+-    const folded = String(value ?? '').trim().toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '');
++    const text = String(value ?? '');
++    // Sheets repeat a handful of day names in thousands of rows.
++    if (!weekdayByText.has(text)) weekdayByText.set(text, readWeekday(text));
++    return weekdayByText.get(text);
++}
++
++const weekdayByText = new Map();
++
++function readWeekday(value) {
++    const folded = value.trim().toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '');
+     if (!/^\p{L}+\.?$/u.test(folded)) return null;
+     const index = WEEKDAY_PATTERNS.findIndex(pattern => pattern.test(folded));
+     return index < 0 ? null : index;
+@@ -272,7 +280,8 @@ function readShelf(item) {
+  * }>} karty od najbliższego odbioru; days[0] to karta zwinięta, pickups[lead] to najbliższy odbiór dnia
+  */
+ export function buildAddressCards(groups, { index, now = new Date(), getRouteName, getRows, getDrivers, getRegistration }) {
+-    const cards = new Map(), names = new Map();
++    const cards = new Map(), names = new Map(), isoDates = new Map();
++    const isoOf = date => isoDates.get(date.getTime()) ?? isoDates.set(date.getTime(), isoDay(date)).get(date.getTime());
+     const nameKey = facility => names.get(facility) ?? names.set(facility, addressKey(facility)).get(facility);
+     for (const group of Array.isArray(groups) ? groups : []) {
+         if (group?.routeOnly) continue;
+@@ -290,25 +299,28 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
+             if (!cards.has(cardKey)) cards.set(cardKey, { key: cardKey, route, address, days: new Map() });
+             const { days } = cards.get(cardKey);
+             const timing = getVisitTiming(item, now, weekdays, rows);
+-            const isoDate = isoDay(timing.date);
++            const isoDate = isoOf(timing.date);
+             if (!days.has(isoDate)) days.set(isoDate, { isoDate, day: timing.day, pickups: new Map() });
+             const { pickups } = days.get(isoDate);
+             const window = timing.window && (timing.window.after != null || timing.window.before != null) ? timing.window : null;
+             const pickup = { kind: !timing.untimed ? 'time' : address.isLab ? 'lab' : 'phone', time: timing.untimed ? '' : timing.time,
+                 window, offset: timing.offset, facility, shelf: readShelf(item), sources: [] };
+-            const same = JSON.stringify([pickup.kind, pickup.time, window?.after, window?.before, nameKey(facility), pickup.shelf]);
++            const same = [pickup.kind, pickup.time, window?.after, window?.before, nameKey(facility), pickup.shelf].join('\n');
+             if (!pickups.has(same)) pickups.set(same, pickup);
+             pickups.get(same).sources.push({ fileName, rowIndex: item.rowIndex });
+         }
+     }
+     const list = [...cards.values()].map(({ days, ...card }) => {
+-        const ordered = [...days.values()].sort((a, b) => a.isoDate.localeCompare(b.isoDate)).map(day => describeDay(day, card.route.code, getDrivers, getRegistration));
++        const ordered = [...days.values()].sort((a, b) => a.isoDate < b.isoDate ? -1 : 1).map(day => describeDay(day, card.route.code, getDrivers, getRegistration, nameKey));
+         const first = ordered[0];
+         // A visit from a moment ago is as close as its distance from now.
+         return { ...card, offset: Math.abs(first.pickups[first.lead].offset), days: ordered, others: [] };
+     }).sort((a, b) => a.offset - b.offset);
+     const byAddress = new Map();
+-    for (const card of list) byAddress.set(card.address.key, [...(byAddress.get(card.address.key) || []), card]);
++    for (const card of list) {
++        const sharing = byAddress.get(card.address.key);
++        if (sharing) sharing.push(card); else byAddress.set(card.address.key, [card]);
++    }
+     for (const card of list) {
+         card.others = byAddress.get(card.address.key).filter(other => other !== card).map(other => ({
+             key: other.key, title: other.route.title, day: other.days[0].day, pickup: other.days[0].pickups[other.days[0].lead]
+@@ -317,27 +329,175 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
+     return list;
+ }
+ 
+-function describeDay({ isoDate, day, pickups: found }, code, getDrivers, getRegistration) {
+-    const pickups = [...found.values()].sort((a, b) => a.offset - b.offset);
+-    const vague = ({ kind, window }) => kind !== 'time' && !(window?.after != null && window?.before != null && window.before - window.after <= WIDE_WINDOW_MINUTES);
+-    const precise = pickups.findIndex(pickup => !vague(pickup));
++/** Kierowcy trasy w danym dniu z rejestracją. Brak albo błąd grafiku lub rejestracji daje pustą listę lub puste pole. */
++function describeDrivers(code, isoDate, getDrivers, getRegistration) {
+     // A missing schedule or registration file must not stop the list.
+     const attempt = (read, fallback) => { try { return read() ?? fallback; } catch { return fallback; } };
+     const drivers = code ? attempt(() => getDrivers?.(code, isoDate), []) : [];
++    return drivers.map(name => {
++        const { registration = '', sourceIsoDate = '' } = attempt(() => getRegistration?.(name, isoDate), {});
++        return { name, registration, sourceIsoDate, stale: Boolean(registration && sourceIsoDate && sourceIsoDate < isoDate) };
++    });
++}
++
++function describeDay({ isoDate, day, pickups: found }, code, getDrivers, getRegistration, nameKey) {
++    const pickups = [...found.values()].sort((a, b) => a.offset - b.offset);
++    const vague = ({ kind, window }) => kind !== 'time' && !(window?.after != null && window?.before != null && window.before - window.after <= WIDE_WINDOW_MINUTES);
++    const precise = pickups.findIndex(pickup => !vague(pickup));
+     return {
+         isoDate, day, lead: Math.max(precise, 0),
+         shelves: [...new Set(pickups.map(pickup => pickup.shelf).filter(shelf => shelf != null))].sort((a, b) => a - b),
+-        facilities: [...new Map(pickups.filter(pickup => pickup.facility).map(pickup => [addressKey(pickup.facility), pickup.facility])).values()],
+-        drivers: drivers.map(name => {
+-            const { registration = '', sourceIsoDate = '' } = attempt(() => getRegistration?.(name, isoDate), {});
+-            return { name, registration, sourceIsoDate, stale: Boolean(registration && sourceIsoDate && sourceIsoDate < isoDate) };
+-        }),
++        facilities: [...new Map(pickups.filter(pickup => pickup.facility).map(pickup => [nameKey(pickup.facility), pickup.facility])).values()],
++        drivers: describeDrivers(code, isoDate, getDrivers, getRegistration),
+         pickups
+     };
+ }
+ 
+ const SHORT_WEEKDAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb'];
+ 
++/** Dni tygodnia (0 = poniedziałek), w które wypada wiersz trasy. Null oznacza codziennie. */
++const itemWeekdays = (item, routeWeekdays) => { const day = extractItemWeekday(item); return day == null ? routeWeekdays : [day]; };
++
++const addressTexts = new WeakMap();
++
++/** Sam adres wiersza do porównania z zapytaniem, bez nazwy placówki. Zapamiętany dla obiektu miejsca z indeksu. */
++function addressText(place, item) {
++    const cached = addressTexts.get(place);
++    if (cached !== undefined) return cached;
++    const { label, city, isLab, exact } = place;
++    // Without a building number the label may be the facility name, so only the address itself counts.
++    const known = isLab ? [label] : exact ? [label, city || 'Warszawa'] : [];
++    const text = splitLettersAndDigits(addressKey([...known, item.visit?.address].join(' ')));
++    addressTexts.set(place, text);
++    return text;
++}
++
++/** Liczy z góry teksty do wyszukiwania, żeby pierwsze zapytanie po wczytaniu nie robiło tego samo. */
++export function warmSearchTexts(allData, index) {
++    for (const item of allData) {
++        rowSearchText(item);
++        const place = index.get(item);
++        if (place) addressText(place, item);
++    }
++}
++
++/**
++ * Model listy wyników: karty najbliższych odbiorów, dni do filtra i karty wybranego dnia. Bez DOM.
++ *
++ * Gdy zapytanie pasuje do samego adresu, karta obejmuje wszystkie odbiory pod tym adresem, także zapisane inaczej.
++ * Gdy pasuje dopiero z nazwą placówki, karta pokazuje tylko trafione odbiory.
++ *
++ * @param {Array<any>} groups wynik executeSearch
++ * @param {{ query: string, index: any, now?: Date, getCategories?: (fileName: string) => string[] } & Record<string, any>} opts
++ *   pozostałe pola jak w buildAddressCards
++ */
++export function createResultCards(groups, { query, now = new Date(), getCategories = () => [], getDrivers, getRegistration, ...opts }) {
++    const { index } = opts;
++    const once = read => {
++        const seen = new Map();
++        return (...args) => {
++            const key = args.join('\n');
++            if (!seen.has(key)) seen.set(key, read(...args));
++            return seen.get(key);
++        };
++    };
++    // Drivers and plates do not change the order, so they are read only for the cards that get drawn.
++    const build = (list, at = now) => buildAddressCards(list, { ...opts, now: at });
++    const categories = new Map(groups.map(group => [String(group.fileName), group.categories]));
++    const weekdaysOf = once(fileName => getGroupWeekdays({ categories: categories.get(fileName) ?? getCategories(fileName) }));
++    function byRoute(items) {
++        const files = new Map();
++        for (const item of items) {
++            const fileName = String(item.fileName);
++            if (!files.has(fileName)) files.set(fileName, { fileName, categories: categories.get(fileName) ?? getCategories(fileName), items: [] });
++            files.get(fileName).items.push(item);
++        }
++        return [...files.values()];
++    }
++
++    const terms = queryTerms(query);
++    // A bare number is a building number. „7” in „Próbna 7” ranks above „Próbna 70” and is not found in an hour.
++    const numbers = terms.filter(term => /^\d{1,3}\p{L}?$/u.test(term));
++    const hasNumber = (text, number) => new RegExp('(?<![\\p{L}\\d])' + number + '(?![\\p{L}\\d])', 'u').test(text);
++    /** 0 = trafienie poza adresem, 1 = w adres, 2 = w adres z dokładnym numerem. */
++    const matchAddress = (place, item) => {
++        const text = addressText(place, item);
++        if (!terms.length || !terms.every(term => text.includes(term))) return 0;
++        return numbers.every(number => hasNumber(text, number)) ? 2 : 1;
++    };
++    const hits = groups.filter(group => !group.routeOnly).flatMap(group => group.items);
++    const addressHits = new Map();
++    for (const item of hits) {
++        const place = index.get(item);
++        const level = place && addressHits.get(place.key) !== 2 ? matchAddress(place, item) : 0;
++        if (level) addressHits.set(place.key, level);
++    }
++    const shown = new Set(hits.filter(item => {
++        const place = index.get(item);
++        if (!addressHits.size || !numbers.length || !place || addressHits.has(place.key)) return true;
++        const text = splitLettersAndDigits(addressKey([place.label, place.facility].join(' ')));
++        return numbers.every(number => text.includes(number));
++    }));
++    for (const key of addressHits.keys()) for (const item of index.itemsAt(key)) shown.add(item);
++
++    const order = cards => cards.map(card => ({ ...card, addressHit: addressHits.get(card.address.key) ?? 0 }))
++        .sort((a, b) => b.addressHit - a.addressHit || a.offset - b.offset);
++    const nearest = order(build(byRoute(shown)));
++
++    // Today and the same weekday next week count only when a next pickup falls there. The days between follow the timetable.
++    const isoAfter = days => isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
++    const dates = new Set(nearest.flatMap(card => card.days.map(day => day.isoDate)));
++    const running = new Set();
++    for (const item of shown) {
++        if (index.get(item)) for (const day of itemWeekdays(item, weekdaysOf(String(item.fileName))) ?? [0, 1, 2, 3, 4, 5, 6]) running.add(day);
++    }
++    const days = Array.from({ length: 8 }, (_, ahead) => {
++        const { day, date } = describeVisitAt(ahead * DAY_MINUTES, now);
++        return { isoDate: isoAfter(ahead), day, runs: dates.has(isoAfter(ahead)) || (ahead > 0 && ahead < 7 && running.has((date.getDay() + 6) % 7)) };
++    }).filter(({ runs }) => runs).map(({ isoDate, day }) => ({ isoDate, day }));
++
++    const nearestByKey = new Map(nearest.map(card => [card.key, card]));
++    const sourceKeys = day => day.pickups.flatMap(({ sources }) => sources.map(({ fileName, rowIndex }) => fileName + '\n' + rowIndex));
++    const forDay = once(isoDate => {
++        const label = days.find(day => day.isoDate === isoDate)?.day;
++        if (!label) return [];
++        const pickDay = cards => cards.flatMap(card => {
++            const day = card.days.find(({ isoDate: date }) => date === isoDate);
++            if (!day) return [];
++            // The chosen day leads. Every other pickup keeps its next date, so each row is still listed once.
++            const taken = new Set(sourceKeys(day));
++            const rest = nearestByKey.get(card.key).days.map(other => ({ ...other, lead: 0,
++                pickups: other.pickups.filter(({ sources }) => !sources.some(({ fileName, rowIndex }) => taken.has(fileName + '\n' + rowIndex))) }))
++                .filter(({ isoDate: date, pickups }) => date !== isoDate && pickups.length);
++            return [{ ...card, offset: day.pickups[day.lead].offset, days: [{ ...day, day: label }, ...rest] }];
++        });
++        if (isoDate === isoAfter(0)) return pickDay(nearest);
++        const [year, month, date] = isoDate.split('-').map(Number);
++        const weekday = (new Date(year, month - 1, date).getDay() + 6) % 7;
++        const items = [...shown].filter(item => (itemWeekdays(item, weekdaysOf(String(item.fileName))) ?? [weekday]).includes(weekday));
++        // Half past midnight: with the grace window this is the whole day and nothing of the day before.
++        return order(pickDay(build(byRoute(items), new Date(year, month - 1, date, 0, SEARCH_RESULTS_TIME_GRACE_MINUTES))));
++    });
++
++    return {
++        nearest, days, forDay,
++        /** Karta z kierowcami i rejestracjami na dni jej odbiorów. */
++        withDrivers: card => ({ ...card, days: card.days.map(day => ({ ...day, drivers: describeDrivers(card.route.code, day.isoDate, getDrivers, getRegistration) })) }),
++        /** Karty wszystkich tras pod adresem, także spoza wyników. */
++        routesAt: once(key => build(byRoute(index.itemsAt(key)))),
++        /** „pn–pt”, gdy arkusz nie dzieli odbiorów karty na dni i powtarzają się w dni kursowania trasy. */
++        repeats(card) {
++            const sources = new Set(card.days.flatMap(sourceKeys));
++            const items = index.itemsAt(card.address.key).filter(item => sources.has(item.fileName + '\n' + item.rowIndex));
++            if (!items.length || items.some(item => extractItemWeekday(item) != null)) return '';
++            const routeDays = items.map(item => weekdaysOf(String(item.fileName)));
++            if (routeDays.some(list => !list)) return 'codziennie';
++            const list = [...new Set(routeDays.flat())].sort();
++            return list.join() === '0,1,2,3,4' ? 'pn–pt' : list.map(day => SHORT_WEEKDAYS[(day + 1) % 7]).join(', ');
++        }
++    };
++}
++
+ /**
+  * Opis najbliższej wizyty dla karty w trybie godzinowym: „dziś 10:30”, „jutro 08:00” albo „Sb 09:00”.
+  *
+@@ -490,25 +650,3 @@ export function sortSearchResultGroups(groups, opts = {}) {
+ 
+     return list;
+ }
+-
+-/**
+- * Łączy identyczne odbiory z różnych wariantów jednej trasy (np. trzy pliki „Trasa 38 …”): ten sam kod trasy,
+- * placówka, dzień, godzina albo przedział i półka. Różnica w którymkolwiek polu zostawia osobne odbiory.
+- *
+- * @param {Array<{ code: string, item: any, offset: number, untimed: boolean, window: any }>} visits odbiory jednego miejsca
+- * @param {(visit: any) => boolean} [isPreferred] wariant, który ma otworzyć połączony odbiór
+- * @returns {Array<any>} odbiory w kolejności wejścia
+- */
+-export function mergeVariantVisits(visits, isPreferred = () => false) {
+-    const merged = new Map();
+-    for (const visit of visits) {
+-        const { item } = visit;
+-        const facility = visitPlace(item)?.facility || '';
+-        const name = getLabLabel(facility) || fuzzyNormalizeText(facility).replace(/[^a-z0-9]+/g, ' ').trim();
+-        const key = visit.code ? JSON.stringify([visit.code, name, visit.offset, visit.untimed, visit.window?.after ?? null,
+-            visit.window?.before ?? null, String(item?.cells?.[item?.headerMap?.NR_POL] ?? '')]) : Symbol();
+-        const found = merged.get(key);
+-        if (!found || (!isPreferred(found) && isPreferred(visit))) merged.set(key, visit);
+-    }
+-    return [...merged.values()];
+-}
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index 0d4ee19..bbfc2dd 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -1,7 +1,6 @@
+ import { groupVisits, routeVariant } from '../../core/formatters/route-variant.js';
+-import { displayVisit, visitPlace } from '../../core/formatters/visit-address.js';
++import { displayVisit } from '../../core/formatters/visit-address.js';
+ import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
+-import { getGroupWeekdays, getVisitTiming, mergeVariantVisits } from '../../features/search/search-results-sort.js';
+ 
+ const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
+ 
+@@ -113,80 +112,6 @@ export function createResultsRenderer(cfg) {
+             (drivers ? '<div class="result-driver">' + drivers + '</div>' : '') + '</div>' + nextVisitLine(group) + '</div>' + rows.join(''));
+         container.appendChild(card);
+     }
+-    // The title of a place, the same way a route card names it, and a key that is shared across routes.
+-    function describePlace({ facility, address, visits }) {
+-        const label = facility || (!address ? visits[0].item.displayText : 'Bez nazwy') || 'Wizyta';
+-        const isLab = rowMatchesKeyLab(facility);
+-        const labName = isLab ? getLabLabel(facility, labs) : '';
+-        const shown = isLab ? toTitleCase(label) : label;
+-        const title = labName || address || addressFirst(shown);
+-        const name = address && !labName ? shown : '';
+-        // One place across routes: the same street address and facility, however the sheet writes them
+-        // (an address column, or the street inside the facility cell). A lab is one place by its label.
+-        const item = visits[0]?.item;
+-        const facilityName = String(item?.visit?.facility || '');
+-        const key = labName ? 'lab\n' + normalize(labName)
+-            : item?.addressKey ? item.addressKey + '\n' + normalize(facilityName)
+-            : normalize(title) + '\n' + normalize(name);
+-        return { key, title, name, isLab };
+-    }
+-
+-    /**
+-     * Places view: one card per place found in any route, with its next pickups in time order.
+-     * Each pickup names the day and time, the route and the driver on that day. A visit on call sits on its day
+-     * after the timed visits. Route-code hits stay compact route cards above the places.
+-     */
+-    function renderPlaces(container, groups, query, { now = new Date(), limit = 4 } = {}) {
+-        const places = new Map();
+-        groups.forEach((group, index) => {
+-            if (group.routeOnly) {
+-                appendGroup(container, group, index, query);
+-                return;
+-            }
+-            const weekdays = getGroupWeekdays(group);
+-            const fileName = String(group.fileName);
+-            const rows = cfg.getModel?.(fileName)?.rows || null;
+-            const code = extractRouteCodeFromFileName(fileName);
+-            for (const part of groupVisits(group.items)) {
+-                // The title comes from the address and name only. Notes stay in the route preview.
+-                const { address, facility } = visitPlace(part.visits[0].item) ?? part;
+-                const place = describePlace({ ...part, address, facility });
+-                if (!places.has(place.key)) places.set(place.key, { ...place, visits: new Map() });
+-                const visits = places.get(place.key).visits;
+-                for (const { item } of part.visits) {
+-                    const timing = getVisitTiming(item, now, weekdays, rows);
+-                    // Visits of one route at the same moment are one pickup that opens every row.
+-                    const key = group.fileName + '\n' + timing.offset;
+-                    if (visits.has(key)) visits.get(key).rows.push(item.rowIndex);
+-                    else visits.set(key, { group, index, item, code, ...timing, rows: [] });
+-                }
+-            }
+-        });
+-        const distance = visit => Number.isFinite(visit.offset) ? Math.abs(visit.offset) : Number.POSITIVE_INFINITY;
+-        const list = [...places.values()].map(place => {
+-            // Variants of one route repeat the same pickup. The variant named after that day opens it.
+-            const visits = mergeVariantVisits([...place.visits.values()], ({ group, date }) => {
+-                const fileName = String(group.fileName);
+-                return routeVariant(cfg.getRouteName?.(fileName) ?? fileName, cfg.getModel?.(fileName), date).today;
+-            }).sort((a, b) => distance(a) - distance(b));
+-            return { ...place, visits, next: visits.length ? distance(visits[0]) : Number.POSITIVE_INFINITY };
+-        }).sort((a, b) => a.next - b.next);
+-        for (const place of list) {
+-            const card = document.createElement('article');
+-            card.className = 'place-card place-timeline';
+-            const lab = place.isLab ? ' is-lab' : '';
+-            const head = place.name
+-                ? '<strong class="place-address">' + highlightText(place.title, query) + '</strong><span class="place-name' + lab + '">' + highlightText(place.name, query) + '</span>'
+-                : '<strong class="place-name' + lab + '">' + highlightText(place.title, query) + '</strong>';
+-            const rows = place.visits.map(visit => pickup(visit));
+-            const more = rows.length > limit ? '<details class="other-visits place-more"><summary>Pokaż cały tydzień (+' + (rows.length - limit) + ')</summary>' +
+-                rows.slice(limit).join('') + '</details>' : '';
+-            setElementHtml(card, '<div class="place-head">' + head + '</div><div class="pickups">' + rows.slice(0, limit).join('') + more + '</div>');
+-            container.appendChild(card);
+-        }
+-    }
+-
+-    // One pickup: when, which route and who drives it that day. The button opens the route at this row.
+     const clock = minutes => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+     // A visit on call has no time of its own; its neighbours on the route give the likely window.
+     function windowText(window) {
+@@ -195,24 +120,142 @@ export function createResultsRenderer(cfg) {
+         if (window?.before != null) return 'przed ' + clock(window.before);
+         return '';
+     }
+-    function pickup({ group, item, untimed, window, day, time, date, rows }) {
+-        const fileName = String(group.fileName);
+-        const name = cfg.getRouteName?.(fileName) ?? fileName;
+-        const info = routeVariant(name, cfg.getModel?.(fileName));
+-        const code = extractRouteCodeFromFileName(fileName);
+-        const drivers = code ? buildDriverBadgesHtml(getDriverForRouteOnDate(code, date)) : '';
+-        const phone = untimed && !rowMatchesKeyLab(item.cells?.[item.headerMap?.NAZWA_PLACOWKI] || '');
+-        const range = untimed ? windowText(window) : '';
+-        const when = untimed ? (phone ? phoneIcon : 'LAB') + (range || phone ? '<span class="pickup-window">' + (range || 'na telefon') + '</span>' : '') : escapeHtml(time);
+-        const label = day + ' ' + (untimed ? (phone ? 'na telefon' : 'LAB') + (range ? ' ' + range : '') : time) + ' · ' + info.title;
+-        const source = Number(item.sourceRowIndex ?? item.rowIndex) + 1;
+-        const also = rows.length ? '" data-also-rows="' + rows.map(Number).join(' ') : '';
+-        return '<button type="button" class="result-row pickup' + (phone ? ' result-row--phonepoint' : '') +
+-            '" data-row-index="' + Number(item.rowIndex) + also + '" data-file-name="' + escapeHtml(fileName) +
+-            '" aria-label="' + escapeHtml(label) + ' · wiersz ' + source + '" title="Wiersz ' + source + '">' +
+-            '<span class="pickup-when"><span class="pickup-day">' + escapeHtml(day) + '</span> ' + when + '</span>' +
+-            '<span class="pickup-route">' + escapeHtml(info.title) + '</span>' +
+-            (drivers ? '<span class="pickup-driver">' + drivers + '</span>' : '') + '</button>';
+-    }
+-    return { appendGroup, renderPlaces };
++    const spoken = text => '<span class="qe-spoken">' + escapeHtml(text) + '</span>';
++    const shortDate = isoDate => Number(isoDate.slice(8)) + '.' + isoDate.slice(5, 7);
++    /** Godzina odbioru: „09:00”, słuchawka z oknem albo „na telefon”. */
++    function pickupTime({ kind, time, window }) {
++        if (kind === 'time') return { text: time, html: '<span class="trip-hour">' + escapeHtml(time) + '</span>' };
++        const range = windowText(window);
++        if (kind === 'lab') return { text: range || 'bez godziny', html: '<span class="trip-hour">' + (range || 'bez godziny') + '</span>' };
++        return {
++            text: range ? 'na telefon ' + range : 'na telefon',
++            html: '<span class="trip-hour is-phone">' + phoneIcon + (range ? spoken('na telefon ') + range : 'na telefon') + '</span>'
++        };
++    }
++    /** Godziny dnia: najpierw najbliższy odbiór, potem kolejne bez powtórzeń. */
++    function dayTimes({ pickups, lead }) {
++        const times = new Map();
++        for (const pickup of [pickups[lead], ...pickups.filter((_, i) => i !== lead)]) {
++            const { text, html } = pickupTime(pickup);
++            if (!times.has(text)) times.set(text, html);
++        }
++        return [...times.values()].join('<span class="trip-comma">, </span>');
++    }
++    const shelfLabel = shelves => 'Półka ' + shelves.join(', ');
++    // Given names wrap out of the one-line box first, so the surname and the plate always stay whole.
++    function driverName(name) {
++        const [surname, ...given] = String(name).split(' ');
++        return '<span class="trip-driver-name"><span>' + escapeHtml(surname) + '</span>' + given.map(word => ' <span>' + escapeHtml(word) + '</span>').join('') + '</span>';
++    }
++    // Same rule as in Ludzie: the age counts to today, also for a pickup on a later day.
++    function plate(info) {
++        const { registration, sourceIsoDate, tooltipTone, age = null } = cfg.describePlate(info);
++        if (!registration) return '';
++        const stale = tooltipTone === 'stale';
++        return '<span class="trip-plate' + (stale ? ' is-stale' : '') + '">' + spoken('rejestracja ') + '<span' + (age == null ? '' : ' class="qe-plate-age" data-age="' + Number(age) + '"') + '>' + escapeHtml(registration) + '</span>' +
++            (stale ? ' <small>' + spoken('starsza, ') + 'z ' + shortDate(sourceIsoDate) + '</small>' : '') + '</span>';
++    }
++    function facilityText(facilities, query, limit = facilities.length) {
++        const rest = facilities.length - limit;
++        return facilities.slice(0, limit).map(name => highlightText(name, query)).join(', ') +
++            (rest > 0 ? ' <span class="trip-more">+' + rest + '</span>' : '');
++    }
++    const townText = city => city ? ', ' + city : '';
++
++    /** Treść zwiniętej karty. Kolejność w kodzie to kolejność czytania: trasa, adres, placówka, godzina, półka, kierowca, rejestracja. */
++    function tripSummary({ route, address, days: [day] }, query) {
++        const facilities = day.facilities.filter(name => normalize(name) !== normalize(address.label));
++        return '<span class="trip-route">' + escapeHtml(route.title) + '</span> ' +
++            '<span class="trip-place"><strong class="trip-address' + (address.isLab ? ' is-lab' : '') + '">' + highlightText(address.label + townText(address.city), query) + '</strong>' +
++            (facilities.length ? ' <span class="trip-facilities">' + facilityText(facilities, query, 2) + '</span>' : '') + '</span> ' +
++            '<span class="trip-when"><span class="trip-day">' + escapeHtml(day.day) + '</span> ' + dayTimes(day) + '</span> ' +
++            '<span class="trip-meta">' + (day.shelves.length ? '<span class="trip-shelf">' + shelfLabel(day.shelves) + '</span> ' : '') +
++            (day.drivers.length ? day.drivers.map(driver => '<span class="trip-driver">' + driverName(driver.name) + ' ' + plate(driver) + '</span>').join(' ')
++                : '<span class="trip-driver is-missing">Brak kierowcy w grafiku</span>') + '</span>';
++    }
++
++    /** Wiersz do otwarcia i pozostałe wiersze tego samego pliku. Przy wariantach trasy wygrywa plik nazwany od dnia odbioru. */
++    function pickupTarget(sources, isoDate) {
++        const [year, month, date] = isoDate.split('-').map(Number);
++        const isToday = ({ fileName }) => routeVariant(cfg.getRouteName?.(fileName) ?? fileName, cfg.getModel?.(fileName), new Date(year, month - 1, date)).today;
++        const target = (sources.length > 1 && sources.find(isToday)) || sources[0];
++        const also = sources.filter(source => source !== target && source.fileName === target.fileName).map(({ rowIndex }) => Number(rowIndex));
++        return 'data-file-name="' + escapeHtml(target.fileName) + '" data-row-index="' + Number(target.rowIndex) + '" data-iso-date="' + isoDate + '"' +
++            (also.length ? ' data-also-rows="' + also.join(' ') + '"' : '');
++    }
++
++    /** Rozwinięta część karty: przyciski, wszystkie odbiory dniami i inne trasy pod tym adresem. */
++    function tripDetails(card, query, { others, repeats, mapUrl }) {
++        const [first] = card.days;
++        const days = card.days.map(day => '<section class="trip-section"><h3><span>' + escapeHtml(day.day) + ' <small>' + shortDate(day.isoDate) + '</small></span></h3>' +
++            (day.drivers.length ? '<div class="trip-people">' + day.drivers.map(driver => '<span class="trip-person"><button type="button" class="trip-driver-link" data-driver-name="' + escapeHtml(driver.name) +
++                '" aria-label="Otwórz kierowcę ' + escapeHtml(driver.name) + '">' + escapeHtml(driver.name) + '</button>' + plate(driver) + '</span>').join('') + '</div>' : '') +
++            day.pickups.map(pickup => {
++                const facility = pickup.facility || card.address.label;
++                return '<button type="button" class="result-row trip-pickup" ' + pickupTarget(pickup.sources, day.isoDate) + '>' +
++                    '<span class="trip-pickup-time">' + pickupTime(pickup).html + '</span> <span class="trip-pickup-place">' + highlightText(facility, query) + '</span>' +
++                    (pickup.shelf != null ? ' <span class="trip-shelf">' + shelfLabel([pickup.shelf]) + '</span>' : '') + '</button>';
++            }).join('') + '</section>').join('');
++        return '<div class="trip-actions"><button type="button" class="trip-open" ' + pickupTarget(first.pickups[first.lead].sources, first.isoDate) + '>Otwórz trasę</button>' +
++            (mapUrl ? '<a class="trip-navigate" href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener noreferrer">Nawiguj</a>' : '') + '</div>' +
++            days + (repeats ? '<p class="trip-note">Odbiory powtarzają się: ' + escapeHtml(repeats) + '.</p>' : '') +
++            (others.length ? '<section class="trip-section"><h3>Inne trasy pod tym adresem</h3><div class="trip-others">' + others.map(({ key, title, day, pickup }) =>
++                '<button type="button" class="trip-other" data-card-key="' + escapeHtml(key) + '">' + escapeHtml(title) + ' <span>' + escapeHtml(day) + ' ' + pickupTime(pickup).html + '</span></button>').join('') +
++                '</div></section>' : '');
++    }
++
++    let detailsId = 0;
++    /** Karta „jedna trasa pod jednym adresem”. `details` buduje część rozwiniętą dopiero przy otwarciu. */
++    function createTripCard(card, query) {
++        const element = document.createElement('article');
++        element.className = 'trip-card';
++        element.dataset.cardKey = card.key;
++        const toggle = document.createElement('button');
++        toggle.type = 'button';
++        toggle.className = 'trip-toggle';
++        toggle.setAttribute('aria-expanded', 'false');
++        setElementHtml(toggle, tripSummary(card, query));
++        element.append(toggle);
++        return element;
++    }
++    /** Rozwija albo zwija kartę w miejscu, bez rysowania listy od nowa. */
++    function setTripOpen(element, details) {
++        const toggle = element.querySelector('.trip-toggle');
++        element.querySelector('.trip-details')?.remove();
++        toggle.setAttribute('aria-expanded', String(Boolean(details)));
++        if (!details) {
++            toggle.removeAttribute('aria-controls');
++            return;
++        }
++        const panel = document.createElement('div');
++        panel.className = 'trip-details';
++        panel.id = 'trip-details-' + (++detailsId);
++        setElementHtml(panel, tripDetails(details.card, details.query, details));
++        toggle.setAttribute('aria-controls', panel.id);
++        element.append(panel);
++    }
++
++    /** Kierowca znaleziony po nazwisku, z dzisiejszą trasą z grafiku i rejestracją. */
++    function createDriverCard({ name, tokens, isoDate, ...registration }, query) {
++        const element = document.createElement('article');
++        element.className = 'trip-card driver-card';
++        const today = tokens.map(({ kind, code, meaning, isAvailable }) => kind === 'route' && isAvailable
++            ? '<button type="button" class="trip-other driver-route" data-route-code="' + escapeHtml(code) + '" data-iso-date="' + isoDate + '">Trasa ' + escapeHtml(code) + '</button>'
++            : '<span class="driver-code">' + escapeHtml(kind === 'route' ? 'Trasa ' + code : meaning ? code + ' · ' + meaning : code) + '</span>').join('');
++        setElementHtml(element, '<div class="trip-person"><button type="button" class="trip-driver-link" data-driver-name="' + escapeHtml(name) + '" aria-label="Otwórz kierowcę ' + escapeHtml(name) + '">' +
++            highlightText(name, query) + '</button>' + plate(registration) + '</div><div class="driver-today"><span>dziś</span>' + (today || '<span class="driver-code">brak trasy w grafiku</span>') + '</div>');
++        return element;
++    }
++
++    /** Filtr dni nad listą. */
++    function createDayFilter(days, selected) {
++        const element = document.createElement('div');
++        element.className = 'day-filter';
++        element.setAttribute('role', 'group');
++        element.setAttribute('aria-label', 'Dzień odbioru');
++        setElementHtml(element, [{ isoDate: '', day: 'Najbliższe' }, ...days].map(({ isoDate, day }) => '<button type="button" data-day="' + isoDate + '" aria-pressed="' + (isoDate === selected) + '">' +
++            escapeHtml(day[0].toUpperCase() + day.slice(1)) + '</button>').join(''));
++        return element;
++    }
++    return { appendGroup, createTripCard, setTripOpen, createDriverCard, createDayFilter };
+ }

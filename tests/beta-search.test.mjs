@@ -352,20 +352,6 @@ test('a visit on call shows no hours when its neighbours are out of order', asyn
     assert.deepEqual(window('10:30', '10:50')[0], { after: 630, before: 650 });
 });
 
-test('variants of one route give one row for the same pickup', async () => {
-    const { mergeVariantVisits } = await load('features/search/search-results-sort.js');
-    const visit = (fileName, cells = [12, '13:00', 'Prosta 36', 'CM Medicover', ''], extra = {}) =>
-        ({ code: '38', fileName, item: row(fileName, 1, cells), offset: 60, untimed: false, window: null, ...extra });
-    const variants = ['Trasa 38 (A).xlsx', 'Trasa 38 (B).xlsx', 'Trasa 38 (C).xlsx'].map(name => visit(name));
-    const files = visits => visits.map(({ fileName }) => fileName);
-    assert.deepEqual(files(mergeVariantVisits(variants)), ['Trasa 38 (A).xlsx']);
-    assert.deepEqual(files(mergeVariantVisits(variants, ({ fileName }) => fileName.includes('(B)'))), ['Trasa 38 (B).xlsx']);
-    // Anything that differs is another pickup: shelf, time, window, facility or route.
-    const others = [visit('shelf', [14, '13:00', 'Prosta 36', 'CM Medicover', '']), visit('name', [12, '13:00', 'Prosta 36', 'Punkt Alfa', '']), visit('time', undefined, { offset: 90 }),
-        visit('window', undefined, { untimed: true, window: { after: 600, before: 660 } }), visit('window 2', undefined, { untimed: true, window: { after: 600, before: 690 } }), visit('route', undefined, { code: '39' })];
-    assert.equal(mergeVariantVisits([...variants, ...others]).length, 7);
-});
-
 test('address cards get no codes or notes from the cells', async () => {
     const { buildAddressCards } = await load('features/search/search-results-sort.js');
     const rows = [
