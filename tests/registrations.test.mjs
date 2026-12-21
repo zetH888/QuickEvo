@@ -1,22 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
-import { betaPatches } from '../scripts/build-beta.mjs';
-
-const dir = await mkdtemp(join(tmpdir(), 'qe-beta-registrations-'));
-test.after(() => rm(dir, { recursive: true, force: true }));
-for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await copyFile(path, join(dir, path));
-}
-execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
-const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
-const { createDriverRegistrationsService } = await load('services/driver-registrations-service.js');
-const { getRegistrationAge, buildDriverRegistrationDisplayModel, buildDriverTileModel } = await load('app/driver-model.js');
+import { createDriverRegistrationsService } from '../v2/js/services/driver-registrations-service.js';
+import { getRegistrationAge, buildDriverRegistrationDisplayModel, buildDriverTileModel } from '../v2/js/app/driver-model.js';
 
 const driver = 'Bartosz Fikcyjny';
 const sheet = days => [['IMIE I NAZWISKO', ...Array.from({ length: 31 }, (_, i) => i + 1)],

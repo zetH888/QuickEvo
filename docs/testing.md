@@ -81,10 +81,10 @@ Poprawka `beta/search-places.patch` (po `search-next-dst`) zastępuje w Becie ka
 
 Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-typos`, `search-route-card`, `search-sort`, `search-weekday`, `search-timeline`, `search-next-dst`, `search-places` (na końcu stosu). Nowy kod jest w istniejących plikach v2/, bo build kopiuje tylko pliki śledzone w v2/ (łatka nie może dodać nowego modułu). Wycofanie: usuń nazwy z `betaPatches` w `scripts/build-beta.mjs` od końca listy albo zrób revert commitów. Na telefonie z prawdziwymi danymi sprawdź tabelę kryteriów odbioru z zadania.
 
-### Beta — wiek rejestracji
+### Wiek rejestracji (Stable i Beta)
 
-Poprawka `beta/registration-age.patch` (po `search-places`) wybiera ostatni wpis rejestracji według daty, a nie według położenia arkusza. Wcześniej na 4 stycznia, bez arkusza stycznia, wracał wpis z 1 grudnia zamiast z 31 grudnia, a przygotowany z góry arkusz następnego miesiąca podstawiał przyszłe wpisy. Teraz wynik nigdy nie jest późniejszy niż wskazany dzień. Arkusz bez roku w nazwie, późniejszy o więcej niż miesiąc od bieżącego, należy do poprzedniego roku.
+Aplikacja wybiera ostatni wpis rejestracji według daty (do 21.12.2026 łatka Beta `registration-age`, teraz w `v2/`), a nie według położenia arkusza. Wcześniej na 4 stycznia, bez arkusza stycznia, wracał wpis z 1 grudnia zamiast z 31 grudnia, a przygotowany z góry arkusz następnego miesiąca podstawiał przyszłe wpisy. Teraz wynik nigdy nie jest późniejszy niż wskazany dzień. Arkusz bez roku w nazwie, późniejszy o więcej niż miesiąc od bieżącego, należy do poprzedniego roku.
 
 Kolor numeru zależy od liczby dni roboczych od wpisu (`getRegistrationAge` w `driver-model.js`, pn–pt bez świąt ustawowych): 0 zielony, 1 jaśniejsza zieleń, 2–4 szary, 5–9 szary z domieszką bordo, od 10 przygaszone bordo. Wpis jest aktualny do 1 dnia roboczego, więc piątkowy w poniedziałek też. Podpowiedź „Na dzień …” pojawia się dopiero przy nieaktualnym. Każdy widok ma używać `buildDriverRegistrationDisplayModel` i klasy `.qe-plate-age` z `data-age`.
 
-Testy: `tests/beta-registrations.test.mjs` (przełom roku, kolejność arkuszy, święta) i Playwright „v2 Beta colours a registration by the age of its entry…” (pięć stopni, kontrast co najmniej 4,5:1 w obu motywach). Wycofanie: usuń `registration-age` z `betaPatches` w `scripts/build-beta.mjs` albo zrób revert commitu.
+Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, święta) i Playwright „… colours a registration by the age of its entry…” w obu kanałach (pięć stopni, kontrast co najmniej 4,5:1 w obu motywach). Wycofanie: revert promocji, razem z poprzednim `stableBuild`.

@@ -10,7 +10,7 @@ import { buildNormalizedDriverLookupKey, fuzzyNormalizeText, normalizeDriverDisp
  * Założenia źródła:
  * - plik jest pojedynczym źródłem prawdy,
  * - wszystkie arkusze skoroszytu reprezentują historię zmian,
- * - ostatni arkusz jest traktowany jako najnowszy punkt startowy,
+ * - miesiąc arkusza wynika z jego nazwy, a nie z położenia w skoroszycie,
  * - nazwy arkuszy mają format `<MIESIĄC> <ROK>`,
  * - układ kolumn odpowiada grafikowi kierowców:
  *   - kolumna A: `IMIE I NAZWISKO`,
@@ -18,11 +18,10 @@ import { buildNormalizedDriverLookupKey, fuzzyNormalizeText, normalizeDriverDisp
  *   - komórki: numery rejestracyjne pojazdów.
  *
  * Dla wskazanego kierowcy i dnia serwis działa następująco:
- * - zaczyna od ostatniego arkusza skoroszytu,
- * - w ostatnim arkuszu szuka od wskazanego dnia wstecz do `1`,
- * - jeśli nic nie znajdzie, przechodzi do starszych arkuszy,
- * - w każdym starszym arkuszu szuka od końca miesiąca wstecz do `1`,
- * - zwraca pierwszą napotkaną niepustą rejestrację.
+ * - pomija arkusze miesięcy późniejszych niż wskazany dzień,
+ * - w arkuszu miesiąca wskazanego dnia szuka od tego dnia wstecz do `1`,
+ * - w starszych arkuszach, od najnowszego, szuka od końca miesiąca do `1`,
+ * - zwraca pierwszą napotkaną niepustą rejestrację, nigdy późniejszą niż wskazany dzień.
  *
  * @param {{
  *   listFiles: (() => Promise<any[]>) | null,
@@ -280,8 +279,10 @@ export function createDriverRegistrationsService(cfg = {}) {
             year = yearMatch ? Number(yearMatch[1]) : 0;
         }
 
-        const safeYear = Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : fallbackYear;
         const safeMonth = Number.isInteger(month) && month >= 1 && month <= 12 ? month : fallbackMonth;
+        // Arkusz bez roku: w styczniu „Grudzień” to grudzień poprzedniego roku. Następny miesiąc może być już przygotowany.
+        const assumedYear = safeMonth > fallbackMonth + 1 ? fallbackYear - 1 : fallbackYear;
+        const safeYear = Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : assumedYear;
         const key = buildMonthKey(safeYear, safeMonth) || fallbackKey;
         const matchesCurrentMonth = safeYear === fallbackYear && safeMonth === fallbackMonth;
 
@@ -591,8 +592,8 @@ export function createDriverRegistrationsService(cfg = {}) {
      * Zwraca szczegóły rejestracji dla zestawu kluczy kierowcy w konkretnym dniu.
      *
      * Strategia:
-     * - ostatni arkusz: szukanie od wskazanego dnia wstecz,
-     * - każdy starszy arkusz: szukanie od końca miesiąca wstecz,
+     * - arkusz miesiąca wskazanego dnia: szukanie od tego dnia wstecz,
+     * - starsze arkusze, od najnowszego: szukanie od końca miesiąca wstecz,
      * - wynik: pierwsza napotkana niepusta komórka.
      *
      * @param {string[]} lookupKeys
@@ -610,7 +611,6 @@ export function createDriverRegistrationsService(cfg = {}) {
             return { registration: '', sourceIsoDate: '', sourceSheetName: '' };
         }
 
-        const latestSheetIndex = registrationSheetTimeline.length - 1;
         const buckets = [];
         const seen = new Set();
         for (const lookupKey of keys) {
@@ -621,14 +621,14 @@ export function createDriverRegistrationsService(cfg = {}) {
         }
         if (buckets.length === 0) return { registration: '', sourceIsoDate: '', sourceSheetName: '' };
 
-        for (let sheetIndex = latestSheetIndex; sheetIndex >= 0; sheetIndex -= 1) {
-            const sheetMeta = registrationSheetTimeline[sheetIndex];
-            if (!sheetMeta) continue;
+        // Klucze `YYYY-MM` porządkują się chronologicznie jako tekst.
+        const sheets = registrationSheetTimeline
+            .filter((sheet) => sheet.monthKey <= targetDate.monthKey)
+            .sort((a, b) => b.monthKey.localeCompare(a.monthKey) || b.sheetIndex - a.sheetIndex);
 
-            const maxDayInclusive = sheetIndex === latestSheetIndex
-                ? Math.min(targetDate.day, sheetMeta.maxDays)
-                : sheetMeta.maxDays;
-            if (!Number.isInteger(maxDayInclusive) || maxDayInclusive < 1) continue;
+        for (const sheetMeta of sheets) {
+            const { sheetIndex } = sheetMeta;
+            const maxDayInclusive = sheetMeta.monthKey === targetDate.monthKey ? targetDate.day : sheetMeta.maxDays;
 
             for (const bucket of buckets) {
                 const bySheetIndex = bucket?.bySheetIndex;
