@@ -160,3 +160,32 @@ test('time sort keeps a visit from the last 30 minutes near the top and labels b
     assert.match(html, /search-sort-segment--time[^>]*>Godz\.</);
     assert.match(html, /id="search-sort-toggle"[^>]*aria-label="Sortuj wyniki według najbliższej godziny"/);
 });
+
+test('time sort counts the weekday of a visit, so the next pickup is first and its label leads', async () => {
+    const { parseVisitWeekday } = await load('features/search/search-results-sort.js');
+    const day = { ...h, DZIEN: 4 };
+    const at = (name, ...visits) => ({ fileName: name, items: visits.map(([time, weekday]) => ({ isComplete: true, headerMap: day, cells: [time, 'Warszawa, Testowa 15', 'CMP Gamma', '', weekday] })) });
+    // Monday 19:08: Monday 08:00 is next week, Tuesday 10:30 is the next pickup, before Tuesday 13:30.
+    const now = new Date(2026, 11, 21, 19, 8);
+    const sorted = sortSearchResultGroups([
+        at('Trasa 17', ['08:00', 'Poniedziałek'], ['08:00', 'Czwartek'], ['13:30', 'Wtorek']),
+        at('Trasa 18', ['08:00', 'Środa']),
+        at('Trasa 20', ['10:30', 'Wtorek'])
+    ], { mode: 'time', now });
+    assert.deepEqual(sorted.map(group => group.fileName), ['Trasa 20', 'Trasa 17', 'Trasa 18']);
+    assert.deepEqual(sorted[1].items.map(item => item.cells[4]), ['Wtorek', 'Czwartek', 'Poniedziałek']);
+    // A visit without a weekday still repeats daily, and ranges are not read as one day.
+    assert.deepEqual(['Pn', 'pon.', 'Śr', 'czw', 'Nd', 'Pn-Pt', 'wt, czw', ''].map(parseVisitWeekday), [0, 0, 2, 3, 6, null, null, null]);
+});
+
+test('a visit without a weekday falls on the next day its route category runs', () => {
+    const at = (name, categories, time, weekday = '') => ({ fileName: name, categories, items: [{ isComplete: true, headerMap: { ...h, DZIEN: 4 }, cells: [time, 'Warszawa, Testowa 15', 'CMP Gamma', '', weekday] }] });
+    const friday = new Date(2026, 11, 25, 19, 0);
+    const order = groups => sortSearchResultGroups(groups, { mode: 'time', now: friday }).map(group => group.fileName);
+    // Friday evening: a standard route without days runs again on Monday, so Monday 08:00 comes before its 10:30.
+    assert.deepEqual(order([at('Trasa 3', ['STANDARD'], '10:30'), at('Trasa 4', ['STANDARD'], '08:00', 'Pn')]), ['Trasa 4', 'Trasa 3']);
+    // Without a category the visit still repeats daily (Saturday 10:30).
+    assert.deepEqual(order([at('Trasa 3', [], '10:30'), at('Trasa 4', [], '08:00', 'Pn')]), ['Trasa 3', 'Trasa 4']);
+    // Saturday and Sunday routes run on their own day: Sunday 09:00 is after Saturday 11:00.
+    assert.deepEqual(order([at('Trasa N-2', ['NIEDZIELA'], '09:00'), at('Trasa S-1', ['SOBOTA'], '11:00')]), ['Trasa S-1', 'Trasa N-2']);
+});
