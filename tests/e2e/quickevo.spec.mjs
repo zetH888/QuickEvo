@@ -649,36 +649,33 @@ test('v2 Beta groups search results by route and leads places and stops with the
             await expect(title).toHaveText('Punkt Alfa');
             continue;
         }
-        // One card per route: the route heads it and each place carries its own visit time.
-        await expect(page.locator('#results-list .place-card')).toHaveCount(1);
-        expect(order).toEqual(['result-group', 'result-place', 'result-place']);
-        const places = card.locator('.result-place');
-        await expect(places.first().locator('.place-text > :first-child')).toHaveText('Testowo, Polna 49');
-        await expect(places.first().locator('.place-name')).toHaveText('Punkt Alfa');
-        await expect(places.first().locator('.result-row')).toHaveText('08:00');
+        // One card per place: the address heads it and its pickups follow, nearest first (Monday 12:00 → tomorrow).
+        await expect(page.locator('#results-list .place-card')).toHaveCount(2);
+        expect(order).toEqual(['place-head', 'pickups']);
+        const head = card.locator('.place-head');
+        await expect(head.locator(':scope > :first-child')).toHaveText('Testowo, Polna 49');
+        await expect(head.locator('.place-name')).toHaveText('Punkt Alfa');
+        await expect(card.locator('.pickup-when')).toHaveText(['jutro 08:00']);
+        await expect(card.locator('.pickup-route')).toHaveText(['Trasa 18']);
         // A recognised lab shows its label instead of the address.
-        await expect(places.last().locator('.place-text > *')).toHaveText(['LAB DZIKA']);
-        await expect(places.last().locator('.result-row')).toHaveText('09:30');
-        const weights = await places.first().locator('.place-text > *').evaluateAll(list => list.map(el => getComputedStyle(el).fontWeight));
+        const labCard = page.locator('#results-list .place-card').nth(1);
+        await expect(labCard.locator('.place-head > *')).toHaveText(['LAB DZIKA']);
+        await expect(labCard.locator('.pickup-when')).toHaveText(['jutro 09:30']);
+        const weights = await head.locator(':scope > *').evaluateAll(list => list.map(el => getComputedStyle(el).fontWeight));
         expect(Number(weights[0])).toBeGreaterThan(Number(weights[1]));
-        // The time shares the facility line, on the right.
-        const [text, times] = await Promise.all(['.place-name', '.route-times'].map(sel => places.first().locator(sel).boundingBox()));
-        expect(times.x).toBeGreaterThan(text.x + 100);
-        expect(Math.abs(times.y + times.height / 2 - (text.y + text.height / 2))).toBeLessThan(12);
         // A one-line place has no address cell, so the street moves ahead of the facility.
-        // Its two visits on the same route share one row.
         await input.fill('Punkt Beta');
         const line = page.locator('#results-list .place-card .place-name');
-        await expect(page.locator('#results-list .result-place')).toHaveCount(1);
+        await expect(page.locator('#results-list .place-card')).toHaveCount(1);
         await expect(line).toHaveText('Lipowa 7, Punkt Beta');
         // Each word of the query is highlighted on its own.
         await expect(line.locator('.highlight')).toHaveText(['Punkt', 'Beta']);
-        // Both phone visits of that place merge into one label and stay highlighted together.
-        await expect(page.locator('#results-list .result-place .result-row')).toHaveCount(1);
+        // Visits on call take the window between their neighbours on the route.
+        await expect(page.locator('#results-list .pickup-window')).toHaveText(['08:00–09:30', 'po 09:30']);
         await page.locator('#results-list .result-row').first().click();
         const stops = page.locator('#preview-table .stop-card');
         await expect(stops).toHaveCount(4);
-        await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(2);
+        await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
         await expect(stops.nth(0).locator('.stop-copy strong')).toHaveText('Testowo, Polna 49');
         await expect(stops.nth(0).locator('.stop-copy span')).toHaveText('Punkt Alfa');
         await expect(stops.nth(0).locator('.stop-copy small')).toHaveText('Brama od podwórza');
@@ -716,22 +713,20 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Delta');
-    const chips = page.locator('#results-list .result-place .result-row');
-    await expect(chips).toHaveText(['Pn 08:00']);
+    const when = page.locator('#results-list .pickup-when');
+    // Monday 12:00: the Monday 08:00 visit is next week, shown by its weekday.
+    await expect(when).toHaveText(['Pn 08:00']);
     await input.fill('Punkt Gamma');
-    await expect(chips).toHaveCount(2);
-    await expect(chips).toHaveText(['Pn', 'Wt']);
-    await expect(chips.locator('svg')).toHaveCount(2);
-    await expect(chips.first()).toHaveAttribute('aria-label', /^Pn na telefon · 2 wizyty/);
-    // The labels sit on the facility line, so the place keeps two lines.
-    const place = await page.locator('#results-list .result-place').boundingBox();
-    expect(place.height).toBeLessThan(80);
-    await chips.first().click();
+    // On call: Tuesday has no neighbours, so it counts for the whole day; Monday sits around the 08:00 visit.
+    await expect(when).toHaveText(['jutro', 'Pn przed 08:00', 'Pn po 08:00']);
+    await expect(when.locator('svg')).toHaveCount(3);
+    await expect(page.locator('#results-list .result-row').first()).toHaveAttribute('aria-label', /^jutro na telefon · Trasa 18/);
+    await page.locator('#results-list .result-row').nth(1).click();
     await expect(page.locator('.qe-map-tabs .route-days [aria-pressed=true]')).toHaveText('Pn');
-    await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(2);
+    await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
 });
 
-test('v2 Beta time mode lists routes from the next pickup without category sections', async ({ page }) => {
+test('v2 Beta lists places with their next pickups across routes and days', async ({ page }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -753,18 +748,16 @@ test('v2 Beta time mode lists routes from the next pickup without category secti
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Delta');
     const list = page.locator('#results-list');
-    await expect(list.locator('.results-category:not(.hidden)')).toHaveCount(1);
-    await expect(list.locator('.route-next')).toHaveCount(0);
-    // Monday 12:00: the Monday visit has passed, so the next pickup is tomorrow and its label leads.
-    await page.locator('.search-sort-switch').click();
-    await expect(page.locator('#search-sort-toggle')).toBeChecked();
-    await expect(list.locator('.results-timeline .route-card')).toHaveCount(1);
+    // Beta has no sort switch: one card per place, pickups across days from the nearest.
+    await expect(page.locator('#search-sort-toggle')).toHaveCount(0);
     await expect(list.locator('.results-category')).toHaveCount(0);
-    await expect(list.locator('.route-next')).toHaveText('Najbliżej: jutro 08:00');
-    await expect(list.locator('.result-place .result-row')).toHaveText(['Wt 08:00', 'Pn 08:00']);
-    await page.locator('.search-sort-switch').click();
-    await expect(list.locator('.results-category:not(.hidden)')).toHaveCount(1);
-    await expect(list.locator('.route-next')).toHaveCount(0);
+    await expect(list.locator('.place-timeline')).toHaveCount(1);
+    await expect(list.locator('.pickup-when')).toHaveText(['jutro 08:00', 'Pn 08:00']);
+    await expect(list.locator('.pickup-route')).toHaveText(['Trasa 18', 'Trasa 18']);
+    // A digit in the query does not mark part of a time.
+    await input.fill('Punkt Delta 0');
+    await expect(list.locator('.pickup-when')).toHaveText(['jutro 08:00', 'Pn 08:00']);
+    await expect(list.locator('.pickup .highlight')).toHaveCount(0);
 });
 
 test('v2 Beta search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page }) => {

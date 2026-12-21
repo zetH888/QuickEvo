@@ -148,17 +148,16 @@ test('a hit only in the route name or code is a compact card without stops', asy
     assert.ok((await search('piątek')).every(group => group.routeOnly));
 });
 
-test('time sort keeps a visit from the last 30 minutes near the top and labels both modes', async () => {
+test('time sort keeps a visit from the last 30 minutes near the top, and Beta drops the sort switch', async () => {
     const at = (name, ...times) => ({ fileName: name, items: times.map(time => ({ isComplete: true, headerMap: h, cells: [time, 'Warszawa, Prosta 36', 'CM Medicover', ''] })) });
     const now = new Date(2026, 11, 21, 15, 29);
     const groups = [at('Trasa 4', '14:40'), at('Trasa 2', '15:20'), at('Trasa 3', '16:00'), at('Trasa 1', '15:35'), at('Trasa 5', '07:00', '14:58')];
     const order = sortSearchResultGroups(groups, { mode: 'time', now }).map(group => group.fileName);
     // 15:35 is 6 minutes away, 15:20 was 9 minutes ago, 14:58 is at the edge (31 minutes), 14:40 counts as tomorrow.
     assert.deepEqual(order, ['Trasa 1', 'Trasa 2', 'Trasa 3', 'Trasa 5', 'Trasa 4']);
+    // The places view orders by time itself, so Beta no longer shows the A-Z | Godz. switch.
     const html = await readFile(join(dir, 'v2/index.html'), 'utf8');
-    assert.match(html, /search-sort-segment--az[^>]*>A‑Z</);
-    assert.match(html, /search-sort-segment--time[^>]*>Godz\.</);
-    assert.match(html, /id="search-sort-toggle"[^>]*aria-label="Sortuj wyniki według najbliższej godziny"/);
+    assert.doesNotMatch(html, /id="search-sort-toggle"/);
 });
 
 test('time sort counts the weekday of a visit, so the next pickup is first and its label leads', async () => {
@@ -213,4 +212,23 @@ test('the next pickup keeps its scheduled hour over the weekend the clocks chang
     } finally {
         if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
     }
+});
+
+test('places view: a visit on call takes the window between its neighbours and sorts inside it', async () => {
+    const { estimateUntimedWindow, getVisitTiming } = await load('features/search/search-results-sort.js');
+    const day = { GODZ: 0, DZIEN: 1 };
+    const rows = [['10:00', 'Wtorek'], ['-', 'Wtorek'], ['10:40', 'Wtorek'], ['-', 'Wtorek'], ['08:00', 'Środa']]
+        .map((cells, originalRowIndex) => ({ originalRowIndex, cells }));
+    const item = index => ({ isComplete: false, displayText: '- | Punkt', headerMap: day, cells: rows[index].cells, rowIndex: index });
+    assert.deepEqual(estimateUntimedWindow(rows, item(1)), { after: 600, before: 640 });
+    // The Wednesday row is another day, so the last Tuesday visit has only a start.
+    assert.deepEqual(estimateUntimedWindow(rows, item(3)), { after: 640, before: null });
+    const monday = new Date(2026, 11, 21, 20, 31);
+    const onCall = getVisitTiming(item(1), monday, null, rows);
+    assert.deepEqual([onCall.untimed, onCall.day], [true, 'jutro']);
+    // Between 10:00 and 10:40 on Tuesday: after the 10:00 visit, before the 10:40 one.
+    const timed = time => getVisitTiming({ isComplete: true, headerMap: day, cells: [time, 'Wtorek'] }, monday).offset;
+    assert.ok(timed('10:00') < onCall.offset && onCall.offset < timed('10:40'));
+    // Without neighbours the visit counts for its whole day, after the timed ones.
+    assert.ok(getVisitTiming(item(1), monday).offset > timed('23:00'));
 });

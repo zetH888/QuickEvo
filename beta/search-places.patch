@@ -1,0 +1,367 @@
+diff --git a/v2/css/styles/mobile.css b/v2/css/styles/mobile.css
+index 926d3bf..689c300 100644
+--- a/v2/css/styles/mobile.css
++++ b/v2/css/styles/mobile.css
+@@ -189,7 +189,7 @@ body.light-theme #preview-table th { color:white }
+ #search-sort-toggle:focus-visible+.slider { outline:var(--qe-focus); outline-offset:2px }
+ #search-view .qe-ghost-hint { min-height:var(--qe-touch); min-width:var(--qe-touch) }
+ #search-view .search-sort-switch { right:10px }
+-#search-view :is(#search-input,.qe-ghost) { padding-right:8.5rem }
++#search-view :is(#search-input,.qe-ghost) { padding-right:3.5rem }
+ #search-view .search-sort-segments { min-height:var(--qe-touch,44px) }
+ #app-shell .qe-tile { transition-duration:var(--qe-motion) }
+ #app-shell .result-driver-badge:is(button,[role=button]) { min-height:var(--qe-touch); min-width:var(--qe-touch) }
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 0952254..79ae2a5 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -653,3 +653,58 @@ button.result-driver-badge {
+     font-weight: 700;
+     color: var(--text-color, inherit);
+ }
++
++/* Beta: karta placówki z osią czasu najbliższych odbiorów. */
++#results-list .place-timeline .place-head {
++    display: flex;
++    flex-direction: column;
++    gap: 2px;
++    padding: 10px 12px 8px;
++    background: var(--highlight-color);
++}
++
++#results-list .place-timeline .place-head .place-address { font-size: 0.98rem; }
++#results-list .place-timeline .place-head .place-name { font-size: 0.84rem; color: var(--secondary-text); }
++
++#results-list .place-timeline .pickups { display: flex; flex-direction: column; }
++
++#results-list .place-timeline .result-row.pickup {
++    display: grid;
++    grid-template-columns: 6.6rem minmax(0, 1fr) auto;
++    align-items: center;
++    gap: 8px;
++    width: 100%;
++    min-height: var(--qe-touch, 44px);
++    margin: 0;
++    padding: 6px 12px;
++    border: 0;
++    border-top: 1px solid var(--border-color);
++    border-radius: 0;
++    background: transparent;
++    text-align: left;
++    font-size: 0.88rem;
++}
++
++#results-list .place-timeline .result-row.pickup:first-child { border-top: 0; }
++#results-list .place-timeline .pickup-when { font-weight: 700; color: var(--primary-color); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
++#results-list .place-timeline .pickup-day { color: var(--text-color, inherit); font-weight: 600; }
++#results-list .place-timeline .result-row--phonepoint .pickup-when { color: var(--secondary-text); }
++#results-list .place-timeline .pickup-route { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++#results-list .place-timeline .pickup-driver { display: flex; justify-content: flex-end; min-width: 0; }
++#results-list .place-timeline .pickup-driver .result-driver-badge { max-width: 9.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++
++#results-list .place-timeline .place-more summary {
++    cursor: pointer;
++    min-height: var(--qe-touch, 44px);
++    display: flex;
++    align-items: center;
++    padding: 0 12px;
++    border-top: 1px solid var(--border-color);
++    color: var(--primary-color);
++    font-size: 0.84rem;
++    font-weight: 600;
++}
++
++#results-list .place-timeline .place-more[open] summary { color: var(--secondary-text); }
++#results-list .place-timeline .pickup-window { font-size: 0.78rem; font-weight: 600; }
++#results-list .place-timeline .result-row.pickup { grid-template-columns: 7.4rem minmax(0, 1fr) auto; }
+diff --git a/v2/index.html b/v2/index.html
+index ff3020f..76ac750 100644
+--- a/v2/index.html
++++ b/v2/index.html
+@@ -96,17 +96,12 @@
+         <main>
+                 <div id="search-view" class="view-transition">
+                 <div class="search-container">
+-                    <div class="search-input-wrap search-input-wrap--with-sort" id="search-input-wrap">
++                    <div class="search-input-wrap" id="search-input-wrap">
+                         <div id="qe-ghost" class="qe-ghost is-hidden" aria-hidden="true">
+                             <span id="qe-ghost-prefix" class="qe-ghost-prefix"></span><span id="qe-ghost-suffix" class="qe-ghost-suffix"></span>
+                         </div>
+                         <button id="qe-ghost-hint" class="qe-ghost-hint" type="button" aria-label="Pokaż następną podpowiedź" title="Następna podpowiedź" tabindex="-1">↑↓</button>
+                         <input type="text" id="search-input" placeholder="Trasa lub placówka" aria-label="Szukaj trasy, placówki lub adresu" autocomplete="off">
+-                        <label class="search-sort-switch search-sort-segments" title="Kolejność wyników: A‑Z albo najbliższa godzina wizyty">
+-                            <input type="checkbox" id="search-sort-toggle" class="search-sort-input" aria-label="Sortuj wyniki według najbliższej godziny">
+-                            <span class="search-sort-segment search-sort-segment--az" aria-hidden="true">A‑Z</span>
+-                            <span class="search-sort-segment search-sort-segment--time" aria-hidden="true">Godz.</span>
+-                        </label>
+                     </div>
+                     <div id="status-indicator" class="status">Ładowanie...</div>
+                 </div>
+diff --git a/v2/js/app/search.js b/v2/js/app/search.js
+index 610e1cd..9959b40 100644
+--- a/v2/js/app/search.js
++++ b/v2/js/app/search.js
+@@ -323,18 +323,13 @@ export function createSearchBindings(deps) {
+ 
+         const shouldAnimateEnter = !reduceMotion;
+         const renderer = deps.results.ensureResultsRenderer();
+-        // Time mode: one list from the next pickup, without category sections (each card names its category).
+-        if (session.searchResultsSortMode === SEARCH_RESULTS_SORT_MODE_TIME) {
+-            let timeline = dom.resultsList.querySelector(':scope > .results-timeline');
+-            if (!timeline) {
+-                dom.resultsList.replaceChildren();
+-                timeline = document.createElement('div');
+-                timeline.className = 'results-timeline';
+-                dom.resultsList.appendChild(timeline);
+-            }
+-            for (let index = startIndex; index < currentResults.length; index++) {
+-                renderer.appendGroup(timeline, currentResults[index], index, session.searchSuggestion || query);
+-            }
++        // Places view: one card per place with its next pickups across routes, nearest first.
++        if (startIndex === 0) {
++            dom.resultsList.replaceChildren();
++            const timeline = document.createElement('div');
++            timeline.className = 'results-timeline results-places';
++            dom.resultsList.appendChild(timeline);
++            renderer.renderPlaces(timeline, currentResults, session.searchSuggestion || query);
+             if (!append && startIndex === 0) {
+                 appendSuggestion();
+                 dataStore.setLastRenderedSearch(query, dataStore.getRevision());
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index 079588c..5b87104 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -12,6 +12,8 @@ export const SEARCH_RESULTS_SORT_MODE_TIME = 'time';
+ export const SEARCH_RESULTS_TIME_GRACE_MINUTES = 30;
+ const DAY_MINUTES = 24 * 60;
+ const WEEK_MINUTES = 7 * DAY_MINUTES;
++// The last minute of the day: a visit without a time sorts after every timed visit of its day.
++const UNTIMED_VISIT_MINUTES = DAY_MINUTES - 1;
+ // Same spellings as the visit labels in the results (Pn, Wt, Śr, Cz, Pt, Sb, Nd), Monday = 0.
+ const WEEKDAY_PATTERNS = [/^(?:pon|pn)/, /^wt/, /^(?:sr|sro)/, /^(?:czw|cz)/, /^(?:pia|pt)/, /^(?:sob|sb)/, /^(?:nie|nd)/];
+ 
+@@ -44,7 +46,7 @@ const CATEGORY_WEEKDAYS = Object.freeze({ STANDARD: [0, 1, 2, 3, 4], WIECZOREK:
+  * @param {any} group
+  * @returns {number[]|null}
+  */
+-function getGroupWeekdays(group) {
++export function getGroupWeekdays(group) {
+     const days = new Set();
+     for (const category of Array.isArray(group?.categories) ? group.categories : []) {
+         for (const day of CATEGORY_WEEKDAYS[String(category || '').trim().toUpperCase()] || []) days.add(day);
+@@ -73,15 +75,18 @@ function computeItemDeltaMinutes(item, now, routeWeekdays = null) {
+  * @param {number[]|null} [routeWeekdays]
+  * @returns {number}
+  */
+-function computeItemOffsetMinutes(item, now, routeWeekdays = null) {
+-    const mins = extractItemTimeMinutes(item);
+-    if (mins == null) return Number.POSITIVE_INFINITY;
++function computeItemOffsetMinutes(item, now, routeWeekdays = null, window = null) {
++    const time = extractItemTimeMinutes(item);
++    // A visit without a time (on call) sits between its neighbours on the route: just after the visit before it,
++    // else just before the next one. With neither it counts for its whole day, after the timed visits, until midnight.
++    const mins = time ?? (window?.after != null ? window.after + 0.5 : window?.before != null ? window.before - 0.5 : UNTIMED_VISIT_MINUTES);
++    const grace = time == null ? 0 : SEARCH_RESULTS_TIME_GRACE_MINUTES;
+     const nowMinutes = (Number(now?.getHours?.()) || 0) * 60 + (Number(now?.getMinutes?.()) || 0);
+     const weekday = extractItemWeekday(item);
+     const days = weekday != null ? [weekday] : routeWeekdays;
+-    if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES);
++    if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES, grace);
+     const nowWeek = (((Number(now?.getDay?.()) || 0) + 6) % 7) * DAY_MINUTES + nowMinutes;
+-    const offsets = days.map(day => computeSignedOffsetMinutes(day * DAY_MINUTES + mins, nowWeek, WEEK_MINUTES));
++    const offsets = days.map(day => computeSignedOffsetMinutes(day * DAY_MINUTES + mins, nowWeek, WEEK_MINUTES, grace));
+     return offsets.reduce((best, offset) => Math.abs(offset) < Math.abs(best) ? offset : best);
+ }
+ 
+@@ -118,10 +123,10 @@ function computeNextOccurrenceDeltaMinutes(targetMinutes, nowMinutes, period = D
+  * @param {number} period
+  * @returns {number}
+  */
+-function computeSignedOffsetMinutes(target, now, period) {
++function computeSignedOffsetMinutes(target, now, period, grace = SEARCH_RESULTS_TIME_GRACE_MINUTES) {
+     const ahead = ((target - now) % period + period) % period;
+     const behind = period - ahead;
+-    return behind <= SEARCH_RESULTS_TIME_GRACE_MINUTES && behind < ahead ? -behind : ahead;
++    return behind <= grace && behind < ahead ? -behind : ahead;
+ }
+ 
+ /**
+@@ -232,6 +237,18 @@ const SHORT_WEEKDAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb'];
+  * @returns {string}
+  */
+ export function formatNextVisit(offsetMinutes, now) {
++    const { day, time } = describeVisitAt(offsetMinutes, now);
++    return day + ' ' + time;
++}
++
++/**
++ * Dzień i godzina wizyty odległej o `offsetMinutes` od teraz, z datą tego dnia (do grafiku kierowców).
++ *
++ * @param {number} offsetMinutes
++ * @param {Date} now
++ * @returns {{ day: string, time: string, date: Date }}
++ */
++export function describeVisitAt(offsetMinutes, now) {
+     // Offsets count wall-clock minutes, so split them into calendar days and a time of day.
+     // Adding milliseconds instead would shift the hour on the weekend the clocks change.
+     const total = now.getHours() * 60 + now.getMinutes() + offsetMinutes;
+@@ -239,7 +256,46 @@ export function formatNextVisit(offsetMinutes, now) {
+     const minuteOfDay = total - days * DAY_MINUTES;
+     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+     const day = days === 0 ? 'dziś' : days === 1 ? 'jutro' : SHORT_WEEKDAYS[date.getDay()];
+-    return day + ' ' + String(Math.floor(minuteOfDay / 60)).padStart(2, '0') + ':' + String(minuteOfDay % 60).padStart(2, '0');
++    return { day, time: String(Math.floor(minuteOfDay / 60)).padStart(2, '0') + ':' + String(minuteOfDay % 60).padStart(2, '0'), date };
++}
++
++/**
++ * Najbliższa wizyta wiersza trasy: minuty od teraz (ujemne w oknie tolerancji), czy ma godzinę, dzień i datę.
++ * Wiersz bez godziny (na telefon) wypada w swoim dniu po wizytach z godziną, a dzisiejszy liczy się do północy.
++ *
++ * @param {any} item
++ * @param {Date} now
++ * @param {number[]|null} [routeWeekdays]
++ * @returns {{ offset: number, untimed: boolean, day: string, time: string, date: Date }}
++ */
++export function getVisitTiming(item, now, routeWeekdays = null, rows = null) {
++    const untimed = extractItemTimeMinutes(item) == null;
++    const window = untimed && rows ? estimateUntimedWindow(rows, item) : null;
++    const offset = computeItemOffsetMinutes(item, now, routeWeekdays, window);
++    return { offset, untimed, window, ...describeVisitAt(Math.round(offset), now) };
++}
++
++/**
++ * Przedział godzin wizyty bez godziny: godzina najbliższego wcześniejszego i późniejszego wiersza
++ * tego samego dnia na trasie (wiersze w kolejności z arkusza).
++ *
++ * @param {Array<{ originalRowIndex: number, cells: any[], sheetName?: string }>} rows
++ * @param {any} item
++ * @returns {{ after: number|null, before: number|null }}
++ */
++export function estimateUntimedWindow(rows, item) {
++    const list = Array.isArray(rows) ? rows : [];
++    const at = list.findIndex(row => row?.originalRowIndex === item?.rowIndex);
++    if (at < 0) return { after: null, before: null };
++    // Neighbours are read from their own cells (GODZ column), never from the searched row's display text.
++    const read = row => ({ ...item, isComplete: true, displayText: '', cells: row.cells, sheetName: row.sheetName ?? item.sheetName });
++    const day = extractItemWeekday(item);
++    const sameDay = row => extractItemWeekday(read(row)) === day && (row.sheetName ?? item.sheetName) === item.sheetName;
++    const timeAt = row => sameDay(row) ? extractItemTimeMinutes(read(row)) : null;
++    let after = null, before = null;
++    for (let i = at - 1; i >= 0 && after == null; i--) after = timeAt(list[i]);
++    for (let i = at + 1; i < list.length && before == null; i++) before = timeAt(list[i]);
++    return { after, before };
+ }
+ 
+ /**
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index dec6400..b4bf654 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -1,6 +1,7 @@
+ import { groupVisits, routeVariant } from '../../core/formatters/route-variant.js';
+ import { displayVisit } from '../../core/formatters/visit-address.js';
+ import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
++import { getGroupWeekdays, getVisitTiming } from '../../features/search/search-results-sort.js';
+ 
+ const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
+ 
+@@ -112,5 +113,98 @@ export function createResultsRenderer(cfg) {
+             (drivers ? '<div class="result-driver">' + drivers + '</div>' : '') + '</div>' + nextVisitLine(group) + '</div>' + rows.join(''));
+         container.appendChild(card);
+     }
+-    return { appendGroup };
++    // The title of a place, the same way a route card names it, and a key that is shared across routes.
++    function describePlace({ facility, address, visits }) {
++        const label = facility || (!address ? visits[0].item.displayText : 'Bez nazwy') || 'Wizyta';
++        const isLab = rowMatchesKeyLab(facility);
++        const labName = isLab ? getLabLabel(facility, labs) : '';
++        const shown = isLab ? toTitleCase(label) : label;
++        const title = labName || address || addressFirst(shown);
++        const name = address && !labName ? shown : '';
++        // One place across routes: the same street address and facility, however the sheet writes them
++        // (an address column, or the street inside the facility cell). A lab is one place by its label.
++        const item = visits[0]?.item;
++        const facilityName = String(item?.visit?.facility || '');
++        const key = labName ? 'lab\n' + normalize(labName)
++            : item?.addressKey ? item.addressKey + '\n' + normalize(facilityName)
++            : normalize(title) + '\n' + normalize(name);
++        return { key, title, name, isLab };
++    }
++
++    /**
++     * Places view: one card per place found in any route, with its next pickups in time order.
++     * Each pickup names the day and time, the route and the driver on that day. A visit on call sits on its day
++     * after the timed visits. Route-code hits stay compact route cards above the places.
++     */
++    function renderPlaces(container, groups, query, { now = new Date(), limit = 4 } = {}) {
++        const places = new Map();
++        groups.forEach((group, index) => {
++            if (group.routeOnly) {
++                appendGroup(container, group, index, query);
++                return;
++            }
++            const weekdays = getGroupWeekdays(group);
++            const rows = cfg.getModel?.(String(group.fileName))?.rows || null;
++            for (const part of groupVisits(group.items)) {
++                const place = describePlace(part);
++                if (!places.has(place.key)) places.set(place.key, { ...place, visits: new Map() });
++                const visits = places.get(place.key).visits;
++                for (const { item } of part.visits) {
++                    const timing = getVisitTiming(item, now, weekdays, rows);
++                    // Visits of one route at the same moment are one pickup that opens every row.
++                    const key = group.fileName + '\n' + timing.offset;
++                    if (visits.has(key)) visits.get(key).rows.push(item.rowIndex);
++                    else visits.set(key, { group, index, item, ...timing, rows: [] });
++                }
++            }
++        });
++        const distance = visit => Number.isFinite(visit.offset) ? Math.abs(visit.offset) : Number.POSITIVE_INFINITY;
++        const list = [...places.values()].map(place => {
++            const visits = [...place.visits.values()].sort((a, b) => distance(a) - distance(b));
++            return { ...place, visits, next: visits.length ? distance(visits[0]) : Number.POSITIVE_INFINITY };
++        }).sort((a, b) => a.next - b.next);
++        for (const place of list) {
++            const card = document.createElement('article');
++            card.className = 'place-card place-timeline';
++            const lab = place.isLab ? ' is-lab' : '';
++            const head = place.name
++                ? '<strong class="place-address">' + highlightText(place.title, query) + '</strong><span class="place-name' + lab + '">' + highlightText(place.name, query) + '</span>'
++                : '<strong class="place-name' + lab + '">' + highlightText(place.title, query) + '</strong>';
++            const rows = place.visits.map(visit => pickup(visit));
++            const more = rows.length > limit ? '<details class="other-visits place-more"><summary>Pokaż cały tydzień (+' + (rows.length - limit) + ')</summary>' +
++                rows.slice(limit).join('') + '</details>' : '';
++            setElementHtml(card, '<div class="place-head">' + head + '</div><div class="pickups">' + rows.slice(0, limit).join('') + more + '</div>');
++            container.appendChild(card);
++        }
++    }
++
++    // One pickup: when, which route and who drives it that day. The button opens the route at this row.
++    const clock = minutes => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
++    // A visit on call has no time of its own; its neighbours on the route give the likely window.
++    function windowText(window) {
++        if (window?.after != null && window?.before != null) return clock(window.after) + '–' + clock(window.before);
++        if (window?.after != null) return 'po ' + clock(window.after);
++        if (window?.before != null) return 'przed ' + clock(window.before);
++        return '';
++    }
++    function pickup({ group, item, untimed, window, day, time, date, rows }) {
++        const fileName = String(group.fileName);
++        const name = cfg.getRouteName?.(fileName) ?? fileName;
++        const info = routeVariant(name, cfg.getModel?.(fileName));
++        const code = extractRouteCodeFromFileName(fileName);
++        const drivers = code ? buildDriverBadgesHtml(getDriverForRouteOnDate(code, date)) : '';
++        const phone = untimed && !rowMatchesKeyLab(item.cells?.[item.headerMap?.NAZWA_PLACOWKI] || '');
++        const range = untimed ? windowText(window) : '';
++        const when = untimed ? (phone ? phoneIcon : 'LAB') + (range ? '<span class="pickup-window">' + range + '</span>' : '') : escapeHtml(time);
++        const label = day + ' ' + (untimed ? (phone ? 'na telefon' : 'LAB') + (range ? ' ' + range : '') : time) + ' · ' + info.title;
++        const source = Number(item.sourceRowIndex ?? item.rowIndex) + 1;
++        const also = rows.length ? '" data-also-rows="' + rows.map(Number).join(' ') : '';
++        return '<button type="button" class="result-row pickup' + (phone ? ' result-row--phonepoint' : '') +
++            '" data-row-index="' + Number(item.rowIndex) + also + '" data-file-name="' + escapeHtml(fileName) +
++            '" aria-label="' + escapeHtml(label) + ' · wiersz ' + source + '" title="Wiersz ' + source + '">' +
++            '<span class="pickup-when"><span class="pickup-day">' + escapeHtml(day) + '</span> ' + when + '</span>' +
++            '<span class="pickup-route">' + escapeHtml(info.title) + '</span>' +
++            (drivers ? '<span class="pickup-driver">' + drivers + '</span>' : '') + '</button>';
++    }
++    return { appendGroup, renderPlaces };
+ }
