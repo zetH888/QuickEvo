@@ -106,7 +106,13 @@ Poprawka `beta/search-results-list.patch` (po `search-clean-data`) rysuje nową 
 
 `tests/e2e/results-list.spec.mjs` sprawdza kryteria odbioru na danych z `tests/fixtures/results-list.mjs` przy 320, 375 i 430 px oraz z czcionką powiększoną do 150%. Pomiar 1800 odbiorów przy 4× wolniejszym procesorze ma cel 100 ms, a próg testu to 250 ms, bo serwer CI bywa obciążony. Na telefonie sprawdź długie nazwy, powiększoną czcionkę, czytnik ekranu i powrót z trasy.
 
-Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-typos`, `search-route-card`, `search-sort`, `search-weekday`, `search-timeline`, `search-next-dst`, `search-places`, `search-address-cards`, `search-clean-data`, `search-results-list` (na końcu stosu). Nowy kod jest w istniejących plikach v2/, bo build kopiuje tylko pliki śledzone w v2/ (łatka nie może dodać nowego modułu). Wycofanie: usuń nazwy z `betaPatches` w `scripts/build-beta.mjs` od końca listy albo zrób revert commitów. Na telefonie z prawdziwymi danymi sprawdź tabelę kryteriów odbioru z zadania.
+Poprawka `beta/search-address-list.patch` (po `search-results-list`) łączy trasy pod jednym adresem w jedną kartę.
+
+- **Karta adresu** (`createAddressCard`). Adres i placówki stoją raz w nagłówku, pod nimi wiersz na każdą trasę: trasa, półka, godzina, kierowca i rejestracja. Karta stoi w miejscu najbliższego odbioru spod adresu. Nagłówek zbiera placówki wszystkich tras (najwyżej dwie i „+N”), a placówkę konkretnej trasy widać po rozwinięciu wiersza.
+- **Wygląd danych.** Każdy rodzaj ma jeden styl: trasa w kolorze głównym, godzina bursztynowa, półka na szarym tle, rejestracja w ramce z kolorem wieku wpisu. Szukane słowo jest tylko podkreślone.
+- **Zachowanie.** Każdy wiersz rozwija się osobno. „Inne trasy pod tym adresem” wymienia tylko trasy, których nie ma na liście. Strona to około 20 tras: karta adresu nie jest dzielona, więc ostatnia może przekroczyć tę liczbę. Dzięki temu adresy z wieloma trasami nie spowalniają pierwszego rysowania. Licznik tras i adresów się nie zmienia.
+
+Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-typos`, `search-route-card`, `search-sort`, `search-weekday`, `search-timeline`, `search-next-dst`, `search-places`, `search-address-cards`, `search-clean-data`, `search-results-list`, `search-address-list` (na końcu stosu). Nowy kod jest w istniejących plikach v2/, bo build kopiuje tylko pliki śledzone w v2/ (łatka nie może dodać nowego modułu). Wycofanie: usuń nazwy z `betaPatches` w `scripts/build-beta.mjs` od końca listy albo zrób revert commitów. Na telefonie z prawdziwymi danymi sprawdź tabelę kryteriów odbioru z zadania.
 
 ### Wiek rejestracji (Stable i Beta)
 
