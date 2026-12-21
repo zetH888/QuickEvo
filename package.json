@@ -17,7 +17,6 @@
   "devDependencies": {
     "@playwright/test": "1.62.1",
     "fake-indexeddb": "6.2.9",
-    "xlsx": "0.18.5",
-    "xlsx-beta": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

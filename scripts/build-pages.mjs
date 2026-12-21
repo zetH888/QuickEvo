@@ -20,7 +20,9 @@ for (const file of publicFiles) {
     await copyFile(file, target);
 }
 const v2Build = await buildV2(output, publicFiles, sha);
-if (v2Build !== stableBuild) throw Error('Stable build changed. Explicit promotion approval required.');
+if (v2Build !== stableBuild) {
+    throw Error(`Stable build changed to ${v2Build} (pinned ${stableBuild}). Explicit promotion approval required.`);
+}
 await buildBeta(output, publicFiles, sha, dirty);
 await writeFile(join(output, '.nojekyll'), '');
 await writeFile(join(output, 'release.json'), JSON.stringify({ sha, dirty, v2Build, ...release }) + '\n');
