@@ -1,0 +1,107 @@
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index 079588c..6cb7182 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -12,6 +12,8 @@ export const SEARCH_RESULTS_SORT_MODE_TIME = 'time';
+ export const SEARCH_RESULTS_TIME_GRACE_MINUTES = 30;
+ const DAY_MINUTES = 24 * 60;
+ const WEEK_MINUTES = 7 * DAY_MINUTES;
++// The last minute of the day: a visit without a time sorts after every timed visit of its day.
++const UNTIMED_VISIT_MINUTES = DAY_MINUTES - 1;
+ // Same spellings as the visit labels in the results (Pn, Wt, Śr, Cz, Pt, Sb, Nd), Monday = 0.
+ const WEEKDAY_PATTERNS = [/^(?:pon|pn)/, /^wt/, /^(?:sr|sro)/, /^(?:czw|cz)/, /^(?:pia|pt)/, /^(?:sob|sb)/, /^(?:nie|nd)/];
+ 
+@@ -74,14 +76,16 @@ function computeItemDeltaMinutes(item, now, routeWeekdays = null) {
+  * @returns {number}
+  */
+ function computeItemOffsetMinutes(item, now, routeWeekdays = null) {
+-    const mins = extractItemTimeMinutes(item);
+-    if (mins == null) return Number.POSITIVE_INFINITY;
++    const time = extractItemTimeMinutes(item);
++    // A visit without a time (on call) counts for its whole day: after that day's timed visits, until midnight.
++    const mins = time ?? UNTIMED_VISIT_MINUTES;
++    const grace = time == null ? 0 : SEARCH_RESULTS_TIME_GRACE_MINUTES;
+     const nowMinutes = (Number(now?.getHours?.()) || 0) * 60 + (Number(now?.getMinutes?.()) || 0);
+     const weekday = extractItemWeekday(item);
+     const days = weekday != null ? [weekday] : routeWeekdays;
+-    if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES);
++    if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES, grace);
+     const nowWeek = (((Number(now?.getDay?.()) || 0) + 6) % 7) * DAY_MINUTES + nowMinutes;
+-    const offsets = days.map(day => computeSignedOffsetMinutes(day * DAY_MINUTES + mins, nowWeek, WEEK_MINUTES));
++    const offsets = days.map(day => computeSignedOffsetMinutes(day * DAY_MINUTES + mins, nowWeek, WEEK_MINUTES, grace));
+     return offsets.reduce((best, offset) => Math.abs(offset) < Math.abs(best) ? offset : best);
+ }
+ 
+@@ -118,10 +122,10 @@ function computeNextOccurrenceDeltaMinutes(targetMinutes, nowMinutes, period = D
+  * @param {number} period
+  * @returns {number}
+  */
+-function computeSignedOffsetMinutes(target, now, period) {
++function computeSignedOffsetMinutes(target, now, period, grace = SEARCH_RESULTS_TIME_GRACE_MINUTES) {
+     const ahead = ((target - now) % period + period) % period;
+     const behind = period - ahead;
+-    return behind <= SEARCH_RESULTS_TIME_GRACE_MINUTES && behind < ahead ? -behind : ahead;
++    return behind <= grace && behind < ahead ? -behind : ahead;
+ }
+ 
+ /**
+@@ -182,6 +186,7 @@ function computeGroupClosestTimeHit(group, now) {
+     let bestKey = Number.POSITIVE_INFINITY;
+     let bestHit = null;
+     let bestOffset = null;
++    let bestUntimed = false;
+ 
+     for (const item of items) {
+         const offset = computeItemOffsetMinutes(item, now, routeWeekdays);
+@@ -190,15 +195,16 @@ function computeGroupClosestTimeHit(group, now) {
+             bestKey = key;
+             bestHit = extractItemTimeMinutes(item);
+             bestOffset = offset;
++            bestUntimed = bestHit == null;
+         }
+     }
+ 
+-    return { key: bestKey, hitMinutes: bestHit, offset: bestOffset };
++    return { key: bestKey, hitMinutes: bestHit, offset: bestOffset, untimed: bestUntimed };
+ }
+ 
+ /**
+  * Sortuje wiersze (trafienia) w grupie tak, aby na górze znajdowały się te, które wystąpią najwcześniej „następnym razem”.
+- * Wiersze bez godziny (np. '-') trafiają na koniec, zachowując kolejność wejściową.
++ * Wiersze bez godziny (np. '-', odbiór na telefon) liczą się w swoim dniu po wierszach z godziną, do północy.
+  *
+  * @param {Array<any>} items
+  * @param {Date} now
+@@ -225,13 +231,13 @@ function sortGroupItemsByNextTime(items, now, routeWeekdays = null) {
+ const SHORT_WEEKDAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb'];
+ 
+ /**
+- * Opis najbliższej wizyty dla karty w trybie godzinowym: „dziś 10:30”, „jutro 08:00” albo „Sb 09:00”.
++ * Opis najbliższej wizyty dla karty w trybie godzinowym: „dziś 10:30”, „jutro 08:00”, „Sb 09:00” albo „Pt, bez godziny”.
+  *
+  * @param {number} offsetMinutes minuty od teraz (ujemne: przed chwilą)
+  * @param {Date} now
+  * @returns {string}
+  */
+-export function formatNextVisit(offsetMinutes, now) {
++export function formatNextVisit(offsetMinutes, now, { untimed = false } = {}) {
+     // Offsets count wall-clock minutes, so split them into calendar days and a time of day.
+     // Adding milliseconds instead would shift the hour on the weekend the clocks change.
+     const total = now.getHours() * 60 + now.getMinutes() + offsetMinutes;
+@@ -239,6 +245,7 @@ export function formatNextVisit(offsetMinutes, now) {
+     const minuteOfDay = total - days * DAY_MINUTES;
+     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+     const day = days === 0 ? 'dziś' : days === 1 ? 'jutro' : SHORT_WEEKDAYS[date.getDay()];
++    if (untimed) return day + ', bez godziny';
+     return day + ' ' + String(Math.floor(minuteOfDay / 60)).padStart(2, '0') + ':' + String(minuteOfDay % 60).padStart(2, '0');
+ }
+ 
+@@ -292,7 +299,7 @@ export function sortSearchResultGroups(groups, opts = {}) {
+         for (const g of list) {
+             const timeMeta = computeGroupClosestTimeHit(g, now);
+             const sortedItems = sortGroupItemsByNextTime(Array.isArray(g?.items) ? g.items : [], now, getGroupWeekdays(g));
+-            const nextVisitLabel = timeMeta.offset == null ? undefined : formatNextVisit(timeMeta.offset, now);
++            const nextVisitLabel = timeMeta.offset == null ? undefined : formatNextVisit(timeMeta.offset, now, { untimed: timeMeta.untimed });
+             meta.set(g, { key: timeMeta.key, group: { ...g, items: sortedItems, nextVisitLabel } });
+         }
+ 

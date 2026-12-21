@@ -214,3 +214,16 @@ test('the next pickup keeps its scheduled hour over the weekend the clocks chang
         if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
     }
 });
+
+test('a visit on call counts for its day after the timed visits, so Saturday waits for Friday', () => {
+    const day = { ...h, DZIEN: 4 };
+    const at = (name, categories, ...visits) => ({ fileName: name, categories, items: visits.map(([time, weekday]) => ({ isComplete: true, headerMap: day, cells: [time, 'Warszawa, Testowa 62a', 'Punkt Gamma', '', weekday] })) });
+    const routes = [at('Trasa 3', ['STANDARD'], ['10:35', 'Wtorek']), at('Trasa S-11', ['SOBOTA'], ['13:15', '']),
+        at('Trasa 17', ['STANDARD'], ['-', 'Czwartek']), at('Trasa 16', ['STANDARD'], ['-', 'Wtorek'], ['-', 'Piątek'])];
+    const sorted = now => sortSearchResultGroups(routes, { mode: 'time', now }).map(group => group.fileName + ' ' + group.nextVisitLabel);
+    // Monday 20:31: Tuesday 10:35 first, then Tuesday on call, Thursday on call, and Saturday last.
+    assert.deepEqual(sorted(new Date(2026, 11, 21, 20, 31)),
+        ['Trasa 3 jutro 10:35', 'Trasa 16 jutro, bez godziny', 'Trasa 17 Cz, bez godziny', 'Trasa S-11 Sb 13:15']);
+    // Friday 20:00: the Friday visit on call still counts today; Saturday comes after it.
+    assert.deepEqual(sorted(new Date(2026, 11, 25, 20, 0)).slice(0, 2), ['Trasa 16 dziś, bez godziny', 'Trasa S-11 jutro 13:15']);
+});

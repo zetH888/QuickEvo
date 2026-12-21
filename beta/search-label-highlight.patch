@@ -1,0 +1,29 @@
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index dec6400..b59c5b9 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -19,6 +19,15 @@ export function createResultsRenderer(cfg) {
+         const visit = displayVisit({ facility: text, address: '', notes: '' });
+         return visit.address ? [visit.address, visit.facility, ...visit.notes.split(/\r?\n/)].filter(Boolean).join(', ') : text;
+     }
++    // A visit label is highlighted only as a whole, when a query word is exactly that day or time:
++    // „4” in „dzika 4” must not mark the 4 in 14:30, while „10:30” or „8.00” still marks its visit.
++    const foldLabel = value => String(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
++        .replace(/ł/g, 'l').replace(/(\d)\.(\d)/g, '$1:$2').replace(/^0(\d:)/, '$1');
++    function labelText(text, query) {
++        const target = foldLabel(text);
++        const hit = String(query || '').split(/[\s,;/]+/).some(word => word && foldLabel(word) === target);
++        return hit ? '<span class="highlight">' + escapeHtml(text) + '</span>' : escapeHtml(text);
++    }
+     const categoryNames = { WIECZOREK: 'Wieczorne', SOBOTA: 'Sobota', NIEDZIELA: 'Niedziela' };
+     // Time mode only: when the next pickup is and, outside the standard routes, which category the route is.
+     function nextVisitLine(group) {
+@@ -66,7 +75,7 @@ export function createResultsRenderer(cfg) {
+             return '<button type="button" class="result-row' + (phone ? ' result-row--phonepoint' : '') +
+                 '" data-row-index="' + Number(item.rowIndex) + also + '" data-file-name="' + escapeHtml(fileName) +
+                 '" aria-label="' + escapeHtml(label + count) + ' · wiersz ' + source + '" title="Wiersz ' + source + '">' +
+-                [day && highlightText(day, query), phone ? phoneIcon : when && highlightText(when, query)].filter(Boolean).join(' ') + '</button>';
++                [day && labelText(day, query), phone ? phoneIcon : when && labelText(when, query)].filter(Boolean).join(' ') + '</button>';
+         }
+         // Visits with the same label in one place open together and highlight every row.
+         function chips(visits) {

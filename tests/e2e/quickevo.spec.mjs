@@ -765,6 +765,12 @@ test('v2 Beta time mode lists routes from the next pickup without category secti
     await page.locator('.search-sort-switch').click();
     await expect(list.locator('.results-category:not(.hidden)')).toHaveCount(1);
     await expect(list.locator('.route-next')).toHaveCount(0);
+    // A digit in the query does not mark part of a time; the exact time marks the whole label.
+    await input.fill('Punkt Delta 0');
+    await expect(list.locator('.result-row')).toHaveText(['Pn 08:00', 'Wt 08:00']);
+    await expect(list.locator('.result-row .highlight')).toHaveCount(0);
+    await input.fill('Punkt Delta 08:00');
+    await expect(list.locator('.result-row .highlight')).toHaveText(['08:00', '08:00']);
 });
 
 test('v2 Beta search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page }) => {
