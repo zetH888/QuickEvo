@@ -256,6 +256,12 @@ test('notes and instructions of a sheet are no places', async () => {
         assert.deepEqual(searchVisit(['', '-', '', text, ''], sheet), { address: '', facility: '' }, 'suggestion: ' + text);
     }
     assert.equal(isVisitRow({ cells: ['', '-', '', '', 'Sama uwaga'], headerMap: sheet }), false);
+    // An address inside an instruction makes no card, but the same row with a time stays.
+    for (const text of ['UWAGA: klucz u ochrony, Wzorcowa 8', 'Proszę zostawić paczkę, ul. Wzorcowa 8']) {
+        assert.equal(isVisitRow({ cells: ['', '-', '', text, ''], headerMap: sheet }), false, text);
+        assert.equal(isVisitRow({ cells: ['', '08:00', '', text, ''], headerMap: sheet }), true, text);
+    }
+    assert.equal(isVisitRow({ cells: ['', '-', '', 'Info Med, Polna 3', ''], headerMap: sheet }), true);
     // Real places stay, also the ones whose name starts like a note or has no address.
     for (const text of ['Punkt Gamma', 'Punkt Beta, Lipowa 7', 'Kluczborska 5, Punkt Alfa', 'Telefoniczna 3 - Punkt', 'ul. Wzorcowa 7 /U2, Punkt', 'Laboratorium Dzika', 'CMP Wzorcowa 8']) {
         assert.equal(isVisitRow({ cells: ['', '-', '', text, ''], headerMap: sheet }), true, text);
@@ -358,4 +364,25 @@ test('variants of one route give one row for the same pickup', async () => {
     const others = [visit('shelf', [14, '13:00', 'Prosta 36', 'CM Medicover', '']), visit('name', [12, '13:00', 'Prosta 36', 'Punkt Alfa', '']), visit('time', undefined, { offset: 90 }),
         visit('window', undefined, { untimed: true, window: { after: 600, before: 660 } }), visit('window 2', undefined, { untimed: true, window: { after: 600, before: 690 } }), visit('route', undefined, { code: '39' })];
     assert.equal(mergeVariantVisits([...variants, ...others]).length, 7);
+});
+
+test('address cards get no codes or notes from the cells', async () => {
+    const { buildAddressCards } = await load('features/search/search-results-sort.js');
+    const rows = [
+        row('Trasa 1.xlsx', 1, ['', '08:00', 'Polna 3', 'Punkt Alfa, kod do bramy 0000', '']),
+        row('Trasa 1.xlsx', 2, ['', '09:00', '', 'Punkt Beta, Lipowa 7\nHasło: przykład', '']),
+        row('Trasa 1.xlsx', 3, ['', '10:00', 'Leśna 4\nklucz w skrytce', 'Punkt Gamma\n• wejście od Wzorcowej', '']),
+        row('Trasa 1.xlsx', 4, ['', '-', '', 'UWAGA: klucz u ochrony, Wzorcowa 8', '']),
+        // Rows without recognised columns are read the same way.
+        row('Trasa 37.xlsx', 5, ['11:00', 'Punkt Delta, Krucza 9', 'kod: 0000'], null),
+        row('Trasa 37.xlsx', 6, ['Kod do domofonu 0000', ''], null)
+    ];
+    const index = engine.buildAddressIndex(rows);
+    assert.deepEqual(rows.slice(0, 3).map(item => index.get(item).facility), ['Punkt Alfa', 'Punkt Beta', 'Punkt Gamma']);
+    assert.equal(index.get(rows[4]).facility, 'Punkt Delta');
+    const groups = ['Trasa 1.xlsx', 'Trasa 37.xlsx'].map(fileName => ({ fileName, categories: [], items: rows.filter(item => item.fileName === fileName) }));
+    const cards = buildAddressCards(groups, { index, now: new Date(2026, 11, 21, 7, 0) });
+    assert.deepEqual(cards.map(card => card.address.label).sort(), ['Krucza 9', 'Leśna 4', 'Lipowa 7', 'Polna 3']);
+    const shown = JSON.stringify(cards.map(({ address, days }) => [address, days.map(day => [day.facilities, day.pickups.map(({ facility, time }) => [facility, time])])]));
+    assert.doesNotMatch(shown, /0000|przyk|klucz|Wzorcow|Hasło/i);
 });

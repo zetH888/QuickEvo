@@ -1,5 +1,5 @@
 diff --git a/v2/js/core/formatters/visit-address.js b/v2/js/core/formatters/visit-address.js
-index 73e9989..45ee697 100644
+index 73e9989..4032e62 100644
 --- a/v2/js/core/formatters/visit-address.js
 +++ b/v2/js/core/formatters/visit-address.js
 @@ -1,4 +1,5 @@
@@ -8,7 +8,7 @@ index 73e9989..45ee697 100644
  
  // Display only. The original worksheet text remains available in the details.
  export function displayVisit(visit) {
-@@ -101,9 +102,153 @@ export function visitFields(cells, headers) {
+@@ -101,9 +102,159 @@ export function visitFields(cells, headers) {
  
  // Search and autocomplete share the map's address rules without editing source cells.
  export function searchVisit(cells, headers) {
@@ -34,6 +34,11 @@ index 73e9989..45ee697 100644
 +    'wyjazd', 'powrot', 'przerwa', 'czynn[ey]', 'otwarte', 'zamkniet[ey]', 'wysylka(?=\\s+(?:na|do)\\b)',
 +    'poniedzialek$', 'wtorek$', 'sroda$', 'czwartek$', 'piatek$', 'sobota$', 'niedziela$', 'adres$', 'godz(?:ina)?\\.?$', '(?:nazwa )?placowk[ai]$'
 +].join('|') + ')(?![\\p{L}\\p{N}])', 'u');
++// Unmistakable instructions. Without a time or an address column they stay notes, also when they mention an address.
++const INSTRUCTION = new RegExp('^(?:uwag[ai]\\s*[:!–—-]|(?:' + [
++    'prosze', 'prosimy', 'prosba', 'nalezy', 'pamietaj(?:cie)?', 'pamietac', 'dzwon(?:ic|cie)?', 'zadzwon(?:ic|cie)?', 'odebrac', 'zabrac', 'zabierz',
++    'zostaw(?:ic)?', 'zawiezc', 'zawiez', 'dostarczyc', 'oddac', 'przekazac', 'sprawdz(?:ic)?', 'parkowac', 'skrecic'
++].join('|') + ')(?!\\p{L}))', 'u');
 +// The same words inside a description that starts with a place: the text before them stays.
 +const NOTE_INSIDE = new RegExp('(?<![\\p{L}\\p{N}])(?:' + [
 +    'uwaga', 'prosze', 'prosimy', 'nalezy', 'dzwonic', 'zadzwonic', 'wejscie od', 'wjazd od', 'wysylka (?:na|do)'
@@ -158,6 +163,7 @@ index 73e9989..45ee697 100644
 +    const bare = text => placeText(text, { secretsOnly: true });
 +    const address = placeText(visit.address) || building(bare(visit.address));
 +    const anchored = timed || /\p{L}\S*\s+\d/u.test(address);
++    if (!anchored && INSTRUCTION.test(foldInPlace(visit.facility))) return null;
 +    const facility = placeText(visit.facility) || (anchored ? bare(visit.facility) : '');
 +    if (!address && !facility) return null;
 +    const shelf = Number.parseInt(cells[headers.NR_POL], 10);
@@ -165,7 +171,7 @@ index 73e9989..45ee697 100644
 +    return { ...visit, address, facility };
 +}
 diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
-index cfe13e7..6763029 100644
+index 0f10d0b..0334008 100644
 --- a/v2/js/core/search-engine.js
 +++ b/v2/js/core/search-engine.js
 @@ -19,6 +19,7 @@
@@ -236,22 +242,39 @@ index cfe13e7..6763029 100644
      rowTexts.set(item, text);
      return text;
  }
+@@ -641,15 +653,7 @@ const labRules = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
+  * @returns {{ address: string, facility: string }|null} null = wiersz nie jest wizytą
+  */
+ function readVisit(item) {
+-    // A row whose visit was cleared is a note, not a place.
+-    if (item.visit && !item.visit.address && !item.visit.facility) return null;
+-    const h = item.headerMap;
+-    if (h && Array.isArray(item.cells)) {
+-        const read = field => String(item.cells[h[field]] ?? '').trim().replace(/^[-–—]+$/, '');
+-        return { address: read('ADRES'), facility: read('NAZWA_PLACOWKI') };
+-    }
+-    const parts = String(item.displayText ?? '').split('|').map(part => part.trim());
+-    return { address: '', facility: parts.filter(part => part && !/^(?:[-–—]|\d{1,2}[:.]\d{2})$/.test(part)).join(', ') };
++    return visitPlace(item);
+ }
+ 
+ /** Odczyt jednego wiersza: etykieta laboratorium albo możliwe adresy i nazwa placówki. Zapamiętany dla obiektu wiersza. */
 diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
-index 5b87104..8d4e696 100644
+index 9b0e485..cbd6c2b 100644
 --- a/v2/js/features/search/search-results-sort.js
 +++ b/v2/js/features/search/search-results-sort.js
-@@ -6,6 +6,10 @@
-  * Sortowanie nie zmienia kolejności sekcji (kategorii) — wpływa wyłącznie na kolejność grup wewnątrz sekcji.
+@@ -7,7 +7,9 @@
   */
  
-+import { getLabLabel } from '../../core/search-engine.js';
+ import { extractRouteCodeFromFileName } from '../../core/data-store.js';
+-import { addressKey } from '../../core/search-engine.js';
++import { addressKey, getLabLabel } from '../../core/search-engine.js';
 +import { visitPlace } from '../../core/formatters/visit-address.js';
 +import { fuzzyNormalizeText } from '../../core/utils.js';
-+
+ 
  export const SEARCH_RESULTS_SORT_MODE_ALPHANUM = 'alphanum';
  export const SEARCH_RESULTS_SORT_MODE_TIME = 'time';
- // A visit up to this many minutes ago still counts as current (the driver may be there or running late).
-@@ -154,12 +158,11 @@ function parseTimeToMinutes(value) {
+@@ -157,12 +159,11 @@ function parseTimeToMinutes(value) {
   * @returns {number|null}
   */
  function extractItemTimeMinutes(item) {
@@ -269,7 +292,7 @@ index 5b87104..8d4e696 100644
      }
      const displayText = String(item?.displayText ?? '');
      const firstPart = displayText.split('|')[0];
-@@ -295,6 +298,8 @@ export function estimateUntimedWindow(rows, item) {
+@@ -403,6 +404,8 @@ export function estimateUntimedWindow(rows, item) {
      let after = null, before = null;
      for (let i = at - 1; i >= 0 && after == null; i--) after = timeAt(list[i]);
      for (let i = at + 1; i < list.length && before == null; i++) before = timeAt(list[i]);
@@ -278,7 +301,7 @@ index 5b87104..8d4e696 100644
      return { after, before };
  }
  
-@@ -379,3 +384,25 @@ export function sortSearchResultGroups(groups, opts = {}) {
+@@ -487,3 +490,25 @@ export function sortSearchResultGroups(groups, opts = {}) {
  
      return list;
  }
