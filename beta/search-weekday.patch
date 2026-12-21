@@ -1,0 +1,119 @@
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index 37c9acf..8200ba1 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -10,6 +10,47 @@ export const SEARCH_RESULTS_SORT_MODE_ALPHANUM = 'alphanum';
+ export const SEARCH_RESULTS_SORT_MODE_TIME = 'time';
+ // A visit up to this many minutes ago still counts as current (the driver may be there or running late).
+ export const SEARCH_RESULTS_TIME_GRACE_MINUTES = 30;
++const DAY_MINUTES = 24 * 60;
++const WEEK_MINUTES = 7 * DAY_MINUTES;
++// Same spellings as the visit labels in the results (Pn, Wt, Śr, Cz, Pt, Sb, Nd), Monday = 0.
++const WEEKDAY_PATTERNS = [/^(?:pon|pn)/, /^wt/, /^(?:sr|sro)/, /^(?:czw|cz)/, /^(?:pia|pt)/, /^(?:sob|sb)/, /^(?:nie|nd)/];
++
++/**
++ * Zwraca dzień tygodnia (0 = poniedziałek) z kolumny DZIEŃ albo nazwy arkusza, jeśli to jedno słowo dnia.
++ * Zakresy i listy dni („Pn-Pt”, „wt, czw”) zwracają null: taka wizyta jest traktowana jak codzienna.
++ *
++ * @param {unknown} value
++ * @returns {number|null}
++ */
++export function parseVisitWeekday(value) {
++    const folded = String(value ?? '').trim().toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '');
++    if (!/^\p{L}+\.?$/u.test(folded)) return null;
++    const index = WEEKDAY_PATTERNS.findIndex(pattern => pattern.test(folded));
++    return index < 0 ? null : index;
++}
++
++function extractItemWeekday(item) {
++    const idx = Number(item?.headerMap?.DZIEN);
++    const cell = Number.isInteger(idx) && idx >= 0 && Array.isArray(item?.cells) ? item.cells[idx] : '';
++    return parseVisitWeekday(cell || item?.sheetName || '');
++}
++
++/**
++ * Minuty do najbliższej wizyty: z dniem tygodnia liczone w skali tygodnia, bez dnia — w skali doby.
++ *
++ * @param {any} item
++ * @param {Date} now
++ * @returns {number}
++ */
++function computeItemDeltaMinutes(item, now) {
++    const mins = extractItemTimeMinutes(item);
++    if (mins == null) return Number.POSITIVE_INFINITY;
++    const nowMinutes = (Number(now?.getHours?.()) || 0) * 60 + (Number(now?.getMinutes?.()) || 0);
++    const weekday = extractItemWeekday(item);
++    if (weekday == null) return computeNextOccurrenceDeltaMinutes(mins, nowMinutes);
++    const nowWeekday = ((Number(now?.getDay?.()) || 0) + 6) % 7;
++    return computeNextOccurrenceDeltaMinutes(weekday * DAY_MINUTES + mins, nowWeekday * DAY_MINUTES + nowMinutes, WEEK_MINUTES);
++}
+ 
+ /**
+  * Oblicza liczbę minut do kolejnego wystąpienia godziny `targetMinutes`, licząc od `nowMinutes`.
+@@ -21,17 +62,19 @@ export const SEARCH_RESULTS_TIME_GRACE_MINUTES = 30;
+  * - now=13:30 (810), target=13:25 (805) => delta=5 (5 minut temu, w oknie tolerancji)
+  * - now=13:30 (810), target=12:50 (770) => delta=1400 (poza oknem, następny dzień)
+  *
++ * Z `period` = tydzień (WEEK_MINUTES) te same zasady obowiązują dla minut liczonych od poniedziałku 00:00.
++ *
+  * @param {number} targetMinutes
+  * @param {number} nowMinutes
++ * @param {number} [period]
+  * @returns {number}
+  */
+-function computeNextOccurrenceDeltaMinutes(targetMinutes, nowMinutes) {
++function computeNextOccurrenceDeltaMinutes(targetMinutes, nowMinutes, period = DAY_MINUTES) {
+     const target = Number(targetMinutes);
+     const now = Number(nowMinutes);
+     if (!Number.isFinite(target) || !Number.isFinite(now)) return Number.POSITIVE_INFINITY;
+-    const day = 24 * 60;
+-    const ahead = ((target - now) % day + day) % day;
+-    const behind = day - ahead;
++    const ahead = ((target - now) % period + period) % period;
++    const behind = period - ahead;
+     // Within the grace window the visit is as close as its distance from now, whichever side it is on.
+     return behind <= SEARCH_RESULTS_TIME_GRACE_MINUTES && behind < ahead ? behind : ahead;
+ }
+@@ -79,7 +122,7 @@ function extractItemTimeMinutes(item) {
+ /**
+  * Oblicza metrykę sortowania czasowego dla grupy:
+  * - Kluczem jest „najwcześniejsza następna godzina” w grupie (najmniejsza liczba minut do przyszłego wystąpienia).
+- * - Godziny wcześniejsze niż bieżąca są traktowane jako godziny z następnego dnia.
++ * - Godziny wcześniejsze niż bieżąca (poza oknem tolerancji) liczą się jako kolejne wystąpienie: jutro albo, gdy wiersz ma dzień tygodnia, za tydzień.
+  *
+  * Uwaga: brak dodatkowej reguły preferowania „późniejszej godziny” przy remisie.
+  *
+@@ -89,18 +132,15 @@ function extractItemTimeMinutes(item) {
+  */
+ function computeGroupClosestTimeHit(group, now) {
+     const items = Array.isArray(group?.items) ? group.items : [];
+-    const nowMinutes = (Number(now?.getHours?.()) || 0) * 60 + (Number(now?.getMinutes?.()) || 0);
+ 
+     let bestKey = Number.POSITIVE_INFINITY;
+     let bestHit = null;
+ 
+     for (const item of items) {
+-        const mins = extractItemTimeMinutes(item);
+-        if (mins == null) continue;
+-        const key = computeNextOccurrenceDeltaMinutes(mins, nowMinutes);
++        const key = computeItemDeltaMinutes(item, now);
+         if (key < bestKey) {
+             bestKey = key;
+-            bestHit = mins;
++            bestHit = extractItemTimeMinutes(item);
+         }
+     }
+ 
+@@ -118,11 +158,9 @@ function computeGroupClosestTimeHit(group, now) {
+ function sortGroupItemsByNextTime(items, now) {
+     const list = Array.isArray(items) ? items.slice() : [];
+     if (list.length <= 1) return list;
+-    const nowMinutes = (Number(now?.getHours?.()) || 0) * 60 + (Number(now?.getMinutes?.()) || 0);
+ 
+     const meta = list.map((item, index) => {
+-        const mins = extractItemTimeMinutes(item);
+-        const delta = mins == null ? Number.POSITIVE_INFINITY : computeNextOccurrenceDeltaMinutes(mins, nowMinutes);
++        const delta = computeItemDeltaMinutes(item, now);
+         return { item, index, delta };
+     });
+ 
