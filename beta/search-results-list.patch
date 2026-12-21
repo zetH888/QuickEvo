@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
-index 79ae2a5..fded290 100644
+index 79ae2a5..e9aa14f 100644
 --- a/v2/css/styles/results.css
 +++ b/v2/css/styles/results.css
-@@ -654,57 +654,168 @@ button.result-driver-badge {
+@@ -654,57 +654,167 @@ button.result-driver-badge {
      color: var(--text-color, inherit);
  }
  
@@ -119,8 +119,7 @@ index 79ae2a5..fded290 100644
 +.trip-driver-name { flex: 1 1 min-content; display: flex; flex-wrap: wrap; column-gap: .3em; height: 1.3em; overflow: hidden; }
 +.trip-driver-name > span { white-space: nowrap; }
 +.trip-plate { flex: none; margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-+.trip-plate.is-stale { color: var(--state-warning); }
-+.trip-plate small { margin-left: 4px; font-size: .8125rem; font-weight: 500; }
++.trip-plate small { margin-left: 4px; color: var(--secondary-text); font-size: .8125rem; font-weight: 500; }
 +
 +.trip-details { display: grid; gap: 10px; padding: 10px 12px 12px; border-top: 1px solid var(--border-color); }
 +.trip-actions { display: flex; gap: 8px; }

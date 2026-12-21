@@ -91,6 +91,9 @@ test('results: the plate is current, marked as older, or left out', async ({ pag
     await expect(meta('Trasa 8').locator('.trip-plate')).toHaveText('rejestracja XX 00002');
     await expect(meta('Trasa 9').locator('.trip-plate')).toHaveText('rejestracja XX 00003 starsza, z 10.12');
     await expect(meta('Trasa 9').locator('.trip-plate')).toHaveClass(/is-stale/);
+    // The colour follows the age in working days, as in Ludzie: entered today, and on Thursday for Monday.
+    await expect(meta('Trasa 8').locator('.qe-plate-age')).toHaveAttribute('data-age', '0');
+    await expect(meta('Trasa 9').locator('.qe-plate-age')).toHaveAttribute('data-age', '2');
     await expect(meta('Trasa 10').locator('.trip-driver-name')).toHaveText('Zmyślony Piotr');
     await expect(meta('Trasa 10').locator('.trip-plate')).toHaveCount(0);
     await search(page, 'Jedyna 9');
