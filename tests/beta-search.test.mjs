@@ -271,6 +271,35 @@ test('notes and instructions of a sheet are no places', async () => {
     for (const query of ['ochrony', 'domofonu', 'przykład', '500', 'recepcji', 'Wzorcowej']) assert.deepEqual(await find(query, notes), [], query);
 });
 
+test('a row with a time or a building address is never hidden, and its codes always are', async () => {
+    const { isVisitRow } = engine;
+    const at = (time, address, facility) => ({ cells: ['', time, address, facility, ''], headerMap: sheet });
+    // Facility names that start like a note, and instructions at a set hour or address, stay in the results.
+    for (const name of ['Info Med', 'Info-Med', 'Przerwa Cafe', 'Nie Tylko Zdrowie', 'Uwaga Zdrowie', 'Kontakt', 'Wejście Północne', 'Powrót do bazy']) {
+        for (const cells of [at('08:00', '', name), at('-', 'Polna 3', name)]) {
+            assert.ok(isVisitRow(cells), name);
+            assert.equal(visitPlace(cells).facility, name);
+        }
+        assert.ok(isVisitRow({ cells: ['08:00', name] }), 'raw: ' + name);
+    }
+    assert.ok(isVisitRow(at('-', '', 'Info-Med Polna 3')));
+    // Every timed row counts, so the number of pickups does not change.
+    const data = ['Info Med', 'Uwaga Zdrowie', 'Punkt Alfa'].map((name, i) => row('Trasa 1.xlsx', i, ['', '08:00', 'Polna 3', name, '']));
+    assert.deepEqual(await find('polna', data), [0, 1, 2]);
+    assert.deepEqual(await find('uwaga zdrowie', data), [1]);
+    // Secrets go from the title, the search text and the suggestions, whatever else the row has.
+    for (const secret of ['Hasło: przykład', 'hasło, przykład', 'kod do bramy, przykład', 'Kod: przykład', 'PIN 0000', 'login przykład', 'klucz w skrytce', 'tel. 500 000 000', 'przyklad@example.com']) {
+        for (const [name, kept] of [[secret, ''], ['Punkt Alfa, ' + secret, 'Punkt Alfa'], ['Punkt Alfa\n' + secret, 'Punkt Alfa'], ['Uwaga Zdrowie ' + secret, 'Uwaga Zdrowie']]) {
+            const cells = at('08:00', 'Polna 3', name);
+            assert.equal(visitPlace(cells).facility, kept, name);
+            const item = row('Trasa 1.xlsx', 1, cells.cells);
+            assert.doesNotMatch(engine.rowSearchText(item) + JSON.stringify(item.visit), /przyk|0000|500|skrytce/i, name);
+        }
+        assert.equal(isVisitRow(at('08:00', '', secret)), false, secret);
+        assert.equal(isVisitRow({ cells: ['08:00', secret] }), false, 'raw: ' + secret);
+    }
+});
+
 test('a note inside a place description is cut and the place stays', () => {
     for (const [text, place] of [
         ['Punkt Alfa, Polna 3, kod do bramy, 0000', 'Punkt Alfa, Polna 3'],

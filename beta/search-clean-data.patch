@@ -1,5 +1,5 @@
 diff --git a/v2/js/core/formatters/visit-address.js b/v2/js/core/formatters/visit-address.js
-index 73e9989..3a29619 100644
+index 73e9989..45ee697 100644
 --- a/v2/js/core/formatters/visit-address.js
 +++ b/v2/js/core/formatters/visit-address.js
 @@ -1,4 +1,5 @@
@@ -8,7 +8,7 @@ index 73e9989..3a29619 100644
  
  // Display only. The original worksheet text remains available in the details.
  export function displayVisit(visit) {
-@@ -101,9 +102,132 @@ export function visitFields(cells, headers) {
+@@ -101,9 +102,153 @@ export function visitFields(cells, headers) {
  
  // Search and autocomplete share the map's address rules without editing source cells.
  export function searchVisit(cells, headers) {
@@ -27,7 +27,7 @@ index 73e9989..3a29619 100644
 +const NOTE_START = new RegExp('^(?:' + [
 +    'uwag[ai]', 'wazne', 'info', 'informacj[aei]', 'instrukcj[aei]', 'legenda', 'prosze', 'prosimy', 'prosba', 'nalezy', 'trzeba',
 +    'pamietaj(?:cie)?', 'pamietac', 'nie', 'jesli', 'jezeli', 'gdy', 'gdyby', 'kiedy', 'w razie', 'w przypadku', 'przed', 'po odbiorze',
-+    'kody?', 'hasl[oa]', 'pin', 'login', 'wi-?fi', 'klucz(?:e|y|yk)?', 'domofon', 'szyfr', 'alarm', 'tel', 'telefon(?:y|u)?',
++    'klucz(?:e|y|yk)?', 'tel', 'telefon(?:y|u)?',
 +    'kontakt(?=\\s*(?::|\\d|$)|\\s+(?:z|do|tel)\\b)', 'dzwon(?:ic|cie)?', 'zadzwon(?:ic|cie)?', 'wejscie', 'wjazd', 'dojazd',
 +    'odbior(?=\\s+(?:od|do|o|po|tylko|przez|w)\\b)', 'odebrac', 'odbierac', 'zabrac', 'zabierz', 'zostaw(?:ic)?', 'zawiezc', 'zawiez',
 +    'dostarczyc', 'oddac', 'przekazac', 'sprawdz(?:ic)?', 'podpisac', 'pobrac', 'parkowac', 'skrecic', 'wypelnic', 'wpisac',
@@ -36,10 +36,16 @@ index 73e9989..3a29619 100644
 +].join('|') + ')(?![\\p{L}\\p{N}])', 'u');
 +// The same words inside a description that starts with a place: the text before them stays.
 +const NOTE_INSIDE = new RegExp('(?<![\\p{L}\\p{N}])(?:' + [
-+    'uwaga', 'prosze', 'prosimy', 'nalezy', 'hasl[oa]', 'pin(?=\\s*:?\\s*\\d)', 'login', 'domofon', 'szyfr',
-+    'kod(?=\\s*:?\\s*[#*]?\\d|\\s+(?:do|dostepu|pin|domofonu|bramy|wejscia|drzwi)\\b)', 'klucz(?:e|yk)?(?=\\s+(?:do|w|u|na|pod|od|jest|sa)\\b)',
-+    'dzwonic', 'zadzwonic', 'tel(?=[\\s.:]*\\+?\\d)', 'telefon(?=[\\s.:]*\\+?\\d)', 'wejscie od', 'wjazd od', 'wysylka (?:na|do)'
++    'uwaga', 'prosze', 'prosimy', 'nalezy', 'dzwonic', 'zadzwonic', 'wejscie od', 'wjazd od', 'wysylka (?:na|do)'
 +].join('|') + ')(?![\\p{L}\\p{N}])', 'u');
++// Codes, passwords, keys and contacts. These are cut from every row, also from a real visit.
++const SECRET = new RegExp('(?<![\\p{L}\\p{N}])(?:' + [
++    'hasl\\p{L}+', 'szyfr\\p{L}*', 'domofon\\p{L}*', 'login\\p{L}*', 'wi-?fi', 'pin(?=\\s*[:#*]|\\s+\\S*\\d)', 'alarm(?=\\s*:|\\s+\\S*\\d|\\s+\\p{Ll})',
++    'kod(?:y|em|u|ow)?(?=\\s*[:#*]|\\s+\\S*\\d|\\s+(?:do|dostepu|pin|domofonu|bramy|wejscia|drzwi|to|jest)(?!\\p{L}))',
++    'klucz(?:e|a|em|yk)?(?=\\s*:|\\s+(?:do|w|u|na|pod|od|jest|sa)(?!\\p{L}))', 'tel(?=[\\s.:]*\\+?\\d)', 'telefon(?=[\\s.:]*\\+?\\d)'
++].join('|') + ')(?![\\p{L}\\p{N}])', 'u');
++// „Info Med” or „Info-Med” is a name, „Info: …” is a note.
++const NAMED_LIKE_NOTE = /^(?:[Ii]nfo|INFO|[Ii]nformacja|[Ll]egenda)[ -]\p{Lu}/u;
 +const PHONE_NUMBER = /(?<![\p{L}\p{N}])(?:\+?48[ -]?)?\d{3}[ -]?\d{3}[ -]?\d{3}(?!\p{N})/u;
 +const BULLET = /^\s*[•●▪►→*!]/u;
 +const FACILITY_WORD = /(?<!\p{L})(?:punkt|pp|cm|cmp|lab|laborator\p{L}*|przychodni\p{L}*|szpital\p{L}*|centrum|klinik\p{L}*|poradni\p{L}*|gabinet\p{L}*|aptek\p{L}*|medicover|synevo)(?!\p{L})/u;
@@ -58,10 +64,15 @@ index 73e9989..3a29619 100644
 +    return words.length >= 6 && !/\p{L}\s+\d/u.test(text) && words.filter(word => /^\p{Ll}/u.test(word)).length >= words.length * 0.6;
 +}
 +
-+function withoutNote(segment) {
++function firstSecret(folded) {
++    const at = [folded.search(SECRET), folded.search(PHONE_NUMBER), folded.search(/\S*@|https?:|www\./)].filter(index => index >= 0);
++    return at.length ? Math.min(...at) : -1;
++}
++
++function withoutNote(segment, secretsOnly = false) {
 +    const folded = foldInPlace(segment);
-+    if (NOTE_START.test(folded) || /@|https?:|www\./.test(folded)) return '';
-+    const at = [folded.search(NOTE_INSIDE), folded.search(PHONE_NUMBER)].filter(index => index >= 0);
++    if (!secretsOnly && NOTE_START.test(folded) && !NAMED_LIKE_NOTE.test(segment)) return '';
++    const at = [firstSecret(folded), secretsOnly ? -1 : folded.search(NOTE_INSIDE)].filter(index => index >= 0);
 +    return at.length ? segment.slice(0, Math.min(...at)).replace(/[\s.:;,/–—-]+$/u, '') : segment;
 +}
 +
@@ -70,21 +81,24 @@ index 73e9989..3a29619 100644
 + * Gdy cały tekst jest notatką, wynik jest pusty.
 + *
 + * @param {unknown} text
++ * @param {{ secretsOnly?: boolean }} [options] `secretsOnly` wycina tylko kody, hasła, klucze i kontakty
 + * @returns {string}
 + */
-+export function placeText(text) {
++export function placeText(text, { secretsOnly = false } = {}) {
 +    const lines = [];
 +    for (const [index, raw] of String(text ?? '').normalize('NFC').split(/\r?\n/).entries()) {
-+        if (BULLET.test(raw) || (index > 0 && isProse(raw))) continue;
-+        const line = raw.replace(/\(([^()]*)\)/g, (whole, inner) => withoutNote(inner.trim()) === inner.trim() ? whole : ' ');
++        if (!secretsOnly && (BULLET.test(raw) || (index > 0 && isProse(raw)))) continue;
++        const line = raw.replace(/\(([^()]*)\)/g, (whole, inner) => withoutNote(inner.trim(), secretsOnly) === inner.trim() ? whole : ' ');
 +        // Even entries are segments, odd entries are the separators before the next segment.
 +        const parts = line.split(/(\s*[,;]\s*|\s+[-–—]\s+)/);
-+        let kept = '', dropped = false;
++        let kept = '', dropped = false, secret = false;
 +        for (let i = 0; i < parts.length; i += 2) {
 +            const segment = parts[i].trim();
-+            const clean = withoutNote(segment);
-+            // „kod do bramy, 1234”: digits right after a note belong to the note.
-+            const orphan = dropped && !/\p{L}{2}/u.test(segment);
++            const clean = withoutNote(segment, secretsOnly);
++            // „kod do bramy, 1234”: digits right after a note belong to it, and after a secret so does all but a place.
++            const orphan = (dropped && !/\p{L}{2}/u.test(segment)) ||
++                (secret && !building(segment) && !inlineAddress(segment) && !FACILITY_WORD.test(foldInPlace(segment)));
++            secret ||= firstSecret(foldInPlace(segment)) >= 0;
 +            dropped = clean !== segment || orphan;
 +            if (clean && !orphan) kept += (kept ? parts[i - 1] : '') + clean;
 +        }
@@ -98,21 +112,25 @@ index 73e9989..3a29619 100644
 +function rawVisitPlace(cells) {
 +    const values = cells.map(cell => String(formatCellValue(cell) ?? '').trim()).filter(Boolean);
 +    let time = '', dash = false;
-+    const texts = [];
++    const texts = [], sources = [];
 +    for (const value of values) {
 +        const inline = value.match(/^(\d{1,2}[:.]\d{2})(?:\s*•\s*|\s+)([\s\S]*\p{L}{2}[\s\S]*)$/u);
 +        if (TIME_CELL.test(value)) time ||= value;
 +        else if (DASH_CELL.test(value)) dash = true;
 +        else if (/\p{L}{2}/u.test(value)) {
 +            if (inline) time ||= inline[1];
-+            const text = placeText(inline ? inline[2] : value);
++            const source = inline ? inline[2] : value;
++            const text = placeText(source);
++            sources.push(source);
 +            if (text) texts.push(text);
 +        }
 +    }
++    // A row with a time is never hidden: only its codes and contacts are.
++    if (time && !texts.length) texts.push(...sources.map(source => placeText(source, { secretsOnly: true })).filter(Boolean));
 +    const facility = texts.join(', ');
 +    // Without a time only an address or a facility name tells a point on call from a note.
 +    const named = texts.some(text => !isProse(text) && ((dash && FACILITY_WORD.test(foldInPlace(text))) || inlineAddress(text) || building(text)));
-+    return facility && (named || (time && !texts.every(isProse))) ? { address: '', facility, time, notes: '' } : null;
++    return facility && (named || time) ? { address: '', facility, time, notes: '' } : null;
 +}
 +
 +const visitPlaces = new WeakMap();
@@ -135,9 +153,12 @@ index 73e9989..3a29619 100644
 +function tableVisitPlace(cells, headers) {
 +    const visit = visitFields(cells, headers);
 +    const timed = /\d{1,2}\s*[:.]\s*\d{2}/.test(visit.time);
-+    const address = placeText(visit.address);
-+    // „Powrót, Laboratorium Dzika” at a set hour is still a stop at that laboratory.
-+    const facility = placeText(visit.facility) || (timed ? getLabLabel(visit.facility) : '');
++    // Hiding a real pickup is worse than showing a note. A time or a building address keeps the row whatever it is called;
++    // only codes, passwords, keys and contacts are cut then.
++    const bare = text => placeText(text, { secretsOnly: true });
++    const address = placeText(visit.address) || building(bare(visit.address));
++    const anchored = timed || /\p{L}\S*\s+\d/u.test(address);
++    const facility = placeText(visit.facility) || (anchored ? bare(visit.facility) : '');
 +    if (!address && !facility) return null;
 +    const shelf = Number.parseInt(cells[headers.NR_POL], 10);
 +    if (!timed && !address && !Number.isInteger(shelf) && !getLabLabel(facility) && isProse(facility)) return null;
