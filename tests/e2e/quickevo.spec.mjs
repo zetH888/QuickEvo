@@ -1323,68 +1323,70 @@ test('v2 Beta retries an expired Google prompt only on demand and ignores its la
     expect(drive.downloads).toBe(0);
 });
 
-test('v2 Beta colours a registration by the age of its entry and hints only at an outdated one', async ({ page }) => {
-    test.setTimeout(60_000);
-    const drive = await mockDrive(page);
-    // One workbook with December only. The clock moves instead of the data.
-    drive.registrations = xlsx => ({
-        SheetNames: ['GRUDZIEŃ 2026'],
-        Sheets: { 'GRUDZIEŃ 2026': xlsx.utils.aoa_to_sheet([
-            ['IMIĘ I NAZWISKO', ...Array.from({ length: 31 }, (_, i) => i + 1)],
-            ['Bartosz Fikcyjny', 'TEST-001', ...Array(29).fill(''), 'TEST-031']
-        ]) }
-    });
-    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
-    await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto('v2/beta/');
-    await enterApp(page);
-    await page.locator('#import-google-drive-button').click();
-    await page.locator('#modal-overlay').getByRole('button', { name: 'Nadpisz zmienione' }).click();
-    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
-    await expect.poll(() => drive.downloads).toBe(documents.size);
+for (const [label, url] of [['v2', 'v2/'], ['v2 Beta', 'v2/beta/']]) {
+    test(`${label} colours a registration by the age of its entry and hints only at an outdated one`, async ({ page }) => {
+        test.setTimeout(60_000);
+        const drive = await mockDrive(page);
+        // One workbook with December only. The clock moves instead of the data.
+        drive.registrations = xlsx => ({
+            SheetNames: ['GRUDZIEŃ 2026'],
+            Sheets: { 'GRUDZIEŃ 2026': xlsx.utils.aoa_to_sheet([
+                ['IMIĘ I NAZWISKO', ...Array.from({ length: 31 }, (_, i) => i + 1)],
+                ['Bartosz Fikcyjny', 'TEST-001', ...Array(29).fill(''), 'TEST-031']
+            ]) }
+        });
+        await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
+        await page.setViewportSize({ width: 360, height: 800 });
+        await page.goto(url);
+        await enterApp(page);
+        await page.locator('#import-google-drive-button').click();
+        await page.locator('#modal-overlay').getByRole('button', { name: 'Nadpisz zmienione' }).click();
+        await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
+        await expect.poll(() => drive.downloads).toBe(documents.size);
 
-    const colours = new Set();
-    for (const [day, age, hint] of [
-        ['2026-12-31', '0', 'Aktualny'],
-        ['2027-01-04', '1', 'Aktualny'],
-        ['2027-01-05', '2', 'Na dzień 31 Grudnia 2026 (Cz)'],
-        ['2027-01-12', '3', 'Na dzień 31 Grudnia 2026 (Cz)'],
-        ['2027-01-29', '4', 'Na dzień 31 Grudnia 2026 (Cz)']
-    ]) {
-        await page.clock.setFixedTime(new Date(day + 'T12:00:00Z'));
-        await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
-        await page.getByRole('button', { name: 'Ludzie', exact: true }).click();
-        await page.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
-        const text = page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' }).locator('.qe-plate-age');
-        await expect(text).toHaveText('TEST-031');
-        await expect(text).toHaveAttribute('data-age', age);
-        await expect(text.locator('..')).toHaveAttribute('data-tooltip', hint);
-        for (const theme of ['dark-theme', 'light-theme']) {
-            const { colour, contrast } = await text.evaluate((element, theme) => {
-                document.body.classList.remove('dark-theme', 'light-theme');
-                document.body.classList.add(theme);
-                getComputedStyle(element).color;
-                document.getAnimations().forEach(animation => { try { animation.finish(); } catch { } });
-                const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-                const layers = [];
-                for (let node = element; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor);
-                const paint = fill => { context.fillStyle = fill; context.fillRect(0, 0, 1, 1); };
-                const luminance = () => [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
-                    .map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-                    .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
-                layers.forEach(paint);
-                const background = luminance();
-                const colour = getComputedStyle(element).color;
-                paint(colour);
-                const [low, high] = [background, luminance()].sort((a, b) => a - b);
-                return { colour, contrast: (high + 0.05) / (low + 0.05) };
-            }, theme);
-            colours.add(theme + colour);
-            expect(contrast, theme + ' age ' + age).toBeGreaterThan(4.5);
+        const colours = new Set();
+        for (const [day, age, hint] of [
+            ['2026-12-31', '0', 'Aktualny'],
+            ['2027-01-04', '1', 'Aktualny'],
+            ['2027-01-05', '2', 'Na dzień 31 Grudnia 2026 (Cz)'],
+            ['2027-01-12', '3', 'Na dzień 31 Grudnia 2026 (Cz)'],
+            ['2027-01-29', '4', 'Na dzień 31 Grudnia 2026 (Cz)']
+        ]) {
+            await page.clock.setFixedTime(new Date(day + 'T12:00:00Z'));
+            await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
+            await page.getByRole('button', { name: 'Ludzie', exact: true }).click();
+            await page.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
+            const text = page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' }).locator('.qe-plate-age');
+            await expect(text).toHaveText('TEST-031');
+            await expect(text).toHaveAttribute('data-age', age);
+            await expect(text.locator('..')).toHaveAttribute('data-tooltip', hint);
+            for (const theme of ['dark-theme', 'light-theme']) {
+                const { colour, contrast } = await text.evaluate((element, theme) => {
+                    document.body.classList.remove('dark-theme', 'light-theme');
+                    document.body.classList.add(theme);
+                    getComputedStyle(element).color;
+                    document.getAnimations().forEach(animation => { try { animation.finish(); } catch { } });
+                    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+                    const layers = [];
+                    for (let node = element; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor);
+                    const paint = fill => { context.fillStyle = fill; context.fillRect(0, 0, 1, 1); };
+                    const luminance = () => [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+                        .map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+                        .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+                    layers.forEach(paint);
+                    const background = luminance();
+                    const colour = getComputedStyle(element).color;
+                    paint(colour);
+                    const [low, high] = [background, luminance()].sort((a, b) => a - b);
+                    return { colour, contrast: (high + 0.05) / (low + 0.05) };
+                }, theme);
+                colours.add(theme + colour);
+                expect(contrast, theme + ' age ' + age).toBeGreaterThan(4.5);
+            }
         }
-    }
-    expect(colours.size).toBe(10);
-});
+        expect(colours.size).toBe(10);
+    });
+}
 
 test('v2 Beta has an independent release, profile, preferences and document store', async ({ page, request }) => {
     const stable = await (await request.get('release.json')).json();

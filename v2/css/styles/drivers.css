@@ -657,6 +657,29 @@ button.qe-driver-tile__route-badge:focus-visible {
     text-transform: uppercase;
 }
 
+/* Wiek wpisu rejestracji (getRegistrationAge): od zieleni, przez szarość, do przygaszonego bordo. */
+:root {
+    --qe-plate-age-0: #4ade80;
+    --qe-plate-age-1: #a5dbb5;
+    --qe-plate-age-2: #b6c0cc;
+    --qe-plate-age-3: #c4acb1;
+    --qe-plate-age-4: #dd9dab;
+}
+
+body.light-theme {
+    --qe-plate-age-0: #06602f;
+    --qe-plate-age-1: #3a5c48;
+    --qe-plate-age-2: #505966;
+    --qe-plate-age-3: #684b53;
+    --qe-plate-age-4: #84263f;
+}
+
+.qe-plate-age[data-age="0"] { color: var(--qe-plate-age-0); }
+.qe-plate-age[data-age="1"] { color: var(--qe-plate-age-1); }
+.qe-plate-age[data-age="2"] { color: var(--qe-plate-age-2); }
+.qe-plate-age[data-age="3"] { color: var(--qe-plate-age-3); }
+.qe-plate-age[data-age="4"] { color: var(--qe-plate-age-4); }
+
 .qe-driver-tile__plate.has-tooltip {
     outline: none;
 }

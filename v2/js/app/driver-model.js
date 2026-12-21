@@ -108,7 +108,7 @@ export function buildDriverTileModel(label, phones, registration, roleCategory =
  * Normalizuje metadane rejestracji widoczne w kafelku kierowcy.
  *
  * @param {unknown} registrationInfo
- * @returns {{ registration: string, sourceIsoDate: string, tooltipText: string, tooltipTone: string, ariaLabel: string }}
+ * @returns {{ registration: string, sourceIsoDate: string, age: number | null, tooltipText: string, tooltipTone: string, ariaLabel: string }}
  */
 export function normalizeDriverTileRegistrationInfo(registrationInfo) {
     const isObject = registrationInfo && typeof registrationInfo === 'object';
@@ -117,6 +117,7 @@ export function normalizeDriverTileRegistrationInfo(registrationInfo) {
             ? String(registrationInfo?.registration ?? '').trim()
             : String(registrationInfo ?? '').trim(),
         sourceIsoDate: isObject ? String(registrationInfo?.sourceIsoDate ?? '').trim() : '',
+        age: registrationInfo?.age ?? null,
         tooltipText: isObject ? String(registrationInfo?.tooltipText ?? '').trim() : '',
         tooltipTone: isObject ? String(registrationInfo?.tooltipTone ?? '').trim() : '',
         ariaLabel: isObject ? String(registrationInfo?.ariaLabel ?? '').trim() : ''
@@ -317,15 +318,63 @@ function formatDriverRegistrationTooltipDate(isoDate) {
 }
 
 /**
- * Buduje model prezentacyjny rejestracji kierowcy dla widoku kafelka.
+ * Sprawdza, czy dzień jest roboczy: pn–pt poza świętami ustawowymi w Polsce.
  *
- * Tooltip porównuje datę znalezionej rejestracji do realnego dnia dzisiejszego:
- * - rejestracja z dziś lub z przyszłości jest traktowana jako aktualna,
- * - rejestracja starsza niż dziś dostaje status historyczny z datą źródłową.
+ * @param {Date} date północ UTC
+ * @returns {boolean}
+ */
+function isWorkingDay(date) {
+    if (date.getUTCDay() % 6 === 0) return false;
+    if (['1-1', '1-6', '5-1', '5-3', '8-15', '11-1', '11-11', '12-24', '12-25', '12-26']
+        .includes(`${date.getUTCMonth() + 1}-${date.getUTCDate()}`)) return false;
+    // Niedziela wielkanocna (algorytm Meeusa). Ruchome święta w dni powszednie: poniedziałek i Boże Ciało.
+    const year = date.getUTCFullYear();
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const e = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - d - (c % 4)) % 7;
+    const f = d + e - 7 * Math.floor((a + 11 * d + 22 * e) / 451) + 114;
+    const easter = Date.UTC(year, Math.floor(f / 31) - 1, (f % 31) + 1);
+    const daysAfterEaster = (date.getTime() - easter) / 86400000;
+    return daysAfterEaster !== 1 && daysAfterEaster !== 60;
+}
+
+/**
+ * Wiek wpisu rejestracji jako stopień koloru, wspólny dla wszystkich widoków.
+ * Liczą się dni robocze, które minęły od wpisu, więc wpis z piątku jest w poniedziałek aktualny.
+ *
+ * Stopnie: 0 = z dziś, 1 = sprzed 1 dnia roboczego, 2 = 2–4, 3 = 5–9, 4 = 10 i więcej.
+ * Od stopnia 2 wpis jest nieaktualny. Kolory: `.qe-plate-age[data-age]` w drivers.css.
+ *
+ * @param {string} sourceIsoDate dzień wpisu
+ * @param {string} [todayIsoDate]
+ * @returns {number | null} null, gdy dzień wpisu jest nieznany
+ */
+export function getRegistrationAge(sourceIsoDate, todayIsoDate = buildTodayIsoDate()) {
+    const day = new Date(`${sourceIsoDate}T00:00:00Z`);
+    const today = new Date(`${todayIsoDate}T00:00:00Z`);
+    if (Number.isNaN(day.getTime()) || Number.isNaN(today.getTime())) return null;
+    let workingDays = 0;
+    while (day < today && workingDays < 10) {
+        day.setUTCDate(day.getUTCDate() + 1);
+        if (isWorkingDay(day)) workingDays += 1;
+    }
+    if (workingDays < 2) return workingDays;
+    if (workingDays < 5) return 2;
+    return workingDays < 10 ? 3 : 4;
+}
+
+/**
+ * Buduje model prezentacyjny rejestracji kierowcy, wspólny dla wszystkich widoków.
+ *
+ * Wiek wpisu jest liczony do realnego dnia dzisiejszego (`getRegistrationAge`):
+ * - wpis z dziś, z przyszłości albo sprzed 1 dnia roboczego jest aktualny,
+ * - starszy wpis dostaje status historyczny i podpowiedź z datą źródłową.
  *
  * @param {{ registration?: string, sourceIsoDate?: string, sourceSheetName?: string } | string | null | undefined} registrationInfo
  * @param {string} [todayIsoDate]
- * @returns {{ registration: string, sourceIsoDate: string, tooltipText: string, tooltipTone: 'current'|'stale'|'', ariaLabel: string }}
+ * @returns {{ registration: string, sourceIsoDate: string, age: number | null, tooltipText: string, tooltipTone: 'current'|'stale'|'', ariaLabel: string }}
  */
 export function buildDriverRegistrationDisplayModel(registrationInfo, todayIsoDate = buildTodayIsoDate()) {
     const isObject = registrationInfo && typeof registrationInfo === 'object';
@@ -337,14 +386,15 @@ export function buildDriverRegistrationDisplayModel(registrationInfo, todayIsoDa
         return {
             registration: '',
             sourceIsoDate: '',
+            age: null,
             tooltipText: '',
             tooltipTone: '',
             ariaLabel: 'Brak przypisanej rejestracji pojazdu'
         };
     }
 
-    const safeTodayIsoDate = String(todayIsoDate ?? '').trim();
-    const isHistorical = Boolean(sourceIsoDate && safeTodayIsoDate && sourceIsoDate < safeTodayIsoDate);
+    const age = getRegistrationAge(sourceIsoDate, todayIsoDate);
+    const isHistorical = age >= 2;
     const tooltipText = isHistorical
         ? `Na dzień ${formatDriverRegistrationTooltipDate(sourceIsoDate)}`
         : 'Aktualny';
@@ -356,6 +406,7 @@ export function buildDriverRegistrationDisplayModel(registrationInfo, todayIsoDa
     return {
         registration,
         sourceIsoDate,
+        age,
         tooltipText,
         tooltipTone,
         ariaLabel

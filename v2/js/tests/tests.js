@@ -460,6 +460,9 @@ const QuickEvoTests = {
             const przykładCrossMonthFallback = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-07-01');
             this.assert(przykładCrossMonthFallback === 'TEST-J', 'Starszy arkusz jest przeszukiwany od końca miesiąca także wtedy, gdy wskazany dzień w ostatnim arkuszu to początek miesiąca');
 
+            const przykładNextMonth = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-08-01');
+            this.assert(przykładNextMonth === 'TEST-D', 'Gdy nie ma jeszcze arkusza nowego miesiąca, bierze ostatni wpis poprzedniego miesiąca');
+
             const fikcjaCurrent = service.getRegistrationForDriverNameOnIsoDate('Fikcja Pierwsza', '2026-07-03');
             this.assert(fikcjaCurrent === 'TEST-N', 'Scala warianty tej samej osoby i znajduje rejestrację po przejściu do starszego arkusza');
 
@@ -467,7 +470,7 @@ const QuickEvoTests = {
             this.assert(fikcjaOlderVariant === 'TEST-N', 'Dla starszego arkusza bierze ostatnią znaną niepustą komórkę, a nie tylko dni nieprzekraczające dnia wejściowego');
 
             const przykładDeepHistory = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-01-01');
-            this.assert(przykładDeepHistory === 'TEST-J', 'Historia rejestracji jest przeszukiwana od najnowszego arkusza do najstarszego niezależnie od miesiąca wskazanej daty');
+            this.assert(przykładDeepHistory === '', 'Nie zwraca wpisu późniejszego niż wskazany dzień');
 
             service.invalidateDriverRegistrationsFile('rejestracje.xlsx');
             const afterInvalidate = service.getRegistrationForDriverNameOnIsoDate('Przykład Drugi', '2026-06-03');

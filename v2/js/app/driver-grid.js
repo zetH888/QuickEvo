@@ -470,7 +470,8 @@ export function createDriverGridBindings(deps) {
                         registrationValue.setAttribute('aria-label', registrationInfo.ariaLabel);
                     }
                     const registrationText = document.createElement('span');
-                    registrationText.className = 'qe-driver-tile__plate-text';
+                    registrationText.className = 'qe-driver-tile__plate-text qe-plate-age';
+                    if (registrationInfo.age !== null) registrationText.dataset.age = registrationInfo.age;
                     registrationText.textContent = registration || '-';
                     registrationValue.appendChild(registrationText);
                     if (registration && registrationInfo.tooltipText) {
