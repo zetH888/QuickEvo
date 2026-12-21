@@ -731,6 +731,42 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(2);
 });
 
+test('v2 Beta time mode lists routes from the next pickup without category sections', async ({ page }) => {
+    test.setTimeout(75_000);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const drive = await mockDrive(page);
+    drive.renamedRoute = 'Trasa 18 (CMP).xlsx';
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    const headers = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA'];
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['PONIEDZIAŁEK', '', '', 'WTOREK'], [...headers, ...headers],
+        [1, '08:00', 'Punkt Delta, Polna 3', 1, '08:00', 'Punkt Delta, Polna 3']
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 20_000 });
+    await input.fill('Punkt Delta');
+    const list = page.locator('#results-list');
+    await expect(list.locator('.results-category:not(.hidden)')).toHaveCount(1);
+    await expect(list.locator('.route-next')).toHaveCount(0);
+    // Monday 12:00: the Monday visit has passed, so the next pickup is tomorrow and its label leads.
+    await page.locator('.search-sort-switch').click();
+    await expect(page.locator('#search-sort-toggle')).toBeChecked();
+    await expect(list.locator('.results-timeline .route-card')).toHaveCount(1);
+    await expect(list.locator('.results-category')).toHaveCount(0);
+    await expect(list.locator('.route-next')).toHaveText('Najbliżej: jutro 08:00');
+    await expect(list.locator('.result-place .result-row')).toHaveText(['Wt 08:00', 'Pn 08:00']);
+    await page.locator('.search-sort-switch').click();
+    await expect(list.locator('.results-category:not(.hidden)')).toHaveCount(1);
+    await expect(list.locator('.route-next')).toHaveCount(0);
+});
+
 test('v2 Beta search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 360, height: 800 });
