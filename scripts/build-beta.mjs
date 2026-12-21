@@ -8,7 +8,7 @@ import { buildV2, release } from './v2-release.mjs';
 export const stableBuild = 'fbe21dfe72b757905f19';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
-export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday'];
+export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));

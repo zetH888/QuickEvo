@@ -189,3 +189,14 @@ test('a visit without a weekday falls on the next day its route category runs', 
     // Saturday and Sunday routes run on their own day: Sunday 09:00 is after Saturday 11:00.
     assert.deepEqual(order([at('Trasa N-2', ['NIEDZIELA'], '09:00'), at('Trasa S-1', ['SOBOTA'], '11:00')]), ['Trasa S-1', 'Trasa N-2']);
 });
+
+test('time mode tells each card when its next pickup is, and A-Z drops that line', async () => {
+    const { formatNextVisit } = await load('features/search/search-results-sort.js');
+    const friday = new Date(2026, 11, 25, 19, 0);
+    assert.deepEqual([-10, 45, 14 * 60, 37 * 60 + 30, 63 * 60].map(offset => formatNextVisit(offset, friday)),
+        ['dziś 18:50', 'dziś 19:45', 'jutro 09:00', 'Nd 08:30', 'Pn 10:00']);
+    const at = (name, categories, time) => ({ fileName: name, categories, items: [{ isComplete: true, headerMap: h, cells: [time, 'Warszawa, Testowa 15', 'CMP Gamma', ''] }] });
+    const timed = sortSearchResultGroups([at('Trasa 3', ['STANDARD'], '10:30'), at('Trasa S-1', ['SOBOTA'], '09:00')], { mode: 'time', now: friday });
+    assert.deepEqual(timed.map(group => [group.fileName, group.nextVisitLabel]), [['Trasa S-1', 'jutro 09:00'], ['Trasa 3', 'Pn 10:30']]);
+    assert.ok(sortSearchResultGroups(timed, { mode: 'alphanum' }).every(group => group.nextVisitLabel === undefined));
+});
