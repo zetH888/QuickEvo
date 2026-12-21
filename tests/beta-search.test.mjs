@@ -200,3 +200,17 @@ test('time mode tells each card when its next pickup is, and A-Z drops that line
     assert.deepEqual(timed.map(group => [group.fileName, group.nextVisitLabel]), [['Trasa S-1', 'jutro 09:00'], ['Trasa 3', 'Pn 10:30']]);
     assert.ok(sortSearchResultGroups(timed, { mode: 'alphanum' }).every(group => group.nextVisitLabel === undefined));
 });
+
+test('the next pickup keeps its scheduled hour over the weekend the clocks change', async () => {
+    const { formatNextVisit } = await load('features/search/search-results-sort.js');
+    const zone = process.env.TZ;
+    process.env.TZ = 'Europe/Warsaw';
+    try {
+        // Saturday 20:00 before summer time (27–28.03.2027) and before winter time (30–31.10.2027): Sunday 08:00 is 12 wall-clock hours away.
+        assert.equal(formatNextVisit(12 * 60, new Date(2027, 2, 27, 20, 0)), 'jutro 08:00');
+        assert.equal(formatNextVisit(12 * 60, new Date(2027, 9, 30, 20, 0)), 'jutro 08:00');
+        assert.equal(formatNextVisit(36 * 60 + 30, new Date(2027, 2, 27, 20, 0)), 'Pn 08:30');
+    } finally {
+        if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+    }
+});
