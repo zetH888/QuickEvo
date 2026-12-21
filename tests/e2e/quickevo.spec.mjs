@@ -2,11 +2,11 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const fixtureDir = new URL('../fixtures/revitalization/', import.meta.url);
-const xlsx = await readFile(join(dirname(require.resolve('xlsx/package.json')), 'xlsx.mjs'));
+const xlsx = await readFile(new URL('../../node_modules/xlsx/xlsx.mjs', import.meta.url));
 const routeFile = 'Trasa 1 poniedziałek.xlsx';
 const documents = new Map([
     ['test-route', routeFile],

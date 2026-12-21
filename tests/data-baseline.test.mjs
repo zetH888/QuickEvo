@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire, registerHooks } from 'node:module';
-import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
 import 'fake-indexeddb/auto';
 
 const require = createRequire(import.meta.url);
 const fixtureDir = new URL('./fixtures/revitalization/', import.meta.url);
 const sample = 'Trasa 1 poniedziałek.xlsx';
-const sheetJs = pathToFileURL(join(dirname(require.resolve('xlsx/package.json')), 'xlsx.mjs')).href;
+// SheetJS 0.20 declares package exports without ./package.json, so name the file directly.
+const sheetJs = new URL('../node_modules/xlsx/xlsx.mjs', import.meta.url).href;
 registerHooks({
     resolve(specifier, context, next) {
         if (specifier === 'https://esm.sh/xlsx@0.18.5') return { url: sheetJs, shortCircuit: true };
