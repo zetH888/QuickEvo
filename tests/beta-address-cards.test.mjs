@@ -154,6 +154,8 @@ test('the driver and the plate belong to the day of the pickup', () => {
     const at = day => row('Trasa 2.xlsx', { address: 'Próbna 7', facility: 'Punkt', time: '10:00', day });
     const rows = [at('Poniedziałek'), at('Wtorek'), at('Środa')];
     const [card] = cardsOf(rows, { getDrivers, getRegistration });
+    // The schedule is read only for a card that is looked at.
+    assert.deepEqual([asked.length, card.days.length], [0, 3]);
     assert.deepEqual(asked, [['2', '2026-12-21'], ['2', '2026-12-22'], ['2', '2026-12-23']]);
     assert.deepEqual(card.days.map(day => day.drivers.map(({ name, registration, stale }) => [name, registration, stale])),
         [[['Testowa Anna', 'XX 00001', false]], [['Wzorowy Jan', 'XX 00002', true], ['Próbny Adam', '', false]], []]);
@@ -247,4 +249,19 @@ test('drivers are found by surname first, by a given name, and through a typo', 
     assert.deepEqual(found('anna'), [['Testowska Anna', false, false]]);
     assert.deepEqual(found('testofska'), [['Testowska Anna', false, true]]);
     assert.deepEqual(found('zzzxq'), []);
+});
+
+test('the order of the list, counted without the days, agrees with the days of each card', () => {
+    const times = ['-', '08:20', '-', '07:40', '09:50', '-', '14:00', '-'], days = ['', 'Poniedziałek', 'Wtorek', 'Piątek'];
+    const rows = Array.from({ length: 160 }, (_, i) => ({ ...row('Trasa ' + (1 + i % 5) + '.xlsx', { time: times[(i * 3) % 8], address: 'Zgodna ' + (1 + i % 9), facility: 'Punkt ' + i % 4, day: days[(i >> 3) % 4] }), originalRowIndex: i }));
+    const getRows = fileName => rows.filter(item => item.fileName === fileName).map(item => ({ ...item, originalRowIndex: item.rowIndex }));
+    for (const now of [monday, new Date(2026, 11, 21, 13, 45), new Date(2026, 11, 26, 23, 50)]) {
+        const cards = cardsOf(rows, { now, getRows });
+        assert.ok(cards.length > 20);
+        for (const card of cards) assert.equal(card.offset, Math.abs(card.days[0].pickups[card.days[0].lead].offset));
+        assert.equal(cards.flatMap(card => card.days.flatMap(day => day.pickups.flatMap(({ sources }) => sources))).length, rows.length);
+        const list = listOf(rows, rows, 'zgodna', { now, getRows });
+        const dates = new Set(list.nearest.flatMap(card => card.days.map(day => day.isoDate)));
+        for (const isoDate of dates) assert.ok(list.days.some(day => day.isoDate === isoDate));
+    }
 });

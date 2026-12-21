@@ -99,7 +99,7 @@ Rozpoznawanie opiera się na liście słów, więc nietypowa notatka może zosta
 Poprawka `beta/search-results-list.patch` (po `search-clean-data`) rysuje nową listę wyników. Zastępuje widok z `search-places` i usuwa `renderPlaces` oraz `mergeVariantVisits`.
 
 - **Karta.** Jedna trasa pod jednym adresem: trasa, dzień i godziny, adres, placówki, półka, kierowca i rejestracja na dzień odbioru. Po stuknięciu widać „Otwórz trasę”, „Nawiguj”, wszystkie odbiory dniami i inne trasy pod tym adresem. Jedyny wynik otwiera się sam. Gdy brakuje miejsca, znika tylko imię kierowcy. Nazwisko z łącznikiem w grafiku zostaje całe (`getDriverSurname`).
-- **Lista.** Nad kartami jest licznik i filtr dni (`createResultCards` w `features/search/search-results-sort.js`). Najpierw trafienia w adres, z dokładnym numerem na początku, potem najbliższy odbiór. Trafienie w placówkę pokazuje tylko jej godziny i półki. Na start 20 kart, dalej „Pokaż kolejne”.
+- **Lista.** Nad kartami jest licznik i filtr dni (`createResultCards` w `features/search/search-results-sort.js`). Najpierw trafienia w adres, z dokładnym numerem na początku, potem najbliższy odbiór. Trafienie w placówkę pokazuje tylko jej godziny i półki. Na start 20 kart, dalej „Pokaż kolejne”. Kolejność i licznik liczą się z całości, a dni z odbiorami (`AddressCard`) dopiero dla rysowanych kart.
 - **Odbiory.** Każdy wiersz arkusza jest na liście raz, w najbliższym terminie. Trasa bez dni w arkuszu ma dopisek „Odbiory powtarzają się: pn–pt”.
 - **Kierowca.** Nazwisko z grafiku bieżącego miesiąca pokazuje kierowcę i dzisiejszą trasę (`findDrivers`), najwyżej pięć osób.
 - **Rejestracja.** Wiek wpisu liczy `buildDriverRegistrationDisplayModel`, tak jak w Ludziach.
