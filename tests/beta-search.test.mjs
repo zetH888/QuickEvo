@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -146,4 +146,17 @@ test('a hit only in the route name or code is a compact card without stops', asy
     const rows = await search('medicover');
     assert.ok(rows.find(group => routeName(group.fileName) === 'Trasa 1 (Medicover).xlsx').items.length > 0);
     assert.ok((await search('piątek')).every(group => group.routeOnly));
+});
+
+test('time sort keeps a visit from the last 30 minutes near the top and labels both modes', async () => {
+    const at = (name, ...times) => ({ fileName: name, items: times.map(time => ({ isComplete: true, headerMap: h, cells: [time, 'Warszawa, Prosta 36', 'CM Medicover', ''] })) });
+    const now = new Date(2026, 11, 21, 15, 29);
+    const groups = [at('Trasa 4', '14:40'), at('Trasa 2', '15:20'), at('Trasa 3', '16:00'), at('Trasa 1', '15:35'), at('Trasa 5', '07:00', '14:58')];
+    const order = sortSearchResultGroups(groups, { mode: 'time', now }).map(group => group.fileName);
+    // 15:35 is 6 minutes away, 15:20 was 9 minutes ago, 14:58 is at the edge (31 minutes), 14:40 counts as tomorrow.
+    assert.deepEqual(order, ['Trasa 1', 'Trasa 2', 'Trasa 3', 'Trasa 5', 'Trasa 4']);
+    const html = await readFile(join(dir, 'v2/index.html'), 'utf8');
+    assert.match(html, /search-sort-segment--az[^>]*>A‑Z</);
+    assert.match(html, /search-sort-segment--time[^>]*>Godz\.</);
+    assert.match(html, /id="search-sort-toggle"[^>]*aria-label="Sortuj wyniki według najbliższej godziny"/);
 });
