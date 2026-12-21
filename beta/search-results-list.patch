@@ -270,7 +270,7 @@ index 55bfc66..e076dc1 100644
              if (session.isSearchEnabled && isSearchQuery(activeQuery)) {
                  deps.search.performSearch(activeQuery);
 diff --git a/v2/js/app/results.js b/v2/js/app/results.js
-index b4150ea..ecedc48 100644
+index b4150ea..9d8dd58 100644
 --- a/v2/js/app/results.js
 +++ b/v2/js/app/results.js
 @@ -1,10 +1,16 @@
@@ -506,7 +506,7 @@ index b4150ea..ecedc48 100644
 +            // A card added after another one keeps its place next to it.
 +            for (const key of extra.get(card.key) || []) {
 +                const other = model.routesAt(card.address.key).find(route => route.key === key);
-+                if (other) list.push({ kind: 'trip', card: { ...other, added: true } });
++                if (other) list.push({ kind: 'trip', card: { ...other, address: other.address, days: other.days, added: true } });
 +            }
 +        }
 +        return ranks.flat();
@@ -518,7 +518,7 @@ index b4150ea..ecedc48 100644
 +        const cards = entries.filter(({ kind, card }) => kind === 'trip' && !card.added).map(({ card }) => card);
 +        const files = entries.filter(({ kind }) => kind === 'route').map(({ group }) => 'file ' + group.fileName);
 +        const routes = new Set([...cards.map(card => card.route.key), ...files]).size;
-+        const addresses = new Set(cards.map(card => card.address.key)).size;
++        const addresses = new Set(cards.map(card => card.addressKey)).size;
 +        const drivers = entries.filter(({ kind }) => kind === 'driver').length;
 +        return [drivers && plural(drivers, 'kierowca', 'kierowców', 'kierowców'), routes && plural(routes, 'trasa', 'trasy', 'tras'),
 +            addresses && plural(addresses, 'adres', 'adresy', 'adresów')].filter(Boolean).join(' · ');
@@ -914,7 +914,7 @@ index 89ed7f3..9a9402e 100644
  
  const preview = createPreviewBindings({
 diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
-index cbd6c2b..f93caa8 100644
+index cbd6c2b..a3b187a 100644
 --- a/v2/js/features/search/search-results-sort.js
 +++ b/v2/js/features/search/search-results-sort.js
 @@ -7,9 +7,8 @@
@@ -978,7 +978,30 @@ index cbd6c2b..f93caa8 100644
      const days = weekday != null ? [weekday] : routeWeekdays;
      if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES, grace);
      const nowWeek = (((Number(now?.getDay?.()) || 0) + 6) % 7) * DAY_MINUTES + nowMinutes;
-@@ -285,30 +302,38 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
+@@ -256,7 +273,9 @@ function readShelf(item) {
+  *   getRows?: (fileName: string) => Array<any>|null,
+  *   getDrivers?: (routeCode: string, isoDate: string) => string[]|null,
+  *   getRegistration?: (driverName: string, isoDate: string) => { registration: string, sourceIsoDate: string }
++ *   dates?: Set<number>,
+  * }} opts getRows: wszystkie wiersze trasy, do okna odbioru na telefon
++ *   dates: tu trafiają dni odbiorów wszystkich kart, liczone od dziś
+  * @returns {Array<{
+  *   key: string,
+  *   route: { key: string, code: string, title: string },
+@@ -271,9 +290,10 @@ function readShelf(item) {
+  *   others: Array<{ key: string, title: string, day: string, pickup: object }>
+  * }>} karty od najbliższego odbioru; days[0] to karta zwinięta, pickups[lead] to najbliższy odbiór dnia
+  */
+-export function buildAddressCards(groups, { index, now = new Date(), getRouteName, getRows, getDrivers, getRegistration }) {
+-    const cards = new Map(), names = new Map();
++export function buildAddressCards(groups, { index, now = new Date(), getRouteName, getRows, getDrivers, getRegistration, dates }) {
++    const cards = new Map(), names = new Map(), byAddress = new Map();
+     const nameKey = facility => names.get(facility) ?? names.set(facility, addressKey(facility)).get(facility);
++    const describe = day => describeDay(day, getDrivers, getRegistration, nameKey);
+     for (const group of Array.isArray(groups) ? groups : []) {
+         if (group?.routeOnly) continue;
+         const fileName = String(group.fileName);
+@@ -285,59 +305,262 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
          for (const item of group.items) {
              const place = index.get(item);
              if (!place) continue;
@@ -986,54 +1009,106 @@ index cbd6c2b..f93caa8 100644
 -            const cardKey = route.key + '\n' + address.key;
 -            if (!cards.has(cardKey)) cards.set(cardKey, { key: cardKey, route, address, days: new Map() });
 -            const { days } = cards.get(cardKey);
-+            const { facility } = place;
+-            const timing = getVisitTiming(item, now, weekdays, rows);
+-            const isoDate = isoDay(timing.date);
+-            if (!days.has(isoDate)) days.set(isoDate, { isoDate, day: timing.day, pickups: new Map() });
 +            const cardKey = route.key + '\n' + place.key;
 +            let card = cards.get(cardKey);
 +            if (!card) {
-+                const { key, label, city, isLab, exact } = place;
-+                cards.set(cardKey, card = { key: cardKey, route, address: { key, label, city, isLab, exact }, days: new Map() });
++                cards.set(cardKey, card = new AddressCard(cardKey, route, place, now, describe, byAddress));
++                const sharing = byAddress.get(place.key);
++                if (sharing) sharing.push(card); else byAddress.set(place.key, [card]);
 +            }
-             const timing = getVisitTiming(item, now, weekdays, rows);
--            const isoDate = isoDay(timing.date);
--            if (!days.has(isoDate)) days.set(isoDate, { isoDate, day: timing.day, pickups: new Map() });
--            const { pickups } = days.get(isoDate);
-+            const { isoDate } = timing;
-+            let day = card.days.get(isoDate);
-+            if (!day) card.days.set(isoDate, day = { isoDate, day: timing.day, pickups: new Map() });
-+            const { pickups } = day;
-             const window = timing.window && (timing.window.after != null || timing.window.before != null) ? timing.window : null;
++            const window = getItemWindow(item, rows);
++            const offset = computeItemOffsetMinutes(item, now, weekdays, window);
++            const day = card.add(item, place, window, offset);
++            dates?.add(day);
++        }
++    }
++    return [...cards.values()].sort((a, b) => a.offset - b.offset);
++}
++
++/**
++ * Karta z listy. Przy budowaniu liczy tylko najbliższy odbiór, bo tyle wystarcza do kolejności.
++ * Dni z odbiorami powstają przy pierwszym odczycie, więc lista płaci za nie tylko dla rysowanych kart.
++ */
++class AddressCard {
++    #place; #now; #describe; #byAddress; #days = null; #address = null;
++    #visits = [];
++    #firstDay = Infinity; #lead = Infinity; #precise = false;
++
++    constructor(key, route, place, now, describe, byAddress) {
++        this.key = key;
++        this.route = route;
++        this.addressKey = place.key;
++        this.#place = place;
++        this.#now = now;
++        this.#describe = describe;
++        this.#byAddress = byAddress;
++    }
++
++    /** Dodaje wiersz i zwraca numer dnia odbioru licząc od dziś. */
++    add(item, place, window, offset) {
++        this.#visits.push({ item, place, window, offset });
++        const day = Math.floor((this.#now.getHours() * 60 + this.#now.getMinutes() + Math.round(offset)) / DAY_MINUTES);
++        const precise = rowTiming(item).time != null || !isVagueWindow(window);
++        if (day < this.#firstDay || (day === this.#firstDay && (precise === this.#precise ? offset < this.#lead : precise))) {
++            this.#firstDay = day;
++            this.#lead = offset;
++            this.#precise = precise;
++        }
++        return day;
++    }
++
++    // A visit from a moment ago is as close as its distance from now.
++    get offset() { return Math.abs(this.#lead); }
++
++    get address() {
++        const { key, label, city, isLab, exact } = this.#place;
++        return this.#address ??= { key, label, city, isLab, exact };
++    }
++
++    get days() {
++        if (this.#days) return this.#days;
++        const days = new Map();
++        for (const { item, place, window: found, offset } of this.#visits) {
++            const untimed = rowTiming(item).time == null;
++            const { day, time, isoDate } = describeVisitAt(Math.round(offset), this.#now);
++            if (!days.has(isoDate)) days.set(isoDate, { isoDate, day, code: this.route.code, pickups: new Map() });
+             const { pickups } = days.get(isoDate);
+-            const window = timing.window && (timing.window.after != null || timing.window.before != null) ? timing.window : null;
 -            const pickup = { kind: !timing.untimed ? 'time' : address.isLab ? 'lab' : 'phone', time: timing.untimed ? '' : timing.time,
-+            const pickup = { kind: !timing.untimed ? 'time' : place.isLab ? 'lab' : 'phone', time: timing.untimed ? '' : timing.time,
-                 window, offset: timing.offset, facility, shelf: readShelf(item), sources: [] };
+-                window, offset: timing.offset, facility, shelf: readShelf(item), sources: [] };
 -            const same = JSON.stringify([pickup.kind, pickup.time, window?.after, window?.before, nameKey(facility), pickup.shelf]);
--            if (!pickups.has(same)) pickups.set(same, pickup);
++            const window = found && (found.after != null || found.before != null) ? found : null;
++            const pickup = { kind: !untimed ? 'time' : place.isLab ? 'lab' : 'phone', time: untimed ? '' : time,
++                window, offset, facility: place.facility, shelf: readShelf(item), sources: [] };
++            const same = [pickup.kind, pickup.time, window?.after, window?.before, addressKey(place.facility), pickup.shelf].join('\n');
+             if (!pickups.has(same)) pickups.set(same, pickup);
 -            pickups.get(same).sources.push({ fileName, rowIndex: item.rowIndex });
-+            const same = [pickup.kind, pickup.time, window?.after, window?.before, nameKey(facility), pickup.shelf].join('\n');
-+            const known = pickups.get(same);
-+            if (!known) pickups.set(same, pickup);
-+            (known || pickup).sources.push({ fileName, rowIndex: item.rowIndex });
++            pickups.get(same).sources.push({ fileName: String(item.fileName), rowIndex: item.rowIndex });
          }
++        return this.#days = [...days.values()].sort((a, b) => a.isoDate < b.isoDate ? -1 : 1).map(this.#describe);
      }
 -    const list = [...cards.values()].map(({ days, ...card }) => {
 -        const ordered = [...days.values()].sort((a, b) => a.isoDate.localeCompare(b.isoDate)).map(day => describeDay(day, card.route.code, getDrivers, getRegistration));
-+    const list = [...cards.values()].map(({ key, route, address, days }) => {
-+        const ordered = [...days.values()].sort((a, b) => a.isoDate < b.isoDate ? -1 : 1).map(day => describeDay(day, route.code, getDrivers, getRegistration, nameKey));
-         const first = ordered[0];
-         // A visit from a moment ago is as close as its distance from now.
+-        const first = ordered[0];
+-        // A visit from a moment ago is as close as its distance from now.
 -        return { ...card, offset: Math.abs(first.pickups[first.lead].offset), days: ordered, others: [] };
-+        return { key, route, address, offset: Math.abs(first.pickups[first.lead].offset), days: ordered, others: [] };
-     }).sort((a, b) => a.offset - b.offset);
-     const byAddress = new Map();
+-    }).sort((a, b) => a.offset - b.offset);
+-    const byAddress = new Map();
 -    for (const card of list) byAddress.set(card.address.key, [...(byAddress.get(card.address.key) || []), card]);
-+    for (const card of list) {
-+        const sharing = byAddress.get(card.address.key);
-+        if (sharing) sharing.push(card); else byAddress.set(card.address.key, [card]);
-+    }
-     for (const card of list) {
-         card.others = byAddress.get(card.address.key).filter(other => other !== card).map(other => ({
-             key: other.key, title: other.route.title, day: other.days[0].day, pickup: other.days[0].pickups[other.days[0].lead]
-@@ -317,27 +342,179 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
-     return list;
+-    for (const card of list) {
+-        card.others = byAddress.get(card.address.key).filter(other => other !== card).map(other => ({
+-            key: other.key, title: other.route.title, day: other.days[0].day, pickup: other.days[0].pickups[other.days[0].lead]
++
++    /** Karty innych tras pod tym adresem z ich najbliższym odbiorem. */
++    get others() {
++        return this.#byAddress.get(this.addressKey).filter(other => other !== this).sort((a, b) => a.offset - b.offset).map(({ key, route, days: [day] }) => ({
++            key, title: route.title, day: day.day, pickup: day.pickups[day.lead]
+         }));
+     }
+-    return list;
  }
  
 -function describeDay({ isoDate, day, pickups: found }, code, getDrivers, getRegistration) {
@@ -1051,9 +1126,11 @@ index cbd6c2b..f93caa8 100644
 +    });
 +}
 +
-+function describeDay({ isoDate, day, pickups: found }, code, getDrivers, getRegistration, nameKey) {
++const isVagueWindow = window => !(window?.after != null && window?.before != null && window.before - window.after <= WIDE_WINDOW_MINUTES);
++
++function describeDay({ isoDate, day, code, pickups: found }, getDrivers, getRegistration, nameKey) {
 +    const pickups = [...found.values()].sort((a, b) => a.offset - b.offset);
-+    const vague = ({ kind, window }) => kind !== 'time' && !(window?.after != null && window?.before != null && window.before - window.after <= WIDE_WINDOW_MINUTES);
++    const vague = ({ kind, window }) => kind !== 'time' && isVagueWindow(window);
 +    const precise = pickups.findIndex(pickup => !vague(pickup));
      return {
          isoDate, day, lead: Math.max(precise, 0),
@@ -1118,7 +1195,7 @@ index cbd6c2b..f93caa8 100644
 +        };
 +    };
 +    // Drivers and plates do not change the order, so they are read only for the cards that get drawn.
-+    const build = (list, at = now) => buildAddressCards(list, { ...opts, now: at });
++    const build = (list, at = now, dates) => buildAddressCards(list, { ...opts, now: at, dates });
 +    const categories = new Map(groups.map(group => [String(group.fileName), group.categories]));
 +    const weekdaysOf = once(fileName => getGroupWeekdays({ categories: categories.get(fileName) ?? getCategories(fileName) }));
 +    function byRoute(items) {
@@ -1157,15 +1234,14 @@ index cbd6c2b..f93caa8 100644
 +    for (const key of addressHits.keys()) for (const item of index.itemsAt(key)) shown.add(item);
 +
 +    const order = cards => {
-+        for (const card of cards) card.addressHit = addressHits.get(card.address.key) ?? 0;
++        for (const card of cards) card.addressHit = addressHits.get(card.addressKey) ?? 0;
 +        return cards.sort((a, b) => b.addressHit - a.addressHit || a.offset - b.offset);
 +    };
-+    const nearest = order(build(byRoute(shown)));
++    const dates = new Set();
++    const nearest = order(build(byRoute(shown), now, dates));
 +
 +    // Today and the same weekday next week count only when a next pickup falls there. The days between follow the timetable.
 +    const isoAfter = days => isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
-+    const dates = new Set();
-+    for (const card of nearest) for (const day of card.days) dates.add(day.isoDate);
 +    const running = new Set();
 +    for (const item of shown) {
 +        if (running.size === 7) break;
@@ -1173,10 +1249,10 @@ index cbd6c2b..f93caa8 100644
 +    }
 +    const days = Array.from({ length: 8 }, (_, ahead) => {
 +        const { day, date } = describeVisitAt(ahead * DAY_MINUTES, now);
-+        return { isoDate: isoAfter(ahead), day, runs: dates.has(isoAfter(ahead)) || (ahead > 0 && ahead < 7 && running.has((date.getDay() + 6) % 7)) };
++        return { isoDate: isoAfter(ahead), day, runs: dates.has(ahead) || (ahead > 0 && ahead < 7 && running.has((date.getDay() + 6) % 7)) };
 +    }).filter(({ runs }) => runs).map(({ isoDate, day }) => ({ isoDate, day }));
 +
-+    const nearestByKey = new Map(nearest.map(card => [card.key, card]));
++    const nearestByKey = once(() => new Map(nearest.map(card => [card.key, card])));
 +    const sourceKeys = day => day.pickups.flatMap(({ sources }) => sources.map(({ fileName, rowIndex }) => fileName + '\n' + rowIndex));
 +    const forDay = once(isoDate => {
 +        const label = days.find(day => day.isoDate === isoDate)?.day;
@@ -1186,10 +1262,10 @@ index cbd6c2b..f93caa8 100644
 +            if (!day) return [];
 +            // The chosen day leads. Every other pickup keeps its next date, so each row is still listed once.
 +            const taken = new Set(sourceKeys(day));
-+            const rest = nearestByKey.get(card.key).days.map(other => ({ ...other, lead: 0,
++            const rest = nearestByKey().get(card.key).days.map(other => ({ ...other, lead: 0,
 +                pickups: other.pickups.filter(({ sources }) => !sources.some(({ fileName, rowIndex }) => taken.has(fileName + '\n' + rowIndex))) }))
 +                .filter(({ isoDate: date, pickups }) => date !== isoDate && pickups.length);
-+            return [{ ...card, offset: day.pickups[day.lead].offset, days: [{ ...day, day: label }, ...rest] }];
++            return [{ ...card, address: card.address, offset: day.pickups[day.lead].offset, days: [{ ...day, day: label }, ...rest] }];
 +        });
 +        if (isoDate === isoAfter(0)) return pickDay(nearest);
 +        const [year, month, date] = isoDate.split('-').map(Number);
@@ -1202,7 +1278,7 @@ index cbd6c2b..f93caa8 100644
 +    return {
 +        nearest, days, forDay,
 +        /** Karta z kierowcami i rejestracjami na dni jej odbiorów. */
-+        withDrivers: card => ({ ...card, days: card.days.map(day => ({ ...day, drivers: describeDrivers(card.route.code, day.isoDate, getDrivers, getRegistration) })) }),
++        withDrivers: card => ({ ...card, address: card.address, days: card.days.map(day => ({ ...day, drivers: describeDrivers(card.route.code, day.isoDate, getDrivers, getRegistration) })) }),
 +        /** Karty wszystkich tras pod adresem, także spoza wyników. */
 +        routesAt: once(key => build(byRoute(index.itemsAt(key)))),
 +        /** „pn–pt”, gdy arkusz nie dzieli odbiorów karty na dni i powtarzają się w dni kursowania trasy. */
@@ -1221,7 +1297,7 @@ index cbd6c2b..f93caa8 100644
  /**
   * Opis najbliższej wizyty dla karty w trybie godzinowym: „dziś 10:30”, „jutro 08:00” albo „Sb 09:00”.
   *
-@@ -350,12 +527,15 @@ export function formatNextVisit(offsetMinutes, now) {
+@@ -350,12 +573,15 @@ export function formatNextVisit(offsetMinutes, now) {
      return day + ' ' + time;
  }
  
@@ -1238,7 +1314,7 @@ index cbd6c2b..f93caa8 100644
   */
  export function describeVisitAt(offsetMinutes, now) {
      // Offsets count wall-clock minutes, so split them into calendar days and a time of day.
-@@ -363,9 +543,13 @@ export function describeVisitAt(offsetMinutes, now) {
+@@ -363,9 +589,21 @@ export function describeVisitAt(offsetMinutes, now) {
      const total = now.getHours() * 60 + now.getMinutes() + offsetMinutes;
      const days = Math.floor(total / DAY_MINUTES);
      const minuteOfDay = total - days * DAY_MINUTES;
@@ -1252,23 +1328,29 @@ index cbd6c2b..f93caa8 100644
 +        known.set(days, { day: days === 0 ? 'dziś' : days === 1 ? 'jutro' : SHORT_WEEKDAYS[date.getDay()], date, isoDate: isoDay(date) });
 +    }
 +    return { ...known.get(days), time: String(Math.floor(minuteOfDay / 60)).padStart(2, '0') + ':' + String(minuteOfDay % 60).padStart(2, '0') };
++}
++
++/** Okno odbioru bez godziny z sąsiednich wierszy trasy, zapamiętane dla wiersza. Z godziną albo bez wierszy: null. */
++function getItemWindow(item, rows) {
++    const timing = rowTiming(item);
++    if (timing.time != null || !rows) return null;
++    if (timing.rows !== rows) Object.assign(timing, { rows, window: estimateUntimedWindow(rows, item) });
++    return timing.window;
  }
  
  /**
-@@ -378,8 +562,10 @@ export function describeVisitAt(offsetMinutes, now) {
+@@ -378,8 +616,8 @@ export function describeVisitAt(offsetMinutes, now) {
   * @returns {{ offset: number, untimed: boolean, day: string, time: string, date: Date }}
   */
  export function getVisitTiming(item, now, routeWeekdays = null, rows = null) {
 -    const untimed = extractItemTimeMinutes(item) == null;
 -    const window = untimed && rows ? estimateUntimedWindow(rows, item) : null;
-+    const timing = rowTiming(item);
-+    const untimed = timing.time == null;
-+    if (untimed && rows && timing.rows !== rows) Object.assign(timing, { rows, window: estimateUntimedWindow(rows, item) });
-+    const window = untimed && rows ? timing.window : null;
++    const untimed = rowTiming(item).time == null;
++    const window = getItemWindow(item, rows);
      const offset = computeItemOffsetMinutes(item, now, routeWeekdays, window);
      return { offset, untimed, window, ...describeVisitAt(Math.round(offset), now) };
  }
-@@ -490,25 +676,3 @@ export function sortSearchResultGroups(groups, opts = {}) {
+@@ -490,25 +728,3 @@ export function sortSearchResultGroups(groups, opts = {}) {
  
      return list;
  }
