@@ -640,39 +640,34 @@ test('v2 Beta groups search results by route and leads places and stops with the
         const input = page.locator('#search-input');
         await expect(input).toBeEnabled({ timeout: 20_000 });
         await input.fill('Testowo');
-        const card = page.locator('#results-list .place-card').filter({ hasText: 'Punkt Alfa' });
-        await expect(card).toHaveCount(1);
-        const order = await card.evaluate(el => [...el.children].map(child => child.className));
-        const title = card.locator('.result-place > :first-child');
         if (channel === 'v2/') {
             // Stable keeps the facility first until a promotion is approved.
-            expect(order).toEqual(['result-place', 'result-group']);
-            await expect(title).toHaveText('Punkt Alfa');
+            const card = page.locator('#results-list .place-card').filter({ hasText: 'Punkt Alfa' });
+            await expect(card).toHaveCount(1);
+            expect(await card.evaluate(el => [...el.children].map(child => child.className))).toEqual(['result-place', 'result-group']);
+            await expect(card.locator('.result-place > :first-child')).toHaveText('Punkt Alfa');
             continue;
         }
-        // One card per place: the address heads it and its pickups follow, nearest first (Monday 12:00 → tomorrow).
-        await expect(page.locator('#results-list .place-card')).toHaveCount(2);
-        expect(order).toEqual(['place-head', 'pickups']);
-        const head = card.locator('.place-head');
-        await expect(head.locator(':scope > :first-child')).toHaveText('Testowo, Polna 49');
-        await expect(head.locator('.place-name')).toHaveText('Punkt Alfa');
-        await expect(card.locator('.pickup-when')).toHaveText(['jutro 08:00']);
-        await expect(card.locator('.pickup-route')).toHaveText(['Trasa 18']);
+        // One card per route and address, nearest pickup first (Monday 12:00 → tomorrow).
+        const cards = page.locator('#results-list .trip-card');
+        await expect(cards).toHaveCount(2);
+        const card = cards.first();
+        await expect(card.locator('.trip-route')).toHaveText('Trasa 18');
+        await expect(card.locator('.trip-address')).toHaveText('Polna 49, Testowo');
+        await expect(card.locator('.trip-facilities')).toHaveText('Punkt Alfa');
+        await expect(card.locator('.trip-when')).toHaveText('jutro 08:00');
         // A recognised lab shows its label instead of the address.
-        const labCard = page.locator('#results-list .place-card').nth(1);
-        await expect(labCard.locator('.place-head > *')).toHaveText(['LAB DZIKA']);
-        await expect(labCard.locator('.pickup-when')).toHaveText(['jutro 09:30']);
-        const weights = await head.locator(':scope > *').evaluateAll(list => list.map(el => getComputedStyle(el).fontWeight));
-        expect(Number(weights[0])).toBeGreaterThan(Number(weights[1]));
-        // A one-line place has no address cell, so the street moves ahead of the facility.
+        await expect(cards.nth(1).locator('.trip-place > *')).toHaveText(['LAB DZIKA']);
+        await expect(cards.nth(1).locator('.trip-when')).toHaveText('jutro 09:30');
+        // A one-line place has no address cell. Its street still leads and the facility follows.
         await input.fill('Punkt Beta');
-        const line = page.locator('#results-list .place-card .place-name');
-        await expect(page.locator('#results-list .place-card')).toHaveCount(1);
-        await expect(line).toHaveText('Lipowa 7, Punkt Beta');
+        await expect(cards).toHaveCount(1);
+        await expect(card.locator('.trip-address')).toHaveText('Lipowa 7');
+        await expect(card.locator('.trip-facilities')).toHaveText('Punkt Beta');
         // Each word of the query is highlighted on its own.
-        await expect(line.locator('.highlight')).toHaveText(['Punkt', 'Beta']);
+        await expect(card.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Beta']);
         // Visits on call take the window between their neighbours on the route.
-        await expect(page.locator('#results-list .pickup-window')).toHaveText(['08:00–09:30', 'po 09:30']);
+        await expect(card.locator('.trip-pickup-time')).toHaveText(['na telefon 08:00–09:30', 'na telefon po 09:30']);
         await page.locator('#results-list .result-row').first().click();
         const stops = page.locator('#preview-table .stop-card');
         await expect(stops).toHaveCount(4);
@@ -714,15 +709,18 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Delta');
-    const when = page.locator('#results-list .pickup-when');
+    const card = page.locator('#results-list .trip-card');
     // Monday 12:00: the Monday 08:00 visit is next week, shown by its weekday.
-    await expect(when).toHaveText(['Pn 08:00']);
+    await expect(card.locator('.trip-when')).toHaveText('Pn 08:00');
     await input.fill('Punkt Gamma');
     // On call: Tuesday has no neighbours, so it counts for the whole day; Monday sits around the 08:00 visit.
-    await expect(when).toHaveText(['jutro', 'Pn przed 08:00', 'Pn po 08:00']);
-    await expect(when.locator('svg')).toHaveCount(3);
-    await expect(page.locator('#results-list .result-row').first()).toHaveAttribute('aria-label', /^jutro na telefon · Trasa 18/);
-    await page.locator('#results-list .result-row').nth(1).click();
+    await expect(card).toHaveCount(1);
+    await expect(card.locator('.trip-when')).toHaveText('jutro na telefon');
+    await expect(card.locator('.trip-section h3')).toHaveText(['jutro 15.12', 'Pn 21.12']);
+    const pickups = card.locator('.result-row');
+    await expect(pickups.locator('.trip-pickup-time')).toHaveText(['na telefon', 'na telefon przed 08:00', 'na telefon po 08:00']);
+    await expect(pickups.locator('svg')).toHaveCount(3);
+    await pickups.nth(1).click();
     await expect(page.locator('.qe-map-tabs .route-days [aria-pressed=true]')).toHaveText('Pn');
     await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
 });
@@ -749,16 +747,60 @@ test('v2 Beta lists places with their next pickups across routes and days', asyn
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Delta');
     const list = page.locator('#results-list');
-    // Beta has no sort switch: one card per place, pickups across days from the nearest.
+    // Beta has no sort switch: one card per route and address, its days from the nearest.
     await expect(page.locator('#search-sort-toggle')).toHaveCount(0);
     await expect(list.locator('.results-category')).toHaveCount(0);
-    await expect(list.locator('.place-timeline')).toHaveCount(1);
-    await expect(list.locator('.pickup-when')).toHaveText(['jutro 08:00', 'Pn 08:00']);
-    await expect(list.locator('.pickup-route')).toHaveText(['Trasa 18', 'Trasa 18']);
+    await expect(list.locator('.trip-card')).toHaveCount(1);
+    await expect(list.locator('.trip-when')).toHaveText('jutro 08:00');
+    await expect(list.locator('.trip-section h3')).toHaveText(['jutro 15.12', 'Pn 21.12']);
     // A digit in the query does not mark part of a time.
     await input.fill('Punkt Delta 0');
-    await expect(list.locator('.pickup-when')).toHaveText(['jutro 08:00', 'Pn 08:00']);
-    await expect(list.locator('.pickup .highlight')).toHaveCount(0);
+    await expect(list.locator('.trip-card')).toHaveCount(1);
+    await expect(list.locator('.trip-hour .highlight')).toHaveCount(0);
+});
+
+test('v2 Beta keeps notes out of the results, drops reversed hours and merges route variants', async ({ page }) => {
+    test.setTimeout(75_000);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const drive = await mockDrive(page);
+    // The copy is „Trasa 1 poniedziałek” with the same 09:00 visit.
+    drive.duplicateRoute = true;
+    drive.renamedRoute = 'Trasa 1 wtorek.xlsx';
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA', 'UWAGI'],
+        ['', '09:00', 'ul. Fikcyjna 9', 'Placówka Testowa Alfa', ''],
+        [2, '10:50', 'Polna 49', 'Laboratorium Dzika', 'materiał z Wzorcowej'],
+        [3, '-', 'Wzorcowa 7', 'Punkt Beta, kod do bramy 0000', ''],
+        [4, '10:30', 'Polna 3', 'Punkt Gamma', ''],
+        ['', '-', '', 'UWAGA: klucz do szafki przy Wzorcowej', '']
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 20_000 });
+    const list = page.locator('#results-list');
+    await input.fill('Wzorcow');
+    // Neither the laboratory with the word in its notes nor the instruction below the table is a hit.
+    await expect(list.locator('.trip-card')).toHaveCount(1);
+    await expect(list.locator('.trip-place > *')).toHaveText(['Wzorcowa 7', 'Punkt Beta']);
+    // Between 10:50 and 10:30: no hours, only „na telefon”, open until the end of the day.
+    await expect(list.locator('.trip-when')).toHaveText('dziś na telefon');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await input.fill('klucz do szafki');
+    await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
+    await input.fill('Testowa Alfa');
+    await expect(list.locator('.trip-when')).toHaveText('jutro 09:00');
+    // Tuesday: the variant named after that day opens.
+    await expect(list.locator('.result-row')).toHaveAttribute('data-file-name', 'drive:test-route');
+    // The note stays in the route itself.
+    await list.locator('.result-row').click();
+    await expect(page.locator('#table-body')).toContainText('klucz do szafki');
 });
 
 test('v2 Beta search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page }) => {
@@ -774,7 +816,7 @@ test('v2 Beta search finds routes by code as compact cards, joins words of a row
     await expect(input).toBeEnabled({ timeout: 30_000 });
     const cards = page.locator('#results-list .route-card');
     const compact = page.locator('#results-list .route-card--compact');
-    const rows = page.locator('#results-list .result-row');
+    const trips = page.locator('#results-list .trip-card');
     const suggestion = page.locator('#results-list .search-suggestion-button');
 
     // Two characters are enough for a route code. The exact code comes first, then codes that start with it.
@@ -782,7 +824,7 @@ test('v2 Beta search finds routes by code as compact cards, joins words of a row
     await expect(compact).toHaveCount(2);
     await expect(compact.first().locator('.route-label')).toContainText('Trasa 210');
     await expect(compact.first()).toContainText('1 przystanek');
-    await expect(rows).toHaveCount(0);
+    await expect(trips).toHaveCount(0);
     await input.fill('trasa 20');
     await expect(compact).toHaveCount(10);
     await expect(compact.first().locator('.route-label')).toContainText('Trasa 200');
@@ -792,18 +834,18 @@ test('v2 Beta search finds routes by code as compact cards, joins words of a row
 
     // Words from the address and the facility of one row, in any order, list the stops.
     await input.fill('dodatkowa inna1');
-    await expect(rows).toHaveCount(12);
+    await expect(trips).toHaveCount(12);
     await expect(compact).toHaveCount(0);
     await expect(page.locator('#results-list .highlight').first()).toBeVisible();
 
     // A typo in a long word finds the place and offers the corrected query.
     await input.fill('Placówka Dodatkowo');
     await expect(suggestion).toHaveText('placowka dodatkowa');
-    await expect(rows).toHaveCount(12);
+    await expect(trips).toHaveCount(12);
     await suggestion.click();
     await expect(input).toHaveValue('placowka dodatkowa');
     await expect(suggestion).toHaveCount(0);
-    await expect(rows).toHaveCount(12);
+    await expect(trips).toHaveCount(12);
     await input.fill('zzzxq');
     await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
     await expect(suggestion).toHaveCount(0);
@@ -839,12 +881,15 @@ test('v2 Beta Back returns to the same place in results and routes, and a new sc
     const top = locator => locator.evaluate(el => Math.round(el.getBoundingClientRect().top));
     const back = page.locator('#back-to-search');
 
-    // Results: Back (arrow and system) keeps the tapped stop where it was.
+    // Results: Back (arrow and system) keeps the query, the open card and the tapped stop where they were.
     await input.fill('Testowo');
-    const row = page.locator('#results-list .result-row').nth(24);
+    await page.locator('.trip-show-more').click();
+    const card = page.locator('#results-list .trip-card').nth(24);
+    await card.locator('.trip-toggle').click();
+    const row = card.locator('.result-row');
     await expect(row).toBeAttached();
     await input.blur();
-    await page.evaluate(() => document.querySelectorAll('#results-list .result-row')[24].scrollIntoView({ block: 'center' }));
+    await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
     const rowTop = await top(row);
     for (const goBack of [() => back.click(), () => page.goBack()]) {
         await row.click();
