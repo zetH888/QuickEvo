@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { buildV2, release } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
-export const stableBuild = 'ee8016bc32077720bd2c';
+export const stableBuild = 'fbe21dfe72b757905f19';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
 export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card'];
