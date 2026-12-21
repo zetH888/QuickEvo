@@ -718,7 +718,7 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     await expect(when).toHaveText(['Pn 08:00']);
     await input.fill('Punkt Gamma');
     // On call: Tuesday has no neighbours, so it counts for the whole day; Monday sits around the 08:00 visit.
-    await expect(when).toHaveText(['jutro', 'Pn przed 08:00', 'Pn po 08:00']);
+    await expect(when).toHaveText(['jutro na telefon', 'Pn przed 08:00', 'Pn po 08:00']);
     await expect(when.locator('svg')).toHaveCount(3);
     await expect(page.locator('#results-list .result-row').first()).toHaveAttribute('aria-label', /^jutro na telefon · Trasa 18/);
     await page.locator('#results-list .result-row').nth(1).click();
@@ -758,6 +758,51 @@ test('v2 Beta lists places with their next pickups across routes and days', asyn
     await input.fill('Punkt Delta 0');
     await expect(list.locator('.pickup-when')).toHaveText(['jutro 08:00', 'Pn 08:00']);
     await expect(list.locator('.pickup .highlight')).toHaveCount(0);
+});
+
+test('v2 Beta keeps notes out of the results, drops reversed hours and merges route variants', async ({ page }) => {
+    test.setTimeout(75_000);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const drive = await mockDrive(page);
+    // The copy is „Trasa 1 poniedziałek” with the same 09:00 visit.
+    drive.duplicateRoute = true;
+    drive.renamedRoute = 'Trasa 1 wtorek.xlsx';
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
+        ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA', 'UWAGI'],
+        ['', '09:00', 'ul. Fikcyjna 9', 'Placówka Testowa Alfa', ''],
+        [2, '10:50', 'Polna 49', 'Laboratorium Dzika', 'materiał z Wzorcowej'],
+        [3, '-', 'Wzorcowa 7', 'Punkt Beta, kod do bramy 0000', ''],
+        [4, '10:30', 'Polna 3', 'Punkt Gamma', ''],
+        ['', '-', '', 'UWAGA: klucz do szafki przy Wzorcowej', '']
+    ]), 'Plan');
+    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 20_000 });
+    const list = page.locator('#results-list');
+    await input.fill('Wzorcow');
+    // Neither the laboratory with the word in its notes nor the instruction below the table is a hit.
+    await expect(list.locator('.place-card')).toHaveCount(1);
+    await expect(list.locator('.place-head > *')).toHaveText(['Wzorcowa 7', 'Punkt Beta']);
+    // Between 10:50 and 10:30: no hours, only „na telefon”, open until the end of the day.
+    await expect(list.locator('.pickup-when')).toHaveText(['dziś na telefon']);
+    await expect(list.locator('.result-row')).toHaveAttribute('aria-label', /^dziś na telefon · Trasa 1/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await input.fill('klucz do szafki');
+    await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
+    await input.fill('Testowa Alfa');
+    await expect(list.locator('.pickup-when')).toHaveText(['jutro 09:00']);
+    // Tuesday: the variant named after that day opens.
+    await expect(list.locator('.result-row')).toHaveAttribute('data-file-name', 'drive:test-route');
+    // The note stays in the route itself.
+    await list.locator('.result-row').click();
+    await expect(page.locator('#table-body')).toContainText('klucz do szafki');
 });
 
 test('v2 Beta search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page }) => {

@@ -1,0 +1,344 @@
+diff --git a/v2/js/core/formatters/visit-address.js b/v2/js/core/formatters/visit-address.js
+index 73e9989..3a29619 100644
+--- a/v2/js/core/formatters/visit-address.js
++++ b/v2/js/core/formatters/visit-address.js
+@@ -1,4 +1,5 @@
+ import { getLabLabel } from '../search-engine.js';
++import { formatCellValue, fuzzyNormalizeText } from '../utils.js';
+ 
+ // Display only. The original worksheet text remains available in the details.
+ export function displayVisit(visit) {
+@@ -101,9 +102,132 @@ export function visitFields(cells, headers) {
+ 
+ // Search and autocomplete share the map's address rules without editing source cells.
+ export function searchVisit(cells, headers) {
+-    if (!headers || !Array.isArray(cells)) return { address: '', facility: '' };
+-    const visit = visitFields(cells, headers);
++    // Notes in the address or facility cell are neither searched nor suggested.
++    const visit = visitPlace({ cells, headerMap: headers });
++    if (!visit) return { address: '', facility: '' };
+     const address = mapAddress(visit).replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ');
+     const facility = displayVisit(visit).facility.split(/\r?\n/)[0].trim();
+     return { address, facility };
+ }
++
++// Notatki i instrukcje w arkuszu (Beta). Rozpoznawane po treści, bo arkusz nie oznacza ich w żaden sposób.
++
++const NOTE_START = new RegExp('^(?:' + [
++    'uwag[ai]', 'wazne', 'info', 'informacj[aei]', 'instrukcj[aei]', 'legenda', 'prosze', 'prosimy', 'prosba', 'nalezy', 'trzeba',
++    'pamietaj(?:cie)?', 'pamietac', 'nie', 'jesli', 'jezeli', 'gdy', 'gdyby', 'kiedy', 'w razie', 'w przypadku', 'przed', 'po odbiorze',
++    'kody?', 'hasl[oa]', 'pin', 'login', 'wi-?fi', 'klucz(?:e|y|yk)?', 'domofon', 'szyfr', 'alarm', 'tel', 'telefon(?:y|u)?',
++    'kontakt(?=\\s*(?::|\\d|$)|\\s+(?:z|do|tel)\\b)', 'dzwon(?:ic|cie)?', 'zadzwon(?:ic|cie)?', 'wejscie', 'wjazd', 'dojazd',
++    'odbior(?=\\s+(?:od|do|o|po|tylko|przez|w)\\b)', 'odebrac', 'odbierac', 'zabrac', 'zabierz', 'zostaw(?:ic)?', 'zawiezc', 'zawiez',
++    'dostarczyc', 'oddac', 'przekazac', 'sprawdz(?:ic)?', 'podpisac', 'pobrac', 'parkowac', 'skrecic', 'wypelnic', 'wpisac',
++    'wyjazd', 'powrot', 'przerwa', 'czynn[ey]', 'otwarte', 'zamkniet[ey]', 'wysylka(?=\\s+(?:na|do)\\b)',
++    'poniedzialek$', 'wtorek$', 'sroda$', 'czwartek$', 'piatek$', 'sobota$', 'niedziela$', 'adres$', 'godz(?:ina)?\\.?$', '(?:nazwa )?placowk[ai]$'
++].join('|') + ')(?![\\p{L}\\p{N}])', 'u');
++// The same words inside a description that starts with a place: the text before them stays.
++const NOTE_INSIDE = new RegExp('(?<![\\p{L}\\p{N}])(?:' + [
++    'uwaga', 'prosze', 'prosimy', 'nalezy', 'hasl[oa]', 'pin(?=\\s*:?\\s*\\d)', 'login', 'domofon', 'szyfr',
++    'kod(?=\\s*:?\\s*[#*]?\\d|\\s+(?:do|dostepu|pin|domofonu|bramy|wejscia|drzwi)\\b)', 'klucz(?:e|yk)?(?=\\s+(?:do|w|u|na|pod|od|jest|sa)\\b)',
++    'dzwonic', 'zadzwonic', 'tel(?=[\\s.:]*\\+?\\d)', 'telefon(?=[\\s.:]*\\+?\\d)', 'wejscie od', 'wjazd od', 'wysylka (?:na|do)'
++].join('|') + ')(?![\\p{L}\\p{N}])', 'u');
++const PHONE_NUMBER = /(?<![\p{L}\p{N}])(?:\+?48[ -]?)?\d{3}[ -]?\d{3}[ -]?\d{3}(?!\p{N})/u;
++const BULLET = /^\s*[•●▪►→*!]/u;
++const FACILITY_WORD = /(?<!\p{L})(?:punkt|pp|cm|cmp|lab|laborator\p{L}*|przychodni\p{L}*|szpital\p{L}*|centrum|klinik\p{L}*|poradni\p{L}*|gabinet\p{L}*|aptek\p{L}*|medicover|synevo)(?!\p{L})/u;
++const TIME_CELL = /^\d{1,2}[:.]\d{2}(?::\d{2})?(?:\s*[ap]m)?(?:\s*[-–—]\s*\d{1,2}[:.]\d{2})?$/i;
++const DASH_CELL = /^[-–—]$/;
++
++/** Tekst bez polskich znaków, małymi literami, o tej samej długości co wejście (NFC). */
++const foldInPlace = text => Array.from(text, char => {
++    const folded = char.toLowerCase().replace('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '');
++    return folded.length === char.length ? folded : char;
++}).join('');
++
++/** Zdanie: od sześciu słów, głównie małymi literami i bez numeru budynku. */
++function isProse(text) {
++    const words = text.match(/\p{L}{2,}/gu) || [];
++    return words.length >= 6 && !/\p{L}\s+\d/u.test(text) && words.filter(word => /^\p{Ll}/u.test(word)).length >= words.length * 0.6;
++}
++
++function withoutNote(segment) {
++    const folded = foldInPlace(segment);
++    if (NOTE_START.test(folded) || /@|https?:|www\./.test(folded)) return '';
++    const at = [folded.search(NOTE_INSIDE), folded.search(PHONE_NUMBER)].filter(index => index >= 0);
++    return at.length ? segment.slice(0, Math.min(...at)).replace(/[\s.:;,/–—-]+$/u, '') : segment;
++}
++
++/**
++ * Opis miejsca bez notatek: adres i nazwa zostają, instrukcje, kody, hasła, numery telefonów i punktory znikają.
++ * Gdy cały tekst jest notatką, wynik jest pusty.
++ *
++ * @param {unknown} text
++ * @returns {string}
++ */
++export function placeText(text) {
++    const lines = [];
++    for (const [index, raw] of String(text ?? '').normalize('NFC').split(/\r?\n/).entries()) {
++        if (BULLET.test(raw) || (index > 0 && isProse(raw))) continue;
++        const line = raw.replace(/\(([^()]*)\)/g, (whole, inner) => withoutNote(inner.trim()) === inner.trim() ? whole : ' ');
++        // Even entries are segments, odd entries are the separators before the next segment.
++        const parts = line.split(/(\s*[,;]\s*|\s+[-–—]\s+)/);
++        let kept = '', dropped = false;
++        for (let i = 0; i < parts.length; i += 2) {
++            const segment = parts[i].trim();
++            const clean = withoutNote(segment);
++            // „kod do bramy, 1234”: digits right after a note belong to the note.
++            const orphan = dropped && !/\p{L}{2}/u.test(segment);
++            dropped = clean !== segment || orphan;
++            if (clean && !orphan) kept += (kept ? parts[i - 1] : '') + clean;
++        }
++        const place = kept.replace(/\s+([,;])/g, '$1').replace(/\s+/g, ' ').trim();
++        if (place && !DASH_CELL.test(place)) lines.push(place);
++    }
++    return lines.join('\n');
++}
++
++/** Wizyty wiersza bez rozpoznanych kolumn: godzina w osobnej komórce albo na początku opisu. */
++function rawVisitPlace(cells) {
++    const values = cells.map(cell => String(formatCellValue(cell) ?? '').trim()).filter(Boolean);
++    let time = '', dash = false;
++    const texts = [];
++    for (const value of values) {
++        const inline = value.match(/^(\d{1,2}[:.]\d{2})(?:\s*•\s*|\s+)([\s\S]*\p{L}{2}[\s\S]*)$/u);
++        if (TIME_CELL.test(value)) time ||= value;
++        else if (DASH_CELL.test(value)) dash = true;
++        else if (/\p{L}{2}/u.test(value)) {
++            if (inline) time ||= inline[1];
++            const text = placeText(inline ? inline[2] : value);
++            if (text) texts.push(text);
++        }
++    }
++    const facility = texts.join(', ');
++    // Without a time only an address or a facility name tells a point on call from a note.
++    const named = texts.some(text => !isProse(text) && ((dash && FACILITY_WORD.test(foldInPlace(text))) || inlineAddress(text) || building(text)));
++    return facility && (named || (time && !texts.every(isProse))) ? { address: '', facility, time, notes: '' } : null;
++}
++
++const visitPlaces = new WeakMap();
++
++/**
++ * Wizyta zapisana w wierszu, z adresem i nazwą bez notatek. `null`, gdy wiersz jest notatką, instrukcją albo nagłówkiem.
++ *
++ * @param {{ cells?: any[], headerMap?: Record<string, number>|null }} row
++ * @returns {{ address: string, facility: string, time: string, notes: string }|null}
++ */
++export function visitPlace(row) {
++    const { cells, headerMap } = row || {};
++    if (!Array.isArray(cells)) return null;
++    if (visitPlaces.has(cells)) return visitPlaces.get(cells);
++    const place = headerMap ? tableVisitPlace(cells, headerMap) : rawVisitPlace(cells);
++    visitPlaces.set(cells, place);
++    return place;
++}
++
++function tableVisitPlace(cells, headers) {
++    const visit = visitFields(cells, headers);
++    const timed = /\d{1,2}\s*[:.]\s*\d{2}/.test(visit.time);
++    const address = placeText(visit.address);
++    // „Powrót, Laboratorium Dzika” at a set hour is still a stop at that laboratory.
++    const facility = placeText(visit.facility) || (timed ? getLabLabel(visit.facility) : '');
++    if (!address && !facility) return null;
++    const shelf = Number.parseInt(cells[headers.NR_POL], 10);
++    if (!timed && !address && !Number.isInteger(shelf) && !getLabLabel(facility) && isProse(facility)) return null;
++    return { ...visit, address, facility };
++}
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index cfe13e7..6763029 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -19,6 +19,7 @@
+ import { KEY_LAB_TOKEN_SETS as CONFIG_KEY_LAB_TOKEN_SETS } from '../config/constants.js';
+ import { fuzzyNormalizeText, normalizeText } from './utils.js';
+ import { extractRouteCodeFromFileName } from './data-store.js';
++import { visitPlace } from './formatters/visit-address.js';
+  
+ /**
+  * Zestawy tokenów do wykrywania wierszy związanych z laboratorium.
+@@ -204,7 +205,7 @@ export async function executeSearch(args) {
+     // A hit only in the route name or code is a compact card: no stops are listed.
+     const routeGroup = (route, rank) => ({
+         fileName: route.fileName, isComplete: Boolean(route.rows[0]?.isComplete), items: [],
+-        categories: getCategories(route.fileName), rank, routeOnly: true, stops: route.rows.length
++        categories: getCategories(route.fileName), rank, routeOnly: true, stops: route.rows.filter(isVisitRow).length || route.rows.length
+     });
+ 
+     // A route number or code lists the routes: exact code first, then codes that start with it.
+@@ -219,10 +220,12 @@ export async function executeSearch(args) {
+     // A word of five or more letters found nowhere in the data may match with one typo, ranked below exact hits.
+     const terms = queryTerms(query);
+     const nameTerms = terms.filter(term => term !== 'trasa');
+-    const rowText = allData.map(rowSearchText);
++    // Notes and instructions are no places, so they are neither matched nor offered as a correction.
++    const visitRows = allData.filter(isVisitRow);
++    const rowText = visitRows.map(rowSearchText);
+     const matcher = createTermMatcher(terms, [...rowText, ...routes.map(route => route.text)]);
+     const levels = new Map();
+-    const filtered = allData.filter((item, idx) => {
++    const filtered = visitRows.filter((item, idx) => {
+         const level = matcher.match(rowText[idx]);
+         if (level) levels.set(item, level);
+         return level > 0;
+@@ -357,11 +360,17 @@ export function splitLettersAndDigits(text) {
+     return String(text ?? '').replace(/(\p{L}{3,})(?=\p{N})/gu, '$1 ');
+ }
+ 
++/** Wiersz jest wizytą, a nie notatką lub instrukcją z arkusza. */
++export function isVisitRow(item) {
++    return !Array.isArray(item?.cells) || Boolean(visitPlace(item));
++}
++
+ const rowTexts = new WeakMap();
+ 
+ /**
+- * Tekst wiersza do wyszukiwania słowami: wszystkie komórki (adres, placówka, uwagi, godzina, dzień)
+- * oraz adres do mapy, bez numeru półki. Wynik jest zapamiętany dla obiektu wiersza.
++ * Tekst wiersza do wyszukiwania słowami: dzień, godzina, adres i placówka bez notatek oraz adres do mapy.
++ * Uwagi i półka nie są przeszukiwane: trafienie w samej notatce pokazywałoby niezwiązany punkt.
++ * Wynik jest zapamiętany dla obiektu wiersza.
+  *
+  * @param {any} item
+  * @returns {string}
+@@ -370,9 +379,12 @@ export function rowSearchText(item) {
+     if (!item || typeof item !== 'object') return '';
+     const cached = rowTexts.get(item);
+     if (cached !== undefined) return cached;
+-    const shelf = item.headerMap?.NR_POL;
+-    const cells = Array.isArray(item.cells) ? item.cells.filter((_, idx) => idx !== shelf) : [String(item.displayText ?? '')];
+-    const text = splitLettersAndDigits(fuzzyNormalizeText([...cells, item.visit?.address ?? ''].join(' '))).replace(/\s+/g, ' ');
++    const place = visitPlace(item);
++    const lab = place ? getLabLabel(place.facility) : '';
++    // A laboratory card shows only its label, so a remark in brackets must not lead to it.
++    const facility = lab ? lab + ' ' + place.facility.split('\n')[0].replace(/\([^)]*\)/g, ' ') : place?.facility;
++    const cells = Array.isArray(item.cells) ? [item.cells[item.headerMap?.DZIEN], place?.time, place?.address, facility] : [item.displayText];
++    const text = splitLettersAndDigits(fuzzyNormalizeText([...cells, item.visit?.address].map(value => value ?? '').join(' '))).replace(/\s+/g, ' ');
+     rowTexts.set(item, text);
+     return text;
+ }
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index 5b87104..8d4e696 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -6,6 +6,10 @@
+  * Sortowanie nie zmienia kolejności sekcji (kategorii) — wpływa wyłącznie na kolejność grup wewnątrz sekcji.
+  */
+ 
++import { getLabLabel } from '../../core/search-engine.js';
++import { visitPlace } from '../../core/formatters/visit-address.js';
++import { fuzzyNormalizeText } from '../../core/utils.js';
++
+ export const SEARCH_RESULTS_SORT_MODE_ALPHANUM = 'alphanum';
+ export const SEARCH_RESULTS_SORT_MODE_TIME = 'time';
+ // A visit up to this many minutes ago still counts as current (the driver may be there or running late).
+@@ -154,12 +158,11 @@ function parseTimeToMinutes(value) {
+  * @returns {number|null}
+  */
+ function extractItemTimeMinutes(item) {
+-    if (item?.isComplete && item?.headerMap && Array.isArray(item?.cells)) {
+-        const idx = Number(item.headerMap.GODZ);
+-        if (Number.isInteger(idx) && idx >= 0 && idx < item.cells.length) {
+-            const parsed = parseTimeToMinutes(item.cells[idx]);
+-            if (parsed != null) return parsed;
+-        }
++    if (Array.isArray(item?.cells)) {
++        const idx = Number(item.headerMap?.GODZ);
++        // Only the time column counts. An hour inside a description („czynne do 15:00”) is not the pickup.
++        if (Number.isInteger(idx) && idx >= 0 && idx < item.cells.length) return parseTimeToMinutes(item.cells[idx]);
++        if (!item.headerMap) return parseTimeToMinutes(visitPlace(item)?.time);
+     }
+     const displayText = String(item?.displayText ?? '');
+     const firstPart = displayText.split('|')[0];
+@@ -295,6 +298,8 @@ export function estimateUntimedWindow(rows, item) {
+     let after = null, before = null;
+     for (let i = at - 1; i >= 0 && after == null; i--) after = timeAt(list[i]);
+     for (let i = at + 1; i < list.length && before == null; i++) before = timeAt(list[i]);
++    // Rows out of time order give a reversed or empty window (10:50–10:30, 10:30–10:30). It says nothing, so show no hours.
++    if (after != null && before != null && after >= before) return { after: null, before: null };
+     return { after, before };
+ }
+ 
+@@ -379,3 +384,25 @@ export function sortSearchResultGroups(groups, opts = {}) {
+ 
+     return list;
+ }
++
++/**
++ * Łączy identyczne odbiory z różnych wariantów jednej trasy (np. trzy pliki „Trasa 38 …”): ten sam kod trasy,
++ * placówka, dzień, godzina albo przedział i półka. Różnica w którymkolwiek polu zostawia osobne odbiory.
++ *
++ * @param {Array<{ code: string, item: any, offset: number, untimed: boolean, window: any }>} visits odbiory jednego miejsca
++ * @param {(visit: any) => boolean} [isPreferred] wariant, który ma otworzyć połączony odbiór
++ * @returns {Array<any>} odbiory w kolejności wejścia
++ */
++export function mergeVariantVisits(visits, isPreferred = () => false) {
++    const merged = new Map();
++    for (const visit of visits) {
++        const { item } = visit;
++        const facility = visitPlace(item)?.facility || '';
++        const name = getLabLabel(facility) || fuzzyNormalizeText(facility).replace(/[^a-z0-9]+/g, ' ').trim();
++        const key = visit.code ? JSON.stringify([visit.code, name, visit.offset, visit.untimed, visit.window?.after ?? null,
++            visit.window?.before ?? null, String(item?.cells?.[item?.headerMap?.NR_POL] ?? '')]) : Symbol();
++        const found = merged.get(key);
++        if (!found || (!isPreferred(found) && isPreferred(visit))) merged.set(key, visit);
++    }
++    return [...merged.values()];
++}
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index b4bf654..0d4ee19 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -1,7 +1,7 @@
+ import { groupVisits, routeVariant } from '../../core/formatters/route-variant.js';
+-import { displayVisit } from '../../core/formatters/visit-address.js';
++import { displayVisit, visitPlace } from '../../core/formatters/visit-address.js';
+ import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
+-import { getGroupWeekdays, getVisitTiming } from '../../features/search/search-results-sort.js';
++import { getGroupWeekdays, getVisitTiming, mergeVariantVisits } from '../../features/search/search-results-sort.js';
+ 
+ const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
+ 
+@@ -144,9 +144,13 @@ export function createResultsRenderer(cfg) {
+                 return;
+             }
+             const weekdays = getGroupWeekdays(group);
+-            const rows = cfg.getModel?.(String(group.fileName))?.rows || null;
++            const fileName = String(group.fileName);
++            const rows = cfg.getModel?.(fileName)?.rows || null;
++            const code = extractRouteCodeFromFileName(fileName);
+             for (const part of groupVisits(group.items)) {
+-                const place = describePlace(part);
++                // The title comes from the address and name only. Notes stay in the route preview.
++                const { address, facility } = visitPlace(part.visits[0].item) ?? part;
++                const place = describePlace({ ...part, address, facility });
+                 if (!places.has(place.key)) places.set(place.key, { ...place, visits: new Map() });
+                 const visits = places.get(place.key).visits;
+                 for (const { item } of part.visits) {
+@@ -154,13 +158,17 @@ export function createResultsRenderer(cfg) {
+                     // Visits of one route at the same moment are one pickup that opens every row.
+                     const key = group.fileName + '\n' + timing.offset;
+                     if (visits.has(key)) visits.get(key).rows.push(item.rowIndex);
+-                    else visits.set(key, { group, index, item, ...timing, rows: [] });
++                    else visits.set(key, { group, index, item, code, ...timing, rows: [] });
+                 }
+             }
+         });
+         const distance = visit => Number.isFinite(visit.offset) ? Math.abs(visit.offset) : Number.POSITIVE_INFINITY;
+         const list = [...places.values()].map(place => {
+-            const visits = [...place.visits.values()].sort((a, b) => distance(a) - distance(b));
++            // Variants of one route repeat the same pickup. The variant named after that day opens it.
++            const visits = mergeVariantVisits([...place.visits.values()], ({ group, date }) => {
++                const fileName = String(group.fileName);
++                return routeVariant(cfg.getRouteName?.(fileName) ?? fileName, cfg.getModel?.(fileName), date).today;
++            }).sort((a, b) => distance(a) - distance(b));
+             return { ...place, visits, next: visits.length ? distance(visits[0]) : Number.POSITIVE_INFINITY };
+         }).sort((a, b) => a.next - b.next);
+         for (const place of list) {
+@@ -195,7 +203,7 @@ export function createResultsRenderer(cfg) {
+         const drivers = code ? buildDriverBadgesHtml(getDriverForRouteOnDate(code, date)) : '';
+         const phone = untimed && !rowMatchesKeyLab(item.cells?.[item.headerMap?.NAZWA_PLACOWKI] || '');
+         const range = untimed ? windowText(window) : '';
+-        const when = untimed ? (phone ? phoneIcon : 'LAB') + (range ? '<span class="pickup-window">' + range + '</span>' : '') : escapeHtml(time);
++        const when = untimed ? (phone ? phoneIcon : 'LAB') + (range || phone ? '<span class="pickup-window">' + (range || 'na telefon') + '</span>' : '') : escapeHtml(time);
+         const label = day + ' ' + (untimed ? (phone ? 'na telefon' : 'LAB') + (range ? ' ' + range : '') : time) + ' · ' + info.title;
+         const source = Number(item.sourceRowIndex ?? item.rowIndex) + 1;
+         const also = rows.length ? '" data-also-rows="' + rows.map(Number).join(' ') : '';

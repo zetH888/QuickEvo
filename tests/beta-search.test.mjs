@@ -232,3 +232,101 @@ test('places view: a visit on call takes the window between its neighbours and s
     // Without neighbours the visit counts for its whole day, after the timed ones.
     assert.ok(getVisitTiming(item(1), monday).offset > timed('23:00'));
 });
+
+// Notes and instructions of a sheet, all made up. None of them is a place.
+const sheetNotes = ['UWAGA: klucz do bramy u ochrony', 'Proszę dzwonić przed przyjazdem', 'Kod do domofonu 0000#', 'Hasło: przykład', 'tel. 500 000 000',
+    'Kontakt: 500-000-000', '• wejście od Wzorcowej', 'Nie zostawiać paczek na recepcji', 'Wjazd od ul. Wzorcowej 8', 'Pamiętaj o podpisie', 'WTOREK', 'NAZWA PLACÓWKI',
+    'torby chłodnicze stoją na dole obok starej windy', 'biuro@example.com', 'Zawieźć do Laboratorium Dzika'];
+const sheet = { NR_POL: 0, GODZ: 1, ADRES: 2, NAZWA_PLACOWKI: 3, UWAGI: 4 };
+const { searchVisit, placeText, visitPlace } = await load('core/formatters/visit-address.js');
+// The same shape as createNormalizedRow in app/search.js.
+const row = (fileName, rowIndex, cells, headerMap = sheet) => {
+    const visit = searchVisit(cells, headerMap);
+    return { fileName, rowIndex, cells, headerMap, visit, isComplete: headerMap?.ADRES != null, addressKey: engine.addressKey(visit.address), displayText: cells.filter(Boolean).join(' | ') };
+};
+const find = async (query, data) => (await engine.executeSearch({ query, allData: data, getRouteName: key => key })).filter(group => !group.routeOnly)
+    .flatMap(group => group.items.map(item => item.rowIndex));
+
+test('notes and instructions of a sheet are no places', async () => {
+    const { isVisitRow } = engine;
+    for (const text of sheetNotes) {
+        assert.equal(isVisitRow({ cells: ['', '-', '', text, ''], headerMap: sheet }), false, 'facility: ' + text);
+        assert.equal(isVisitRow({ cells: ['-', text], headerMap: { GODZ: 0, NAZWA_PLACOWKI: 1 } }), false, 'two columns: ' + text);
+        assert.equal(isVisitRow({ cells: [text, '', ''], headerMap: undefined }), false, 'raw: ' + text);
+        assert.deepEqual(searchVisit(['', '-', '', text, ''], sheet), { address: '', facility: '' }, 'suggestion: ' + text);
+    }
+    assert.equal(isVisitRow({ cells: ['', '-', '', '', 'Sama uwaga'], headerMap: sheet }), false);
+    // Real places stay, also the ones whose name starts like a note or has no address.
+    for (const text of ['Punkt Gamma', 'Punkt Beta, Lipowa 7', 'Kluczborska 5, Punkt Alfa', 'Telefoniczna 3 - Punkt', 'ul. Wzorcowa 7 /U2, Punkt', 'Laboratorium Dzika', 'CMP Wzorcowa 8']) {
+        assert.equal(isVisitRow({ cells: ['', '-', '', text, ''], headerMap: sheet }), true, text);
+        assert.equal(placeText(text), text);
+    }
+    assert.equal(isVisitRow({ cells: [12, '-', '', 'przychodnia dla dzieci i młodzieży oraz dorosłych', ''], headerMap: sheet }), true);
+    // Rows without recognised columns need a time, or an address, to be a visit.
+    assert.equal(visitPlace({ cells: ['', '08:00', 'Punkt Beta', 'kod do bramy 0000'] }).facility, 'Punkt Beta');
+    assert.equal(isVisitRow({ cells: ['-', 'Punkt Beta, Lipowa 7'] }), true);
+    assert.equal(isVisitRow({ cells: ['Trasa testowa', ''] }), false);
+    // Notes also go when no visit is left: only the route itself can still be found.
+    const notes = sheetNotes.map((text, i) => row('Trasa 37.xlsx', i, ['', '-', '', text, '']));
+    for (const query of ['ochrony', 'domofonu', 'przykład', '500', 'recepcji', 'Wzorcowej']) assert.deepEqual(await find(query, notes), [], query);
+});
+
+test('a note inside a place description is cut and the place stays', () => {
+    for (const [text, place] of [
+        ['Punkt Alfa, Polna 3, kod do bramy, 0000', 'Punkt Alfa, Polna 3'],
+        ['Punkt Alfa ul. Polna 3 kod do bramy 0000', 'Punkt Alfa ul. Polna 3'],
+        ['Punkt Alfa - dzwonić przed przyjazdem, Polna 3', 'Punkt Alfa, Polna 3'],
+        ['Punkt Alfa (tel. 500 000 000), Polna 3', 'Punkt Alfa, Polna 3'],
+        ['Punkt Alfa 500 000 000', 'Punkt Alfa'],
+        ['Punkt Alfa\n• 3 PIĘTRO\nHasło: przykład', 'Punkt Alfa'],
+        ['Laboratorium Dzika (wysyłka na Wzorcową)', 'Laboratorium Dzika']
+    ]) assert.equal(placeText(text), place);
+});
+
+test('a word found only in a note does not lead to the place next to it', async () => {
+    const data = [
+        row('Trasa 1.xlsx', 1, [1, '08:00', 'Dzika 4', 'Laboratorium Dzika', 'materiał z Wzorcowej']),
+        row('Trasa 1.xlsx', 2, [2, '09:00', 'Wzorcowa 8', 'Punkt Alfa', 'brama od podwórza']),
+        row('Trasa 1.xlsx', 3, [3, '10:00', 'Polna 3', 'Punkt Beta\n• wejście od Wzorcowej', '']),
+        row('Trasa 1.xlsx', 4, [4, '11:00', '', 'Laboratorium Dzika (materiał z Wzorcowej)', ''])
+    ];
+    assert.deepEqual(await find('wzorcow', data), [2]);
+    assert.deepEqual(await find('podwórza', data), []);
+    assert.deepEqual(await find('punkt alfa wzorcowa', data), [2]);
+    assert.deepEqual(await find('lab dzika', data), [1, 4]);
+    assert.deepEqual(await find('dzika 4', data), [1]);
+    // A typo is corrected towards places, never towards a word of a note.
+    assert.equal((await engine.executeSearch({ query: 'podworzx', allData: data, getRouteName: key => key })).suggestion, undefined);
+});
+
+test('a visit on call shows no hours when its neighbours are out of order', async () => {
+    const { estimateUntimedWindow, getVisitTiming } = await load('features/search/search-results-sort.js');
+    const headerMap = { GODZ: 0, NAZWA_PLACOWKI: 1 };
+    const window = (before, after) => {
+        const rows = [[before, 'Punkt A'], ['-', 'Punkt Beta, czynne do 15:00'], [after, 'Punkt C']].map((cells, originalRowIndex) => ({ originalRowIndex, cells }));
+        const item = row('Trasa 1.xlsx', 1, rows[1].cells, headerMap);
+        return [estimateUntimedWindow(rows, item), getVisitTiming(item, new Date(2026, 11, 21, 8, 0), null, rows)];
+    };
+    const none = { after: null, before: null };
+    for (const [from, to] of [['10:50', '10:30'], ['10:30', '10:30']]) {
+        const [estimated, timing] = window(from, to);
+        assert.deepEqual(estimated, none);
+        // The hour inside the description is not the pickup either.
+        assert.deepEqual([timing.untimed, timing.window], [true, none]);
+    }
+    assert.deepEqual(window('10:30', '10:50')[0], { after: 630, before: 650 });
+});
+
+test('variants of one route give one row for the same pickup', async () => {
+    const { mergeVariantVisits } = await load('features/search/search-results-sort.js');
+    const visit = (fileName, cells = [12, '13:00', 'Prosta 36', 'CM Medicover', ''], extra = {}) =>
+        ({ code: '38', fileName, item: row(fileName, 1, cells), offset: 60, untimed: false, window: null, ...extra });
+    const variants = ['Trasa 38 (A).xlsx', 'Trasa 38 (B).xlsx', 'Trasa 38 (C).xlsx'].map(name => visit(name));
+    const files = visits => visits.map(({ fileName }) => fileName);
+    assert.deepEqual(files(mergeVariantVisits(variants)), ['Trasa 38 (A).xlsx']);
+    assert.deepEqual(files(mergeVariantVisits(variants, ({ fileName }) => fileName.includes('(B)'))), ['Trasa 38 (B).xlsx']);
+    // Anything that differs is another pickup: shelf, time, window, facility or route.
+    const others = [visit('shelf', [14, '13:00', 'Prosta 36', 'CM Medicover', '']), visit('name', [12, '13:00', 'Prosta 36', 'Punkt Alfa', '']), visit('time', undefined, { offset: 90 }),
+        visit('window', undefined, { untimed: true, window: { after: 600, before: 660 } }), visit('window 2', undefined, { untimed: true, window: { after: 600, before: 690 } }), visit('route', undefined, { code: '39' })];
+    assert.equal(mergeVariantVisits([...variants, ...others]).length, 7);
+});
