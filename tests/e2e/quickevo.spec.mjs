@@ -653,19 +653,20 @@ test('v2 Beta groups search results by route and leads places and stops with the
         await expect(cards).toHaveCount(2);
         const card = cards.first();
         await expect(card.locator('.trip-route')).toHaveText('Trasa 18');
-        await expect(card.locator('.trip-address')).toHaveText('Polna 49, Testowo');
-        await expect(card.locator('.trip-facilities')).toHaveText('Punkt Alfa');
+        const place = page.locator('#results-list .address-card');
+        await expect(place.first().locator('.trip-address')).toHaveText('Polna 49, Testowo');
+        await expect(place.first().locator('.trip-facilities')).toHaveText('Punkt Alfa');
         await expect(card.locator('.trip-when')).toHaveText('jutro 08:00');
         // A recognised lab shows its label instead of the address.
-        await expect(cards.nth(1).locator('.trip-place > *')).toHaveText(['LAB DZIKA']);
+        await expect(place.nth(1).locator('.address-head > *')).toHaveText(['LAB DZIKA']);
         await expect(cards.nth(1).locator('.trip-when')).toHaveText('jutro 09:30');
         // A one-line place has no address cell. Its street still leads and the facility follows.
         await input.fill('Punkt Beta');
         await expect(cards).toHaveCount(1);
-        await expect(card.locator('.trip-address')).toHaveText('Lipowa 7');
-        await expect(card.locator('.trip-facilities')).toHaveText('Punkt Beta');
+        await expect(place.locator('.trip-address')).toHaveText('Lipowa 7');
+        await expect(place.locator('.trip-facilities')).toHaveText('Punkt Beta');
         // Each word of the query is highlighted on its own.
-        await expect(card.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Beta']);
+        await expect(place.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Beta']);
         // Visits on call take the window between their neighbours on the route.
         await expect(card.locator('.trip-pickup-time')).toHaveText(['na telefon 08:00–09:30', 'na telefon po 09:30']);
         await page.locator('#results-list .result-row').first().click();
@@ -716,7 +717,7 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     // On call: Tuesday has no neighbours, so it counts for the whole day; Monday sits around the 08:00 visit.
     await expect(card).toHaveCount(1);
     await expect(card.locator('.trip-when')).toHaveText('jutro na telefon');
-    await expect(card.locator('.trip-section h3')).toHaveText(['jutro 15.12', 'Pn 21.12']);
+    await expect(card.locator('.trip-section h4')).toHaveText(['jutro 15.12', 'Pn 21.12']);
     const pickups = card.locator('.result-row');
     await expect(pickups.locator('.trip-pickup-time')).toHaveText(['na telefon', 'na telefon przed 08:00', 'na telefon po 08:00']);
     await expect(pickups.locator('svg')).toHaveCount(3);
@@ -752,7 +753,7 @@ test('v2 Beta lists places with their next pickups across routes and days', asyn
     await expect(list.locator('.results-category')).toHaveCount(0);
     await expect(list.locator('.trip-card')).toHaveCount(1);
     await expect(list.locator('.trip-when')).toHaveText('jutro 08:00');
-    await expect(list.locator('.trip-section h3')).toHaveText(['jutro 15.12', 'Pn 21.12']);
+    await expect(list.locator('.trip-section h4')).toHaveText(['jutro 15.12', 'Pn 21.12']);
     // A digit in the query does not mark part of a time.
     await input.fill('Punkt Delta 0');
     await expect(list.locator('.trip-card')).toHaveCount(1);
@@ -788,7 +789,7 @@ test('v2 Beta keeps notes out of the results, drops reversed hours and merges ro
     await input.fill('Wzorcow');
     // Neither the laboratory with the word in its notes nor the instruction below the table is a hit.
     await expect(list.locator('.trip-card')).toHaveCount(1);
-    await expect(list.locator('.trip-place > *')).toHaveText(['Wzorcowa 7', 'Punkt Beta']);
+    await expect(list.locator('.address-head > *')).toHaveText(['Wzorcowa 7', 'Punkt Beta']);
     // Between 10:50 and 10:30: no hours, only „na telefon”, open until the end of the day.
     await expect(list.locator('.trip-when')).toHaveText('dziś na telefon');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

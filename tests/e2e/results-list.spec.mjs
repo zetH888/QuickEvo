@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { manyRoutes, openResultsBeta, resultDocuments, spellings } from '../fixtures/results-list.mjs';
 
-// The Beta results list: one card per route and address. Synthetic data only, Monday 07:00.
+// The Beta results list: one card per address, one row per route in it. Synthetic data only, Monday 07:00.
+const places = page => page.locator('#results-list .address-card');
 const cards = page => page.locator('#results-list .trip-card');
 const cardOf = (page, title) => cards(page).filter({ has: page.locator('.trip-route', { hasText: new RegExp('^' + title + '$') }) });
 const titles = page => cards(page).locator('.trip-route');
@@ -33,42 +34,46 @@ test('results: one building in six spellings is one card with every pickup', asy
     await expect(cards(page).locator('.trip-pickup')).toHaveCount(0);
 });
 
-test('results: three routes at one building are three cards that switch to each other', async ({ page, baseURL }) => {
+test('results: three routes at one building share a card and its address stands there once', async ({ page, baseURL }) => {
     await open(page, baseURL);
     await search(page, 'Wzorcowa 3');
     await expect(page.locator('#results-info')).toHaveText('3 trasy · 1 adres');
     await expect(titles(page)).toHaveText(['Trasa 5', 'Trasa 2', 'Trasa S-3']);
-    await expect(cards(page).locator('.trip-address')).toHaveText(['Wzorcowa 3', 'Wzorcowa 3', 'Wzorcowa 3']);
+    await expect(places(page)).toHaveCount(1);
+    await expect(places(page).locator('.trip-address')).toHaveText('Wzorcowa 3');
+    await expect(places(page).locator('.trip-facilities')).toHaveText('Poradnia Gamma, Stomatologia Beta');
     const second = cardOf(page, 'Trasa 2');
     await expect(second.locator('.trip-when')).toHaveText('dziś 09:10, 12:30');
     await expect(second.locator('.trip-toggle .trip-shelf')).toHaveText('Półka 12, 14');
     await second.locator('.trip-toggle').click();
-    const others = second.locator('.trip-other');
-    await expect(others).toHaveText(['Trasa 5 dziś 08:15', 'Trasa S-3 dziś 10:45']);
-    await others.nth(1).click();
+    // The other routes already stand on the same card, so they are not repeated as buttons. Each row opens by itself.
+    await expect(second.locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(second.locator('.trip-other')).toHaveCount(0);
     const third = cardOf(page, 'Trasa S-3');
+    await third.locator('.trip-toggle').click();
     await expect(third.locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
-    await expect(third.locator('.trip-toggle')).toBeFocused();
-    await expect(second.locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'false');
-    await expect(third.locator('.trip-other')).toHaveText(['Trasa 5 dziś 08:15', 'Trasa 2 dziś 09:10']);
+    await expect(second.locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
     // A facility shows only its own hours and shelves. A route outside the results is still reachable.
     await search(page, 'stomatologia');
     await expect(titles(page)).toHaveText(['Trasa 2', 'Trasa S-3']);
     await expect(second.locator('.trip-when')).toHaveText('dziś 09:10');
     await expect(second.locator('.trip-toggle .trip-shelf')).toHaveText('Półka 12');
     await second.locator('.trip-toggle').click();
-    await second.locator('.trip-other').first().click();
+    await expect(second.locator('.trip-other')).toHaveText(['Trasa 5 dziś 08:15']);
+    await second.locator('.trip-other').click();
+    await expect(places(page)).toHaveCount(1);
+    await expect(cardOf(page, 'Trasa 5').locator('.trip-toggle')).toBeFocused();
     await expect(cardOf(page, 'Trasa 5').locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('results: other numbers and towns stay apart, a shelf is a number and notes make no card', async ({ page, baseURL }) => {
     await open(page, baseURL);
     await search(page, 'Wzorcowa 112');
-    await expect(cards(page).locator('.trip-address')).toHaveText(['Wzorcowa 112', 'Wzorcowa 112a']);
+    await expect(places(page).locator('.trip-address')).toHaveText(['Wzorcowa 112', 'Wzorcowa 112a']);
     await expect(cards(page).locator('.trip-shelf')).toHaveCount(0);
     await expect(cards(page).first()).not.toContainText(/tab/i);
     await search(page, 'KEN 5');
-    await expect(cards(page).locator('.trip-address')).toHaveText(['KEN 5', 'KEN 5, Wyszków']);
+    await expect(places(page).locator('.trip-address')).toHaveText(['KEN 5', 'KEN 5, Wyszków']);
     // Identical rows of two variants are one pickup.
     await search(page, 'Wariantowa');
     await expect(titles(page)).toHaveText(['Trasa 38']);
@@ -87,14 +92,14 @@ test('results: other numbers and towns stay apart, a shelf is a number and notes
 test('results: the plate is current, marked as older, or left out', async ({ page, baseURL }) => {
     await open(page, baseURL);
     await search(page, 'Rejestrowa 8');
-    const meta = title => cardOf(page, title).locator('.trip-toggle .trip-meta');
+    const meta = title => cardOf(page, title).locator('.trip-toggle .trip-driver');
     await expect(meta('Trasa 8').locator('.trip-plate')).toHaveText('rejestracja XX 00002');
     await expect(meta('Trasa 9').locator('.trip-plate')).toHaveText('rejestracja XX 00003 starsza, z 10.12');
     await expect(meta('Trasa 9').locator('.trip-plate')).toHaveClass(/is-stale/);
     // The colour follows the age in working days, as in Ludzie: entered today, and on Thursday for Monday.
     await expect(meta('Trasa 8').locator('.qe-plate-age')).toHaveAttribute('data-age', '0');
     await expect(meta('Trasa 9').locator('.qe-plate-age')).toHaveAttribute('data-age', '2');
-    await expect(meta('Trasa 10').locator('.trip-driver')).toHaveText('Zmyślony Piotr');
+    await expect(meta('Trasa 10')).toHaveText('Zmyślony Piotr');
     await expect(meta('Trasa 10').locator('.trip-plate')).toHaveCount(0);
     await search(page, 'Jedyna 9');
     await expect(meta('Trasa 7')).toContainText('Brak kierowcy w grafiku');
@@ -106,7 +111,7 @@ test('results: at least four whole cards fit above the bottom bar', async ({ pag
     await expect(cards(page)).toHaveCount(12);
     const visible = await page.evaluate(() => {
         const limit = document.querySelector('.primary-nav').getBoundingClientRect().top;
-        return [...document.querySelectorAll('.trip-card')].filter(card => card.getBoundingClientRect().bottom <= limit).length;
+        return [...document.querySelectorAll('.address-card')].filter(card => card.getBoundingClientRect().bottom <= limit).length;
     });
     expect(visible).toBeGreaterThanOrEqual(4);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
@@ -116,13 +121,13 @@ for (const width of [320, 375, 430]) {
     test('results: nothing but the given name is shortened at ' + width + ' px', async ({ page, baseURL }) => {
         await open(page, baseURL, { width });
         await search(page, 'Długoszerokościowa');
-        const card = cards(page);
+        const card = places(page);
         await expect(card.locator('.trip-toggle .trip-shelf')).toHaveText('Półka 12, 14, 128');
         expect(await overflow(page)).toBeLessThanOrEqual(0);
         const cut = await card.evaluate(el => {
             const inside = (part, box) => part.left >= box.left - 1 && part.right <= box.right + 1 && part.top >= box.top - 1 && part.bottom <= box.bottom + 1;
             const outer = el.getBoundingClientRect();
-            const parts = ['.trip-route', '.trip-address', '.trip-facilities', '.trip-hour', '.trip-shelf', '.trip-plate'].flatMap(selector => [...el.querySelectorAll('.trip-toggle ' + selector)]);
+            const parts = [...el.querySelectorAll('.address-head > *, .trip-toggle :is(.trip-route, .trip-hour, .trip-shelf, .trip-plate)')];
             const surname = el.querySelector('.trip-surname');
             return {
                 parts: parts.filter(part => part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).display !== 'inline' || ![...part.getClientRects()].every(rect => inside(rect, outer))).map(part => part.className),
@@ -140,10 +145,9 @@ test('results: a long given name gives way before the plate takes another line',
     await search(page, 'Imienna 6');
     const card = cards(page).locator('.trip-toggle');
     await expect(card.locator('.trip-surname')).toHaveText('Krótka');
-    const [shelf, surname, plate] = await Promise.all(['.trip-shelf', '.trip-surname', '.trip-plate'].map(selector => card.locator(selector).boundingBox()));
+    const [surname, plate] = await Promise.all(['.trip-surname', '.trip-plate'].map(selector => card.locator(selector).boundingBox()));
     const middle = box => box.y + box.height / 2;
-    expect(Math.abs(middle(shelf) - middle(surname))).toBeLessThan(6);
-    expect(Math.abs(middle(shelf) - middle(plate))).toBeLessThan(6);
+    expect(Math.abs(middle(surname) - middle(plate))).toBeLessThan(6);
     // The hidden name shows no half letters: it is below the visible line or beside the surname, never cut.
     const given = await card.locator('.trip-given').evaluate(el => {
         const box = el.getBoundingClientRect();
@@ -160,7 +164,7 @@ test('results: enlarged text cuts nothing', async ({ page, baseURL }) => {
         await search(page, query);
         await expect(cards(page).first()).toBeVisible();
         expect(await overflow(page)).toBeLessThanOrEqual(0);
-        const cut = await page.locator('.trip-card').evaluateAll(list => list.flatMap(card => {
+        const cut = await page.locator('.address-card').evaluateAll(list => list.flatMap(card => {
             const outer = card.getBoundingClientRect();
             return [...card.querySelectorAll('.trip-route, .trip-address, .trip-hour, .trip-shelf, .trip-surname, .trip-plate, .trip-pickup, .trip-actions > *')]
                 .filter(part => [...part.getClientRects()].some(rect => rect.left < outer.left || rect.right > outer.right)).map(part => part.className + ' ' + part.textContent);
@@ -169,19 +173,51 @@ test('results: enlarged text cuts nothing', async ({ page, baseURL }) => {
     }
 });
 
-test('results: another route shows the same hour on its button and on its card', async ({ page, baseURL }) => {
+test('results: the shelf, hour, driver and plate of every route stand in the same place', async ({ page, baseURL }) => {
     await open(page, baseURL);
+    await search(page, 'Rejestrowa 8');
+    const left = selector => page.locator('.trip-toggle ' + selector).evaluateAll(list => new Set(list.map(el => Math.round(el.getBoundingClientRect().left))).size);
+    const right = selector => page.locator('.trip-toggle ' + selector).evaluateAll(list => new Set(list.map(el => Math.round(el.getBoundingClientRect().right))).size);
+    expect([await left('.trip-route'), await left('.trip-surname'), await right('.trip-when'), await right('.trip-plate')]).toEqual([1, 1, 1, 1]);
+    // A route without a shelf keeps its driver in the same column.
+    await search(page, 'Wzorcowa 3');
+    expect([await left('.trip-surname'), await right('.trip-when')]).toEqual([1, 1]);
+    // A shorter spelling of the same facility is not listed twice.
     await search(page, 'klinika ro');
+    await expect(places(page).locator('.trip-facilities')).toHaveText('Klinika Ro');
+    await expect(titles(page)).toHaveText(['Trasa 72', 'Trasa 71']);
     await expect(cardOf(page, 'Trasa 71').locator('.trip-when')).toHaveText('dziś 12:00');
-    await cardOf(page, 'Trasa 72').locator('.trip-toggle').click();
-    await expect(cardOf(page, 'Trasa 72').locator('.trip-other')).toHaveText('Trasa 71 dziś 12:00');
 });
 
-test('results: screen readers get route, address, facility, hour, shelf, driver and plate in this order', async ({ page, baseURL }) => {
+for (const theme of ['Ciemny', 'Jasny']) {
+    test('results: every kind of data is readable in the theme ' + theme, async ({ page, baseURL }) => {
+        await open(page, baseURL);
+        await page.evaluate(value => document.querySelector('fieldset input[value="' + value + '"]').click(), theme === 'Jasny' ? 'light' : 'dark');
+        await search(page, 'Rejestrowa 8');
+        await cards(page).first().locator('.trip-toggle').click();
+        // The text colour against the real background, painted on a canvas to resolve every colour syntax.
+        const weak = await page.locator('.address-card').evaluateAll(list => {
+            const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+            const paint = colors => { context.clearRect(0, 0, 1, 1); for (const color of colors) { context.fillStyle = color; context.fillRect(0, 0, 1, 1); } return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+            const light = rgb => rgb.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4).reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
+            return list.flatMap(card => [...card.querySelectorAll('.trip-address, .trip-facilities, .trip-route, .trip-day, .trip-hour, .trip-shelf, .trip-shelf small, .trip-surname, .trip-plate-number, .trip-plate small')]).flatMap(el => {
+                const layers = [];
+                for (let node = el; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor);
+                const [a, b] = [light(paint(layers)), light(paint([...layers, getComputedStyle(el).color]))].sort((x, y) => y - x);
+                return (a + .05) / (b + .05) < 4.5 ? [el.className + ' ' + el.textContent] : [];
+            });
+        });
+        expect(weak).toEqual([]);
+    });
+}
+
+test('results: screen readers get address and facility, then route, hour, shelf, driver and plate', async ({ page, baseURL }) => {
     await open(page, baseURL);
     await search(page, 'Listowa 1');
-    const text = await cards(page).first().locator('.trip-toggle').evaluate(el => el.textContent.replace(/\s+/g, ' ').trim());
-    expect(text).toBe('Trasa 40 Listowa 1 Punkt Testowy 1 dziś 09:00 Półka 1 Listowy Adam rejestracja XX 00110');
+    const text = await places(page).first().evaluate(el => el.textContent.replace(/\s+/g, ' ').trim());
+    expect(text).toBe('Listowa 1 Punkt Testowy 1 Trasa 40 dziś 09:00 Półka 1 Listowy Adam rejestracja XX 00110');
+    // A row names its address when it is reached on its own.
+    await expect(cards(page).first().locator('.trip-toggle')).toHaveAccessibleDescription('Listowa 1');
     // Every control is a real one, at least 44 px high and wide, and works from the keyboard.
     await cards(page).first().locator('.trip-toggle').focus();
     await page.keyboard.press('Enter');
@@ -260,6 +296,24 @@ test('results: a route code stays a compact card and a surname finds the driver'
     await expect(page.locator('#results-list')).toBeHidden();
     await expect(page.locator('#nav-drivers-button')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByText('XX 00001').filter({ visible: true })).toHaveCount(1);
+});
+
+test('results: a page is about twenty routes and never splits an address', async ({ page, baseURL }) => {
+    // Three routes visit the same 23 buildings.
+    const shared = Object.fromEntries([0, 1, 2].map(i => ['Trasa ' + (80 + i) + '.xlsx', Array.from({ length: 23 }, (_, j) => [j + 1, (8 + i) + ':' + String(j + 10), 'Grupowa ' + (j + 1), 'Punkt Grupowy'])]));
+    await open(page, baseURL, { documents: resultDocuments(shared) });
+    await search(page, 'Grupowa');
+    await expect(page.locator('#results-info')).toHaveText('3 trasy · 23 adresy');
+    await expect(places(page)).toHaveCount(7);
+    await expect(cards(page)).toHaveCount(21);
+    await expect(page.locator('.trip-show-more')).toHaveText('Pokaż kolejne (16)');
+    for (const shown of [14, 21, 23]) {
+        await page.locator('.trip-show-more').click();
+        await expect(places(page)).toHaveCount(shown);
+    }
+    await expect(places(page)).toHaveCount(23);
+    await expect(cards(page)).toHaveCount(69);
+    await expect(page.locator('.trip-show-more')).toHaveCount(0);
 });
 
 test('results: 1800 pickups in one town show the first twenty cards quickly', { tag: '@native-clock' }, async ({ page, baseURL }) => {
