@@ -98,13 +98,13 @@ Rozpoznawanie opiera się na liście słów, więc nietypowa notatka może zosta
 
 Poprawka `beta/search-results-list.patch` (po `search-clean-data`) rysuje nową listę wyników. Zastępuje widok z `search-places` i usuwa `renderPlaces` oraz `mergeVariantVisits`.
 
-- **Karta.** Jedna trasa pod jednym adresem: trasa, dzień i godziny, adres, placówki, półka, kierowca i rejestracja na dzień odbioru. Po stuknięciu widać „Otwórz trasę”, „Nawiguj”, wszystkie odbiory dniami i inne trasy pod tym adresem. Jedyny wynik otwiera się sam. Gdy brakuje miejsca, znika tylko imię kierowcy.
+- **Karta.** Jedna trasa pod jednym adresem: trasa, dzień i godziny, adres, placówki, półka, kierowca i rejestracja na dzień odbioru. Po stuknięciu widać „Otwórz trasę”, „Nawiguj”, wszystkie odbiory dniami i inne trasy pod tym adresem. Jedyny wynik otwiera się sam. Gdy brakuje miejsca, znika tylko imię kierowcy. Nazwisko z łącznikiem w grafiku zostaje całe (`getDriverSurname`).
 - **Lista.** Nad kartami jest licznik i filtr dni (`createResultCards` w `features/search/search-results-sort.js`). Najpierw trafienia w adres, z dokładnym numerem na początku, potem najbliższy odbiór. Trafienie w placówkę pokazuje tylko jej godziny i półki. Na start 20 kart, dalej „Pokaż kolejne”.
 - **Odbiory.** Każdy wiersz arkusza jest na liście raz, w najbliższym terminie. Trasa bez dni w arkuszu ma dopisek „Odbiory powtarzają się: pn–pt”.
 - **Kierowca.** Nazwisko z grafiku bieżącego miesiąca pokazuje kierowcę i dzisiejszą trasę (`findDrivers`), najwyżej pięć osób.
 - **Rejestracja.** Wiek wpisu liczy `buildDriverRegistrationDisplayModel`, tak jak w Ludziach.
 
-`tests/e2e/results-list.spec.mjs` sprawdza kryteria odbioru na danych z `tests/fixtures/results-list.mjs` przy 320, 375 i 430 px. Pomiar 1800 odbiorów przy 4× wolniejszym procesorze ma cel 100 ms, a próg testu to 250 ms, bo serwer CI bywa obciążony. Na telefonie sprawdź długie nazwy, powiększoną czcionkę, czytnik ekranu i powrót z trasy.
+`tests/e2e/results-list.spec.mjs` sprawdza kryteria odbioru na danych z `tests/fixtures/results-list.mjs` przy 320, 375 i 430 px oraz z czcionką powiększoną do 150%. Pomiar 1800 odbiorów przy 4× wolniejszym procesorze ma cel 100 ms, a próg testu to 250 ms, bo serwer CI bywa obciążony. Na telefonie sprawdź długie nazwy, powiększoną czcionkę, czytnik ekranu i powrót z trasy.
 
 Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-typos`, `search-route-card`, `search-sort`, `search-weekday`, `search-timeline`, `search-next-dst`, `search-places`, `registration-age`, `search-address-cards`, `search-clean-data`, `search-results-list` (na końcu stosu). Nowy kod jest w istniejących plikach v2/, bo build kopiuje tylko pliki śledzone w v2/ (łatka nie może dodać nowego modułu). Wycofanie: usuń nazwy z `betaPatches` w `scripts/build-beta.mjs` od końca listy albo zrób revert commitów. Na telefonie z prawdziwymi danymi sprawdź tabelę kryteriów odbioru z zadania.
 

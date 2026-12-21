@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
-index 79ae2a5..e9aa14f 100644
+index 79ae2a5..d93fe78 100644
 --- a/v2/css/styles/results.css
 +++ b/v2/css/styles/results.css
-@@ -654,57 +654,167 @@ button.result-driver-badge {
+@@ -654,57 +654,174 @@ button.result-driver-badge {
      color: var(--text-color, inherit);
  }
  
@@ -26,7 +26,7 @@ index 79ae2a5..e9aa14f 100644
 -#results-list .place-timeline .place-head .place-address { font-size: 0.98rem; }
 -#results-list .place-timeline .place-head .place-name { font-size: 0.84rem; color: var(--secondary-text); }
 +#results-list { gap: 8px; }
-+.trip-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
++.trip-list { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 +
 +/* The days scroll sideways inside the bar, so the page itself never does. */
 +.day-filter {
@@ -70,7 +70,7 @@ index 79ae2a5..e9aa14f 100644
 -    grid-template-columns: 6.6rem minmax(0, 1fr) auto;
 -    align-items: center;
 -    gap: 8px;
-+    grid-template: "route when" auto "place place" auto "meta meta" auto / fit-content(60%) minmax(0, 1fr);
++    grid-template: "route when" auto "place place" auto "meta meta" auto / fit-content(60%) minmax(min-content, 1fr);
 +    gap: 3px 10px;
      width: 100%;
 -    min-height: var(--qe-touch, 44px);
@@ -112,12 +112,19 @@ index 79ae2a5..e9aa14f 100644
 +.trip-facilities { margin-left: 4px; color: var(--secondary-text); }
 +.trip-more { white-space: nowrap; font-weight: 600; }
 +.trip-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; }
++/* A narrow screen with enlarged text: the hours get a line of their own. */
++@container (max-width: 14.5rem) {
++    .trip-toggle { grid-template: "route" auto "place" auto "when" auto "meta" auto / minmax(0, 1fr); }
++    .trip-when { text-align: left; }
++}
 +.trip-shelf { flex: none; max-width: 100%; padding: 1px 8px; border-radius: 7px; background: var(--primary-color); color: var(--qe-on-primary, var(--bg-color)); font-weight: 700; }
-+.trip-driver { flex: 1 1 min-content; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; min-width: 0; }
++.trip-driver { flex: 1 1 max-content; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .3em; min-width: 0; max-width: 100%; }
 +.trip-driver.is-missing { color: var(--secondary-text); }
-+/* One line high: given names that do not fit wrap below and are hidden, the surname never is. */
-+.trip-driver-name { flex: 1 1 min-content; display: flex; flex-wrap: wrap; column-gap: .3em; height: 1.3em; overflow: hidden; }
-+.trip-driver-name > span { white-space: nowrap; }
++.trip-surname { overflow-wrap: anywhere; }
++/* No width of its own, one line high: a given name that does not fit wraps below the empty first item and is hidden. */
++.trip-given { flex: 1 1 0; width: 0; display: flex; flex-wrap: wrap; column-gap: .3em; height: 1.3em; overflow: hidden; }
++.trip-given::before { content: ""; height: 1.3em; margin-right: -.3em; }
++.trip-given > span { white-space: nowrap; }
 +.trip-plate { flex: none; margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 +.trip-plate small { margin-left: 4px; color: var(--secondary-text); font-size: .8125rem; font-weight: 500; }
 +
@@ -211,7 +218,7 @@ index 79ae2a5..e9aa14f 100644
 -#results-list .place-timeline .pickup-window { font-size: 0.78rem; font-weight: 600; }
 -#results-list .place-timeline .result-row.pickup { grid-template-columns: 7.4rem minmax(0, 1fr) auto; }
 diff --git a/v2/js/app/directory.js b/v2/js/app/directory.js
-index 517010c..527f950 100644
+index 517010c..0216542 100644
 --- a/v2/js/app/directory.js
 +++ b/v2/js/app/directory.js
 @@ -103,10 +103,12 @@ export function createDirectoryBindings(deps) {
@@ -231,6 +238,25 @@ index 517010c..527f950 100644
      }
  
      function getDriverRegistrationInfoForNameOnIsoDate(driverName, isoDate) {
+@@ -132,6 +134,11 @@ export function createDirectoryBindings(deps) {
+         return ensureScheduleService().getDriverNamesForRouteOnDate(routeCode, date);
+     }
+ 
++    /** Nazwisko z łącznikiem, gdy tak zapisano je w grafiku; w innym razie pusty tekst. */
++    function getDriverSurname(driverName) {
++        return ensureScheduleService().getDriverSurname(driverName);
++    }
++
+     /**
+      * Zwraca kierowcę dla trasy w konkretnym dniu (YYYY-MM-DD).
+      * To preferowana ścieżka dla UI, bo jest niezależna od stref czasowych.
+@@ -255,5 +262,5 @@ export function createDirectoryBindings(deps) {
+         return routeIndex;
+     }
+ 
+-    return { ensureScheduleService, ensureDriverContactsService, ensureDriverRegistrationsService, parseScheduleFileNameYearMonth, isScheduleFileName, invalidateScheduleFile, loadScheduleFiles, invalidateDriverContactsFile, loadDriverContactsFiles, invalidateDriverRegistrationsFile, loadDriverRegistrationsFiles, getDriverRegistrationInfoForNameOnIsoDate, getDriverContactForName, getDriverContactsByRole, getDriverForRouteOnDate, getDriverForRouteOnIsoDate, resolveDriverRegistrationsReferenceIsoDate, buildDriverTodayScheduleIndex };
++    return { ensureScheduleService, ensureDriverContactsService, ensureDriverRegistrationsService, parseScheduleFileNameYearMonth, isScheduleFileName, invalidateScheduleFile, loadScheduleFiles, invalidateDriverContactsFile, loadDriverContactsFiles, invalidateDriverRegistrationsFile, loadDriverRegistrationsFiles, getDriverRegistrationInfoForNameOnIsoDate, getDriverContactForName, getDriverContactsByRole, getDriverForRouteOnDate, getDriverForRouteOnIsoDate, getDriverSurname, resolveDriverRegistrationsReferenceIsoDate, buildDriverTodayScheduleIndex };
+ }
 diff --git a/v2/js/app/imports.js b/v2/js/app/imports.js
 index 55bfc66..e076dc1 100644
 --- a/v2/js/app/imports.js
@@ -244,7 +270,7 @@ index 55bfc66..e076dc1 100644
              if (session.isSearchEnabled && isSearchQuery(activeQuery)) {
                  deps.search.performSearch(activeQuery);
 diff --git a/v2/js/app/results.js b/v2/js/app/results.js
-index b4150ea..2fd41df 100644
+index b4150ea..ecedc48 100644
 --- a/v2/js/app/results.js
 +++ b/v2/js/app/results.js
 @@ -1,10 +1,16 @@
@@ -385,7 +411,7 @@ index b4150ea..2fd41df 100644
          if (rowEl) {
              clearActiveResultRow();
              try { rowEl.classList.add('result-row--active'); } catch { }
-@@ -279,11 +299,249 @@ export function createResultsBindings(deps) {
+@@ -279,11 +299,251 @@ export function createResultsBindings(deps) {
          });
      }
  
@@ -410,14 +436,13 @@ index b4150ea..2fd41df 100644
 +        const getRouteCategoriesFromFileName = fileName => deps.routes.getRouteCategoriesForFile(fileName);
 +        const query = 'warszawa';
 +        await executeSearch({ query, allData, getRouteCategoriesFromFileName, getRouteName: routeName });
-+        for (let round = 0; round < 2; round++) {
-+            await pause();
-+            if (signal.aborted) return;
-+            const model = createResultCards(groupSearchResults(allData, { getRouteCategoriesFromFileName }), { ...cardOptions(), query });
-+            await pause();
-+            if (signal.aborted) return;
-+            for (const card of model.nearest.slice(0, CARDS_PER_PAGE)) ensureResultsRenderer().createTripCard(model.withDrivers(card), query);
-+        }
++        await pause();
++        if (signal.aborted) return;
++        const model = createResultCards(groupSearchResults(allData, { getRouteCategoriesFromFileName }), { ...cardOptions(), query });
++        await pause();
++        if (signal.aborted) return;
++        searchDrivers(query, true);
++        for (const card of model.nearest.slice(0, CARDS_PER_PAGE)) ensureResultsRenderer().createTripCard(model.withDrivers(card), query);
 +    }
 +
 +    /** Przygotowuje indeks i rejestracje. Lista nie czeka na rejestracje: dochodzą do kart, gdy się wczytają. */
@@ -427,16 +452,15 @@ index b4150ea..2fd41df 100644
 +        await rehearseSearch(signal);
 +        if (signal.aborted) return;
 +        await deps.directory.loadDriverRegistrationsFiles({ fullReload: false });
++        // Once more with the plates, which the first round did not have yet.
++        await rehearseSearch(signal);
 +        if (!signal.aborted && view && dom.resultsList.childElementCount > 0) renderResultCards(view.query, { refresh: true });
 +    }
 +
-     /**
--     * Aktualizuje informację o liczbie znalezionych wyników.
++    /**
 +     * Stan listy dla jednego zapytania. Zostaje przy powrocie z trasy i przy odświeżeniu danych.
 +     * @type {{ query: string, highlight: string, day: string, limit: number, open: Set<string>, extra: Map<string, string[]>, autoOpened: string|null, model: any, drivers: any[] }|null}
-      */
--    function updateResultsCountInfo() {
--        updateResultsCountInfoDom(dom.resultsInfo, { matchedCount: matchedResults.length, loadedFileCount: loadedFiles.size });
++     */
 +    let view = null;
 +
 +    const cardOptions = () => ({
@@ -455,7 +479,7 @@ index b4150ea..2fd41df 100644
 +            const [year, month] = isoDate.split('-').map(Number);
 +            const rows = deps.directory.ensureScheduleService().getMonthScheduleTable(year, month)?.rows || [];
 +            const names = [...new Set(rows.map(row => normalizeDriverDisplayName(row?.driverName)).filter(Boolean))];
-+            const found = findDrivers(query, names).filter(({ fuzzy }) => !fuzzy || !hasOtherResults);
++            const found = findDrivers(query, names, { fuzzy: !hasOtherResults });
 +            if (!found.length) return [];
 +            const today = deps.directory.buildDriverTodayScheduleIndex(isoDate);
 +            return found.sort((a, b) => Number(b.surname) - Number(a.surname) || a.name.localeCompare(b.name, 'pl')).slice(0, MAX_DRIVER_CARDS).map(driver => {
@@ -505,7 +529,8 @@ index b4150ea..2fd41df 100644
 +        const item = getAddressIndex().itemsAt(address.key)[0];
 +        let destination = address.exact ? (address.city || 'Warszawa') + ', ' + address.label : item?.visit?.address || '';
 +        if (address.isLab) destination = labAddresses(Object.values(fullFileData), text => getLabLabel(text), normalizeAddress).get(address.label) || '';
-+        const others = view.model.routesAt(address.key).filter(({ key }) => key !== card.key);
++        // A route that is on the list shows the same hour here as on its own card.
++        const others = view.model.routesAt(address.key).filter(({ key }) => key !== card.key).map(other => findCard(other.key) ?? other);
 +        return {
 +            card, query: view.highlight, repeats: view.model.repeats(card),
 +            mapUrl: destination ? mapsLink([{ address: destination }]) : '',
@@ -527,13 +552,16 @@ index b4150ea..2fd41df 100644
 +        return element;
 +    }
 +
-+    /**
+     /**
+-     * Aktualizuje informację o liczbie znalezionych wyników.
 +     * Rysuje listę: licznik, filtr dni i pierwsze karty.
 +     *
 +     * @param {string} query
 +     * @param {{ highlight?: string, refresh?: boolean }} [opts] refresh: te same wyniki, nowe dane pomocnicze
 +     * @returns {boolean} false, gdy nie ma nic do pokazania
-+     */
+      */
+-    function updateResultsCountInfo() {
+-        updateResultsCountInfoDom(dom.resultsInfo, { matchedCount: matchedResults.length, loadedFileCount: loadedFiles.size });
 +    function renderResultCards(query, { highlight = query, refresh = false } = {}) {
 +        const sameQuery = view?.query === query;
 +        const model = createResultCards(currentResults, { ...cardOptions(), query: refresh ? view.highlight : highlight, now: new Date() });
@@ -638,15 +666,16 @@ index b4150ea..2fd41df 100644
      }
  
      function ensureResultsCategoryController() {
-@@ -308,6 +566,7 @@ export function createResultsBindings(deps) {
+@@ -308,6 +568,8 @@ export function createResultsBindings(deps) {
          resultsRenderer = createResultsRenderer({
              getModel: key => fullFileData[key],
              getRouteName: routeName,
++            getSurname: deps.directory.getDriverSurname,
 +            describePlate: info => buildDriverRegistrationDisplayModel(info),
              category: name => toTitleCase(deps.routes.getRouteCategoriesForFile(name)[0]),
              formatRouteNameForResults,
              extractRouteCodeFromFileName,
-@@ -329,19 +588,32 @@ export function createResultsBindings(deps) {
+@@ -329,19 +591,32 @@ export function createResultsBindings(deps) {
              toggleRouteCategorySection(categoryToggle.dataset.category);
              return;
          }
@@ -690,7 +719,7 @@ index b4150ea..2fd41df 100644
          if (!e.target.closest('.group-link')) return;
          const group = e.target.closest('.result-group');
          if (group) {
-@@ -359,5 +631,5 @@ export function createResultsBindings(deps) {
+@@ -359,5 +634,5 @@ export function createResultsBindings(deps) {
          }
      });
  
@@ -812,7 +841,7 @@ index 9959b40..127cb34 100644
 +    return { prepareResults, ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
  }
 diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
-index 0334008..52b8b0e 100644
+index 0334008..7d68921 100644
 --- a/v2/js/core/search-engine.js
 +++ b/v2/js/core/search-engine.js
 @@ -445,6 +445,24 @@ export function createTermMatcher(terms, texts) {
@@ -827,12 +856,12 @@ index 0334008..52b8b0e 100644
 + * @param {string[]} names
 + * @returns {Array<{ name: string, surname: boolean, fuzzy: boolean }>}
 + */
-+export function findDrivers(query, names) {
++export function findDrivers(query, names, { fuzzy = true } = {}) {
 +    const terms = queryTerms(query);
 +    if (parseRouteQuery(query) || !terms.some(term => term.length >= 3)) return [];
 +    const people = names.map(name => ({ name, words: queryTerms(name) }));
 +    const found = people.filter(({ words }) => terms.every(term => words.some(word => word.startsWith(term))));
-+    const matcher = found.length ? null : createTermMatcher(terms, people.map(({ words }) => words.join(' ')));
++    const matcher = found.length || !fuzzy ? null : createTermMatcher(terms, people.map(({ words }) => words.join(' ')));
 +    const close = matcher ? people.filter(({ words }) => matcher.match(words.join(' ')) === 2) : found;
 +    return close.map(({ name, words }) => ({ name, surname: terms.includes(words[0]), fuzzy: Boolean(matcher) }));
 +}
@@ -840,6 +869,28 @@ index 0334008..52b8b0e 100644
  // Jeden budynek mimo różnych zapisów adresu (Beta). Czyste funkcje, bez DOM.
  
  // Localities outside Warsaw that the sheets may name. A district is still Warsaw.
+diff --git a/v2/js/core/utils.js b/v2/js/core/utils.js
+index c7863d2..1b2e1b3 100644
+--- a/v2/js/core/utils.js
++++ b/v2/js/core/utils.js
+@@ -147,6 +147,17 @@ export function normalizeDriverDisplayName(value) {
+     return tokens.map(formatNameToken).join(' ').trim();
+ }
+ 
++/**
++ * Nazwisko dwuczłonowe z łącznikiem („BRZOZA - LIPSKA Anna” → „Brzoza-Lipska”). Bez łącznika pusty tekst.
++ *
++ * @param {unknown} value
++ * @returns {string}
++ */
++export function hyphenatedSurname(value) {
++    const match = String(value ?? '').normalize('NFKC').match(/^\P{L}*(\p{L}+(?:\s*[-‐‑–—]\s*\p{L}+)+)/u);
++    return match ? match[1].match(/\p{L}+/gu).map(formatNameToken).join('-') : '';
++}
++
+ /**
+  * Buduje znormalizowany klucz porównawczy dla nazwy kierowcy.
+  *
 diff --git a/v2/js/entry/app.js b/v2/js/entry/app.js
 index 89ed7f3..9a9402e 100644
 --- a/v2/js/entry/app.js
@@ -863,7 +914,7 @@ index 89ed7f3..9a9402e 100644
  
  const preview = createPreviewBindings({
 diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
-index cbd6c2b..41e3611 100644
+index cbd6c2b..f93caa8 100644
 --- a/v2/js/features/search/search-results-sort.js
 +++ b/v2/js/features/search/search-results-sort.js
 @@ -7,9 +7,8 @@
@@ -895,31 +946,72 @@ index cbd6c2b..41e3611 100644
      if (!/^\p{L}+\.?$/u.test(folded)) return null;
      const index = WEEKDAY_PATTERNS.findIndex(pattern => pattern.test(folded));
      return index < 0 ? null : index;
-@@ -272,7 +280,8 @@ function readShelf(item) {
-  * }>} karty od najbliższego odbioru; days[0] to karta zwinięta, pickups[lead] to najbliższy odbiór dnia
+@@ -42,6 +50,16 @@ function extractItemWeekday(item) {
+     return parseVisitWeekday(cell || item?.sheetName || '');
+ }
+ 
++const rowTimings = new WeakMap();
++
++/** Godzina i dzień tygodnia wiersza. Wiersz się nie zmienia, więc wynik jest zapamiętany. */
++function rowTiming(item) {
++    if (!item || typeof item !== 'object') return { time: null, weekday: null };
++    let timing = rowTimings.get(item);
++    if (!timing) rowTimings.set(item, timing = { time: extractItemTimeMinutes(item), weekday: extractItemWeekday(item), rows: null, window: null });
++    return timing;
++}
++
+ // Days a route runs, by its category (Monday = 0): standard and evening routes on weekdays, the others on their day.
+ const CATEGORY_WEEKDAYS = Object.freeze({ STANDARD: [0, 1, 2, 3, 4], WIECZOREK: [0, 1, 2, 3, 4], SOBOTA: [5], NIEDZIELA: [6] });
+ 
+@@ -81,13 +99,12 @@ function computeItemDeltaMinutes(item, now, routeWeekdays = null) {
+  * @returns {number}
   */
- export function buildAddressCards(groups, { index, now = new Date(), getRouteName, getRows, getDrivers, getRegistration }) {
--    const cards = new Map(), names = new Map();
-+    const cards = new Map(), names = new Map(), isoDates = new Map();
-+    const isoOf = date => isoDates.get(date.getTime()) ?? isoDates.set(date.getTime(), isoDay(date)).get(date.getTime());
-     const nameKey = facility => names.get(facility) ?? names.set(facility, addressKey(facility)).get(facility);
-     for (const group of Array.isArray(groups) ? groups : []) {
-         if (group?.routeOnly) continue;
-@@ -290,25 +299,28 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
-             if (!cards.has(cardKey)) cards.set(cardKey, { key: cardKey, route, address, days: new Map() });
-             const { days } = cards.get(cardKey);
+ function computeItemOffsetMinutes(item, now, routeWeekdays = null, window = null) {
+-    const time = extractItemTimeMinutes(item);
++    const { time, weekday } = rowTiming(item);
+     // A visit without a time (on call) sits between its neighbours on the route: just after the visit before it,
+     // else just before the next one. With neither it counts for its whole day, after the timed visits, until midnight.
+     const mins = time ?? (window?.after != null ? window.after + 0.5 : window?.before != null ? window.before - 0.5 : UNTIMED_VISIT_MINUTES);
+     const grace = time == null ? 0 : SEARCH_RESULTS_TIME_GRACE_MINUTES;
+     const nowMinutes = (Number(now?.getHours?.()) || 0) * 60 + (Number(now?.getMinutes?.()) || 0);
+-    const weekday = extractItemWeekday(item);
+     const days = weekday != null ? [weekday] : routeWeekdays;
+     if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES, grace);
+     const nowWeek = (((Number(now?.getDay?.()) || 0) + 6) % 7) * DAY_MINUTES + nowMinutes;
+@@ -285,30 +302,38 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
+         for (const item of group.items) {
+             const place = index.get(item);
+             if (!place) continue;
+-            const { facility, ...address } = place;
+-            const cardKey = route.key + '\n' + address.key;
+-            if (!cards.has(cardKey)) cards.set(cardKey, { key: cardKey, route, address, days: new Map() });
+-            const { days } = cards.get(cardKey);
++            const { facility } = place;
++            const cardKey = route.key + '\n' + place.key;
++            let card = cards.get(cardKey);
++            if (!card) {
++                const { key, label, city, isLab, exact } = place;
++                cards.set(cardKey, card = { key: cardKey, route, address: { key, label, city, isLab, exact }, days: new Map() });
++            }
              const timing = getVisitTiming(item, now, weekdays, rows);
 -            const isoDate = isoDay(timing.date);
-+            const isoDate = isoOf(timing.date);
-             if (!days.has(isoDate)) days.set(isoDate, { isoDate, day: timing.day, pickups: new Map() });
-             const { pickups } = days.get(isoDate);
+-            if (!days.has(isoDate)) days.set(isoDate, { isoDate, day: timing.day, pickups: new Map() });
+-            const { pickups } = days.get(isoDate);
++            const { isoDate } = timing;
++            let day = card.days.get(isoDate);
++            if (!day) card.days.set(isoDate, day = { isoDate, day: timing.day, pickups: new Map() });
++            const { pickups } = day;
              const window = timing.window && (timing.window.after != null || timing.window.before != null) ? timing.window : null;
-             const pickup = { kind: !timing.untimed ? 'time' : address.isLab ? 'lab' : 'phone', time: timing.untimed ? '' : timing.time,
+-            const pickup = { kind: !timing.untimed ? 'time' : address.isLab ? 'lab' : 'phone', time: timing.untimed ? '' : timing.time,
++            const pickup = { kind: !timing.untimed ? 'time' : place.isLab ? 'lab' : 'phone', time: timing.untimed ? '' : timing.time,
                  window, offset: timing.offset, facility, shelf: readShelf(item), sources: [] };
 -            const same = JSON.stringify([pickup.kind, pickup.time, window?.after, window?.before, nameKey(facility), pickup.shelf]);
+-            if (!pickups.has(same)) pickups.set(same, pickup);
+-            pickups.get(same).sources.push({ fileName, rowIndex: item.rowIndex });
 +            const same = [pickup.kind, pickup.time, window?.after, window?.before, nameKey(facility), pickup.shelf].join('\n');
-             if (!pickups.has(same)) pickups.set(same, pickup);
-             pickups.get(same).sources.push({ fileName, rowIndex: item.rowIndex });
++            const known = pickups.get(same);
++            if (!known) pickups.set(same, pickup);
++            (known || pickup).sources.push({ fileName, rowIndex: item.rowIndex });
          }
      }
 -    const list = [...cards.values()].map(({ days, ...card }) => {
@@ -940,7 +1032,7 @@ index cbd6c2b..41e3611 100644
      for (const card of list) {
          card.others = byAddress.get(card.address.key).filter(other => other !== card).map(other => ({
              key: other.key, title: other.route.title, day: other.days[0].day, pickup: other.days[0].pickups[other.days[0].lead]
-@@ -317,27 +329,179 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
+@@ -317,27 +342,179 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
      return list;
  }
  
@@ -980,7 +1072,7 @@ index cbd6c2b..41e3611 100644
  const SHORT_WEEKDAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb'];
  
 +/** Dni tygodnia (0 = poniedziałek), w które wypada wiersz trasy. Null oznacza codziennie. */
-+const itemWeekdays = (item, routeWeekdays) => { const day = extractItemWeekday(item); return day == null ? routeWeekdays : [day]; };
++const itemWeekdays = (item, routeWeekdays) => { const day = rowTiming(item).weekday; return day == null ? routeWeekdays : [day]; };
 +
 +const addressTexts = new WeakMap();
 +
@@ -1129,7 +1221,54 @@ index cbd6c2b..41e3611 100644
  /**
   * Opis najbliższej wizyty dla karty w trybie godzinowym: „dziś 10:30”, „jutro 08:00” albo „Sb 09:00”.
   *
-@@ -490,25 +654,3 @@ export function sortSearchResultGroups(groups, opts = {}) {
+@@ -350,12 +527,15 @@ export function formatNextVisit(offsetMinutes, now) {
+     return day + ' ' + time;
+ }
+ 
++// The few days around one moment, shared by all rows.
++const visitDays = new WeakMap();
++
+ /**
+  * Dzień i godzina wizyty odległej o `offsetMinutes` od teraz, z datą tego dnia (do grafiku kierowców).
+  *
+  * @param {number} offsetMinutes
+  * @param {Date} now
+- * @returns {{ day: string, time: string, date: Date }}
++ * @returns {{ day: string, time: string, date: Date, isoDate: string }}
+  */
+ export function describeVisitAt(offsetMinutes, now) {
+     // Offsets count wall-clock minutes, so split them into calendar days and a time of day.
+@@ -363,9 +543,13 @@ export function describeVisitAt(offsetMinutes, now) {
+     const total = now.getHours() * 60 + now.getMinutes() + offsetMinutes;
+     const days = Math.floor(total / DAY_MINUTES);
+     const minuteOfDay = total - days * DAY_MINUTES;
+-    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+-    const day = days === 0 ? 'dziś' : days === 1 ? 'jutro' : SHORT_WEEKDAYS[date.getDay()];
+-    return { day, time: String(Math.floor(minuteOfDay / 60)).padStart(2, '0') + ':' + String(minuteOfDay % 60).padStart(2, '0'), date };
++    let known = visitDays.get(now);
++    if (!known) visitDays.set(now, known = new Map());
++    if (!known.has(days)) {
++        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
++        known.set(days, { day: days === 0 ? 'dziś' : days === 1 ? 'jutro' : SHORT_WEEKDAYS[date.getDay()], date, isoDate: isoDay(date) });
++    }
++    return { ...known.get(days), time: String(Math.floor(minuteOfDay / 60)).padStart(2, '0') + ':' + String(minuteOfDay % 60).padStart(2, '0') };
+ }
+ 
+ /**
+@@ -378,8 +562,10 @@ export function describeVisitAt(offsetMinutes, now) {
+  * @returns {{ offset: number, untimed: boolean, day: string, time: string, date: Date }}
+  */
+ export function getVisitTiming(item, now, routeWeekdays = null, rows = null) {
+-    const untimed = extractItemTimeMinutes(item) == null;
+-    const window = untimed && rows ? estimateUntimedWindow(rows, item) : null;
++    const timing = rowTiming(item);
++    const untimed = timing.time == null;
++    if (untimed && rows && timing.rows !== rows) Object.assign(timing, { rows, window: estimateUntimedWindow(rows, item) });
++    const window = untimed && rows ? timing.window : null;
+     const offset = computeItemOffsetMinutes(item, now, routeWeekdays, window);
+     return { offset, untimed, window, ...describeVisitAt(Math.round(offset), now) };
+ }
+@@ -490,25 +676,3 @@ export function sortSearchResultGroups(groups, opts = {}) {
  
      return list;
  }
@@ -1155,8 +1294,46 @@ index cbd6c2b..41e3611 100644
 -    }
 -    return [...merged.values()];
 -}
+diff --git a/v2/js/services/schedule-service.js b/v2/js/services/schedule-service.js
+index 9b34b42..90d810b 100644
+--- a/v2/js/services/schedule-service.js
++++ b/v2/js/services/schedule-service.js
+@@ -1,4 +1,4 @@
+-import { normalizeDriverDisplayName } from '../core/utils.js';
++import { hyphenatedSurname, normalizeDriverDisplayName } from '../core/utils.js';
+ 
+ function scheduleMonthKey(year, month) {
+     const y = Number(year);
+@@ -361,6 +361,10 @@ export function createScheduleService(cfg = {}) {
+         }
+     }
+ 
++    // Display names drop the hyphen and serve as keys. The hyphenated surname is kept only for display.
++    const surnames = new Map();
++    const getDriverSurname = driverName => surnames.get(driverName) || '';
++
+     async function prepareScheduleWorkbook(workbook, fileName) {
+         const meta = parseScheduleFileNameYearMonth(fileName);
+         if (!meta) throw new Error('Nieprawidłowa nazwa pliku grafiku');
+@@ -385,6 +389,8 @@ export function createScheduleService(cfg = {}) {
+             const row = Array.isArray(matrix[rowIndex]) ? matrix[rowIndex] : [];
+             const driverName = normalizeDriverDisplayName(row[headerInfo.driverColIdx]);
+             if (!driverName) continue;
++            const surname = hyphenatedSurname(row[headerInfo.driverColIdx]);
++            if (surname) surnames.set(driverName, surname);
+ 
+             const driverRow = { driverName, byIsoDate: new Map() };
+ 
+@@ -647,6 +653,7 @@ export function createScheduleService(cfg = {}) {
+         listDayRoutes,
+         listDayAssignments,
+         getDriverNamesForRouteOnIsoDate,
++        getDriverSurname,
+         getMonthScheduleTable,
+         clearCache
+     });
 diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
-index 0d4ee19..bbfc2dd 100644
+index 0d4ee19..db5e2f6 100644
 --- a/v2/js/ui/results/results-renderer.js
 +++ b/v2/js/ui/results/results-renderer.js
 @@ -1,7 +1,6 @@
@@ -1249,7 +1426,7 @@ index 0d4ee19..bbfc2dd 100644
      const clock = minutes => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
      // A visit on call has no time of its own; its neighbours on the route give the likely window.
      function windowText(window) {
-@@ -195,24 +120,142 @@ export function createResultsRenderer(cfg) {
+@@ -195,24 +120,148 @@ export function createResultsRenderer(cfg) {
          if (window?.before != null) return 'przed ' + clock(window.before);
          return '';
      }
@@ -1295,10 +1472,16 @@ index 0d4ee19..bbfc2dd 100644
 +        return [...times.values()].join('<span class="trip-comma">, </span>');
 +    }
 +    const shelfLabel = shelves => 'Półka ' + shelves.join(', ');
-+    // Given names wrap out of the one-line box first, so the surname and the plate always stay whole.
++    /** „Brzoza Lipska Anna” → „Brzoza-Lipska” i „Anna”, gdy grafik ma łącznik w nazwisku. */
++    function splitName(name) {
++        const surname = cfg.getSurname?.(name) || String(name).split(' ')[0];
++        return { surname, given: String(name).slice(surname.length).trim() };
++    }
++    const fullName = name => { const { surname, given } = splitName(name); return (surname + ' ' + given).trim(); };
++    // Given names take only the room that is left, so the surname and the plate always stay whole.
 +    function driverName(name) {
-+        const [surname, ...given] = String(name).split(' ');
-+        return '<span class="trip-driver-name"><span>' + escapeHtml(surname) + '</span>' + given.map(word => ' <span>' + escapeHtml(word) + '</span>').join('') + '</span>';
++        const { surname, given } = splitName(name);
++        return '<span class="trip-surname">' + escapeHtml(surname) + '</span> <span class="trip-given">' + given.split(' ').map(word => '<span>' + escapeHtml(word) + '</span>').join(' ') + '</span>';
 +    }
 +    // Same rule as in Ludzie: the age counts to today, also for a pickup on a later day.
 +    function plate(info) {
@@ -1342,7 +1525,7 @@ index 0d4ee19..bbfc2dd 100644
 +        const [first] = card.days;
 +        const days = card.days.map(day => '<section class="trip-section"><h3><span>' + escapeHtml(day.day) + ' <small>' + shortDate(day.isoDate) + '</small></span></h3>' +
 +            (day.drivers.length ? '<div class="trip-people">' + day.drivers.map(driver => '<span class="trip-person"><button type="button" class="trip-driver-link" data-driver-name="' + escapeHtml(driver.name) +
-+                '" aria-label="Otwórz kierowcę ' + escapeHtml(driver.name) + '">' + escapeHtml(driver.name) + '</button>' + plate(driver) + '</span>').join('') + '</div>' : '') +
++                '" aria-label="Otwórz kierowcę ' + escapeHtml(fullName(driver.name)) + '">' + escapeHtml(fullName(driver.name)) + '</button>' + plate(driver) + '</span>').join('') + '</div>' : '') +
 +            day.pickups.map(pickup => {
 +                const facility = pickup.facility || card.address.label;
 +                return '<button type="button" class="result-row trip-pickup" ' + pickupTarget(pickup.sources, day.isoDate) + '>' +
@@ -1395,8 +1578,8 @@ index 0d4ee19..bbfc2dd 100644
 +        const today = tokens.map(({ kind, code, meaning, isAvailable }) => kind === 'route' && isAvailable
 +            ? '<button type="button" class="trip-other driver-route" data-route-code="' + escapeHtml(code) + '" data-iso-date="' + isoDate + '">Trasa ' + escapeHtml(code) + '</button>'
 +            : '<span class="driver-code">' + escapeHtml(kind === 'route' ? 'Trasa ' + code : meaning ? code + ' · ' + meaning : code) + '</span>').join('');
-+        setElementHtml(element, '<div class="trip-person"><button type="button" class="trip-driver-link" data-driver-name="' + escapeHtml(name) + '" aria-label="Otwórz kierowcę ' + escapeHtml(name) + '">' +
-+            highlightText(name, query) + '</button>' + plate(registration) + '</div><div class="driver-today"><span>dziś</span>' + (today || '<span class="driver-code">brak trasy w grafiku</span>') + '</div>');
++        setElementHtml(element, '<div class="trip-person"><button type="button" class="trip-driver-link" data-driver-name="' + escapeHtml(name) + '" aria-label="Otwórz kierowcę ' + escapeHtml(fullName(name)) + '">' +
++            highlightText(fullName(name), query) + '</button>' + plate(registration) + '</div><div class="driver-today"><span>dziś</span>' + (today || '<span class="driver-code">brak trasy w grafiku</span>') + '</div>');
 +        return element;
 +    }
 +

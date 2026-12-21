@@ -94,7 +94,7 @@ test('results: the plate is current, marked as older, or left out', async ({ pag
     // The colour follows the age in working days, as in Ludzie: entered today, and on Thursday for Monday.
     await expect(meta('Trasa 8').locator('.qe-plate-age')).toHaveAttribute('data-age', '0');
     await expect(meta('Trasa 9').locator('.qe-plate-age')).toHaveAttribute('data-age', '2');
-    await expect(meta('Trasa 10').locator('.trip-driver-name')).toHaveText('Zmyślony Piotr');
+    await expect(meta('Trasa 10').locator('.trip-driver')).toHaveText('Zmyślony Piotr');
     await expect(meta('Trasa 10').locator('.trip-plate')).toHaveCount(0);
     await search(page, 'Jedyna 9');
     await expect(meta('Trasa 7')).toContainText('Brak kierowcy w grafiku');
@@ -123,18 +123,59 @@ for (const width of [320, 375, 430]) {
             const inside = (part, box) => part.left >= box.left - 1 && part.right <= box.right + 1 && part.top >= box.top - 1 && part.bottom <= box.bottom + 1;
             const outer = el.getBoundingClientRect();
             const parts = ['.trip-route', '.trip-address', '.trip-facilities', '.trip-hour', '.trip-shelf', '.trip-plate'].flatMap(selector => [...el.querySelectorAll('.trip-toggle ' + selector)]);
-            const name = el.querySelector('.trip-driver-name');
-            const [surname] = name.children;
+            const surname = el.querySelector('.trip-surname');
             return {
                 parts: parts.filter(part => part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).display !== 'inline' || ![...part.getClientRects()].every(rect => inside(rect, outer))).map(part => part.className),
-                surname: inside(surname.getBoundingClientRect(), name.getBoundingClientRect())
+                surname: surname.textContent, whole: surname.scrollWidth <= surname.clientWidth + 1 && inside(surname.getBoundingClientRect(), outer)
             };
         });
-        expect(cut).toEqual({ parts: [], surname: true });
+        expect(cut).toEqual({ parts: [], surname: 'Fikcyjna-Przykładowska', whole: true });
         // The full name is still read out and shown in the open card.
-        await expect(card.locator('.trip-person .trip-driver-link')).toHaveText(/Przykładowska Aleksandra Magdalena$/);
+        await expect(card.locator('.trip-person .trip-driver-link')).toHaveText('Fikcyjna-Przykładowska Aleksandra Magdalena');
     });
 }
+
+test('results: a long given name gives way before the plate takes another line', async ({ page, baseURL }) => {
+    await open(page, baseURL);
+    await search(page, 'Imienna 6');
+    const card = cards(page).locator('.trip-toggle');
+    await expect(card.locator('.trip-surname')).toHaveText('Krótka');
+    const [shelf, surname, plate] = await Promise.all(['.trip-shelf', '.trip-surname', '.trip-plate'].map(selector => card.locator(selector).boundingBox()));
+    const middle = box => box.y + box.height / 2;
+    expect(Math.abs(middle(shelf) - middle(surname))).toBeLessThan(6);
+    expect(Math.abs(middle(shelf) - middle(plate))).toBeLessThan(6);
+    // The hidden name shows no half letters: it is below the visible line or beside the surname, never cut.
+    const given = await card.locator('.trip-given').evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return [...el.children].every(word => { const rect = word.getBoundingClientRect(); return rect.top >= box.bottom - 1 || rect.right <= box.right + 1; });
+    });
+    expect(given).toBe(true);
+});
+
+test('results: enlarged text cuts nothing', async ({ page, baseURL }) => {
+    await open(page, baseURL);
+    await page.addStyleTag({ content: 'html { font-size: 150% }' });
+    for (const [width, query] of [320, 345, 375, 430].flatMap(size => ['Długoszerokościowa', 'Imienna 6', 'Rejestrowa 8', 'Wspólna 4'].map(text => [size, text]))) {
+        await page.setViewportSize({ width, height: 812 });
+        await search(page, query);
+        await expect(cards(page).first()).toBeVisible();
+        expect(await overflow(page)).toBeLessThanOrEqual(0);
+        const cut = await page.locator('.trip-card').evaluateAll(list => list.flatMap(card => {
+            const outer = card.getBoundingClientRect();
+            return [...card.querySelectorAll('.trip-route, .trip-address, .trip-hour, .trip-shelf, .trip-surname, .trip-plate, .trip-pickup, .trip-actions > *')]
+                .filter(part => [...part.getClientRects()].some(rect => rect.left < outer.left || rect.right > outer.right)).map(part => part.className + ' ' + part.textContent);
+        }));
+        expect(cut).toEqual([]);
+    }
+});
+
+test('results: another route shows the same hour on its button and on its card', async ({ page, baseURL }) => {
+    await open(page, baseURL);
+    await search(page, 'klinika ro');
+    await expect(cardOf(page, 'Trasa 71').locator('.trip-when')).toHaveText('dziś 12:00');
+    await cardOf(page, 'Trasa 72').locator('.trip-toggle').click();
+    await expect(cardOf(page, 'Trasa 72').locator('.trip-other')).toHaveText('Trasa 71 dziś 12:00');
+});
 
 test('results: screen readers get route, address, facility, hour, shelf, driver and plate in this order', async ({ page, baseURL }) => {
     await open(page, baseURL);
