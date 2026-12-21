@@ -245,7 +245,7 @@ index 55bfc66..e076dc1 100644
              if (session.isSearchEnabled && isSearchQuery(activeQuery)) {
                  deps.search.performSearch(activeQuery);
 diff --git a/v2/js/app/results.js b/v2/js/app/results.js
-index b4150ea..2c2a02d 100644
+index b4150ea..2fd41df 100644
 --- a/v2/js/app/results.js
 +++ b/v2/js/app/results.js
 @@ -1,10 +1,16 @@
@@ -258,7 +258,7 @@ index b4150ea..2c2a02d 100644
  import { debounce, escapeHtml } from '../core/utils.js';
 +import { profileSignal } from '../storage/profile.js';
  import { setElementHtml, isEmptyCell } from './display.js';
-+import { buildAddressIndex, findDrivers, getLabLabel } from '../core/search-engine.js';
++import { buildAddressIndex, executeSearch, findDrivers, getLabLabel, groupSearchResults } from '../core/search-engine.js';
 +import { labAddresses } from '../core/formatters/visit-address.js';
 +import { navigation as mapsLink, normalize as normalizeAddress } from '../features/maps/route-model.js';
 +import { createResultCards, warmSearchTexts } from '../features/search/search-results-sort.js';
@@ -386,7 +386,7 @@ index b4150ea..2c2a02d 100644
          if (rowEl) {
              clearActiveResultRow();
              try { rowEl.classList.add('result-row--active'); } catch { }
-@@ -279,11 +299,235 @@ export function createResultsBindings(deps) {
+@@ -279,11 +299,249 @@ export function createResultsBindings(deps) {
          });
      }
  
@@ -403,25 +403,41 @@ index b4150ea..2c2a02d 100644
 +        return addressIndex;
 +    }
 +
++    /** Próbne wyszukiwanie bez rysowania. Przeglądarka kompiluje kod teraz, a nie przy pierwszym zapytaniu. */
++    async function rehearseSearch(signal) {
++        // A pause between the steps lets taps and typing through.
++        const pause = () => new Promise(resolve => setTimeout(resolve));
++        const allData = dataStore.getAllData();
++        const getRouteCategoriesFromFileName = fileName => deps.routes.getRouteCategoriesForFile(fileName);
++        const query = 'warszawa';
++        await executeSearch({ query, allData, getRouteCategoriesFromFileName, getRouteName: routeName });
++        for (let round = 0; round < 2; round++) {
++            await pause();
++            if (signal.aborted) return;
++            const model = createResultCards(groupSearchResults(allData, { getRouteCategoriesFromFileName }), { ...cardOptions(), query });
++            await pause();
++            if (signal.aborted) return;
++            for (const card of model.nearest.slice(0, CARDS_PER_PAGE)) ensureResultsRenderer().createTripCard(model.withDrivers(card), query);
++        }
++    }
++
 +    /** Przygotowuje indeks i rejestracje. Lista nie czeka na rejestracje: dochodzą do kart, gdy się wczytają. */
 +    async function prepareResults() {
 +        warmSearchTexts(dataStore.getAllData(), getAddressIndex());
-+        // One dry run over all rows: the browser compiles this code now, not during the first query.
-+        const rows = new Map();
-+        for (const item of dataStore.getAllData()) {
-+            if (!rows.has(item.fileName)) rows.set(item.fileName, []);
-+            rows.get(item.fileName).push(item);
-+        }
-+        createResultCards([...rows].map(([fileName, items]) => ({ fileName, items, categories: deps.routes.getRouteCategoriesForFile(fileName) })), { ...cardOptions(), query: 'warszawa' });
 +        const signal = profileSignal();
++        await rehearseSearch(signal);
++        if (signal.aborted) return;
 +        await deps.directory.loadDriverRegistrationsFiles({ fullReload: false });
 +        if (!signal.aborted && view && dom.resultsList.childElementCount > 0) renderResultCards(view.query, { refresh: true });
 +    }
 +
-+    /**
+     /**
+-     * Aktualizuje informację o liczbie znalezionych wyników.
 +     * Stan listy dla jednego zapytania. Zostaje przy powrocie z trasy i przy odświeżeniu danych.
 +     * @type {{ query: string, highlight: string, day: string, limit: number, open: Set<string>, extra: Map<string, string[]>, autoOpened: string|null, model: any, drivers: any[] }|null}
-+     */
+      */
+-    function updateResultsCountInfo() {
+-        updateResultsCountInfoDom(dom.resultsInfo, { matchedCount: matchedResults.length, loadedFileCount: loadedFiles.size });
 +    let view = null;
 +
 +    const cardOptions = () => ({
@@ -456,20 +472,21 @@ index b4150ea..2c2a02d 100644
 +    /** Pozycje listy w kolejności: kierowca o tym nazwisku, trasy po kodzie, trafienia w adres, trasy po nazwie, reszta odbiorów, pozostali kierowcy. */
 +    function listEntries() {
 +        const { model, day, drivers, extra } = view;
-+        const cards = (day ? model.forDay(day) : model.nearest).flatMap(card => {
-+            const added = (extra.get(card.key) || []).flatMap(key => model.routesAt(card.address.key).filter(other => other.key === key));
-+            return [card, ...added.map(other => ({ ...other, added: true }))].map(item => ({ kind: 'trip', card: item }));
-+        });
-+        const people = drivers.map(driver => ({ kind: 'driver', driver }));
++        const cards = day ? model.forDay(day) : model.nearest;
 +        const named = day ? [] : currentResults.flatMap((group, index) => group.routeOnly ? [{ kind: 'route', group, index }] : []);
-+        const rank = entry => entry.kind === 'driver' ? (entry.driver.surname || !cards.length ? 0 : 5)
-+            : entry.kind === 'route' ? (entry.group.rank < 2 ? 1 : 3) : entry.card.addressHit ? 2 : 4;
-+        const ranks = new Map();
-+        // A card added after another one keeps its place next to it.
-+        let last = 4;
-+        for (const entry of cards) ranks.set(entry, last = entry.card.added ? last : rank(entry));
-+        return [...people, ...named, ...cards].map(entry => ({ entry, rank: ranks.get(entry) ?? rank(entry) }))
-+            .sort((a, b) => a.rank - b.rank).map(({ entry }) => entry);
++        const ranks = [[], [], [], [], [], []];
++        for (const driver of drivers) ranks[driver.surname || !cards.length ? 0 : 5].push({ kind: 'driver', driver });
++        for (const entry of named) ranks[entry.group.rank < 2 ? 1 : 3].push(entry);
++        for (const card of cards) {
++            const list = ranks[card.addressHit ? 2 : 4];
++            list.push({ kind: 'trip', card });
++            // A card added after another one keeps its place next to it.
++            for (const key of extra.get(card.key) || []) {
++                const other = model.routesAt(card.address.key).find(route => route.key === key);
++                if (other) list.push({ kind: 'trip', card: { ...other, added: true } });
++            }
++        }
++        return ranks.flat();
 +    }
 +
 +    const plural = (count, one, few, many) => count + ' ' + (count === 1 ? one : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? few : many);
@@ -511,16 +528,13 @@ index b4150ea..2c2a02d 100644
 +        return element;
 +    }
 +
-     /**
--     * Aktualizuje informację o liczbie znalezionych wyników.
++    /**
 +     * Rysuje listę: licznik, filtr dni i pierwsze karty.
 +     *
 +     * @param {string} query
 +     * @param {{ highlight?: string, refresh?: boolean }} [opts] refresh: te same wyniki, nowe dane pomocnicze
 +     * @returns {boolean} false, gdy nie ma nic do pokazania
-      */
--    function updateResultsCountInfo() {
--        updateResultsCountInfoDom(dom.resultsInfo, { matchedCount: matchedResults.length, loadedFileCount: loadedFiles.size });
++     */
 +    function renderResultCards(query, { highlight = query, refresh = false } = {}) {
 +        const sameQuery = view?.query === query;
 +        const model = createResultCards(currentResults, { ...cardOptions(), query: refresh ? view.highlight : highlight, now: new Date() });
@@ -625,7 +639,7 @@ index b4150ea..2c2a02d 100644
      }
  
      function ensureResultsCategoryController() {
-@@ -308,6 +552,7 @@ export function createResultsBindings(deps) {
+@@ -308,6 +566,7 @@ export function createResultsBindings(deps) {
          resultsRenderer = createResultsRenderer({
              getModel: key => fullFileData[key],
              getRouteName: routeName,
@@ -633,7 +647,7 @@ index b4150ea..2c2a02d 100644
              category: name => toTitleCase(deps.routes.getRouteCategoriesForFile(name)[0]),
              formatRouteNameForResults,
              extractRouteCodeFromFileName,
-@@ -329,19 +574,32 @@ export function createResultsBindings(deps) {
+@@ -329,19 +588,32 @@ export function createResultsBindings(deps) {
              toggleRouteCategorySection(categoryToggle.dataset.category);
              return;
          }
@@ -677,7 +691,7 @@ index b4150ea..2c2a02d 100644
          if (!e.target.closest('.group-link')) return;
          const group = e.target.closest('.result-group');
          if (group) {
-@@ -359,5 +617,5 @@ export function createResultsBindings(deps) {
+@@ -359,5 +631,5 @@ export function createResultsBindings(deps) {
          }
      });
  
@@ -850,7 +864,7 @@ index 89ed7f3..9a9402e 100644
  
  const preview = createPreviewBindings({
 diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
-index cbd6c2b..4db3878 100644
+index cbd6c2b..41e3611 100644
 --- a/v2/js/features/search/search-results-sort.js
 +++ b/v2/js/features/search/search-results-sort.js
 @@ -7,9 +7,8 @@
@@ -909,12 +923,14 @@ index cbd6c2b..4db3878 100644
              pickups.get(same).sources.push({ fileName, rowIndex: item.rowIndex });
          }
      }
-     const list = [...cards.values()].map(({ days, ...card }) => {
+-    const list = [...cards.values()].map(({ days, ...card }) => {
 -        const ordered = [...days.values()].sort((a, b) => a.isoDate.localeCompare(b.isoDate)).map(day => describeDay(day, card.route.code, getDrivers, getRegistration));
-+        const ordered = [...days.values()].sort((a, b) => a.isoDate < b.isoDate ? -1 : 1).map(day => describeDay(day, card.route.code, getDrivers, getRegistration, nameKey));
++    const list = [...cards.values()].map(({ key, route, address, days }) => {
++        const ordered = [...days.values()].sort((a, b) => a.isoDate < b.isoDate ? -1 : 1).map(day => describeDay(day, route.code, getDrivers, getRegistration, nameKey));
          const first = ordered[0];
          // A visit from a moment ago is as close as its distance from now.
-         return { ...card, offset: Math.abs(first.pickups[first.lead].offset), days: ordered, others: [] };
+-        return { ...card, offset: Math.abs(first.pickups[first.lead].offset), days: ordered, others: [] };
++        return { key, route, address, offset: Math.abs(first.pickups[first.lead].offset), days: ordered, others: [] };
      }).sort((a, b) => a.offset - b.offset);
      const byAddress = new Map();
 -    for (const card of list) byAddress.set(card.address.key, [...(byAddress.get(card.address.key) || []), card]);
@@ -925,7 +941,7 @@ index cbd6c2b..4db3878 100644
      for (const card of list) {
          card.others = byAddress.get(card.address.key).filter(other => other !== card).map(other => ({
              key: other.key, title: other.route.title, day: other.days[0].day, pickup: other.days[0].pickups[other.days[0].lead]
-@@ -317,27 +329,175 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
+@@ -317,27 +329,179 @@ export function buildAddressCards(groups, { index, now = new Date(), getRouteNam
      return list;
  }
  
@@ -1049,15 +1065,19 @@ index cbd6c2b..4db3878 100644
 +    }));
 +    for (const key of addressHits.keys()) for (const item of index.itemsAt(key)) shown.add(item);
 +
-+    const order = cards => cards.map(card => ({ ...card, addressHit: addressHits.get(card.address.key) ?? 0 }))
-+        .sort((a, b) => b.addressHit - a.addressHit || a.offset - b.offset);
++    const order = cards => {
++        for (const card of cards) card.addressHit = addressHits.get(card.address.key) ?? 0;
++        return cards.sort((a, b) => b.addressHit - a.addressHit || a.offset - b.offset);
++    };
 +    const nearest = order(build(byRoute(shown)));
 +
 +    // Today and the same weekday next week count only when a next pickup falls there. The days between follow the timetable.
 +    const isoAfter = days => isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
-+    const dates = new Set(nearest.flatMap(card => card.days.map(day => day.isoDate)));
++    const dates = new Set();
++    for (const card of nearest) for (const day of card.days) dates.add(day.isoDate);
 +    const running = new Set();
 +    for (const item of shown) {
++        if (running.size === 7) break;
 +        if (index.get(item)) for (const day of itemWeekdays(item, weekdaysOf(String(item.fileName))) ?? [0, 1, 2, 3, 4, 5, 6]) running.add(day);
 +    }
 +    const days = Array.from({ length: 8 }, (_, ahead) => {
@@ -1110,7 +1130,7 @@ index cbd6c2b..4db3878 100644
  /**
   * Opis najbliższej wizyty dla karty w trybie godzinowym: „dziś 10:30”, „jutro 08:00” albo „Sb 09:00”.
   *
-@@ -490,25 +650,3 @@ export function sortSearchResultGroups(groups, opts = {}) {
+@@ -490,25 +654,3 @@ export function sortSearchResultGroups(groups, opts = {}) {
  
      return list;
  }

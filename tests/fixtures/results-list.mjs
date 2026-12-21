@@ -101,13 +101,13 @@ export async function openResultsBeta(page, { baseURL, documents = resultDocumen
         return route.abort();
     });
     await page.goto(url);
-    await page.evaluate(async list => {
-        const { docsPutBlob } = await import(new URL('../storage/docs-db.js', document.querySelector('script[src$="/entry/app.js"]').src).href);
+    await page.evaluate(async ({ list, module }) => {
+        const { docsPutBlob } = await import(new URL(module, document.querySelector('script[src$="/entry/app.js"]').src).href);
         for (const [i, { name, kind, folder, data }] of list.entries()) {
             const blob = new Blob([Uint8Array.from(atob(data), char => char.charCodeAt(0))]);
             await docsPutBlob(name, blob, { sourceKind: kind, driveFileId: 'synthetic-' + i, topLevelFolderName: folder });
         }
-    }, documents);
+    }, { list: documents, module: '../storage/docs-db.js' });
     await page.reload();
     await page.waitForSelector('#search-input:enabled', { timeout: 45_000 });
 }
