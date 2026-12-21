@@ -8,11 +8,11 @@ if (!/^\d+\.\d+\.\d+$/.test(release.version) || !['Stable', 'RC', 'Preview'].inc
     throw Error('Invalid QuickEvo release metadata');
 }
 
+export const sheetJsSourcePin = 'https://esm.sh/xlsx@0.18.5';
+
 // Relative imports, workers and Leaflet URLs all stay in one immutable namespace.
 export async function buildV2(output, files, sha, {
-    source: sourceDir = '.', destination = join(output, 'v2'), metadata = release,
-    // Directory of the SheetJS package to vendor. Beta may ship a newer release than Stable.
-    xlsx: xlsxDir = 'node_modules/xlsx'
+    source: sourceDir = '.', destination = join(output, 'v2'), metadata = release
 } = {}) {
     const hash = createHash('sha256').update(JSON.stringify(metadata));
     const assets = new Map();
@@ -20,9 +20,10 @@ export async function buildV2(output, files, sha, {
         const bytes = await readFile(join(sourceDir, path));
         assets.set(path.slice(3), bytes);
     }
-    // Use the exact module npm ci verified against package-lock, including its licence.
-    const pkg = JSON.parse(await readFile('node_modules/xlsx/package.json', 'utf8'));
-    const external = 'https://esm.sh/xlsx@' + pkg.version;
+    // The sources keep the esm.sh import shared with v1, the last SheetJS release on npm.
+    // The build replaces it with the module npm ci verified against package-lock
+    // (SheetJS 0.20.3 from cdn.sheetjs.com, which fixes CVE-2023-30533 and CVE-2024-22363).
+    const external = sheetJsSourcePin;
     for (const [file, bytes] of assets) {
         if (!file.startsWith('js/') || !file.endsWith('.js')) continue;
         const source = bytes.toString();
@@ -32,9 +33,8 @@ export async function buildV2(output, files, sha, {
         if (result.includes('https://esm.sh/')) throw Error('Unpinned CDN import: ' + file);
         assets.set(file, Buffer.from(result));
     }
-    // The source pin above names the import to replace; xlsxDir decides which release is shipped.
-    assets.set('vendor/xlsx/xlsx.js', await readFile(join(xlsxDir, 'xlsx.mjs')));
-    assets.set('vendor/xlsx/LICENSE', await readFile(join(xlsxDir, 'LICENSE')));
+    assets.set('vendor/xlsx/xlsx.js', await readFile('node_modules/xlsx/xlsx.mjs'));
+    assets.set('vendor/xlsx/LICENSE', await readFile('node_modules/xlsx/LICENSE'));
     assets.set('index.html', Buffer.from(assets.get('index.html').toString().replaceAll(' https://esm.sh ', ' ')));
     // Inline the local CSS imports in order. Relative URLs would need rebasing.
     const css = assets.get('css/style.css').toString().replace(/@import "(styles\/[^"]+\.css)";/g, (_, file) => {

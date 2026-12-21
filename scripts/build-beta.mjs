@@ -10,9 +10,6 @@ export const stableBuild = 'ee8016bc32077720bd2c';
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
 export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card'];
 
-// SheetJS 0.20.3 from cdn.sheetjs.com (fixes CVE-2023-30533 and CVE-2024-22363). Stable keeps node_modules/xlsx.
-export const betaXlsx = 'node_modules/xlsx-beta';
-
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
     const destination = join(output, 'v2/beta');
@@ -39,7 +36,7 @@ export async function buildBeta(output, files, sha, dirty) {
         const metadata = { ...release, channel: 'Beta' };
         await mkdir(join(destination, 'js/entry'), { recursive: true });
         await copyFile(join(source, 'v2/js/entry/release.js'), join(destination, 'js/entry/release.js'));
-        const v2Build = await buildV2(output, inputs, sha, { source, destination, metadata, xlsx: betaXlsx });
+        const v2Build = await buildV2(output, inputs, sha, { source, destination, metadata });
         await writeFile(join(destination, 'release.json'), JSON.stringify({ sha, dirty, v2Build, ...metadata, stableBuild }) + '\n');
         console.log('QuickEvo Beta', v2Build);
     } finally {
