@@ -71,13 +71,13 @@ CORS ogranicza przeglądarki do originu Pages, nie uwierzytelnia użytkowników.
 Poza przeglądarką można wykorzystać publiczny limit. Przed szerszym udostępnieniem
 rozważ uwierzytelnianie i reguły ograniczania ruchu. Nie loguj danych zapytań ani klucza.
 
-### Interfejs /v2 z kontem Google (przygotowany, nieużywany przez klientów)
+### Interfejs /v2 z kontem Google (używany przez Betę)
 
 Ścieżki `/v2/address`, `/v2/route` i `/v2/tile/{z}/{x}/{y}.png` mają ten sam kontrakt co v1, ale wymagają nagłówka `Authorization: Bearer <Google ID token>` klienta QuickEvo. Worker sprawdza podpis RS256 kluczami Google, odbiorcę, wystawcę, ważność i zweryfikowany adres (moduł `worker/locations-beta/google.mjs`, wspólny z katalogiem Beta). Bez ważnego tokenu odpowiada 401 przed odczytem cache i bez wywołania Geoapify. Nie loguje tokenu ani adresu e-mail.
 
 Każde konto ma osobny Durable Object nazwany skrótem SHA-256 identyfikatora `sub` i limit 2400 jednostek (600 kredytów szacunkowych) na dzień UTC. Limit konta jest sprawdzany przed limitem globalnym, który pozostaje bez zmian. Trafienia w cache nie zużywają żadnego limitu. Przekroczenie zwraca 429 z `{"error":"quota","scope":"account"}` albo `"global"`. Każde żądanie /v2 bez trafienia w cache to dwa wywołania Durable Objects.
 
-Ograniczenia: każde konto Google może uzyskać token dla publicznego identyfikatora klienta, więc /v2 rozlicza konta, ale ich nie autoryzuje. Kafelki /v2 wymagają nagłówka, dlatego klient musi pobierać je przez `fetch`, a nie przez zwykłe `<img>` Leafleta. Dopóki działa v1, ryzyko R08 pozostaje otwarte: ruch anonimowy nadal może zużyć limit globalny. Kolejne kroki to przełączenie Bety na /v2 po wdrożeniu Workera, a następnie decyzja właściciela o Stable i wyłączeniu v1. Wdrożenie: `cd worker && npx wrangler@4 deploy` (bez nowych sekretów i migracji). Wycofanie: poprzednia wersja Workera albo odwrócenie commita; v1 działa bez zmian.
+Ograniczenia: każde konto Google może uzyskać token dla publicznego identyfikatora klienta, więc /v2 rozlicza konta, ale ich nie autoryzuje. Kafelki /v2 wymagają nagłówka, dlatego klient musi pobierać je przez `fetch`, a nie przez zwykłe `<img>` Leafleta. Dopóki działa v1, ryzyko R08 pozostaje otwarte: ruch anonimowy nadal może zużyć limit globalny. Beta korzysta już z /v2. Kolejny krok to decyzja właściciela o Stable i wyłączeniu v1. Wdrożenie: `cd worker && npx wrangler@4 deploy` (bez nowych sekretów i migracji). Wycofanie: poprzednia wersja Workera albo odwrócenie commita; v1 działa bez zmian.
 
 Podkład osm-bright-smooth i usługi Geoapify. Zachowaj widoczne odnośniki
 [Geoapify](https://www.geoapify.com/) i [© OpenStreetMap](https://www.openstreetmap.org/copyright).
@@ -108,3 +108,15 @@ Ręczne wpisywanie adresów i diagnostyka są dostępne w rozwijanej sekcji.
 Wybór mapy uwzględnia również pliki bez obsługiwanej mapy w rozwijanej sekcji. Licznik dotyczy plików, także wariantów. Dla tabel źródłowych, brakujących wierszy, nierozpoznanych adresów lub dni dostępne jest przejście do podglądu. Po wybraniu trasy porównaj liczbę wierszy, pominiętych wizyt i wizyt z lokalizacją. Brak adresu, brak dopasowania, kandydaci do wyboru i niedostępność usługi są rozróżniane. Przypisanie punktu nadal wymaga prawidłowych danych lub wyboru użytkownika. Nie zmieniono źródeł ani Workera.
 
 Testy syntetyczne R1b obejmują otwarcie tabeli przez selektor mapy oraz brak dopasowań w podziale. Wycofanie przez cofnięcie commitu R1b pozostawia R1a.
+
+## Logowanie do map • tylko Beta
+
+Łatka `beta/maps-login.patch` kieruje adresy, przejazdy i kafelki Bety do `/v2`. Każde żądanie niesie Google ID token. Token dostępu do Dysku nie trafia do Workera map. ID token pozostaje w pamięci karty i nie jest zapisywany. W ustawieniach profilu (`mapsAccount`) zapisuje się wyłącznie numer konta Google jako podpowiedź przy kolejnym logowaniu.
+
+Token jest potrzebny dopiero po otwarciu mapy, gdy brakuje danych w cache lub podkładu. Przeglądarki z FedCM (Chrome, Edge) najpierw próbują zalogować bez kliknięcia. Google wymaga wcześniejszej zgody na tym urządzeniu i ogranicza automatyczne logowanie po niedawnym użyciu, więc czasem pojawi się okno wyboru konta. W pozostałych przeglądarkach (Safari, Firefox) oraz po nieudanej próbie mapa pokazuje jeden przycisk Google. Token wygasa po około godzinie, wtedy próba się powtarza. Odpowiedź 401 powoduje jedno odnowienie, a potem przycisk. Punkty i przejazdy z cache są widoczne bez logowania, podkład nie.
+
+Baza lokalizacji Beta używa tego samego tokenu, jeśli należy do konta zsynchronizowanego Dysku. Obsługa logowania jest w `drive-service.js`, bo biblioteka Google pamięta jedną konfigurację na stronę.
+
+Nagłówek `Authorization` wymusza osobne zapytanie OPTIONS dla każdego kafelka. Podkład może więc wczytywać się nieco wolniej i zużywa więcej żądań Workera, ale nie więcej kredytów Geoapify.
+
+Testy Playwright „v2 Beta loads the map…”, „asks for one click…”, „renews a rejected sign-in…” i sąsiednie symulują Google oraz Workera. Prawdziwe logowanie sprawdź na telefonie. Wycofanie: usuń `maps-login` z `betaPatches` w `scripts/build-beta.mjs`.

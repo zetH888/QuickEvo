@@ -17,7 +17,7 @@ Skontaktuj się prywatnie z właścicielem repozytorium. Jeżeli GitHub udostęp
 
 Przed kolejnym wydaniem ponownie oceń dostęp obu klientów, weryfikację tożsamości po stronie serwera i limity na konto. Akceptacja nie obejmuje zwiększania budżetu.
 
-Stan 20 grudnia 2026: Worker map ma w kodzie interfejs `/v2` z weryfikacją Google ID token i limitem na konto ([opis](docs/maps.md)). Nie jest jeszcze wdrożony ani używany przez klientów. R08 pozostaje otwarte, dopóki v1 przyjmuje ruch anonimowy.
+Stan 20 grudnia 2026: Worker map ma w kodzie interfejs `/v2` z weryfikacją Google ID token i limitem na konto ([opis](docs/maps.md)). Aktualizacja 22 grudnia 2026: interfejs jest wdrożony, a Beta korzysta wyłącznie z niego. Stable i v1 nadal pobierają mapy bez logowania. R08 pozostaje otwarte, dopóki v1 przyjmuje ruch anonimowy.
 
 ## Zależności
 
