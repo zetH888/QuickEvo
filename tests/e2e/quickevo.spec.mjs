@@ -94,10 +94,17 @@ async function enterApp(page) {
     await expect(page.locator('#app-shell')).toBeVisible();
 }
 
+function idToken(claims) {
+    const now = Math.floor(Date.now() / 1000);
+    return 'mock.' + Buffer.from(JSON.stringify({ sub: '123', email: 'beta@example.test', iat: now, exp: now + 3600, ...claims }))
+        .toString('base64url') + '.signed';
+}
+
 async function mockDrive(page) {
     const state = {
         account: 'test-account', failListing: false, delayOAuth: false,
-        corruptRoute: false, denyRegistrations: false, downloads: 0
+        corruptRoute: false, denyRegistrations: false, downloads: 0,
+        signInByButton: false, credential: idToken()
     };
     await page.route('**/QuickEvo/js/entry/app.js', route => route.abort());
     await page.route('**/QuickEvo/v2/**/js/config/drive.js', route => {
@@ -115,7 +122,19 @@ async function mockDrive(page) {
                     ${request}
                 }};
                 return client;
-            }}}};`
+            }}, id: {
+                initialize(config) { this.config = config; },
+                prompt(moment) {
+                    if (${state.signInByButton}) return moment({ isSkippedMoment: () => true, isDismissedMoment: () => false });
+                    setTimeout(() => this.config.callback({ credential: ${JSON.stringify(state.credential)} }));
+                },
+                renderButton(parent) {
+                    const button = document.createElement('button');
+                    button.textContent = 'Kontynuuj przez Google';
+                    button.onclick = () => this.config.callback({ credential: ${JSON.stringify(state.credential)} });
+                    parent.append(button);
+                }
+            }}};`
         });
     });
     const currentMetadata = id => {
@@ -1666,9 +1685,8 @@ for (const path of ['v2/', 'v2/beta/', 'tests/maps.html?live']) {
 }
 
 test('Beta confirms the synchronized Google account without forwarding the Drive token', async ({page}) => {
-    await mockDrive(page);
+    const { credential } = await mockDrive(page);
     const email = 'beta@example.test';
-    const credential = 'mock.'+Buffer.from(JSON.stringify({email,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.signed';
     await page.route('https://www.googleapis.com/drive/v3/about*',route=>
         route.fulfill({headers,json:{user:{permissionId:'test-account',emailAddress:email}}}));
     let auth;
@@ -1681,20 +1699,137 @@ test('Beta confirms the synchronized Google account without forwarding the Drive
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button',{name:'Nadpisz zmienione'}).click();
     await expect(page.locator('#search-input')).toBeEnabled({timeout:20000});
-    await page.evaluate(token=>{
-        window.google.accounts.id={
-            initialize(cfg){this.config=cfg;},
-            renderButton(el){
-                const b=document.createElement('button');
-                b.textContent='Confirm '+this.config.login_hint;
-                b.onclick=()=>this.config.callback({credential:token});
-                el.append(b);
-            }
-        };
-    },credential);
     await page.locator('#settings-open').click();
     await page.getByText('Baza lokalizacji · Beta').click();
-    await page.getByText('Confirm '+email).click();
+    await page.getByText('Kontynuuj przez Google').click();
     await expect(page.getByText('Administrator bazy lokalizacji')).toBeVisible();
     expect(auth).toBe('Bearer '+credential);
+});
+
+const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+// Records every request to the maps Worker. state.rejected holds the tokens it answers with 401.
+async function mockMaps(page) {
+    const state = { requests: [], rejected: new Set(), quota: false };
+    await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        const token = request.headers().authorization?.replace('Bearer ', '');
+        state.requests.push({ path, token });
+        if (!token || state.rejected.has(token)) return route.fulfill({ headers, status: 401 });
+        if (state.quota) return route.fulfill({ headers, status: 429, json: { error: 'quota', scope: 'account' } });
+        if (path.startsWith('/v2/tile/')) return route.fulfill({ headers, contentType: 'image/png', body: pixel });
+        const { address, points } = request.postDataJSON();
+        if (points) return route.fulfill({ headers, json: { distance: 1000, time: 90,
+            geometry: { type: 'LineString', coordinates: points.map(([lat, lon]) => [lon, lat]) } } });
+        const house = address.match(/\d+/)?.[0];
+        return route.fulfill({ headers, json: { candidates: [{ city: 'Testowo', street: 'Polna', house,
+            label: 'Polna ' + house, confidence: 1, point: [52 + house / 1000, 21] }] } });
+    });
+    return state;
+}
+
+async function openBetaMap(page, drive) {
+    const x = require('xlsx');
+    const book = x.utils.book_new();
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([['GODZ', 'PLACÓWKA', 'ADRES'],
+        ['08:00', 'Punkt Alfa', 'Testowo, Polna 1'], ['09:00', 'Punkt Beta', 'Testowo, Polna 2']]), 'Plan');
+    drive.renamedRoute = 'Trasa 16 (CMP).xlsx';
+    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
+        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
+    await page.locator('#nav-map-button').click();
+    await page.locator('#route-picker .route-card').filter({ hasText: 'Trasa 16' }).click();
+}
+
+const loadedTiles = page => page.locator('.full-map .leaflet-tile-loaded');
+
+test('v2 Beta loads the map with the Google account and no extra click', async ({ page }) => {
+    const drive = await mockDrive(page);
+    const maps = await mockMaps(page);
+    await openBetaMap(page, drive);
+    await expect(page.locator('.full-map .qe-map-number')).toHaveCount(2);
+    await expect.poll(() => loadedTiles(page).count()).toBeGreaterThan(0);
+    await expect(page.locator('.map-login')).toBeHidden();
+    // Every request carries the ID token, never the Drive access token, and none uses the anonymous interface.
+    expect(maps.requests.filter(r => !r.path.startsWith('/v2/') || r.token !== drive.credential)).toEqual([]);
+    expect(maps.requests.map(r => r.path)).toEqual(expect.arrayContaining(['/v2/address', '/v2/route']));
+    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+    expect(stored).not.toContain(drive.credential);
+    expect(stored).not.toContain('beta@example.test');
+});
+
+test('v2 Beta asks for one click when Google cannot sign in quietly, then loads the open map', async ({ page }) => {
+    const drive = await mockDrive(page);
+    drive.signInByButton = true;
+    const maps = await mockMaps(page);
+    await openBetaMap(page, drive);
+    const login = page.locator('.full-map .map-login');
+    await expect(login).toContainText('Zaloguj się kontem Google');
+    await expect(page.locator('.map-empty')).toBeHidden();
+    await expect(page.locator('.map-retry')).toBeHidden();
+    expect(maps.requests).toEqual([]);
+    await login.getByRole('button').click();
+    await expect(login).toBeHidden();
+    await expect(page.locator('.full-map .qe-map-number')).toHaveCount(2);
+    await expect.poll(() => loadedTiles(page).count()).toBeGreaterThan(0);
+});
+
+test('v2 Beta renews a rejected sign-in once and does not repeat it endlessly', async ({ page }) => {
+    const drive = await mockDrive(page);
+    const maps = await mockMaps(page);
+    maps.rejected.add(drive.credential);
+    await openBetaMap(page, drive);
+    await expect(page.locator('.full-map .map-login')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(maps.requests.length).toBe(2);
+    maps.rejected.clear();
+    await page.locator('.full-map .map-login').getByRole('button').click();
+    await expect(page.locator('.full-map .qe-map-number')).toHaveCount(2);
+});
+
+test('v2 Beta names the used-up daily limit of the account', async ({ page }) => {
+    const drive = await mockDrive(page);
+    const maps = await mockMaps(page);
+    maps.quota = true;
+    await openBetaMap(page, drive);
+    await expect(page.locator('.full-map .map-empty')).toContainText('Dzienny limit map tego konta');
+    await expect(page.locator('.map-login')).toBeHidden();
+});
+
+test('v2 Beta signs in to maps after an offline attempt without reloading the page', async ({ page }) => {
+    const drive = await mockDrive(page);
+    const maps = await mockMaps(page);
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    const token = () => page.evaluate(async () => {
+        const { identityToken } = await import(window.qeModuleURL('../services/drive-service.js'));
+        return identityToken().catch(() => 'offline');
+    });
+    const gis = 'https://accounts.google.com/gsi/client';
+    const offline = route => route.abort();
+    await page.route(gis, offline);
+    expect(await token()).toBe('offline');
+    await page.unroute(gis, offline);
+    expect(await token()).toBe(drive.credential);
+    expect(maps.requests).toEqual([]);
+});
+
+test('v2 Stable still loads maps without signing in', async ({ page }) => {
+    const paths = [];
+    await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
+        paths.push([new URL(route.request().url()).pathname, route.request().headers().authorization]);
+        return route.fulfill({ headers, json: { candidates: [] } });
+    });
+    await page.goto('v2/');
+    await page.evaluate(async () => {
+        const { resolveRoute } = await import(window.qeModuleURL('../services/maps-service.js'));
+        await resolveRoute([{ number: 1, key: 'testowo, polna 1' }], new AbortController().signal, () => {});
+    });
+    expect(paths[0]).toEqual(['/address', undefined]);
 });
