@@ -1,0 +1,61 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index bc85c77..28d47a5 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -281,3 +281,43 @@ body:not(.matrix-theme) :is(.qe-assignment, .qe-cell-changes) del {
+ body:not(.matrix-theme) :is(.qe-assignment strong, .qe-cell-changes ins) {
+     color:var(--state-success); background:var(--qe-positive); box-shadow:none;
+ }
++
++/* Beta: one layout for every view apart from the schedule. */
++#search-view { max-width:none }
++#app-shell footer { display:none }
++#route-picker .directory-filter { background:inherit }
++:where(#routes-view,#drivers-view) button { font-family:inherit }
++.routes-sections:has(> :is(.routes-section--left,.routes-section--right) .status) { grid-template-columns:minmax(0,1fr) }
++
++@media(min-width:700px) {
++    /* A route is one line, and the columns line up from card to card. */
++    .trip-toggle { grid-template-columns:minmax(0,1fr) 7rem minmax(0,2.1fr) minmax(0,1.1fr); gap:4px 16px; align-items:center }
++    .trip-line { display:contents }
++    .trip-route { grid-area:1/1 }
++    .trip-line .trip-shelf { grid-area:1/2; justify-self:start }
++    .trip-toggle .trip-driver { grid-column:3 }
++    .trip-when { grid-area:1/4 }
++    .trip-actions > * { flex:0 1 230px }
++}
++#picker-items { grid-template-columns:repeat(auto-fill,minmax(130px,1fr)) }
++#picker-items > :not(.route-card) { grid-column:1/-1 }
++
++@media(min-width:600px) {
++    #route-picker { width:min(900px,92vw) }
++    #picker-items { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)) }
++
++    /* Drivers follow one another. The letter stands beside the first one that is visible. */
++    #drivers-view .qe-driver-sections { grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:6px 8px; align-items:start }
++    #drivers-view .qe-driver-sections > :not(.qe-driver-section) { grid-column:1/-1 }
++    #drivers-view :is(.qe-driver-section,.qe-driver-section__grid) { display:contents }
++    #drivers-view .qe-driver-section__header { display:none }
++    #drivers-view .qe-driver-tile[data-letter] { position:relative; box-sizing:border-box; padding-left:30px }
++    #drivers-view .qe-driver-tile[data-letter]:nth-child(1 of :not(.filtered-out))::before {
++        content:attr(data-letter); position:absolute; left:0; top:10px; width:25px; line-height:28px; text-align:center;
++        border-radius:8px; background:var(--highlight-color); color:var(--primary-color); font-size:.85rem; font-weight:700
++    }
++}
++/* The open list of points takes the right side, so the rest of the map screen keeps to the left. */
++@media(min-width:900px) and (min-height:481px) {
++    .full-map .qe-map-panel:has(.map-sheet.is-open) :is(.map-empty,.map-login,.visit-rail,.map-notice:not(:empty)) { left:calc((100% - 440px)/2) }
++}
+diff --git a/v2/js/app/driver-grid.js b/v2/js/app/driver-grid.js
+index 85dddde..5a7f612 100644
+--- a/v2/js/app/driver-grid.js
++++ b/v2/js/app/driver-grid.js
+@@ -567,6 +567,8 @@ export function createDriverGridBindings(deps) {
+                 const sectionGrid = appendTilesToGrid(document.createElement('div'), sectionItems);
+                 if (!sectionGrid) continue;
+                 sectionGrid.className = 'qe-tile-grid qe-driver-section__grid';
++                // Na szerokim ekranie litera stoi przy pierwszym widocznym kafelku, nie w osobnym wierszu.
++                for (const tile of sectionGrid.children) tile.dataset.letter = sectionLetter;
+ 
+                 section.appendChild(sectionHeader);
+                 section.appendChild(sectionGrid);
