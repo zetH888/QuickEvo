@@ -119,6 +119,7 @@ Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-t
 Łatki stoją na końcu stosu, po `maps-login`. Każdą można wycofać osobno: usuń jej nazwę z `betaPatches` w `scripts/build-beta.mjs` albo zrób revert commita. Testy: `tests/e2e/beta-look.spec.mjs`. Na telefonie sprawdź widoki z powiększoną czcionką, w obu motywach.
 
 - **`schedule-legible` (Grafik).** Numery tras mają na telefonie 14 px, a przy kilku trasach jednego dnia 12,5 px (wcześniej 8–9 px). Od trzech tras stoją po dwie w wierszu. „Dziś” ma w ciemnym motywie ciemny napis (kontrast wcześniej 1,7:1). Do 540 px znika „Powrót”, bo powtarza dolny pasek, więc „Wyczyść” nie zasłania już strzałki następnego dnia na wąskim ekranie.
+- **`people-compact` (Ludzie).** Zwinięty panel kierowcy nie zostawia już 16 px pustego miejsca, więc na ekranie mieści się więcej osób. Numer trasy ma 15 px zamiast 10–12 px.
 
 ### Wiek rejestracji (Stable i Beta)
 
