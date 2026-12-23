@@ -55,3 +55,30 @@ test('look: closed drivers stand close together and an open one still shows its 
     await tiles.first().locator('.qe-driver-tile__trigger').click();
     await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeLessThan(10);
 });
+
+test('look: a given name stands whole beside the surname at any text size of the phone', async ({ browser, baseURL }) => {
+    // The phone enlarges the text itself, so em and rem sizes of boxes stay as they were.
+    const context = await browser.newContext({ viewport: { width: 430, height: 812 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    try {
+        const page = await context.newPage();
+        await openResultsBeta(page, { baseURL });
+        await page.locator('#search-input').fill('Wzorcowa 3');
+        const line = page.locator('.trip-driver', { hasText: 'Testowska' });
+        for (const size of [100, 130, 150]) {
+            await page.evaluate(value => document.documentElement.style.setProperty('-webkit-text-size-adjust', value + '%'), size);
+            await expect(line).toBeVisible();
+            const text = await line.evaluate(el => {
+                const surname = el.querySelector('.trip-surname'), box = el.querySelector('.trip-given').getBoundingClientRect();
+                const word = [...el.querySelectorAll('.trip-given span')].find(span => span.textContent === 'Anna' && !span.children.length);
+                const rect = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+                const [a, b] = [rect(surname), rect(word)];
+                return { shift: Math.abs(a.top - b.top), cut: Math.max(box.top - b.top, b.bottom - box.bottom, b.right - box.right), height: b.height };
+            });
+            expect(text.shift, 'baseline at ' + size + '%').toBeLessThanOrEqual(1);
+            expect(text.cut, 'cut at ' + size + '%').toBeLessThanOrEqual(1);
+            if (size > 100) expect(text.height).toBeGreaterThan(20);
+        }
+    } finally {
+        await context.close();
+    }
+});

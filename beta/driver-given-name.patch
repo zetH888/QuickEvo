@@ -1,0 +1,35 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index bbfa2f8..2fb80c2 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -746,10 +746,13 @@ button.result-driver-badge {
+ .trip-driver.is-missing { color: var(--secondary-text); }
+ .trip-person-icon { flex: none; width: 1em; height: 1em; color: var(--secondary-text); }
+ .trip-surname { overflow-wrap: anywhere; }
+-/* No width of its own, one line high: a given name that does not fit wraps below the empty first item and is hidden. */
+-.trip-given { flex: 1 1 0; width: 0; display: flex; flex-wrap: wrap; column-gap: .3em; height: 1.3em; overflow: hidden; }
+-.trip-given::before { content: ""; height: 1.3em; margin-right: -.3em; }
+-.trip-given > span { white-space: nowrap; }
++/* No width of its own. An empty character keeps it one line high at any text size of the phone:
++   a given name that does not fit wraps below the visible line and is hidden. */
++.trip-given { flex: 1 1 0; width: 0; position: relative; overflow: hidden; }
++.trip-given::before, .trip-given-names::before { content: "\200b"; }
++.trip-given-names { position: absolute; inset: 0; display: flex; flex-wrap: wrap; column-gap: .3em; }
++.trip-given-names::before { margin-right: -.3em; }
++.trip-given-names > span { white-space: nowrap; }
+ .trip-plate { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+ .trip-plate-number { display: inline-block; padding: 0 6px; border: 1.5px solid currentColor; border-radius: 5px; font-size: .875rem; line-height: 1.4; font-weight: 700; }
+ .trip-plate small { margin-left: 4px; color: var(--secondary-text); font-size: .8125rem; font-weight: 500; }
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index 945ab72..ae96045 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -151,7 +151,7 @@ export function createResultsRenderer(cfg) {
+     // Given names take only the room that is left, so the surname and the plate always stay whole.
+     function driverName(name) {
+         const { surname, given } = splitName(name);
+-        return '<span class="trip-surname">' + escapeHtml(surname) + '</span> <span class="trip-given">' + given.split(' ').map(word => '<span>' + escapeHtml(word) + '</span>').join(' ') + '</span>';
++        return '<span class="trip-surname">' + escapeHtml(surname) + '</span> <span class="trip-given"><span class="trip-given-names">' + given.split(' ').map(word => '<span>' + escapeHtml(word) + '</span>').join(' ') + '</span></span>';
+     }
+     // Same rule as in Ludzie: the age counts to today, also for a pickup on a later day.
+     function plate(info) {
