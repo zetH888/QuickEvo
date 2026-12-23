@@ -76,12 +76,12 @@ function workbook(sheets) {
 }
 
 /** Dokumenty do zapisania w bazie testowego profilu. */
-export function resultDocuments(extraRoutes = {}, { withSchedule = true } = {}) {
+export function resultDocuments(extraRoutes = {}, { withSchedule = true, extraSchedule = [] } = {}) {
     const list = Object.entries({ ...routes, ...extraRoutes }).map(([name, rows]) => ({
         name, kind: 'route', folder: 'DOSTAWY',
         data: workbook({ Plan: rows.rows ?? [header, ...rows] })
     }));
-    if (withSchedule) list.push({ name: 'GRAFIK GRUDZIEŃ 2026.xlsx', kind: 'schedule', data: workbook({ Grafik: schedule }) },
+    if (withSchedule) list.push({ name: 'GRAFIK GRUDZIEŃ 2026.xlsx', kind: 'schedule', data: workbook({ Grafik: [...schedule, ...extraSchedule] }) },
         { name: 'Rejestracje.xlsx', kind: 'driver_registrations', data: workbook({ 'GRUDZIEŃ 2026': plates }) });
     return list;
 }
