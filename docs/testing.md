@@ -138,6 +138,19 @@ Testy: `tests/beta-fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dy
 - **`driver-given-name` (wyniki).** Wysokość wiersza z imieniem wynika z samego tekstu, a nie z `em`. Telefon powiększa tekst, ale nie wymiary w `em`, więc imię opadało i traciło dół liter. Test symuluje to przez `-webkit-text-size-adjust`.
 - **`search-clear` (Szukaj).** ✕ przy krawędzi wypełnionego pola czyści zapytanie i zostawia w nim kursor. ↑↓ stoi tuż obok, a tekst nie wchodzi pod przyciski.
 
+### Kropka kompletności danych trasy (Beta)
+
+Poprawka `beta/route-data-dot.patch` (na końcu stosu) dodaje przy nazwie trasy w wynikach kropkę od czerwonej do jasnozielonej. Ocenę liczy `describeRouteData` w `features/search/search-results-sort.js` z całego arkusza, a nie tylko ze znalezionych odbiorów.
+
+- **Co się liczy.** Adres z numerem budynku albo rozpoznane laboratorium (50%, sam adres bez numeru to połowa), poprawna godzina (30%), nazwa placówki (20%).
+- **Co nie jest brakiem.** Pusta półka i uwagi, wiersze z notatkami, odbiór na telefon bez godziny. Trasa bez żadnej godziny ma jednak brak godzin.
+- **Kolory.** Jasnozielona od 96%, żółtozielona od 80%, żółta od 60%, pomarańczowa poniżej. Czerwona to tylko arkusz spoza wzorca (bez rozpoznanej kolumny GODZ albo bez ADRES i PLACÓWKA) lub bez odbiorów.
+- **Ograniczenia.** Brak osobnej kolumny ADRES albo PLACÓWKA daje najwyżej żółtozieloną, a niewczytane zakładki z adresami najwyżej żółtą. Gdy wiersz łączy kilka plików jednej trasy, liczy się najsłabszy.
+- **Dymek.** Na komputerze po najechaniu na kropkę widać, czego brakuje do kompletu (`#route-data-hint`).
+- **Telefon.** Do 768 px i na ekranach bez myszy kropki nie ma. Włącza ją „Kropka jakości danych tras na telefonie” w Ustawieniach (`routeDataMobile`, domyślnie wyłączone, wspólne dla kont na urządzeniu). Ma wtedy 6 px, nie zmienia wysokości wierszy, a braki opisuje rozwinięty wiersz i karta trasy znalezionej po numerze.
+
+Testy: `tests/beta-route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdziwych danych sprawdź, czy progi pasują do zwykłych arkuszy. Wycofanie: usuń `'route-data-dot'` z `betaPatches` w `scripts/build-beta.mjs`.
+
 ### Wiek rejestracji (Stable i Beta)
 
 Aplikacja wybiera ostatni wpis rejestracji według daty (do 21.12.2026 łatka Beta `registration-age`, teraz w `v2/`), a nie według położenia arkusza. Wcześniej na 4 stycznia, bez arkusza stycznia, wracał wpis z 1 grudnia zamiast z 31 grudnia, a przygotowany z góry arkusz następnego miesiąca podstawiał przyszłe wpisy. Teraz wynik nigdy nie jest późniejszy niż wskazany dzień. Arkusz bez roku w nazwie, późniejszy o więcej niż miesiąc od bieżącego, należy do poprzedniego roku.

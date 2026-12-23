@@ -78,7 +78,7 @@ function workbook(sheets) {
 /** Dokumenty do zapisania w bazie testowego profilu. */
 export function resultDocuments(extraRoutes = {}, { withSchedule = true, extraSchedule = [] } = {}) {
     const list = Object.entries({ ...routes, ...extraRoutes }).map(([name, rows]) => ({
-        name, kind: 'route', folder: 'DOSTAWY',
+        name, kind: 'route', folder: 'DOSTAWY', raw: Boolean(rows.raw),
         data: workbook({ Plan: rows.rows ?? [header, ...rows] })
     }));
     if (withSchedule) list.push({ name: 'GRAFIK GRUDZIEŃ 2026.xlsx', kind: 'schedule', data: workbook({ Grafik: [...schedule, ...extraSchedule] }) },
@@ -108,9 +108,9 @@ export async function openResultsBeta(page, { baseURL, documents = resultDocumen
     await page.goto(url);
     await page.evaluate(async ({ list, module }) => {
         const { docsPutBlob } = await import(new URL(module, document.querySelector('script[src$="/entry/app.js"]').src).href);
-        for (const [i, { name, kind, folder, data }] of list.entries()) {
+        for (const [i, { name, kind, folder, data, raw }] of list.entries()) {
             const blob = new Blob([Uint8Array.from(atob(data), char => char.charCodeAt(0))]);
-            await docsPutBlob(name, blob, { sourceKind: kind, driveFileId: 'synthetic-' + i, topLevelFolderName: folder });
+            await docsPutBlob(name, blob, { sourceKind: kind, driveFileId: 'synthetic-' + i, topLevelFolderName: folder, rawRoute: raw });
         }
     }, { list: documents, module: '../storage/docs-db.js' });
     await page.reload();
