@@ -1833,3 +1833,116 @@ test('v2 Stable still loads maps without signing in', async ({ page }) => {
     });
     expect(paths[0]).toEqual(['/address', undefined]);
 });
+
+const importDrive = async page => {
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
+};
+
+test('v2 Beta redraws an open route after a sync', async ({ page }) => {
+    const drive = await mockDrive(page);
+    await importDrive(page);
+    await page.locator('#search-input').fill('Testowa Alfa');
+    await page.locator('.trip-open').click();
+    const preview = page.locator('#file-preview-view');
+    await expect(preview).toContainText('Bartosz Fikcyjny');
+    await page.getByRole('button', { name: 'Oś czasu', exact: true }).click();
+    drive.bulk = drive.scheduleUpdate = true;
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect(page.getByText('Synchronizacja zakończona', { exact: true })).toBeVisible();
+    await expect(preview).not.toContainText('Bartosz Fikcyjny');
+    await expect(preview).toContainText('TestTestTest');
+    await expect(page.getByRole('button', { name: 'Oś czasu', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('v2 Beta removes a route that left the Drive folder only when asked', async ({ page }) => {
+    const drive = await mockDrive(page);
+    drive.extraRoutes = 1;
+    await importDrive(page);
+    drive.removeOriginal = drive.inaccessibleOriginal = true;
+    const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
+    await sync.click();
+    await expect(modal).toContainText('Trasa 1 poniedziałek');
+    await modal.getByRole('button', { name: 'OK' }).click();
+    const input = page.locator('#search-input');
+    await input.fill('Testowa Alfa');
+    await expect(page.locator('.address-card')).toHaveCount(1);
+    await sync.click();
+    await modal.getByRole('button', { name: 'Usuń z aplikacji (1)' }).click();
+    await expect(page.locator('.address-card')).toHaveCount(0);
+    await expect(modal).toBeHidden();
+    await sync.click();
+    await expect(modal.getByRole('button', { name: /Usuń z aplikacji/ })).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: 'OK' })).toBeVisible();
+});
+
+for (const [type, text] of [['popup_closed', 'zostało zamknięte'], ['popup_failed_to_open', 'zablokowała okno'], ['access_denied', 'Nie udzielono dostępu']]) {
+    test('v2 Beta lets the person sign in again at once after ' + type, async ({ page }) => {
+        await mockDrive(page);
+        await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
+            contentType: 'text/javascript',
+            body: `window.prompts = 0; window.google = { accounts: { oauth2: { initTokenClient(config) {
+                const client = { requestAccessToken() {
+                    if (++window.prompts > 1) return setTimeout(() => client.callback({ access_token: 'mock-token', expires_in: 3600 }));
+                    if ('${type}' === 'access_denied') return setTimeout(() => client.callback({ error: 'access_denied' }));
+                    setTimeout(() => config.error_callback({ type: '${type}' }));
+                } };
+                return client;
+            } } } };`
+        }));
+        await page.goto('v2/beta/');
+        await enterApp(page);
+        await page.locator('#import-google-drive-button').click();
+        await expect(page.locator('#modal-overlay')).toContainText(text);
+        expect(await page.evaluate(() => window.prompts)).toBe(1);
+        await page.getByRole('button', { name: 'Ponów logowanie' }).click();
+        await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+        expect(await page.evaluate(() => window.prompts)).toBe(2);
+    });
+}
+
+test('v2 Beta opens a new Google window right after a cancelled one', async ({ page }) => {
+    const drive = await mockDrive(page);
+    drive.delayOAuth = true;
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button');
+    await sync.click();
+    await page.waitForFunction(() => window.finishTestOAuth);
+    await page.evaluate(() => { window.firstWindow = window.finishTestOAuth; });
+    await page.locator('#modal-overlay').getByRole('button', { name: 'Anuluj' }).click();
+    await sync.click();
+    await page.waitForFunction(() => window.finishTestOAuth !== window.firstWindow);
+    await page.evaluate(() => window.finishTestOAuth());
+    await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+});
+
+test('v2 Beta ignores a Google window left over from a cancelled login', async ({ page }) => {
+    await mockDrive(page);
+    await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
+        contentType: 'text/javascript',
+        body: `window.windows = []; window.google = { accounts: { oauth2: { initTokenClient(config) {
+            const client = { requestAccessToken() { window.windows.push({ close: () => config.error_callback({ type: 'popup_closed' }),
+                finish: () => client.callback({ access_token: 'mock-token', expires_in: 3600 }) }); } };
+            return client;
+        } } } };`
+    }));
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
+    await sync.click();
+    await page.waitForFunction(() => window.windows?.length === 1);
+    await modal.getByRole('button', { name: 'Anuluj' }).click();
+    await sync.click();
+    await page.waitForFunction(() => window.windows.length === 2);
+    await page.evaluate(() => window.windows[0].close());
+    // A real error ends the login after half a second, so wait past that.
+    await page.waitForTimeout(1000);
+    await expect(modal).not.toContainText('zostało zamknięte');
+    await page.evaluate(() => window.windows[1].finish());
+    await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+});
