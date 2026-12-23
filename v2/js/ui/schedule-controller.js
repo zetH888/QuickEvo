@@ -1057,21 +1057,6 @@ function createScheduleGrid(cfg = {}) {
     }
 
     /**
-     * Zwraca sąsiedni dzień względem aktualnego zaznaczenia.
-     *
-     * @param {number} direction
-     * @returns {string}
-     */
-    function getAdjacentDayIso(direction) {
-        const days = getVisibleDays();
-        if (!days.length) return '';
-        const baseIndex = state.selectedDayIndex >= 0 ? state.selectedDayIndex : 0;
-        const nextIndex = baseIndex + (direction < 0 ? -1 : 1);
-        if (nextIndex < 0 || nextIndex >= days.length) return '';
-        return String(days[nextIndex]?.isoDate || '');
-    }
-
-    /**
      * Wybiera miesiąc po kluczu `YYYY-MM`.
      *
      * @param {string} ym
@@ -1398,16 +1383,6 @@ function createScheduleGrid(cfg = {}) {
 
         monthToggleBtn?.addEventListener?.('keydown', (event) => {
             handleMonthTriggerKeydown(event);
-        });
-
-        prevDayBtn?.addEventListener?.('click', () => {
-            const isoDate = getAdjacentDayIso(-1);
-            if (isoDate) setSelectedDay(isoDate, { shouldScroll: true });
-        });
-
-        nextDayBtn?.addEventListener?.('click', () => {
-            const isoDate = getAdjacentDayIso(1);
-            if (isoDate) setSelectedDay(isoDate, { shouldScroll: true });
         });
 
         todayBtn?.addEventListener?.('click', () => {

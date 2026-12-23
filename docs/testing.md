@@ -138,6 +138,10 @@ Testy: `tests/beta-fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dy
 - **`driver-given-name` (wyniki).** Wysokość wiersza z imieniem wynika z samego tekstu, a nie z `em`. Telefon powiększa tekst, ale nie wymiary w `em`, więc imię opadało i traciło dół liter. Test symuluje to przez `-webkit-text-size-adjust`.
 - **`search-clear` (Szukaj).** ✕ przy krawędzi wypełnionego pola czyści zapytanie i zostawia w nim kursor. ↑↓ stoi tuż obok, a tekst nie wchodzi pod przyciski.
 
+### Strzałki Grafiku (Stable i Beta)
+
+Jedno kliknięcie ‹ lub › zmienia dzień o jeden, także między miesiącami. Do 23.12.2026 strzałki miały po dwa nasłuchy kliknięcia, więc Grafik przeskakiwał o dwa dni. Poprawka jest w `v2/js/ui/schedule-controller.js`, bez łatki Beta. Test „one press of a schedule arrow…” w `tests/e2e/bug-fixes.spec.mjs` sprawdza oba kanały. Wycofanie: revert commita i poprzedni `stableBuild`.
+
 ### Wiek rejestracji (Stable i Beta)
 
 Aplikacja wybiera ostatni wpis rejestracji według daty (do 21.12.2026 łatka Beta `registration-age`, teraz w `v2/`), a nie według położenia arkusza. Wcześniej na 4 stycznia, bez arkusza stycznia, wracał wpis z 1 grudnia zamiast z 31 grudnia, a przygotowany z góry arkusz następnego miesiąca podstawiał przyszłe wpisy. Teraz wynik nigdy nie jest późniejszy niż wskazany dzień. Arkusz bez roku w nazwie, późniejszy o więcej niż miesiąc od bieżącego, należy do poprzedniego roku.

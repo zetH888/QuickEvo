@@ -96,8 +96,8 @@ export const manyRoutes = Object.fromEntries(Array.from({ length: 75 }, (_, i) =
  * @param {import('@playwright/test').Page} page
  * @param {{ baseURL: string, documents?: ReturnType<typeof resultDocuments>, now?: Date }} opts
  */
-export async function openResultsBeta(page, { baseURL, documents = resultDocuments(), now = monday }) {
-    const url = new URL('v2/beta/', baseURL).href;
+export async function openResultsBeta(page, { baseURL, documents = resultDocuments(), now = monday, channel = 'v2/beta/' }) {
+    const url = new URL(channel, baseURL).href;
     if (now) await page.clock.setFixedTime(now);
     await page.context().route('**/*', route => {
         const target = route.request().url();

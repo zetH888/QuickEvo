@@ -120,3 +120,28 @@ test.describe('without a network', () => {
         await expect(tab.goto(new URL('v2/', baseURL).href)).rejects.toThrow();
     });
 });
+
+for (const [label, channel] of [['Stable', 'v2/'], ['Beta', 'v2/beta/']]) {
+    test(`fixes: one press of a schedule arrow moves one day, also into the next month in ${label}`, async ({ page, baseURL }) => {
+        const schedule = title => file(title + '.xlsx', month('Grafik', [['Testowska Anna', () => '2']]), 'schedule');
+        await openResultsBeta(page, { baseURL, channel, now: new Date('2026-12-14T10:00:00'), documents: [route('Trasa 2.xlsx', [1, '12:00', 'Próbna 2', 'Punkt']),
+            schedule('GRAFIK LISTOPAD 2026'), schedule('GRAFIK GRUDZIEŃ 2026')] });
+        // Only Stable still has the welcome screen.
+        if (label === 'Stable') await page.getByRole('button', { name: 'Przejdź do aplikacji' }).click();
+        await page.getByRole('button', { name: 'Grafik', exact: true }).click();
+        const selected = page.locator('#schedule-view .is-selected-day[data-iso-date]').first();
+        const previous = page.locator('#schedule-prev-month'), next = page.locator('#schedule-next-month'), today = page.locator('#schedule-today');
+        await today.click();
+        await expect(selected).toHaveAttribute('data-iso-date', '2026-12-14');
+        await next.click();
+        await expect(selected).toHaveAttribute('data-iso-date', '2026-12-15');
+        await previous.click();
+        await previous.click();
+        await expect(selected).toHaveAttribute('data-iso-date', '2026-12-13');
+        await page.locator('[data-iso-date="2026-12-01"]:visible').first().click();
+        await previous.click();
+        await expect(selected).toHaveAttribute('data-iso-date', '2026-11-30');
+        await next.click();
+        await expect(selected).toHaveAttribute('data-iso-date', '2026-12-01');
+    });
+}
