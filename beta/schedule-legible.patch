@@ -1,0 +1,88 @@
+diff --git a/v2/css/styles/mobile.css b/v2/css/styles/mobile.css
+index ddc2228..2c43732 100644
+--- a/v2/css/styles/mobile.css
++++ b/v2/css/styles/mobile.css
+@@ -207,7 +207,9 @@ body.light-theme #preview-table th { color:white }
+     #schedule-view .schedule-toolbar { padding:7px }
+     #schedule-view .schedule-toolbar-top-row { gap:3px }
+     #schedule-view .schedule-day-nav { padding:1px; gap:0 }
+-    #schedule-view #schedule-clear-filters,#schedule-view .schedule-back-btn { padding-inline:5px; font-size:.8rem; min-width:var(--qe-touch); width:auto }
++    /* The bottom navigation leads back; without this button „Wyczyść” no longer covers the next-day arrow. */
++    #schedule-view .schedule-back-btn { display:none }
++    #schedule-view #schedule-clear-filters { padding-inline:10px; font-size:.8rem; min-width:var(--qe-touch); width:auto }
+     #schedule-view .schedule-toolbar-bottom-row { display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px!important }
+     #schedule-view .schedule-toolbar-bottom-row .schedule-filter-field { width:100%!important; max-width:100%!important }
+     #schedule-view .schedule-filter-field--month { grid-column:1/-1 }
+diff --git a/v2/css/styles/schedule.css b/v2/css/styles/schedule.css
+index 839430b..3a64d5b 100644
+--- a/v2/css/styles/schedule.css
++++ b/v2/css/styles/schedule.css
+@@ -121,14 +121,14 @@
+ 
+ #schedule-view .schedule-day-btn--today {
+     background: var(--schedule-accent);
+-    color: #ffffff;
++    color: var(--bg-color);
+     padding-inline: 14px;
+     box-shadow: 0 2px 8px rgba(0, 136, 255, 0.3);
+ }
+ 
+ #schedule-view .schedule-day-btn--today:hover:not(:disabled) {
+     filter: brightness(1.1);
+-    color: #ffffff;
++    color: var(--bg-color);
+ }
+ 
+ #schedule-view #schedule-clear-filters {
+@@ -1384,34 +1384,39 @@ body.light-theme #schedule-view .schedule-day-weekday {
+         flex-direction: row;
+         align-items: center;
+         justify-content: center;
+-        gap: 2px;
++        gap: 1px;
+         width: 100%;
+         min-width: 0;
+         overflow: hidden;
+     }
+ 
++    /* Od trzech tras: po dwie w wierszu, żeby numer pozostał czytelny. */
++    #schedule-view .schedule-cell-inner:is([data-badge-count="3"], [data-badge-count="4"]) {
++        flex-wrap: wrap !important;
++    }
++
+     #schedule-view .schedule-cell-inner .route-badge {
+         flex: 1 1 0;
+         min-width: 0;
+-        max-width: 30px;
++        max-width: 40px;
+         width: 100%;
+-        height: 20px;
+-        font-size: 9px;
++        height: 28px;
++        font-size: 14px;
+         padding: 0 2px;
+         box-sizing: border-box;
+     }
+ 
+     /* Reaktywne dostosowanie czcionki i paddingu w komórce przy 2 lub 3+ badge'ach tras */
+-    #schedule-view .schedule-cell-inner[data-badge-count="2"] .route-badge {
+-        font-size: 8.5px;
+-        padding: 0 1px;
++    #schedule-view .schedule-cell-inner:is([data-badge-count="2"], [data-badge-count="3"], [data-badge-count="4"]) .route-badge {
++        flex: 0 0 22px;
++        width: 22px;
++        font-size: 12.5px;
++        padding: 0;
++        letter-spacing: -0.3px;
+     }
+ 
+-    #schedule-view .schedule-cell-inner[data-badge-count="3"] .route-badge,
+-    #schedule-view .schedule-cell-inner[data-badge-count="4"] .route-badge {
+-        font-size: 8px;
+-        padding: 0 1px;
+-        letter-spacing: -0.3px;
++    #schedule-view .schedule-cell-inner:is([data-badge-count="3"], [data-badge-count="4"]) .route-badge {
++        height: 22px;
+     }
+ 
+     #schedule-view .schedule-filter-menu .route-badge {

@@ -129,6 +129,12 @@ Poprawka `beta/bug-fixes.patch` (na końcu stosu) usuwa błędy z przeglądu Bet
 
 Testy: `tests/beta-fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dysku na końcu `tests/e2e/quickevo.spec.mjs`. Nie obejmują prawdziwego logowania Google ani Safari. Wycofanie: usuń `'bug-fixes'` z `betaPatches`. Service Worker zostaje wtedy bez zmian; aby go wyłączyć, opublikuj `sw.js`, który wywołuje `registration.unregister()`.
 
+### Wygląd na telefonie (Beta)
+
+Łatki stoją na końcu stosu, po `maps-login`. Każdą można wycofać osobno: usuń jej nazwę z `betaPatches` w `scripts/build-beta.mjs` albo zrób revert commita. Testy: `tests/e2e/beta-look.spec.mjs`. Na telefonie sprawdź widoki z powiększoną czcionką, w obu motywach.
+
+- **`schedule-legible` (Grafik).** Numery tras mają na telefonie 14 px, a przy kilku trasach jednego dnia 12,5 px (wcześniej 8–9 px). Od trzech tras stoją po dwie w wierszu. „Dziś” ma w ciemnym motywie ciemny napis (kontrast wcześniej 1,7:1). Do 540 px znika „Powrót”, bo powtarza dolny pasek, więc „Wyczyść” nie zasłania już strzałki następnego dnia na wąskim ekranie.
+
 ### Wiek rejestracji (Stable i Beta)
 
 Aplikacja wybiera ostatni wpis rejestracji według daty (do 21.12.2026 łatka Beta `registration-age`, teraz w `v2/`), a nie według położenia arkusza. Wcześniej na 4 stycznia, bez arkusza stycznia, wracał wpis z 1 grudnia zamiast z 31 grudnia, a przygotowany z góry arkusz następnego miesiąca podstawiał przyszłe wpisy. Teraz wynik nigdy nie jest późniejszy niż wskazany dzień. Arkusz bez roku w nazwie, późniejszy o więcej niż miesiąc od bieżącego, należy do poprzedniego roku.
