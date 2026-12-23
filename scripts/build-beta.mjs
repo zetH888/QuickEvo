@@ -1,14 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { buildV2, release } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
 export const stableBuild = 'e86fe8c895e2d961a2b2';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
-export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login'];
+export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login', 'bug-fixes'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
@@ -37,9 +37,23 @@ export async function buildBeta(output, files, sha, dirty) {
         await mkdir(join(destination, 'js/entry'), { recursive: true });
         await copyFile(join(source, 'v2/js/entry/release.js'), join(destination, 'js/entry/release.js'));
         const v2Build = await buildV2(output, inputs, sha, { source, destination, metadata });
+        await writeServiceWorker(destination, v2Build);
         await writeFile(join(destination, 'release.json'), JSON.stringify({ sha, dirty, v2Build, ...metadata, stableBuild }) + '\n');
         console.log('QuickEvo Beta', v2Build);
     } finally {
         await rm(source, { recursive: true, force: true });
     }
+}
+
+/** Lista plików jednego wydania Bety dla startu bez internetu. Testy i diagnostyka nie są w niej potrzebne. */
+async function writeServiceWorker(destination, build) {
+    const prefix = 'build/' + build + '/';
+    const files = (await readdir(join(destination, prefix), { recursive: true, withFileTypes: true }))
+        .filter(entry => entry.isFile())
+        .map(entry => relative(destination, join(entry.parentPath, entry.name)).split(sep).join('/'))
+        .filter(file => !file.startsWith(prefix + 'js/tests/') && !file.endsWith('/LICENSE'))
+        .sort();
+    const source = await readFile('scripts/beta-service-worker.js', 'utf8');
+    await writeFile(join(destination, 'sw.js'), source.replace('__BUILD__', build)
+        .replace('__FILES__', JSON.stringify(['./', 'js/entry/release.js', ...files])));
 }

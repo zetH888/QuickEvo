@@ -131,6 +131,8 @@ test('letters stuck to a number are split, and one typo in a long word still fin
     assert.ok(typo.every(group => group.rank === 3));
     assert.equal((await search('medicover')).suggestion, undefined);
     assert.equal((await search('medikover prosta')).length, 3);
+    // A corrected street with a number that does not exist is no help, so nothing is suggested.
+    assert.equal((await search('medikover 9999')).suggestion, undefined);
     // Short words and unknown words stay exact: no guesses and no suggestion.
     const none = await search('zzzxq');
     assert.deepEqual([none.length, none.suggestion], [0, undefined]);
@@ -165,7 +167,7 @@ test('time sort counts the weekday of a visit, so the next pickup is first and i
     const day = { ...h, DZIEN: 4 };
     const at = (name, ...visits) => ({ fileName: name, items: visits.map(([time, weekday]) => ({ isComplete: true, headerMap: day, cells: [time, 'Warszawa, Testowa 15', 'CMP Gamma', '', weekday] })) });
     // Monday 19:08: Monday 08:00 is next week, Tuesday 10:30 is the next pickup, before Tuesday 13:30.
-    const now = new Date(2026, 11, 21, 19, 8);
+    const now = new Date(2026, 10, 23, 19, 8);
     const sorted = sortSearchResultGroups([
         at('Trasa 17', ['08:00', 'Poniedziałek'], ['08:00', 'Czwartek'], ['13:30', 'Wtorek']),
         at('Trasa 18', ['08:00', 'Środa']),
@@ -179,7 +181,7 @@ test('time sort counts the weekday of a visit, so the next pickup is first and i
 
 test('a visit without a weekday falls on the next day its route category runs', () => {
     const at = (name, categories, time, weekday = '') => ({ fileName: name, categories, items: [{ isComplete: true, headerMap: { ...h, DZIEN: 4 }, cells: [time, 'Warszawa, Testowa 15', 'CMP Gamma', '', weekday] }] });
-    const friday = new Date(2026, 11, 25, 19, 0);
+    const friday = new Date(2026, 10, 27, 19, 0);
     const order = groups => sortSearchResultGroups(groups, { mode: 'time', now: friday }).map(group => group.fileName);
     // Friday evening: a standard route without days runs again on Monday, so Monday 08:00 comes before its 10:30.
     assert.deepEqual(order([at('Trasa 3', ['STANDARD'], '10:30'), at('Trasa 4', ['STANDARD'], '08:00', 'Pn')]), ['Trasa 4', 'Trasa 3']);
@@ -191,7 +193,7 @@ test('a visit without a weekday falls on the next day its route category runs', 
 
 test('time mode tells each card when its next pickup is, and A-Z drops that line', async () => {
     const { formatNextVisit } = await load('features/search/search-results-sort.js');
-    const friday = new Date(2026, 11, 25, 19, 0);
+    const friday = new Date(2026, 10, 27, 19, 0);
     assert.deepEqual([-10, 45, 14 * 60, 37 * 60 + 30, 63 * 60].map(offset => formatNextVisit(offset, friday)),
         ['dziś 18:50', 'dziś 19:45', 'jutro 09:00', 'Nd 08:30', 'Pn 10:00']);
     const at = (name, categories, time) => ({ fileName: name, categories, items: [{ isComplete: true, headerMap: h, cells: [time, 'Warszawa, Testowa 15', 'CMP Gamma', ''] }] });

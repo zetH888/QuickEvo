@@ -18,3 +18,10 @@ Aplikacja odczytuje lokalne dane przy starcie. Zmiany arkuszy na serwerze wymaga
 | `FAILED` | Sprawdź połączenie, zgłoszony plik i wolne miejsce. Zachowaj ostatnią poprawną kopię. |
 
 Data ostatniej próby i data ostatniej udanej synchronizacji mają różne znaczenie. Sprawdź podsumowanie przed wykorzystaniem zmian w dyspozycji.
+
+## Różnice w Becie
+
+- Plik usunięty z folderu lub przeniesiony trafia na listę w podsumowaniu. Przycisk „Usuń z aplikacji (n)” usuwa jego lokalną kopię. Przycisku nie ma, gdy lista folderu jest pusta albo Dysk odpowiada błędem 403 lub 5xx.
+- Zamknięte lub zablokowane okno Google kończy logowanie od razu. „Ponów logowanie” otwiera nowe okno.
+- Zerwane pobieranie pliku jest ponawiane najwyżej dwa razy.
+- Folder grafików przyjmuje pliki `.xls` i Arkusze Google, które Dysk eksportuje do `.xlsx`.

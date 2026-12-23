@@ -228,7 +228,7 @@ test('the day filter offers only days with pickups and keeps each row once', () 
     assert.deepEqual(list.forDay('2026-12-22'), []);
     // Rows without a day repeat on every working day of their route, not at the weekend.
     const daily = [row('Trasa 3.xlsx', { address: 'Codzienna 1' })];
-    const everyDay = listOf(daily, daily, 'codzienna');
+    const everyDay = listOf(daily, daily, 'codzienna', { now: new Date(2026, 10, 23, 8, 0) });
     assert.deepEqual(everyDay.days.map(({ day }) => day), ['dziś', 'jutro', 'Śr', 'Cz', 'Pt']);
     assert.equal(everyDay.repeats(everyDay.nearest[0]), 'pn–pt');
     assert.equal(list.repeats(list.nearest[0]), '');
