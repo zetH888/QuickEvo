@@ -150,6 +150,9 @@ Poprawka `beta/route-data-dot.patch` (na końcu stosu) dodaje przy nazwie trasy 
 - **Telefon.** Do 768 px i na ekranach bez myszy kropki nie ma. Włącza ją „Kropka jakości danych tras na telefonie” w Ustawieniach (`routeDataMobile`, domyślnie wyłączone, wspólne dla kont na urządzeniu). Ma wtedy 6 px, nie zmienia wysokości wierszy, a braki opisuje rozwinięty wiersz i karta trasy znalezionej po numerze.
 
 Testy: `tests/beta-route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdziwych danych sprawdź, czy progi pasują do zwykłych arkuszy. Wycofanie: usuń `'route-data-dot'` z `betaPatches` w `scripts/build-beta.mjs`.
+### Strzałki Grafiku (Stable i Beta)
+
+Jedno kliknięcie ‹ lub › zmienia dzień o jeden, także między miesiącami. Do 23.12.2026 strzałki miały po dwa nasłuchy kliknięcia, więc Grafik przeskakiwał o dwa dni. Poprawka jest w `v2/js/ui/schedule-controller.js`, bez łatki Beta. Test „one press of a schedule arrow…” w `tests/e2e/bug-fixes.spec.mjs` sprawdza oba kanały. Wycofanie: revert commita i poprzedni `stableBuild`.
 
 ### Wiek rejestracji (Stable i Beta)
 
