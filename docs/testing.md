@@ -139,6 +139,19 @@ Testy: `tests/beta-fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dy
 - **`search-clear` (Szukaj).** ✕ przy krawędzi wypełnionego pola czyści zapytanie i zostawia w nim kursor. ↑↓ stoi tuż obok, a tekst nie wchodzi pod przyciski.
 - **`wide-layout` (wszystko poza Grafikiem).** Szukaj ma tę samą szerokość co pozostałe widoki. Od 700 px trasa w wynikach stoi w jednej linii: trasa, półka, kierowca, rejestracja, godzina. Od 600 px kafelki w Ludziach idą jeden za drugim, a litera stoi przy pierwszym widocznym kierowcy. Wybór trasy na mapę ma dwie kolumny na telefonie i więcej na szerokim oknie. Pusta sekcja w Trasach nie zajmuje połowy ekranu, a otwarta lista punktów nie zasłania okien na mapie. Stopka „Monitorowane pliki” jest ukryta. Test sprawdza szerokości 290–1440 px.
 
+### Kropka kompletności danych trasy (Beta)
+
+Poprawka `beta/route-data-dot.patch` (na końcu stosu) dodaje przy nazwie trasy w wynikach kropkę od czerwonej do jasnozielonej. Ocenę liczy `describeRouteData` w `features/search/search-results-sort.js` z całego arkusza, a nie tylko ze znalezionych odbiorów.
+
+- **Co się liczy.** Adres z numerem budynku albo rozpoznane laboratorium (50%, sam adres bez numeru to połowa), poprawna godzina (30%), nazwa placówki (20%).
+- **Co nie jest brakiem.** Pusta półka i uwagi, wiersze z notatkami, odbiór na telefon bez godziny. Trasa bez żadnej godziny ma jednak brak godzin.
+- **Kolory.** Jasnozielona od 96%, żółtozielona od 80%, żółta od 60%, pomarańczowa poniżej. Czerwona to tylko arkusz spoza wzorca (bez rozpoznanej kolumny GODZ albo bez ADRES i PLACÓWKA) lub bez odbiorów.
+- **Ograniczenia.** Brak osobnej kolumny ADRES albo PLACÓWKA daje najwyżej żółtozieloną, a niewczytane zakładki z adresami najwyżej żółtą. Gdy wiersz łączy kilka plików jednej trasy, liczy się najsłabszy.
+- **Dymek.** Na komputerze po najechaniu na kropkę widać, czego brakuje do kompletu (`#route-data-hint`).
+- **Telefon.** Do 768 px i na ekranach bez myszy kropki nie ma. Włącza ją „Kropka jakości danych tras na telefonie” w Ustawieniach (`routeDataMobile`, domyślnie wyłączone, wspólne dla kont na urządzeniu). Ma wtedy 6 px, nie zmienia wysokości wierszy, a braki opisuje rozwinięty wiersz i karta trasy znalezionej po numerze.
+
+Testy: `tests/beta-route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdziwych danych sprawdź, czy progi pasują do zwykłych arkuszy. Wycofanie: usuń `'route-data-dot'` z `betaPatches` w `scripts/build-beta.mjs`.
+
 ### Strzałki Grafiku (Stable i Beta)
 
 Jedno kliknięcie ‹ lub › zmienia dzień o jeden, także między miesiącami. Do 23.12.2026 strzałki miały po dwa nasłuchy kliknięcia, więc Grafik przeskakiwał o dwa dni. Poprawka jest w `v2/js/ui/schedule-controller.js`, bez łatki Beta. Test „one press of a schedule arrow…” w `tests/e2e/bug-fixes.spec.mjs` sprawdza oba kanały. Wycofanie: revert commita i poprzedni `stableBuild`.
