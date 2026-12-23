@@ -137,6 +137,7 @@ Testy: `tests/beta-fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dy
 - **`people-compact` (Ludzie).** Zwinięty panel kierowcy nie zostawia już 16 px pustego miejsca, więc na ekranie mieści się więcej osób. Numer trasy ma 15 px zamiast 10–12 px.
 - **`driver-given-name` (wyniki).** Wysokość wiersza z imieniem wynika z samego tekstu, a nie z `em`. Telefon powiększa tekst, ale nie wymiary w `em`, więc imię opadało i traciło dół liter. Test symuluje to przez `-webkit-text-size-adjust`.
 - **`search-clear` (Szukaj).** ✕ przy krawędzi wypełnionego pola czyści zapytanie i zostawia w nim kursor. ↑↓ stoi tuż obok, a tekst nie wchodzi pod przyciski.
+- **`wide-layout` (wszystko poza Grafikiem).** Szukaj ma tę samą szerokość co pozostałe widoki. Od 700 px trasa w wynikach stoi w jednej linii: trasa, półka, kierowca, rejestracja, godzina. Od 600 px kafelki w Ludziach idą jeden za drugim, a litera stoi przy pierwszym widocznym kierowcy. Wybór trasy na mapę ma dwie kolumny na telefonie i więcej na szerokim oknie. Pusta sekcja w Trasach nie zajmuje połowy ekranu, a otwarta lista punktów nie zasłania okien na mapie. Stopka „Monitorowane pliki” jest ukryta. Test sprawdza szerokości 290–1440 px.
 
 ### Kropka kompletności danych trasy (Beta)
 

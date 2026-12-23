@@ -107,3 +107,63 @@ test('look: the search field clears with one tap and keeps its text clear of the
     await expect(input).toBeEnabled({ timeout: 45_000 });
     await expect(input).toHaveValue('');
 });
+
+test('look: views share one column and use a wide window', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1110, height: 720 });
+    await openResultsBeta(page, { baseURL });
+    const box = locator => locator.evaluate(el => el.getBoundingClientRect().toJSON());
+    const header = await box(page.locator('.header-top'));
+    await page.locator('#search-input').fill('Wzorcowa');
+    const rows = page.locator('.trip-toggle');
+    await expect(rows).toHaveCount(5);
+    const list = await box(page.locator('#results-list'));
+    expect([Math.round(list.left), Math.round(list.right)]).toEqual([Math.round(header.left), Math.round(header.right)]);
+    // Route, driver and time stand in one line, and drivers start at the same place on every card.
+    const lines = await rows.evaluateAll(all => all.map(row => ['.trip-route', '.trip-driver', '.trip-when'].map(part => {
+        const { left, top, height } = row.querySelector(part).getBoundingClientRect();
+        return { left: Math.round(left), middle: top + height / 2 };
+    })));
+    for (const line of lines) expect(Math.max(...line.map(part => part.middle)) - Math.min(...line.map(part => part.middle))).toBeLessThan(6);
+    expect(new Set(lines.map(line => line[1].left)).size).toBe(1);
+
+    await page.locator('#search-input').blur();
+    await page.locator('#nav-drivers-button').click();
+    const tiles = page.locator('#drivers-view .qe-driver-tile:visible');
+    await expect(tiles).toHaveCount(18);
+    expect(new Set(await tiles.evaluateAll(all => all.slice(0, 3).map(tile => Math.round(tile.getBoundingClientRect().top)))).size).toBe(1);
+    const letter = tile => tile.evaluate(el => getComputedStyle(el, '::before').content);
+    const listed = tiles.filter({ hasText: 'Listowy' });
+    expect(await letter(listed.first())).toBe('"L"');
+    expect(await letter(listed.nth(1))).toBe('none');
+    // The letter moves to the first driver that the filter leaves.
+    await page.locator('#drivers-view .directory-filter input').fill('Listowy Cdam');
+    await expect(tiles).toHaveCount(1);
+    expect(await letter(tiles.first())).toBe('"L"');
+
+    await page.locator('#nav-routes-button').click();
+    const routes = await box(page.locator('.routes-section--left'));
+    expect(Math.round(routes.width)).toBe(Math.round(header.width));
+    await page.locator('#nav-map-button').click();
+    const cards = page.locator('#picker-items .route-card');
+    await expect(cards.first()).toBeVisible();
+    expect((await box(cards.nth(1))).top).toBe((await box(cards.first())).top);
+});
+
+test('look: nothing sticks out at phone, tablet and desktop widths', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL });
+    await page.locator('#search-input').fill('Wzorcowa');
+    await expect(page.locator('.trip-toggle').first()).toBeVisible();
+    await page.locator('#search-input').blur();
+    for (const view of ['search', 'routes', 'drivers']) {
+        await page.locator('#nav-' + view + '-button').click();
+        for (const width of [290, 375, 599, 600, 699, 700, 768, 900, 1110, 1440]) {
+            await page.setViewportSize({ width, height: 800 });
+            const faults = await page.locator('main :is(.trip-toggle > *, .trip-line > *, .trip-plate, .qe-driver-tile, .qe-tile):visible').evaluateAll(all => all.filter(el => {
+                const { left, right } = el.getBoundingClientRect(), row = el.closest('.trip-toggle')?.getBoundingClientRect() ?? { left: 0, right: innerWidth };
+                return el.getClientRects().length && (left < row.left - 1 || right > row.right + 1);
+            }).map(el => el.className));
+            expect(faults, view + ' at ' + width).toEqual([]);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), view + ' at ' + width).toBeLessThanOrEqual(0);
+        }
+    }
+});
