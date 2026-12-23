@@ -1920,3 +1920,29 @@ test('v2 Beta opens a new Google window right after a cancelled one', async ({ p
     await page.evaluate(() => window.finishTestOAuth());
     await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
 });
+
+test('v2 Beta ignores a Google window left over from a cancelled login', async ({ page }) => {
+    await mockDrive(page);
+    await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
+        contentType: 'text/javascript',
+        body: `window.windows = []; window.google = { accounts: { oauth2: { initTokenClient(config) {
+            const client = { requestAccessToken() { window.windows.push({ close: () => config.error_callback({ type: 'popup_closed' }),
+                finish: () => client.callback({ access_token: 'mock-token', expires_in: 3600 }) }); } };
+            return client;
+        } } } };`
+    }));
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
+    await sync.click();
+    await page.waitForFunction(() => window.windows?.length === 1);
+    await modal.getByRole('button', { name: 'Anuluj' }).click();
+    await sync.click();
+    await page.waitForFunction(() => window.windows.length === 2);
+    await page.evaluate(() => window.windows[0].close());
+    // A real error ends the login after half a second, so wait past that.
+    await page.waitForTimeout(1000);
+    await expect(modal).not.toContainText('zostało zamknięte');
+    await page.evaluate(() => window.windows[1].finish());
+    await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+});

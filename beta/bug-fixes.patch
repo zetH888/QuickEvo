@@ -876,28 +876,26 @@ index a3b187a..437e161 100644
      return { ...known.get(days), time: String(Math.floor(minuteOfDay / 60)).padStart(2, '0') + ':' + String(minuteOfDay % 60).padStart(2, '0') };
  }
 diff --git a/v2/js/services/drive-service.js b/v2/js/services/drive-service.js
-index ecd25e8..c54b3ba 100644
+index ecd25e8..9a9570b 100644
 --- a/v2/js/services/drive-service.js
 +++ b/v2/js/services/drive-service.js
-@@ -68,6 +68,8 @@ let accessToken = '';
- let accessTokenExpiresAt = 0;
- /** @type {Promise<string>|null} */
- let tokenRequestPromise = null;
-+/** Błąd okna Google dla bieżącej prośby o token. */
-+let onPopupError = null;
- 
- /**
-  * Ładuje skrypt tylko raz.
-@@ -199,7 +201,8 @@ function getTokenClient() {
-     tokenClient = globalThis.google.accounts.oauth2.initTokenClient({
+@@ -196,11 +196,14 @@ export async function showIdentityButton(parent, hint, signal) {
+  */
+ function getTokenClient() {
+     if (tokenClient) return tokenClient;
+-    tokenClient = globalThis.google.accounts.oauth2.initTokenClient({
++    // Each client keeps its own handler: a window left over from a cancelled login must not end the next one.
++    const client = globalThis.google.accounts.oauth2.initTokenClient({
          client_id: CLIENT_ID,
          scope: DRIVE_SCOPE,
 -        callback: () => { }
 +        callback: () => { },
-+        error_callback: error => onPopupError?.(error)
++        error_callback: error => client.onPopupError?.(error)
      });
++    tokenClient = client;
      return tokenClient;
  }
+ 
 @@ -208,9 +211,11 @@ function getTokenClient() {
   * Wywołuje GIS i żąda access token. W przypadku braku tokenu zwraca błąd.
   *
@@ -932,7 +930,7 @@ index ecd25e8..c54b3ba 100644
                      accessTokenExpiresAt = Date.now() + Math.max(0, expiresIn - 60) * 1000;
                      settleOnce(resolve, token);
                  };
-+                onPopupError = error => {
++                client.onPopupError = error => {
 +                    if (settled) return;
 +                    const err = new Error(String(error?.message || 'Okno logowania Google nie zwróciło odpowiedzi'));
 +                    err.code = String(error?.type || 'popup_error');
