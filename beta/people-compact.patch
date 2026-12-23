@@ -1,0 +1,16 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index 154c155..bc85c77 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -50,7 +50,10 @@
+ #drivers-view .qe-driver-tile__line { width:auto; white-space:normal; overflow-wrap:anywhere; font-size:inherit }
+ #drivers-view .qe-driver-tile__line--given { color:var(--secondary-text); font-weight:500 }
+ #drivers-view .qe-driver-tile__route-badges { position:static; display:flex; gap:2px; width:auto; transform:none; align-items:center }
+-#drivers-view .qe-driver-tile__route-badge { position:static; min-width:44px; max-width:none; width:auto; height:var(--qe-touch); transform:none; border:none; border-radius:9px }
++/* A closed panel takes no room below its driver. */
++#drivers-view .qe-driver-tile:not(.is-open) { gap:0 }
++#drivers-view .qe-driver-tile:not(.is-open) .qe-driver-tile__panel { margin-top:0 }
++#drivers-view .qe-driver-tile__route-badge { font-size:15px; position:static; min-width:44px; max-width:none; width:auto; height:var(--qe-touch); transform:none; border:none; border-radius:9px }
+ #drivers-view .qe-driver-tile.is-open .qe-driver-tile__main { border-color:var(--primary-color) }
+ #drivers-view .qe-driver-tile__action { min-width:44px; min-height:var(--qe-touch) }
+ #schedule-view { gap:7px; --day-col-width:clamp(54px,6vw,92px); --driver-col-width:clamp(92px,18vw,200px); --schedule-sticky-bg:var(--card-bg) }

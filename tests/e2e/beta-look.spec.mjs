@@ -40,3 +40,18 @@ test('look: schedule numbers are legible and every day button can be tapped', as
         }
     }
 });
+
+test('look: closed drivers stand close together and an open one still shows its panel', async ({ page, baseURL }) => {
+    await open(page, baseURL);
+    await page.locator('#nav-drivers-button').click();
+    const tiles = page.locator('#drivers-view .qe-driver-tile').filter({ hasText: 'Listowy' });
+    const boxes = () => tiles.locator('.qe-driver-tile__main').evaluateAll(list => list.slice(0, 2).map(el => el.getBoundingClientRect().toJSON()));
+    await expect(tiles).toHaveCount(12);
+    await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeLessThan(10);
+    expect(await tiles.first().locator('.qe-driver-tile__route-badge').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
+    await tiles.first().locator('.qe-driver-tile__trigger').click();
+    await expect(tiles.first().locator('.qe-driver-tile__panel')).toContainText('XX 00110');
+    await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeGreaterThan(80);
+    await tiles.first().locator('.qe-driver-tile__trigger').click();
+    await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeLessThan(10);
+});
