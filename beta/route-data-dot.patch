@@ -1,5 +1,5 @@
 diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
-index 2fb80c2..a9f8d5f 100644
+index 2fb80c2..6a55c0a 100644
 --- a/v2/css/styles/results.css
 +++ b/v2/css/styles/results.css
 @@ -838,3 +838,49 @@ button.result-driver-badge {
@@ -44,7 +44,7 @@ index 2fb80c2..a9f8d5f 100644
 +    pointer-events: none;
 +}
 +#route-data-hint[hidden], #results-list .route-data-note { display: none; }
-+.settings-check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
++.settings-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; cursor: pointer; }
 +.settings-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary-color); }
 +/* On a phone the list is dense, so the dot is there only when switched on, and smaller. */
 +@media (max-width: 768px), (hover: none) {
