@@ -82,3 +82,28 @@ test('look: a given name stands whole beside the surname at any text size of the
         await context.close();
     }
 });
+
+test('look: the search field clears with one tap and keeps its text clear of the buttons', async ({ page, baseURL }) => {
+    await open(page, baseURL);
+    const input = page.locator('#search-input'), clear = page.locator('#search-clear'), hint = page.locator('#qe-ghost-hint');
+    await expect(clear).toBeHidden();
+    await input.fill('Wzorcowa');
+    await expect(hint).toHaveClass(/is-visible/);
+    await expect(page.locator('.trip-card').first()).toBeVisible();
+    const [field, next, cross] = await Promise.all([input, hint, clear].map(part => part.boundingBox()));
+    expect(Math.round(cross.width)).toBeGreaterThanOrEqual(44);
+    expect(Math.round(cross.height)).toBeGreaterThanOrEqual(44);
+    expect(next.x + next.width).toBeLessThanOrEqual(cross.x + 1);
+    expect(cross.x + cross.width).toBeLessThanOrEqual(field.x + field.width);
+    expect(await input.evaluate(el => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight))).toBeLessThanOrEqual(next.x);
+    await clear.click();
+    await expect(input).toHaveValue('');
+    await expect(input).toBeFocused();
+    await expect(clear).toBeHidden();
+    await expect(hint).not.toHaveClass(/is-visible/);
+    await expect(page.locator('.trip-card')).toHaveCount(0);
+    await expect(page.locator('#route-dashboard')).toBeVisible();
+    await page.reload();
+    await expect(input).toBeEnabled({ timeout: 45_000 });
+    await expect(input).toHaveValue('');
+});
