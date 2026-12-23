@@ -120,6 +120,7 @@ Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-t
 
 - **`schedule-legible` (Grafik).** Numery tras mają na telefonie 14 px, a przy kilku trasach jednego dnia 12,5 px (wcześniej 8–9 px). Od trzech tras stoją po dwie w wierszu. „Dziś” ma w ciemnym motywie ciemny napis (kontrast wcześniej 1,7:1). Do 540 px znika „Powrót”, bo powtarza dolny pasek, więc „Wyczyść” nie zasłania już strzałki następnego dnia na wąskim ekranie.
 - **`people-compact` (Ludzie).** Zwinięty panel kierowcy nie zostawia już 16 px pustego miejsca, więc na ekranie mieści się więcej osób. Numer trasy ma 15 px zamiast 10–12 px.
+- **`driver-given-name` (wyniki).** Wysokość wiersza z imieniem wynika z samego tekstu, a nie z `em`. Telefon powiększa tekst, ale nie wymiary w `em`, więc imię opadało i traciło dół liter. Test symuluje to przez `-webkit-text-size-adjust`.
 
 ### Wiek rejestracji (Stable i Beta)
 
