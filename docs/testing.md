@@ -114,6 +114,21 @@ Poprawka `beta/search-address-list.patch` (po `search-results-list`) łączy tra
 
 Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-typos`, `search-route-card`, `search-sort`, `search-weekday`, `search-timeline`, `search-next-dst`, `search-places`, `search-address-cards`, `search-clean-data`, `search-results-list`, `search-address-list` (na końcu stosu). Nowy kod jest w istniejących plikach v2/, bo build kopiuje tylko pliki śledzone w v2/ (łatka nie może dodać nowego modułu). Wycofanie: usuń nazwy z `betaPatches` w `scripts/build-beta.mjs` od końca listy albo zrób revert commitów. Na telefonie z prawdziwymi danymi sprawdź tabelę kryteriów odbioru z zadania.
 
+### Poprawki błędów z przeglądu 23.12.2026 (Beta)
+
+Poprawka `beta/bug-fixes.patch` (na końcu stosu) usuwa błędy z przeglądu Bety.
+
+- **Święta.** W święto ustawowe jeżdżą tylko trasy niedzielne (`isHoliday`, `serviceDay` w `core/route-days.js`). Wyszukiwarka szuka odbioru do 28 dni naprzód, a termin dalszy niż tydzień ma datę („Pt 8.01”).
+- **Otwarta karta.** Po zmianie dnia aplikacja odświeża widok przy powrocie, a wyniki starsze niż 5 minut liczy od nowa (`refreshOutdatedView`). Synchronizacja odświeża też otwartą trasę i zostawia wybrany dzień oraz tryb.
+- **Zakładki.** Zakładki nazwane dniami tygodnia tworzą jedną trasę z kolumną DZIEŃ. Inne niewczytane zakładki z adresami są wymienione w podglądzie i podsumowaniu importu.
+- **Ludzie i grafik.** Rejestracja dotyczy dzisiejszego dnia, a trzecia trasa kierowcy jest widoczna. Kody 38A, S1 i Ł łączą się z grafikiem. Poza dniami kursowania liczy się najbliższy dzień kursu.
+- **Godziny.** Liczba w kolumnie GODZ jest godziną: 10,3 to 10:30, a 7 to 07:00.
+- **Synchronizacja.** Szczegóły są w [synchronization.md](synchronization.md).
+- **Bez sieci.** `scripts/build-beta.mjs` zapisuje `v2/beta/sw.js` z szablonu `scripts/beta-service-worker.js`. Po jednym udanym otwarciu Beta uruchamia się bez internetu. Strona jest pobierana najpierw z sieci, a po 5 sekundach z kopii. Stable nie ma Service Workera.
+- **Podpowiedź.** „Czy chodziło o” pojawia się tylko wtedy, gdy poprawione zapytanie coś znajduje.
+
+Testy: `tests/beta-fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dysku na końcu `tests/e2e/quickevo.spec.mjs`. Nie obejmują prawdziwego logowania Google ani Safari. Wycofanie: usuń `'bug-fixes'` z `betaPatches`. Service Worker zostaje wtedy bez zmian; aby go wyłączyć, opublikuj `sw.js`, który wywołuje `registration.unregister()`.
+
 ### Wygląd na telefonie (Beta)
 
 Łatki stoją na końcu stosu, po `maps-login`. Każdą można wycofać osobno: usuń jej nazwę z `betaPatches` w `scripts/build-beta.mjs` albo zrób revert commita. Testy: `tests/e2e/beta-look.spec.mjs`. Na telefonie sprawdź widoki z powiększoną czcionką, w obu motywach.
