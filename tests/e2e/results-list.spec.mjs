@@ -46,13 +46,13 @@ test('results: three routes at one building share a card and its address stands 
     await expect(second.locator('.trip-when')).toHaveText('dziś 09:10, 12:30');
     await expect(second.locator('.trip-toggle .trip-shelf')).toHaveText('Półka 12, 14');
     await second.locator('.trip-toggle').click();
-    // The other routes already stand on the same card, so they are not repeated as buttons. Each row opens by itself.
+    // The other routes already stand on the same card, so they are not repeated as buttons. One row is open at a time.
     await expect(second.locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
     await expect(second.locator('.trip-other')).toHaveCount(0);
     const third = cardOf(page, 'Trasa S-3');
     await third.locator('.trip-toggle').click();
     await expect(third.locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
-    await expect(second.locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(second.locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'false');
     // A facility shows only its own hours and shelves. A route outside the results is still reachable.
     await search(page, 'stomatologia');
     await expect(titles(page)).toHaveText(['Trasa 2', 'Trasa S-3']);
@@ -195,12 +195,15 @@ for (const theme of ['Ciemny', 'Jasny']) {
         await page.evaluate(value => document.querySelector('fieldset input[value="' + value + '"]').click(), theme === 'Jasny' ? 'light' : 'dark');
         await search(page, 'Rejestrowa 8');
         await cards(page).first().locator('.trip-toggle').click();
+        // The rows beside the open one fade. Measure them once they have.
+        await expect(page.locator('.trip-list')).toHaveClass(/has-open/);
+        await page.waitForTimeout(400);
         // The text colour against the real background, painted on a canvas to resolve every colour syntax.
         const weak = await page.locator('.address-card').evaluateAll(list => {
             const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
             const paint = colors => { context.clearRect(0, 0, 1, 1); for (const color of colors) { context.fillStyle = color; context.fillRect(0, 0, 1, 1); } return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
             const light = rgb => rgb.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4).reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
-            return list.flatMap(card => [...card.querySelectorAll('.trip-address, .trip-facilities, .trip-route, .trip-day, .trip-hour, .trip-shelf, .trip-shelf small, .trip-surname, .trip-plate-number, .trip-plate small')]).flatMap(el => {
+            return list.flatMap(card => [...card.querySelectorAll('.trip-address, .trip-facilities, .trip-route, .trip-day, .trip-hour, .trip-shelf, .trip-shelf small, .trip-surname, .trip-plate-number, .trip-plate small, .trip-actions > *, .trip-section h4, .trip-section h4 small, .trip-driver-link, .trip-pickup-place')]).flatMap(el => {
                 const layers = [];
                 for (let node = el; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor);
                 const [a, b] = [light(paint(layers)), light(paint([...layers, getComputedStyle(el).color]))].sort((x, y) => y - x);
@@ -260,6 +263,8 @@ test('results: twenty cards first, and Back from a route keeps the query, day, o
     await expect(page.locator('.trip-show-more')).toHaveCount(0);
     const card = cards(page).nth(29);
     await card.locator('.trip-toggle').click();
+    // The place on the screen counts once the details have unfolded.
+    await expect.poll(() => card.locator('.trip-details').evaluate(el => el.getAnimations().length)).toBe(0);
     await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
     const top = () => card.evaluate(el => Math.round(el.getBoundingClientRect().top));
     const before = await top();

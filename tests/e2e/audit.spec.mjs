@@ -137,3 +137,98 @@ test('motion: reduced motion switches the tab and the day without any movement',
     await expect(page.locator('#schedule-table th.is-selected-day')).toHaveAttribute('data-iso-date', '2026-12-15');
     expect(await takeMotion(page)).toEqual([]);
 });
+
+const at = (shelf, facility, ...times) => times.map(time => [shelf, time, 'Zespolona 5', facility]);
+const plan = (name, sheets) => file(name, Object.fromEntries(Object.entries(sheets).map(([title, rows]) => [title, [header, ...rows]])));
+const place = 'Szpital Wzorcowy';
+/** Trzy trasy pod jednym adresem: co dzień to samo, różnie w tygodniu i druga placówka. */
+const openRouteDocuments = () => [
+    plan('Trasa 10.xlsx', { Plan: at('', place, '07:00', '08:00', '14:30') }),
+    plan('Trasa 16.xlsx', { 'PONIEDZIAŁEK': at(4, place, '07:00', '08:00', '09:20'), 'WTOREK': at(4, place, '07:00', '09:00'), 'ŚRODA': at(4, place, '07:00', '09:00'),
+        'CZWARTEK': at(4, place, '07:00', '09:00'), 'PIĄTEK': [...at(4, place, '07:00', '09:00'), ...at(7, 'Poradnia Druga', '11:00')] }),
+    plan('Trasa 20.xlsx', { 'WTOREK': at(1, place, '10:00'), 'CZWARTEK': at(2, place, '10:00') }),
+    plan('Trasa 21.xlsx', { 'WTOREK': at(1, place, '10:00'), 'CZWARTEK': at(1, place, '10:00') }),
+    schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '10'], ['Wzorowicz Jan', day => day === 16 ? '' : '16'], ['Próbny Adam', day => day === 16 ? '16' : '']])
+];
+const tripCard = (page, title) => page.locator('.trip-card').filter({ has: page.locator('.trip-route', { hasText: new RegExp('^' + title + '$') }) });
+const openRoutes = async (page, baseURL, size) => {
+    if (size) await page.setViewportSize(size);
+    // Sunday noon: every pickup is still ahead.
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-13T12:00:00'), documents: openRouteDocuments() });
+    await page.locator('#search-input').fill('Zespolona');
+    await expect(page.locator('.trip-toggle')).toHaveCount(4);
+    await page.locator('#search-input').blur();
+};
+
+test('open route: one at a time, framed, and a second tap closes it', async ({ page, baseURL }) => {
+    await openRoutes(page, baseURL);
+    const expanded = page.locator('.trip-toggle[aria-expanded="true"]');
+    for (const title of ['Trasa 10', 'Trasa 16', 'Trasa 10']) {
+        await tripCard(page, title).locator('.trip-toggle').click();
+        await expect(expanded).toHaveCount(1);
+        await expect(tripCard(page, title).locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.locator('.trip-details')).toHaveCount(1);
+        await expect(tripCard(page, title)).toHaveCSS('box-shadow', /inset/);
+    }
+    // A quick double change leaves nothing behind.
+    await tripCard(page, 'Trasa 16').locator('.trip-toggle').click();
+    await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
+    await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
+    await expect(expanded).toHaveCount(0);
+    await expect(page.locator('.trip-details')).toHaveCount(0);
+    await expect(page.locator('.trip-list')).not.toHaveClass(/has-open/);
+});
+
+test('open route: equal days are one line, and any difference keeps them apart', async ({ page, baseURL }) => {
+    await openRoutes(page, baseURL);
+    const headings = page.locator('.trip-details:not([inert]) h4'), hours = page.locator('.trip-details:not([inert]) .trip-pickup-time');
+    await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
+    await expect(headings).toHaveText(['Pn–Pt najbliżej jutro 14.12']);
+    await expect(hours).toHaveText(['07:00', '08:00', '14:30']);
+    await expect(page.locator('.trip-details .trip-note')).toHaveCount(0);
+    // The hours stand side by side.
+    expect(new Set(await hours.evaluateAll(all => all.map(el => Math.round(el.getBoundingClientRect().top)))).size).toBe(1);
+
+    // Another driver on Wednesday, and one more facility with its own shelf on Friday.
+    await tripCard(page, 'Trasa 16').locator('.trip-toggle').click();
+    await expect(headings).toHaveText(['jutro 14.12', 'Wt, Cz najbliżej 15.12', 'Śr 16.12', 'Pt 18.12']);
+    await expect(page.locator('.trip-details:not([inert]) .trip-driver-link')).toHaveText(['Wzorowicz Jan', 'Wzorowicz Jan', 'Próbny Adam', 'Wzorowicz Jan']);
+    await expect(page.locator('.trip-details:not([inert]) section').last().locator('.trip-stop-name')).toHaveText([place + ' Półka 4', 'Poradnia Druga Półka 7']);
+    // Another shelf alone is a difference too.
+    await tripCard(page, 'Trasa 20').locator('.trip-toggle').click();
+    await expect(headings).toHaveText(['Wt 15.12', 'Cz 17.12']);
+    await tripCard(page, 'Trasa 21').locator('.trip-toggle').click();
+    await expect(headings).toHaveText(['Wt, Cz najbliżej 15.12']);
+    // An hour still opens its own stop.
+    await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
+    await tripCard(page, 'Trasa 10').getByRole('button', { name: /^08:00\s*, Szpital Wzorcowy$/ }).click();
+    await expect(page).toHaveURL(/#preview\//);
+    await expect(page.locator('#table-body tr.highlighted-row')).toContainText('08:00');
+});
+
+for (const reducedMotion of ['no-preference', 'reduce']) test('open route: the tapped row stays on the screen when a route above closes, motion: ' + reducedMotion, async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion });
+    await openRoutes(page, baseURL, { width: 375, height: 560 });
+    const upper = page.locator('.trip-card').nth(1), lower = page.locator('.trip-card').nth(2);
+    await upper.locator('.trip-toggle').click();
+    await expect.poll(() => upper.locator('.trip-details').evaluate(el => el.getAnimations().length)).toBe(0);
+    const top = () => lower.locator('.trip-toggle').evaluate(el => el.getBoundingClientRect().top);
+    // Scrolled far enough: the row does not move at all. At the top of the page it may only glide up in view.
+    for (const [start, still] of [[250, true], [40, false]]) {
+        if (!still) {
+            await upper.locator('.trip-toggle').click();
+            await expect(page.locator('.trip-details')).toHaveCount(1);
+        }
+        const height = await upper.locator('.trip-details').evaluate(el => el.offsetHeight);
+        await page.evaluate(([to]) => window.scrollTo({ top: to, behavior: 'instant' }), [still ? Math.max(start, height) : start]);
+        const before = await top();
+        await lower.locator('.trip-toggle').evaluate(el => el.click());
+        if (still) expect(Math.abs(await top() - before)).toBeLessThanOrEqual(1);
+        await expect(page.locator('.trip-details')).toHaveCount(1);
+        const after = await top();
+        if (still) expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+        const header = await page.locator('header').evaluate(el => el.getBoundingClientRect().bottom);
+        expect(after).toBeGreaterThanOrEqual(Math.min(before, header) - 1);
+        expect(after).toBeLessThan(560);
+    }
+});
