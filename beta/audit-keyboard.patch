@@ -1,0 +1,154 @@
+diff --git a/v2/index.html b/v2/index.html
+index 4b3d53c..114ae9f 100644
+--- a/v2/index.html
++++ b/v2/index.html
+@@ -95,6 +95,7 @@
+         </header>
+ 
+         <main>
++            <h1 class="qe-spoken">QuickEvo</h1>
+                 <div id="search-view" class="view-transition">
+                 <div class="search-container">
+                     <div class="search-input-wrap" id="search-input-wrap">
+@@ -120,15 +121,15 @@
+                 <div class="routes-sections" aria-label="Lista tras — podział na sekcje">
+                     <section class="routes-section routes-section--left" aria-label="Trasy standardowe">
+                         <h3 class="qe-view-subtitle">Standardowe</h3>
+-                        <div id="routes-standard-grid" class="qe-tile-grid" role="list"></div>
++                        <div id="routes-standard-grid" class="qe-tile-grid"></div>
+                     </section>
+                     <section class="routes-section routes-section--right" aria-label="Trasy wieczorowe">
+                         <h3 class="qe-view-subtitle">Wieczorne</h3>
+-                        <div id="routes-evening-grid" class="qe-tile-grid" role="list"></div>
++                        <div id="routes-evening-grid" class="qe-tile-grid"></div>
+                     </section>
+                     <section class="routes-section routes-section--bottom" aria-label="Trasy na soboty i święta">
+                         <h3 class="qe-view-subtitle">Soboty i święta</h3>
+-                        <div id="routes-weekend-grid" class="qe-tile-grid" role="list"></div>
++                        <div id="routes-weekend-grid" class="qe-tile-grid"></div>
+                     </section>
+                 </div>
+             </div>
+@@ -137,7 +138,7 @@
+                 <div class="qe-view-header">
+                     <h2 class="qe-view-title">Kierowcy</h2>
+                 </div>
+-                <div id="drivers-grid" class="qe-tile-grid" role="list" aria-label="Lista kierowców"></div>
++                <div id="drivers-grid" class="qe-tile-grid" role="group" aria-label="Lista kierowców"></div>
+             </div>
+ 
+             <div id="file-preview-view" class="view-transition view-hidden">
+@@ -166,7 +167,7 @@
+                                     <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
+                                 </svg>
+                             </button>
+-                            <button id="schedule-today" class="schedule-day-btn schedule-day-btn--today" type="button" aria-label="Przejdź do dzisiejszego dnia">Dziś</button>
++                            <button id="schedule-today" class="schedule-day-btn schedule-day-btn--today" type="button" title="Przejdź do dzisiejszego dnia">Dziś</button>
+                             <button id="schedule-next-month" class="schedule-day-btn" type="button" aria-label="Następny dzień" title="Następny dzień">
+                                 <svg class="schedule-day-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                     <path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/>
+@@ -184,14 +185,14 @@
+                     <!-- Wiersz dolny: 3 filtry umieszczone obok siebie — Wybór miesiąca (lewa), Kierowca (środek), Trasa / symbol (prawa) -->
+                     <div id="schedule-filters" class="schedule-toolbar-bottom-row">
+                         <div class="schedule-filter-field schedule-filter-field--month">
+-                            <span class="schedule-filter-label">Miesiąc</span>
++                            <span id="schedule-month-label" class="schedule-filter-label">Miesiąc</span>
+                             <div class="schedule-filter-dropdown schedule-filter-dropdown--month" id="schedule-month-dropdown">
+                                 <div class="schedule-filter-control schedule-filter-control--select">
+                                     <button
+                                         id="schedule-month-trigger"
+                                         class="schedule-filter-select-trigger"
+                                         type="button"
+-                                        aria-label="Wybierz plik grafiku"
++                                        aria-labelledby="schedule-month-label schedule-month-trigger-label"
+                                         aria-haspopup="listbox"
+                                         aria-expanded="false"
+                                         aria-controls="schedule-month-options"
+@@ -223,6 +224,8 @@
+                                         id="schedule-driver-filter"
+                                         class="schedule-filter-input"
+                                         type="search"
++                                        role="combobox"
++                                        aria-autocomplete="list"
+                                         inputmode="search"
+                                         autocomplete="off"
+                                         placeholder="Kierowca..."
+@@ -255,6 +258,8 @@
+                                         id="schedule-route-filter"
+                                         class="schedule-filter-input"
+                                         type="search"
++                                        role="combobox"
++                                        aria-autocomplete="list"
+                                         inputmode="search"
+                                         autocomplete="off"
+                                         placeholder="Trasa"
+diff --git a/v2/js/features/maps/map-controller.js b/v2/js/features/maps/map-controller.js
+index bb73d26..2fdec50 100644
+--- a/v2/js/features/maps/map-controller.js
++++ b/v2/js/features/maps/map-controller.js
+@@ -217,7 +217,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+         filterList();
+     });
+     missingOnly.setAttribute('aria-pressed', 'false');
+-    missingOnly.setAttribute('aria-label', 'Tylko bez lokalizacji');
++    missingOnly.setAttribute('aria-label', 'Braki · tylko punkty bez lokalizacji');
+     query.oninput = filterList;
+     const none = node(drawer, 'p', 'Brak pasujących punktów', 'v2-caption');
+     function filterList() {
+diff --git a/v2/js/ui/preview/route-views.js b/v2/js/ui/preview/route-views.js
+index db0c593..ed2fef9 100644
+--- a/v2/js/ui/preview/route-views.js
++++ b/v2/js/ui/preview/route-views.js
+@@ -317,7 +317,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+         if (!canMap && ['map','split'].includes(key)) continue;
+         const b = action(tabs,label,() => switchMode(key));
+         b.value = key;
+-        if (key === 'split') b.setAttribute('aria-label','Widok dzielony');
++        if (key === 'split') b.setAttribute('aria-label','Podziel ekran na trasę i mapę');
+     }
+     const switcher = add(tabs,'select');
+     switcher.setAttribute('aria-label','Pozostałe widoki');
+diff --git a/v2/js/ui/schedule-controller.js b/v2/js/ui/schedule-controller.js
+index 9bd66a0..a89524f 100644
+--- a/v2/js/ui/schedule-controller.js
++++ b/v2/js/ui/schedule-controller.js
+@@ -1364,6 +1364,31 @@ function createScheduleGrid(cfg = {}) {
+         }
+     }
+ 
++    /** Lista filtra z klawiatury: strzałki chodzą po opcjach, Escape i wyjście Tabem ją zamykają. */
++    function attachDropdownKeys(type) {
++        const { triggerEl, toggleBtn, menuEl, containerEl } = getDropdownParts(type);
++        containerEl?.addEventListener('focusout', event => {
++            if (state.openDropdown === type && event.relatedTarget && !containerEl.contains(event.relatedTarget)) closeFilterDropdowns();
++        });
++        // The options are drawn anew after a choice, so the focus goes to the button of the list.
++        menuEl?.addEventListener('click', () => { if (state.openDropdown !== type) toggleBtn?.focus({ preventScroll: true }); });
++        containerEl?.addEventListener('keydown', event => {
++            if (state.openDropdown !== type) return;
++            const options = [...menuEl.querySelectorAll('.schedule-filter-option')];
++            const at = options.indexOf(document.activeElement);
++            if (event.key === 'Escape' && at >= 0) {
++                event.preventDefault();
++                toggleBtn?.focus({ preventScroll: true });
++                closeFilterDropdowns();
++            } else if (event.key === 'ArrowDown' || (event.key === 'ArrowUp' && at >= 0)) {
++                event.preventDefault();
++                event.stopPropagation();
++                const next = event.key === 'ArrowDown' ? Math.min(at + 1, options.length - 1) : at - 1;
++                (options[next] ?? triggerEl)?.focus();
++            }
++        }, { capture: true });
++    }
++
+     /**
+      * Otwiera dropdown filtra po wejściu w pole lub po kliknięciu toggle.
+      *
+@@ -1427,6 +1452,7 @@ function createScheduleGrid(cfg = {}) {
+         tableBody?.addEventListener?.('click', handleTableClick);
+         tableBody?.addEventListener?.('keydown', handleDriverKeydown);
+         syncFullscreenButtonState();
++        ['month', 'driver', 'route'].forEach(attachDropdownKeys);
+ 
+         monthSelect?.addEventListener?.('change', () => {
+             const key = String(monthSelect.value || '').trim();

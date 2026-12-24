@@ -206,6 +206,9 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
 - **`audit-hints` (podpowiedzi wyszukiwarki).**
   - „Czy chodziło o” podaje całe słowa z istniejącego adresu, np. „jerozolimskie 12” zamiast uciętego „jerozolimsk 12”.
   - Szara podpowiedź w polu idzie za każdą literą albo od razu znika. Wcześniej przez 150 ms stara podpowiedź leżała pod nowym tekstem.
+- **`audit-keyboard` (klawiatura i czytnik ekranu).**
+  - Listy Grafiku (miesiąc, kierowca, trasa) działają strzałkami. Escape zamyka listę i oddaje fokus jej przyciskowi, a wyjście Tabem ją zamyka, więc nie zasłania tabeli.
+  - Czytnik ekranu słyszy wybrany miesiąc, strona ma nagłówek główny, a nazwy „Dziś”, „Podziel” i „Braki” zawierają widoczny napis.
 
 ### Strzałki Grafiku (Stable i Beta)
 

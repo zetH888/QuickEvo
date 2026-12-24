@@ -420,3 +420,35 @@ test('search: the hint in the field follows each letter and never lies under the
     await page.keyboard.press('Tab');
     await expect(field).toHaveValue('Polna 1');
 });
+
+test('schedule: the lists work from the keyboard and the month button says the month', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 1.xlsx', [1, '08:00', 'Testowo 1', 'Punkt Alfa']),
+        schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '1'], ['Wzorowicz Jan', () => '1']])] });
+    await page.getByRole('button', { name: 'Grafik', exact: true }).click();
+    await expect(page.locator('#schedule-month-trigger')).toHaveAccessibleName(/^Miesiąc .*grudzień/i);
+    await expect(page.locator('#schedule-today')).toHaveAccessibleName('Dziś');
+
+    const filter = page.getByRole('combobox', { name: /kierow/i });
+    const menu = page.locator('#schedule-driver-filter-options'), options = menu.locator('.schedule-filter-option');
+    await filter.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu).toBeVisible();
+    if (await filter.evaluate(el => el === document.activeElement)) await page.keyboard.press('ArrowDown');
+    await expect(options.first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(options.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect(filter).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(menu.locator('xpath=..').locator(':focus')).toHaveCount(1);
+
+    // Leaving the list with Tab closes it, so that it does not cover the table.
+    await filter.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu).toBeVisible();
+    await page.locator('#schedule-today').focus();
+    await expect(menu).toBeHidden();
+});
