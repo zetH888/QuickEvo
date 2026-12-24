@@ -197,6 +197,12 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
 - **`route-timeline` (Oś czasu i lista punktów mapy).**
   - Oś czasu ma kolumny, numery i kolory laboratoriów z widoku trasy, zajmuje całą szerokość i ma zwykłą strzałkę zamiast plusa. Po rozwinięciu nadal pokazuje wszystkie komórki z arkusza.
   - Link „Sprawdź adres” stoi obok punktu bez lokalizacji, a nie w osobnym wierszu. Opis stanu mapy nie powtarza liczby odbiorów i braków, a liczby kontrolne są pod nim małym drukiem.
+- **`audit-schedule` (Grafik).**
+  - W polach filtrów można wpisać spację, więc działa szukanie po nazwisku i imieniu.
+  - Dwie lub trzy trasy jednego dnia mieszczą się w swojej kolumnie. Na komputerze wchodziły na sąsiednie dni.
+  - Na telefonie dwie osoby nie mają już tego samego skrótu. Przy powtórzeniu wraca imię, a potem inicjał drugiego.
+  - Po wyborze kierowcy lub dnia klawiaturą fokus zostaje na miejscu. Komunikat o braku wyników mieści się na ekranie, a „Dziś” rysuje tabelę raz zamiast dwa razy.
+  - Podgląd zmian z Dysku mówi po polsku, że zmieniła się tylko data pliku.
 
 ### Strzałki Grafiku (Stable i Beta)
 

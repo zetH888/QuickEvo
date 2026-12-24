@@ -368,3 +368,34 @@ for (const width of [1110, 390, 320]) test('timeline and points of the map: colu
     expect(link.y).toBeLessThan(entry.y + entry.height);
     expect(Math.min(link.width, link.height)).toBeGreaterThanOrEqual(43);
 });
+
+for (const width of [1110, 760, 390]) test('schedule: names differ, routes stay in their day and a filter takes two words, ' + width + ' px', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 1.xlsx', [1, '08:00', 'Testowo 1', 'Punkt Alfa']),
+        schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '1/2'], ['Wzorowicz Jan', () => '1/2/3'], ['Wzorowicz Jan Maria', () => '3'], ['Fikcyjna Barbara', () => '1']])] });
+    await page.setViewportSize({ width, height: 844 });
+    await page.getByRole('button', { name: 'Grafik', exact: true }).click();
+    const names = page.locator('#schedule-view .driver-cell');
+    await expect(names).toHaveText(width > 768 ? ['Testowska Anna', 'Wzorowicz Jan', 'Wzorowicz Jan Maria', 'Fikcyjna Barbara'] : ['Testowska A.', 'Wzorowicz Jan', 'Wzorowicz Jan M.', 'Fikcyjna B.']);
+    const outside = await page.locator('#schedule-view .schedule-cell .route-badge').evaluateAll(all => all.filter(badge => {
+        const [a, b] = [badge.getBoundingClientRect(), badge.closest('td').getBoundingClientRect()];
+        return a.left < b.left - .5 || a.right > b.right + .5;
+    }).length);
+    expect(outside).toBe(0);
+
+    // The choice of a driver builds the table again, and the keyboard stays on that driver.
+    await names.nth(1).focus();
+    await page.keyboard.press('Enter');
+    await expect(names.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(names.nth(1)).toBeFocused();
+
+    const filter = page.locator('#schedule-driver-filter');
+    await filter.click();
+    await page.keyboard.type('Wzorowicz Jan M');
+    await expect(filter).toHaveValue('Wzorowicz Jan M');
+    await expect(names).toHaveCount(1);
+    await page.keyboard.type('X');
+    const message = page.locator('.schedule-empty-state strong');
+    const box = await message.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+});
