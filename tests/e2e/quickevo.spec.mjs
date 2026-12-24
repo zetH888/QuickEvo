@@ -2002,6 +2002,15 @@ test('v2 Beta shows each result of a synchronisation in one look and offers anot
     await page.unroute('https://www.googleapis.com/**', offline);
     await modal.getByRole('button', { name: 'Zamknij' }).click();
     await expect(modal).toBeHidden();
+
+    // Every approved file fails: the same button starts the whole check again.
+    drive.corruptRoute = true;
+    await sync.click();
+    await modal.getByRole('button', { name: approval }).click();
+    await expect(title).toHaveText('Błąd synchronizacji');
+    await expect(modal.locator('.sync-result.is-error')).toHaveText('Pliki z błędem: 1.');
+    await modal.getByRole('button', { name: 'Spróbuj ponownie' }).click();
+    await expect(modal.getByRole('button', { name: approval })).toBeVisible();
 });
 
 for (const [type, text] of [['popup_closed', 'zostało zamknięte'], ['popup_failed_to_open', 'zablokowała okno'], ['access_denied', 'Nie udzielono dostępu']]) {

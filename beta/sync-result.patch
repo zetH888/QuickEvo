@@ -32,7 +32,7 @@ index c33c533..781f372 100644
 +    .modal-overlay:has(.sync-result) .modal-card { animation: sync-rise .24s ease-out; }
 +}
 diff --git a/v2/js/app/drive-unified-sync-application.js b/v2/js/app/drive-unified-sync-application.js
-index b0650f7..fc28126 100644
+index b0650f7..3c838af 100644
 --- a/v2/js/app/drive-unified-sync-application.js
 +++ b/v2/js/app/drive-unified-sync-application.js
 @@ -137,6 +137,27 @@ export function createDriveUnifiedSyncApplication(cfg) {
@@ -63,18 +63,23 @@ index b0650f7..fc28126 100644
      /** Przycisk usuwa tylko pliki wymienione nad nim. Bez niego zostają, jak dotąd. */
      function absentActions(absent, token, context) {
          if (!absent?.length) return [];
-@@ -543,8 +564,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
+@@ -543,10 +564,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
                      conflicts ? `Pominięte konflikty: ${conflicts}.` : '',
                      uncertain ? `Zachowane dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : '',
                      summary.status === 'CANCELLED' ? `Zakończone operacje: ${summary.files.length}.` : ''
 -                ].filter(Boolean).join(' ');
 -                cfg.showModal(message, details + describeAbsent(absent), [
 +                ];
-+                cfg.showModal(message, resultHtml(summary.status === 'FAILED' ? 'error' : 'warn', details) + describeAbsent(absent), [
++                const failed = summary.status === 'FAILED';
++                cfg.showModal(message, resultHtml(failed ? 'error' : 'warn', details) + describeAbsent(absent), [
++                    ...(failed ? [{ label: 'Spróbuj ponownie', class: 'modal-btn--primary', onClick: () => start({ source }) }] : []),
                      ...absentActions(absent, token, { source, unavailableSources, conflicts, uncertain, skippedFiles, profile, sessionId }),
-                     { label: 'OK', class: 'modal-btn--primary', onClick: () => {} }
+-                    { label: 'OK', class: 'modal-btn--primary', onClick: () => {} }
++                    failed ? { label: 'Zamknij', onClick: () => {} } : { label: 'OK', class: 'modal-btn--primary', onClick: () => {} }
                  ]);
-@@ -556,10 +577,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             }
+         } catch (err) {
+@@ -556,10 +579,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
              try { cfg.logAction?.('sync', { phase: 'fatal_error', message: msg }, 'ERROR'); } catch { }
              cfg.setLoadingStatusText('Błąd synchronizacji');
              cfg.setUploadStatusText(`Google Drive: ${msg}`);
@@ -86,7 +91,7 @@ index b0650f7..fc28126 100644
          } finally {
              cfg.setUploadUiVisible(false);
              cfg.setButtonsBusy(false);
-@@ -570,7 +588,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
+@@ -570,7 +590,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
      async function start({ source } = {}) {
          const api = cfg.getApi();
          if (!api) {
@@ -95,7 +100,7 @@ index b0650f7..fc28126 100644
              return;
          }
  
-@@ -666,10 +684,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
+@@ -666,10 +686,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
                  const content = incomplete
                      ? [unavailableSources.length ? 'Nie odczytano wszystkich źródeł. Ich lokalne pliki zostały zachowane.' : '',
                          conflicts ? `Pominięto dokumenty z konfliktem źródła: ${conflicts}.` : '',
@@ -110,7 +115,7 @@ index b0650f7..fc28126 100644
                      ...absentActions(absent, token, context),
                      { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
                  ]);
-@@ -688,11 +708,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
+@@ -688,11 +710,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
  
              const msg = err?.message ? String(err.message) : 'Błąd synchronizacji';
              try { cfg.logAction?.('sync', { phase: 'error', message: msg, source: source || 'unknown' }, 'ERROR'); } catch { }
@@ -123,7 +128,7 @@ index b0650f7..fc28126 100644
                      { label: 'Ponów logowanie', class: 'modal-btn--primary', onClick: () => start({ source }) },
                      { label: 'Anuluj', onClick: () => {} }
                  ]);
-@@ -705,16 +724,14 @@ export function createDriveUnifiedSyncApplication(cfg) {
+@@ -705,16 +726,14 @@ export function createDriveUnifiedSyncApplication(cfg) {
              }[err?.code];
              if (interrupted) {
                  cfg.setLoadingStatusText('Logowanie przerwane.');
@@ -142,7 +147,7 @@ index b0650f7..fc28126 100644
          } finally {
              if (connectSession && connectSession.id === sessionId) connectSession = null;
              if (pendingManualRequest) schedulePendingManualRun();
-@@ -724,6 +741,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
+@@ -724,6 +743,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
      return Object.freeze({ start });
  }
  
