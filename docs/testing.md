@@ -265,6 +265,10 @@ Testy: `tests/e2e/quiet-screens.spec.mjs` (1110, 390 i 320 px). Wycofanie: usuni
 
 Łatka `driver-chip`. Nazwisko kierowcy, które otwiera jego kartę, jest wszędzie tym samym przyciskiem: ikona osoby, nazwisko w kolorze tekstu i strzałka, bez podkreślenia. Dotyczy otwartej trasy, dni w rozwiniętej trasie i kierowcy znalezionego po nazwisku. Tam, gdzie nazwisko nie jest przyciskiem (wiersz wyniku, karta trasy), zostaje sama ikona i nazwisko. Kliknięcie działa jak wcześniej. Testy: „driver: a matched driver is the same button…” w `tests/e2e/quiet-screens.spec.mjs`. Wycofanie: usunięcie `driver-chip` z `betaPatches`.
 
+### Etykiety kategorii tras (Beta)
+
+Łatka `category-label`. Kategoria otwartej trasy (Standard, Wieczorek, Sobota, Niedziela) stoi przy nazwie trasy w górnym pasku, a na ekranie do 980 px pod nią, więc nie zajmuje osobnego wiersza. Etykieta ma lekkie tło w kolorze kategorii, takim samym jak kafelki tras i numery w Grafiku, oraz ikonę (słońce, księżyc, kalendarz). Zasady przypisania kategorii się nie zmieniły. Testy: „category: the label stands by the name of the route…” w `tests/e2e/quiet-screens.spec.mjs` (cztery kategorie, kontrast co najmniej 4,5:1, długa nazwa). Wycofanie: usunięcie `category-label` z `betaPatches`.
+
 ### Dni odbioru z uwag (Beta)
 
 Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Taka uwaga liczy się też w kolejnej linii komórki placówki lub adresu. Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/beta-audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
