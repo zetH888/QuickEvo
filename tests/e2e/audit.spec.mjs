@@ -241,15 +241,15 @@ for (const width of [1110, 390]) test('audit: the stops show a range of hours an
     await page.locator('#search-input').fill('16');
     await page.locator('#results-list .group-link').first().click();
     const clocks = page.locator('.stop-card .stop-clock');
-    await expect(clocks).toHaveText(['08:0001', '08:30–10:0002', '10:15', '', '12:0003']);
+    await expect(clocks).toHaveText(['08:0001', '08:30–10:0002', '10:15na telefon', 'na telefon', '12:0003']);
     await expect(clocks.nth(2)).toHaveAttribute('aria-label', 'Na telefon, 10:15');
     await expect(clocks.nth(3)).toHaveAttribute('aria-label', 'Na telefon');
-    // The phone stands on the line of the route and covers neither the hour nor the address.
-    const boxes = await clocks.nth(2).evaluate(clock => ['svg', 'strong'].map(part => clock.querySelector(part).getBoundingClientRect().toJSON()));
-    expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+    // The label stands beside the hour or under it, never on it.
+    const [tag, hour] = await clocks.nth(2).evaluate(clock => ['.trip-phone', 'strong'].map(part => clock.querySelector(part).getBoundingClientRect().toJSON()));
+    expect(tag.left >= hour.right || tag.top >= hour.bottom - 1).toBe(true);
     if (width < 700) await page.locator('.qe-map-tabs select').selectOption('timeline');
     else await page.locator('.qe-map-tabs button[value=timeline]').click();
-    await expect(page.locator('.route-timeline time')).toHaveText(['08:00', '08:30–10:00', 'Tel. 10:15', 'Tel.', '12:00']);
+    await expect(page.locator('.route-timeline time')).toHaveText(['08:00', '08:30–10:00', '10:15na telefon', 'na telefon', '12:00']);
     await expect(page.locator('.route-timeline .visit-number svg')).toHaveCount(2);
 });
 
@@ -287,4 +287,46 @@ test('open route: the details add only what the row does not say, and days, labe
         expect(room).toBeGreaterThanOrEqual(16);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     }
+});
+
+for (const [width, theme] of [[1110, 'Ciemny'], [760, 'Jasny'], [390, 'Ciemny'], [320, 'Jasny']]) test('route view: speaks the language of the results, ' + width + ' px', async ({ page, baseURL }) => {
+    const rows = [[...header, 'UWAGI'], [4, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [14, '08:30-10:00', 'Testowo, Aleja Przykładowych Patronów 117a', 'Przychodnia Specjalistyczna Beta', 'wejście od podwórza'],
+        ['', '-', 'Testowo, Polna 4', 'Punkt Gamma', 'na telefon'], ['', '11:00', '', 'LAB DZIKA', ''], ['', '12:00', '', 'Punkt Delta, Testowo,Polna 5', '']];
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [file('Trasa 16.xlsx', { Pn: rows, Wt: rows }),
+        schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '16']]),
+        file('Rejestracje.xlsx', { 'GRUDZIEŃ 2026': [['IMIĘ I NAZWISKO', ...days], ['Testowska Anna', ...days.map(day => day < 3 ? 'XX 00001' : '')]] }, 'driver_registrations')] });
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(name => document.querySelector('fieldset input[value="' + (name === 'Jasny' ? 'light' : 'dark') + '"]').click(), theme);
+    await page.locator('#search-input').fill('16');
+    await page.locator('#results-list .group-link').first().click();
+    const stops = page.locator('.stop-card');
+    await expect(stops).toHaveCount(5);
+    // The driver, the plate and the size of the route stand above the stops, and the name is not written twice.
+    await expect(page.locator('#preview-filename .result-driver-badge')).toHaveText('Testowska Anna');
+    await expect(page.locator('#preview-filename .trip-plate')).toHaveText('XX 00001 z 2.12');
+    await expect(page.locator('.stop-overview')).toHaveText('3 odbiory · 1 na telefon · 1 lab.08:00–12:00');
+    expect((await page.locator('#preview-filename .preview-filename-title').boundingBox()).width).toBeLessThanOrEqual(1);
+    await expect(stops.locator('.trip-shelf')).toHaveText(['Półka 4', 'Półka 14']);
+
+    // The details add only what the row does not say. A cell which the row shows in parts is one of these.
+    await stops.nth(1).locator('summary').click();
+    await expect(stops.nth(1).locator('.stop-more')).toHaveText('Nawiguj');
+    await expect(stops.nth(1).locator('.trip-navigate')).toHaveAttribute('href', /destination=Testowo%2C\+Aleja\+Przyk/);
+    await stops.nth(4).locator('summary').click();
+    await expect(stops.nth(4).locator('dd')).toHaveText(['Punkt Delta, Testowo,Polna 5']);
+    // A lab without an address in the sheet still has a place to go to.
+    await stops.nth(3).locator('summary').click();
+    await expect(stops.nth(3).locator('.trip-navigate')).toHaveAttribute('href', /Dzika/);
+
+    const lefts = selector => page.locator('.stop-card ' + selector).evaluateAll(all => new Set(all.map(el => Math.round(el.getBoundingClientRect().left))).size);
+    expect([await lefts('.stop-clock strong'), await lefts('.stop-copy strong'), await lefts('.stop-pin')]).toEqual([1, 1, 1]);
+    const layout = await stops.evaluateAll(all => all.flatMap(card => {
+        const parts = [...card.querySelectorAll('.stop-clock > *, .trip-shelf, .stop-copy > *, .stop-pin, .stop-more')].map(el => [el.className || el.tagName, el.getBoundingClientRect()]);
+        return parts.flatMap(([name, a], i) => parts.slice(i + 1).filter(([, b]) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1).map(([other]) => name + ' × ' + other));
+    }));
+    expect(layout).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    // Another day keeps one line with the summary.
+    await page.locator('.route-days button').last().click();
+    await expect(page.locator('.stop-overview')).toHaveCount(1);
 });
