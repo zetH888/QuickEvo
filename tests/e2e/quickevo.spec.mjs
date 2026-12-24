@@ -1944,6 +1944,13 @@ test('v2 Beta removes a route that left the Drive folder only when asked', async
     const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
     await sync.click();
     await expect(modal).toContainText('Trasa 1 poniedziałek');
+    // Content taller than the screen scrolls and the buttons stay on it.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 640, height: 240 });
+    await expect(modal.getByRole('button', { name: 'OK' })).toBeInViewport({ ratio: 1 });
+    await expect(modal.locator('#modal-title')).toBeInViewport({ ratio: 1 });
+    expect(await modal.locator('#modal-content').evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+    await page.setViewportSize(size);
     await modal.getByRole('button', { name: 'OK' }).click();
     const input = page.locator('#search-input');
     await input.fill('Testowa Alfa');

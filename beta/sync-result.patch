@@ -1,5 +1,5 @@
 diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
-index c33c533..781f372 100644
+index c33c533..3882b7d 100644
 --- a/v2/css/styles/modals.css
 +++ b/v2/css/styles/modals.css
 @@ -1485,3 +1485,28 @@ body.light-theme :is(.modal-card, .sync-card) {
@@ -8,7 +8,7 @@ index c33c533..781f372 100644
  .sync-card .qe-import-section:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
 +
 +/* Result of a synchronisation: a mark beside the title, short sentences and large buttons. */
-+.modal-overlay:has(.sync-result) .modal-card { position: relative; width: min(440px, calc(100vw - 24px)); padding: 22px 20px 18px; }
++.modal-overlay:has(.sync-result) .modal-card { position: relative; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 22px 20px 18px; }
 +.modal-overlay:has(.sync-result) .modal-title { min-height: 44px; margin: 0; padding: 0 0 0 58px; display: flex; align-items: center; color: var(--text-color); line-height: 1.25; }
 +.modal-overlay:has(.sync-result) .modal-content { max-height: none; margin: 0 0 20px; color: var(--text-color); line-height: 1.45; overflow-wrap: anywhere; }
 +.modal-overlay:has(.sync-result) .modal-btn { flex: 1 1 auto; padding-inline: 12px; white-space: nowrap; min-height: 48px; border-radius: 13px; font: inherit; font-weight: 700; }
