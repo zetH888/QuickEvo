@@ -84,6 +84,9 @@ for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
     });
 }
 
+// Stable and Beta name the button that saves the approved files differently.
+const approval = /^(Nadpisz zmienione|Zapisz zmiany|Pobierz \d+ plik)/;
+
 async function enterApp(page) {
     if (page.url().includes('/v2/beta/')) {
         // Beta has no welcome screen. Wait until the first load has reported its result.
@@ -248,7 +251,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     const modal = page.locator('#modal-overlay');
     await expect(modal.getByText(routeFile.replace(/\.xlsx$/, ''), { exact: true })).toBeVisible();
     expect(drive.downloads).toBe(0);
-    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await modal.getByRole('button', { name: approval }).click();
     await expect.poll(() => drive.downloads).toBe(documents.size);
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
@@ -265,7 +268,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await expect(modal.locator("[data-preview-index]")).toBeVisible();
     await expect(modal.locator("[data-preview-index]")).not.toContainText("Porównuję");
     await expect.poll(() => drive.downloads).toBe(documents.size + 1);
-    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await modal.getByRole('button', { name: approval }).click();
     await expect.poll(() => drive.downloads).toBe(documents.size + 1);
     await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
     await modal.getByRole('button', { name: 'OK' }).click();
@@ -318,7 +321,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
 
     drive.account = 'test-account-without-registrations';
     await sync.click();
-    await expect(modal.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+    await expect(modal.getByRole('button', { name: approval })).toBeVisible();
     await modal.getByRole('button', { name: 'Anuluj' }).click();
     await expect(input).toBeDisabled();
     await expect(page.getByRole('button', { name: /Alicja Testowa — pokaż/ })).toHaveCount(0);
@@ -337,7 +340,7 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
     const modal = page.locator('#modal-overlay');
-    const approve = () => modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const approve = () => modal.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     const results = page.locator('.result-group .group-link');
     const findBothRoutes = async () => {
@@ -400,7 +403,7 @@ test('v2 keeps committed files and the previous replacement if the importing tab
     await page.goto('v2/');
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
-    const approve = () => page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const approve = () => page.getByRole('button', { name: approval }).click();
     await sync.click();
     await approve();
     await expect(page.locator('#search-input')).toBeEnabled();
@@ -535,7 +538,7 @@ for (const daily of [false, true]) test(`v2 retains previous map after source fa
     await page.goto('v2/');
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
-    const confirm = page.locator('#modal-overlay').getByRole('button', { name: 'Nadpisz zmienione' });
+    const confirm = page.locator('#modal-overlay').getByRole('button', { name: approval });
     const input = page.locator('#search-input');
     await sync.click();
     await confirm.click();
@@ -577,7 +580,7 @@ test('v2 opens the imported schedule directly without visiting People', async ({
     await page.goto('v2/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     await expect.poll(() => drive.downloads).toBe(documents.size);
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
     await page.locator('#nav-schedule-button').click();
@@ -604,7 +607,7 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await page.goto('v2/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Beta');
@@ -655,7 +658,7 @@ test('v2 Beta groups search results by route and leads places and stops with the
         await page.goto(channel);
         await enterApp(page);
         await page.locator('#import-google-drive-button').click();
-        await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+        await page.getByRole('button', { name: approval }).click();
         const input = page.locator('#search-input');
         await expect(input).toBeEnabled({ timeout: 20_000 });
         await input.fill('Testowo');
@@ -725,7 +728,7 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Delta');
@@ -762,7 +765,7 @@ test('v2 Beta lists places with their next pickups across routes and days', asyn
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Delta');
@@ -802,7 +805,7 @@ test('v2 Beta keeps notes out of the results, drops reversed hours and merges ro
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     const list = page.locator('#results-list');
@@ -832,7 +835,7 @@ test('v2 Beta search finds routes by code as compact cards, joins words of a row
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 30_000 });
     const cards = page.locator('#results-list .route-card');
@@ -895,7 +898,7 @@ test('v2 Beta Back returns to the same place in results and routes, and a new sc
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 30_000 });
     const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
@@ -1039,7 +1042,7 @@ for (const delayed of [false, true]) test(delayed
     await page.goto('v2/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Beta');
@@ -1116,7 +1119,7 @@ for (const fromSearch of [false, true]) test(fromSearch
     await page.goto('v2/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
     if (fromSearch) {
         await page.locator('#search-input').fill('Warszawa Fikcyjna 7');
@@ -1257,7 +1260,7 @@ test('v2 shows schedule changes before approval on mobile and permits cancellati
     const sync = page.locator('#import-google-drive-button');
     const modal = page.locator('#modal-overlay');
     await sync.click();
-    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await modal.getByRole('button', { name: approval }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20000 });
     drive.scheduleUpdate = true;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -1272,7 +1275,7 @@ test('v2 shows schedule changes before approval on mobile and permits cancellati
     }
 });
 
-test('v2 Beta navigates two changed routes and 44 assignments before and after import', async ({ page }) => {
+test('v2 Beta shows two changed routes and 44 assignments by day before the import', async ({ page }) => {
     test.setTimeout(80000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -1281,7 +1284,7 @@ test('v2 Beta navigates two changed routes and 44 assignments before and after i
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
     const modal = page.locator('#modal-overlay');
-    const approve = () => modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    const approve = () => modal.getByRole('button', { name: approval }).click();
     await sync.click();
     await approve();
     await expect(page.locator('#status-indicator')).toHaveText('Pliki tras: 2', { timeout: 20000 });
@@ -1293,28 +1296,61 @@ test('v2 Beta navigates two changed routes and 44 assignments before and after i
     }
     drive.scheduleUpdate = true;
     await sync.click();
-    const jump = modal.getByRole('combobox', { name: 'Przejdź do dnia' });
-    const rows = modal.locator('.qe-assignment');
-    await expect(rows).toHaveCount(44);
-    await expect(modal.locator('.qe-cell-changes ins')).toHaveCount(2);
-    await expect(modal.locator('[data-jump]')).toHaveCount(3);
-    await expect(modal.locator('[data-kind=schedule]')).toHaveText('Grafik · 44');
-    await modal.locator('[data-kind=schedule]').click();
-    await verifyPalette(page, ['.qe-assignment del', '.qe-assignment strong']);
-    await expect(jump).toBeInViewport();
-    await jump.selectOption('2');
-    await expect(modal.locator('.qe-day summary').nth(2)).toBeInViewport();
+    // Eleven people, the same change from Monday to Thursday: one row each, but every day counts.
+    await expect(modal.locator('#modal-title')).toHaveText('46 zmian na Dysku', { timeout: 15000 });
+    const rows = modal.locator('[data-date="2026-12-14"] .sync-entry');
+    await expect(rows.filter({ hasText: 'Test Osoba' })).toHaveCount(11);
+    await expect(rows.first()).toHaveText('Test Osobaado czw. 17.12, 4 dni117');
+    await expect(modal.locator('.sync-status')).toHaveText('13 dotyczy dzisiaj');
+    await verifyPalette(page, ['.sync-values del', '.sync-values ins', '.sync-what small', '.modal-btn--primary']);
+    await modal.getByRole('button', { name: 'Trasy 2' }).click();
+    await expect(modal.locator('.sync-entry')).toHaveCount(2);
+    await modal.getByRole('button', { name: 'Wszystko' }).click();
     for (const [width, height] of [[360,800], [390,844], [500,862], [844,390]]) {
         await page.setViewportSize({ width, height });
-        expect(await modal.locator('.qe-drive-scroll').evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight > 60)).toBe(true);
-        await expect(modal.getByRole('button', { name: 'Anuluj' })).toBeInViewport();
+        expect(await modal.locator('.modal-card').evaluate(el => {
+            const card = el.getBoundingClientRect(), content = el.querySelector('.modal-content');
+            return card.left >= 0 && card.right <= innerWidth && content.scrollWidth <= content.clientWidth && content.clientHeight > 60;
+        })).toBe(true);
+        await expect(modal.getByRole('button', { name: 'Anuluj' })).toBeInViewport({ ratio: 1 });
+        await expect(modal.getByRole('button', { name: approval })).toBeInViewport({ ratio: 1 });
     }
     await page.setViewportSize({ width: 360, height: 800 });
+    await modal.locator('.sync-fold > summary', { hasText: 'Zmienione pliki (3)' }).click();
+    await modal.locator('.sync-fold .sync-fold > summary').first().click();
+    await expect(modal.locator('.sync-cells ins').first()).toBeVisible();
     await approve();
-    await expect(modal.getByRole('button', { name: 'OK' })).toBeVisible();
-    await expect(rows).toHaveCount(44);
-    await jump.selectOption('3');
-    await expect(modal.locator('.qe-day summary').last()).toBeInViewport();
+    // Everything was on the screen before the approval, so nothing asks for another tap.
+    await expect(sync).toBeEnabled({ timeout: 20000 });
+    await expect(modal).toBeHidden();
+});
+
+test('v2 Beta removes a file deleted from the Drive in the same window, or keeps it', async ({ page }) => {
+    const drive = await mockDrive(page);
+    drive.extraRoutes = 1;
+    await importDrive(page);
+    drive.removeOriginal = drive.scheduleUpdate = true;
+    const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
+    const approve = modal.locator('.modal-btn--primary'), remove = modal.getByRole('checkbox', { name: 'Usuń także z aplikacji' });
+    const input = page.locator('#search-input');
+    await sync.click();
+    await expect(modal.locator('.sync-removed')).toContainText('Trasa 1 poniedziałek');
+    await expect(approve).toHaveText('Zapisz zmiany i usuń 1 plik');
+    await remove.uncheck();
+    await expect(approve).toHaveText('Zapisz zmiany');
+    await approve.click();
+    await expect(sync).toBeEnabled({ timeout: 20000 });
+    await input.fill('Testowa Alfa');
+    await expect(page.locator('.address-card')).toHaveCount(1);
+
+    await sync.click();
+    await expect(approve).toHaveText('Usuń 1 plik');
+    await remove.uncheck();
+    await expect(approve).toBeDisabled();
+    await remove.check();
+    await approve.click();
+    await expect(page.locator('.address-card')).toHaveCount(0);
+    await expect(modal).toBeHidden();
 });
 
 test('v2 Beta retries an expired Google prompt only on demand and ignores its late callback', async ({ page }) => {
@@ -1342,7 +1378,7 @@ test('v2 Beta retries an expired Google prompt only on demand and ignores its la
     await page.evaluate(() => window.oldPrompt());
     await expect(page.getByText('Łączenie z Google Drive...', { exact: true }).last()).toBeVisible();
     await page.evaluate(() => window.finishTestOAuth());
-    await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+    await expect(page.getByRole('button', { name: approval })).toBeVisible();
     expect(drive.downloads).toBe(0);
 });
 
@@ -1363,7 +1399,7 @@ for (const [label, url] of [['v2', 'v2/'], ['v2 Beta', 'v2/beta/']]) {
         await page.goto(url);
         await enterApp(page);
         await page.locator('#import-google-drive-button').click();
-        await page.locator('#modal-overlay').getByRole('button', { name: 'Nadpisz zmienione' }).click();
+        await page.locator('#modal-overlay').getByRole('button', { name: approval }).click();
         await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
         await expect.poll(() => drive.downloads).toBe(documents.size);
 
@@ -1457,7 +1493,7 @@ test('v2 Beta finds a source-only route through the map picker', async ({ page }
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 15000 });
     const ok = page.getByRole('button', { name: 'OK', exact: true });
     if (await ok.isVisible()) await ok.click();
@@ -1478,7 +1514,7 @@ test('v2 Beta keeps missing map controls separate from the empty message', async
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 15000 });
     await page.locator('#search-input').fill('Testowa Alfa');
     await page.locator('.result-row').first().click();
@@ -1501,7 +1537,7 @@ test('Beta R1c tactile schedule', async ({ page }) => {
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     await expect.poll(() => drive.downloads).toBe(documents.size);
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
     await page.locator("#nav-drivers-button").click();
@@ -1633,7 +1669,7 @@ test('Beta R3 keeps the home date and yields space to mobile search', async ({ b
         await expect(page.locator('.home-summary time')).toBeVisible();
         await expect(page.locator('.empty-start button')).toBeVisible();
         await page.locator('#import-google-drive-button').click();
-        await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+        await page.getByRole('button', { name: approval }).click();
         const field = page.locator('#search-input');
         await expect(field).toBeEnabled({ timeout: 20000 });
         await field.focus();
@@ -1704,7 +1740,7 @@ test('Beta confirms the synchronized Google account without forwarding the Drive
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button',{name:'Nadpisz zmienione'}).click();
+    await page.getByRole('button',{name: approval}).click();
     await expect(page.locator('#search-input')).toBeEnabled({timeout:20000});
     await page.locator('#settings-open').click();
     await page.getByText('Baza lokalizacji · Beta').click();
@@ -1748,7 +1784,7 @@ async function openBetaMap(page, drive) {
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
     await page.locator('#nav-map-button').click();
     await page.locator('#route-picker .route-card').filter({ hasText: 'Trasa 16' }).click();
@@ -1845,7 +1881,7 @@ const importDrive = async page => {
     await page.goto('v2/beta/');
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await page.getByRole('button', { name: approval }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
 };
 
@@ -1859,8 +1895,7 @@ test('v2 Beta redraws an open route after a sync', async ({ page }) => {
     await page.getByRole('button', { name: 'Oś czasu', exact: true }).click();
     drive.bulk = drive.scheduleUpdate = true;
     await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: 'Nadpisz zmienione' }).click();
-    await expect(page.getByText('Synchronizacja zakończona', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: approval }).click();
     await expect(preview).not.toContainText('Bartosz Fikcyjny');
     await expect(preview).toContainText('TestTestTest');
     await expect(page.getByRole('button', { name: 'Oś czasu', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -1907,7 +1942,7 @@ for (const [type, text] of [['popup_closed', 'zostało zamknięte'], ['popup_fai
         await expect(page.locator('#modal-overlay')).toContainText(text);
         expect(await page.evaluate(() => window.prompts)).toBe(1);
         await page.getByRole('button', { name: 'Ponów logowanie' }).click();
-        await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+        await expect(page.getByRole('button', { name: approval })).toBeVisible();
         expect(await page.evaluate(() => window.prompts)).toBe(2);
     });
 }
@@ -1925,7 +1960,7 @@ test('v2 Beta opens a new Google window right after a cancelled one', async ({ p
     await sync.click();
     await page.waitForFunction(() => window.finishTestOAuth !== window.firstWindow);
     await page.evaluate(() => window.finishTestOAuth());
-    await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+    await expect(page.getByRole('button', { name: approval })).toBeVisible();
 });
 
 test('v2 Beta ignores a Google window left over from a cancelled login', async ({ page }) => {
@@ -1951,7 +1986,7 @@ test('v2 Beta ignores a Google window left over from a cancelled login', async (
     await page.waitForTimeout(1000);
     await expect(modal).not.toContainText('zostało zamknięte');
     await page.evaluate(() => window.windows[1].finish());
-    await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
+    await expect(page.getByRole('button', { name: approval })).toBeVisible();
 });
 
 test('motion: the sync button shows a check mark after a complete synchronisation only', async ({ page }) => {
@@ -1961,7 +1996,7 @@ test('motion: the sync button shows a check mark after a complete synchronisatio
     const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
     const icon = sync.locator('path'), arrows = await icon.getAttribute('d');
     await sync.click();
-    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await modal.getByRole('button', { name: approval }).click();
     await expect.poll(() => drive.downloads).toBe(documents.size);
     await expect(sync).toBeEnabled();
     if (await modal.isVisible()) await modal.getByRole('button', { name: 'OK' }).click();
