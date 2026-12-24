@@ -242,8 +242,6 @@ for (const width of [1110, 390]) test('audit: the stops show a range of hours an
     await page.locator('#results-list .group-link').first().click();
     const clocks = page.locator('.stop-card .stop-clock');
     await expect(clocks).toHaveText(['08:0001', '08:30–10:0002', '10:15na telefon', 'na telefon', '12:0003']);
-    await expect(clocks.nth(2)).toHaveAttribute('aria-label', 'Na telefon, 10:15');
-    await expect(clocks.nth(3)).toHaveAttribute('aria-label', 'Na telefon');
     // The label stands beside the hour or under it, never on it.
     const [tag, hour] = await clocks.nth(2).evaluate(clock => ['.trip-phone', 'strong'].map(part => clock.querySelector(part).getBoundingClientRect().toJSON()));
     expect(tag.left >= hour.right || tag.top >= hour.bottom - 1).toBe(true);
@@ -308,20 +306,17 @@ for (const [width, theme] of [[1110, 'Ciemny'], [760, 'Jasny'], [390, 'Ciemny'],
     expect((await page.locator('#preview-filename .preview-filename-title').boundingBox()).width).toBeLessThanOrEqual(1);
     await expect(stops.locator('.trip-shelf')).toHaveText(['Półka 4', 'Półka 14']);
 
-    // The details add only what the row does not say. A cell which the row shows in parts is one of these.
-    await stops.nth(1).locator('summary').click();
-    await expect(stops.nth(1).locator('.stop-more')).toHaveText('Nawiguj');
-    await expect(stops.nth(1).locator('.trip-navigate')).toHaveAttribute('href', /destination=Testowo%2C\+Aleja\+Przyk/);
-    await stops.nth(4).locator('summary').click();
-    await expect(stops.nth(4).locator('dd')).toHaveText(['Punkt Delta, Testowo,Polna 5']);
-    // A lab without an address in the sheet still has a place to go to.
-    await stops.nth(3).locator('summary').click();
-    await expect(stops.nth(3).locator('.trip-navigate')).toHaveAttribute('href', /Dzika/);
+    // The row says everything, so no stop unfolds. A timed stop opens on the map, one on call in Google Maps.
+    await expect(stops.locator('details, summary')).toHaveCount(0);
+    await expect(stops.locator('.stop-extra')).toHaveCount(0);
+    await expect(page.locator('.stop-card button.stop-pin')).toHaveCount(4);
+    await expect(stops.nth(2).locator('a.stop-pin')).toHaveAttribute('href', /destination=Testowo%2C\+Polna\+4/);
+    await expect(stops.nth(2).locator('a.stop-pin')).toHaveAccessibleName('Nawiguj: Punkt Gamma');
 
     const lefts = selector => page.locator('.stop-card ' + selector).evaluateAll(all => new Set(all.map(el => Math.round(el.getBoundingClientRect().left))).size);
     expect([await lefts('.stop-clock strong'), await lefts('.stop-copy strong'), await lefts('.stop-pin')]).toEqual([1, 1, 1]);
     const layout = await stops.evaluateAll(all => all.flatMap(card => {
-        const parts = [...card.querySelectorAll('.stop-clock > *, .trip-shelf, .stop-copy > *, .stop-pin, .stop-more')].map(el => [el.className || el.tagName, el.getBoundingClientRect()]);
+        const parts = [...card.querySelectorAll('.stop-clock > *, .trip-shelf, .stop-copy > *, .stop-pin')].map(el => [el.className || el.tagName, el.getBoundingClientRect()]);
         return parts.flatMap(([name, a], i) => parts.slice(i + 1).filter(([, b]) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1).map(([other]) => name + ' × ' + other));
     }));
     expect(layout).toEqual([]);
@@ -329,4 +324,13 @@ for (const [width, theme] of [[1110, 'Ciemny'], [760, 'Jasny'], [390, 'Ciemny'],
     // Another day keeps one line with the summary.
     await page.locator('.route-days button').last().click();
     await expect(page.locator('.stop-overview')).toHaveCount(1);
+});
+
+test('route view: a cell which no other part of the row shows stands in the row', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL, documents: [file('Trasa 17.xlsx', { Plan: [[...header, 'UWAGI', 'KONTAKT'],
+        [4, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', '', 'dzwonek 12'], ['', 'tel. 9:00', 'Testowo, Polna 2', 'Punkt Beta', 'na telefon', ''], ['', '10:00', '', 'Punkt Delta, Testowo,Polna 5', '', '']] })] });
+    await page.locator('#search-input').fill('17');
+    await page.locator('#results-list .group-link').first().click();
+    await expect(page.locator('.stop-card')).toHaveCount(3);
+    await expect(page.locator('.stop-extra')).toHaveText(['KONTAKT: dzwonek 12', 'GODZ: tel. 9:00']);
 });

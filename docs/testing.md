@@ -190,8 +190,10 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
 - **`route-view` (widok otwartej trasy w stylu wyników, prośba Vicky 24.12).**
   - Trasa jest jedną kartą z linią łączącą punkty. Numer, godzina, półka, adres i placówka mają stałe kolumny, a na węższym ekranie półka i „tel.” stoją pod godziną. Kolory, etykiety i ramka wybranego punktu są takie same jak w wynikach.
   - Nad punktami stoi kierowca z rejestracją na dany dzień oraz liczba odbiorów, punktów na telefon i laboratoriów z godzinami trasy. Nazwa trasy nie powtarza się, gdy jest już na górnym pasku.
-  - Szczegóły punktu pokazują tylko dane z arkusza, których nie ma w wierszu, i przycisk „Nawiguj”. Laboratorium bez adresu w arkuszu prowadzi pod stały adres.
   - Na komputerze dni trasy stoją w jednym rzędzie z zakładkami. Mapa, Oś czasu, Podziel i podświetlenie znalezionego punktu działają jak wcześniej.
+- **`route-view-flat` (punkty bez rozwijania, prośba Vicky 24.12).**
+  - Punkt w widoku trasy nie ma strzałki ani szczegółów. Pinezka otwiera punkt na mapie trasy, a przy punkcie na telefon, którego na tej mapie nie ma, w tym samym miejscu jest strzałka „Nawiguj” do Map Google.
+  - Dane z arkusza, których wiersz inaczej by nie pokazał (dodatkowa kolumna, „tel. 9:00” w kolumnie godziny), stoją małym drukiem w wierszu. Pełny oryginalny opis laboratorium jest w Osi czasu.
 
 ### Strzałki Grafiku (Stable i Beta)
 

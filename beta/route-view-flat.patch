@@ -1,0 +1,218 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index a22c7a7..3b0b563 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -184,7 +184,7 @@
+ }
+ .stop-list #preview-table, .stop-list #table-body { display:block; min-width:0; border:0 }
+ .stop-list #preview-table thead, .stop-list #table-body td:not(.stop-card),
+-.stop-list #table-body .stop-card::after, .stop-card summary::-webkit-details-marker { display:none }
++.stop-list #table-body .stop-card::after { display:none }
+ .stop-overview {
+     display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 16px; margin:0; padding:8px 12px;
+     background:var(--trip-tint); border-radius:13px 13px 0 0; color:var(--secondary-text); font-size:.9375rem;
+@@ -212,15 +212,10 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
+     white-space:normal; overflow-wrap:anywhere; color:var(--text-color); font-weight:400; line-height:1.3; text-align:left; animation:none;
+ }
+ .stop-list #table-body td.stop-info { display:block; padding:10px 12px 10px 52px; color:var(--secondary-text); white-space:pre-line }
+-.stop-card summary {
+-    display:grid; grid-template:auto auto 1fr / 30px 4.1rem minmax(0,1fr) 14px; gap:1px 10px;
+-    min-height:52px; padding:7px 0 7px 12px; box-sizing:border-box; list-style:none; cursor:pointer;
++.stop-face {
++    display:grid; grid-template:auto auto 1fr / 30px 4.1rem minmax(0,1fr); gap:1px 10px;
++    min-height:52px; padding:7px 0 7px 12px; box-sizing:border-box;
+ }
+-.stop-card summary::after {
+-    content:""; grid-area:1 / 4 / 3 / 5; align-self:center; justify-self:center; width:6px; height:6px; margin-top:-3px;
+-    border:solid var(--secondary-text); border-width:0 2px 2px 0; transform:rotate(45deg); transition:transform .22s;
+-}
+-.stop-card [open] > summary::after { border-color:var(--primary-color); transform:translateY(3px) rotate(225deg) }
+ .stop-clock { display:contents }
+ /* Beside the hour with its shelf, so a long address does not push them apart. */
+ .stop-copy { grid-area:1 / 3 / 4 / 4; align-self:start; display:grid; min-width:0 }
+@@ -234,59 +229,47 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
+     grid-area:1 / 2; width:min-content; color:var(--trip-time); font-size:1.0625rem; line-height:1.25; font-variant-numeric:tabular-nums; overflow-wrap:break-word;
+ }
+ .stop-clock .trip-phone { grid-area:2 / 2; place-self:start; color:var(--trip-time) }
+-.stop-clock .trip-phone:first-child { grid-row:1 / 3; align-self:center }
++.stop-clock .trip-phone:first-child { grid-row:1 }
+ .stop-card .trip-shelf { grid-area:2 / 2; place-self:start; padding:0 6px; font-size:.8125rem; white-space:nowrap }
+ .on-call .trip-shelf { grid-row:3 }
++.on-call:not(:has(.stop-clock strong)) .trip-shelf { grid-row:2 }
+ .stop-copy strong { font-size:1rem; font-weight:650 }
+ .stop-copy .lab-name { color:var(--ink) }
+ .stop-copy span { color:var(--secondary-text); font-size:.9375rem }
+ .stop-copy small { justify-self:start; margin-top:3px; padding-left:8px; border-left:2px solid var(--trip-time); font-size:.875rem; white-space:pre-line }
+-.stop-card button.stop-pin {
++.stop-copy .stop-extra { padding:0; border:0; color:var(--secondary-text) }
++.stop-card .stop-pin {
+     display:grid; place-items:center; width:44px; height:44px; margin:4px 0 0; padding:0; border:0; border-radius:12px;
+     background:none; color:var(--primary-color); cursor:pointer;
+ }
+ .stop-pin svg { width:19px; height:19px }
+-.stop-card button.stop-pin:hover { background:var(--highlight-color) }
+-.stop-card :is(summary,button):focus-visible { outline:var(--qe-focus); outline-offset:-3px; border-radius:12px }
+-/* Only what the row does not say, under the address, with the button on the right. */
+-.stop-more {
+-    display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:10px 16px;
+-    margin:2px -40px 0 calc(62px + 4.1rem); padding:10px 0 12px; border-top:1px solid color-mix(in srgb, var(--primary-color) 24%, transparent);
+-}
+-.stop-more p { margin:0; align-self:center; color:var(--secondary-text); font-size:.875rem }
+-.stop-more dl { display:flex; flex-wrap:wrap; gap:8px 24px; flex:1 1 12rem; min-width:0; margin:0; font-size:.9375rem }
+-.stop-more dl > div { min-width:0 }
+-.stop-more dt { color:var(--secondary-text); font-size:.8125rem }
+-.stop-more dd { margin:0; white-space:pre-line }
+-.stop-more .trip-navigate {
+-    display:flex; align-items:center; min-height:44px; box-sizing:border-box; margin-left:auto; padding:4px 16px; border:1px solid var(--primary-color);
+-    border-radius:12px; color:var(--primary-color); font:650 .9375rem system-ui; text-decoration:none;
+-}
++.stop-card .stop-pin:hover { background:var(--highlight-color) }
++.stop-card .stop-pin:focus-visible { outline:var(--qe-focus); outline-offset:-3px; border-radius:12px }
+ @container (max-width:679px) {
+     .stop-clock .trip-phone { font-size:0 }
+     /* An hour and one line of text stand in the middle of the row. */
+-    .stop-card summary:not(:has(.trip-shelf, .trip-phone, .stop-copy > :nth-child(2))) { grid-template-rows:minmax(0,1fr) }
+-    .stop-card summary:not(:has(.trip-shelf, .trip-phone, .stop-copy > :nth-child(2)))::after { grid-row:1 }
+-    .stop-card summary:not(:has(.trip-shelf, .trip-phone, .stop-copy > :nth-child(2))) :is(.stop-copy, .stop-clock > *) { grid-row:1; align-self:center }
++    .stop-face:not(:has(.trip-shelf, .trip-phone, .stop-copy > :nth-child(2))) { grid-template-rows:minmax(0,1fr) }
++    .stop-face:not(:has(.trip-shelf, .trip-phone, .stop-copy > :nth-child(2))) :is(.stop-copy, .stop-clock > *) { grid-row:1; align-self:center }
+     .stop-clock .trip-phone::before { content:attr(data-short); content:attr(data-short) / ""; font-size:.8125rem }
+ }
+ @container (min-width:680px) {
+-    .stop-card summary { grid-template:auto auto auto / 30px 6.6rem 5rem minmax(0,1.2fr) minmax(0,1fr) 14px; align-content:center; gap:3px 14px; min-height:46px }
+-    .stop-card summary::after { grid-column:6 }
++    .stop-face { grid-template:auto auto / 30px 6.6rem 5rem minmax(0,1.2fr) minmax(0,1fr); align-content:center; gap:3px 14px; min-height:46px }
+     .stop-clock strong { grid-row:1 / 3; align-self:center; width:auto; white-space:nowrap }
+-    .stop-clock .trip-phone, .stop-clock .trip-phone:first-child { grid-area:1 / 3 / 3 / 4; place-self:center start; margin-left:-6px }
+-    .stop-card .trip-shelf, .on-call .trip-shelf { grid-area:1 / 3 / 3 / 4; align-self:center }
+-    .on-call .trip-shelf { grid-column:2; justify-self:end }
++    /* The label stands for the hour, or under the hour of a pickup on call. */
++    .stop-clock .trip-phone { margin-left:-6px }
++    .stop-clock .trip-phone:first-child { grid-row:1 / 3; align-self:center }
++    .stop-clock strong:has(+ .trip-phone) { grid-row:1 }
++    .stop-list .stop-card .trip-shelf { grid-area:1 / 3 / 3 / 4; align-self:center }
+     .stop-copy { display:contents }
+     .stop-copy strong { grid-area:1 / 4 / 3 / 5; align-self:center }
+     .stop-copy span { grid-area:1 / 5 / 3 / 6; align-self:center }
+     .stop-copy small { grid-area:3 / 4 / 4 / 6 }
+-    .stop-more { margin-left:calc(84px + 11.6rem) }
+-    .stop-card button.stop-pin { margin-top:1px }
++    .stop-copy .stop-extra { grid-row:4 }
++    .stop-card .stop-pin { margin-top:1px }
+ }
+ 
+ /* The driver and the plate look as in the results. */
+-@container (max-width:310px) { .stop-card summary { column-gap:7px } }
++@container (max-width:310px) { .stop-face { column-gap:7px } }
+ #preview-filename { gap:0 10px }
+ #preview-filename .result-driver { gap:0 10px }
+ #preview-filename .result-driver-badge { padding:0 4px; border-radius:8px; background:none; color:var(--primary-color); font:600 .9375rem system-ui; letter-spacing:0; text-decoration:underline; text-underline-offset:3px }
+diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
+index 7bd49d4..6ba0e07 100644
+--- a/v2/css/styles/modals.css
++++ b/v2/css/styles/modals.css
+@@ -1331,7 +1331,7 @@
+ .qe-assignment strong { background: #14c58a26; color: color-mix(in srgb, var(--text-color) 50%, #08b679); box-shadow: 0 0 12px #14c58a16; }
+ @media (prefers-reduced-motion: no-preference) {
+     .qe-assignment { animation: qe-arrive .22s ease-out; }
+-    :is(.stop-card, .route-timeline) details[open] > :is(dl, .visit-tools, .stop-more) { animation: qe-arrive .18s ease-out; }
++    .route-timeline details[open] > :is(dl, .visit-tools) { animation: qe-arrive .18s ease-out; }
+     @keyframes qe-arrive { from { opacity: 0; transform: translateY(4px); } }
+ }
+ 
+diff --git a/v2/js/ui/preview/route-views.js b/v2/js/ui/preview/route-views.js
+index 7232012..85bea03 100644
+--- a/v2/js/ui/preview/route-views.js
++++ b/v2/js/ui/preview/route-views.js
+@@ -95,6 +95,19 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+         table.prepend(line);
+         return line;
+     }
++    /** Dane z arkusza, których wiersz inaczej by nie pokazał, np. dodatkowa kolumna albo „tel. 9:00” w kolumnie godziny. */
++    function extraCells(cells, v, times) {
++        const words = text => same(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
++        const h = model.headerMap;
++        const shown = new Set([v.address, v.facility, v.notes, ...times].filter(Boolean).flatMap(words));
++        return cells.map((value,i) => {
++            const text = String(value ?? '').trim();
++            // A recognised lab goes by its label. The timeline still gives its whole cells.
++            const skip = same(text) === same(day?.name) || (v.lab && (i === h.NAZWA_PLACOWKI || i === h.ADRES));
++            if (skip || words(text).every(word => shown.has(word))) return '';
++            return (model.headers[i] || 'Kolumna ' + (i+1)) + ': ' + text;
++        }).filter(Boolean).join(' · ');
++    }
+     let stopCount = 0, summaryLine;
+     function showStops() {
+         if (!points.length) return;
+@@ -113,20 +126,14 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+                 continue;
+             }
+             row.classList.toggle('highlight-lab', Boolean(v.lab));
+-            const details = add(card,'details');
+-            const face = add(details,'summary');
+-            face.addEventListener('keydown', e => e.stopPropagation());
++            const face = add(card,'div','','stop-face');
+             const clock = add(face,'span','','stop-clock');
+-            clock.setAttribute('aria-label', [v.lab || (v.number ? 'Punkt ' + v.number : 'Na telefon'), v.time].filter(Boolean).join(', '));
+             const onCall = !v.lab && !v.number;
+             const time = visitTime(v.time) || (onCall ? '' : v.time);
+             row.classList.toggle('on-call', onCall);
+             // The sheet can give an hour also for a pickup on call.
+             if (time) add(clock,'strong',time);
+-            if (onCall) {
+-                clock.setAttribute('aria-label',['Na telefon', time].filter(Boolean).join(', '));
+-                phoneTag(clock);
+-            }
++            if (onCall) phoneTag(clock);
+             add(clock,'small',v.lab ? 'LAB' : onCall ? '' : String(v.number).padStart(2,'0'));
+             const shelf = String(source.cells[model.headerMap.NR_POL] ?? '').trim();
+             const shown = /^\d+$/.test(shelf);
+@@ -142,27 +149,9 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+             add(copy,'strong',v.lab || v.address || name,v.lab ? 'lab-name' : '');
+             if (v.address && !v.lab) add(copy,'span',name);
+             if (v.notes && !(onCall && /^na telefon$/i.test(v.notes))) add(copy,'small',v.notes);
+-            // The row already gives these, so the details show only the rest of the sheet.
+-            const known = new Set([v.lab, v.address, v.facility, v.time, v.notes, shown && shelf, day?.name].filter(Boolean).map(same));
+-            const more = add(details,'div','','stop-more');
+-            const rest = source.cells.map((value,i) => [model.headers[i] || 'Kolumna ' + (i+1), String(value ?? '').trim()])
+-                .filter(([,value]) => value && !/^[-–—]$/.test(value) && !known.has(same(value)));
+-            if (rest.length) {
+-                const fields = add(more,'dl');
+-                for (const [name, value] of rest) {
+-                    const field = add(fields,'div');
+-                    add(field,'dt',name);
+-                    add(field,'dd',value);
+-                }
+-            }
++            const extra = extraCells(source.cells, v, [time, onCall ? 'na telefon tel' : v.time, shown && shelf]);
++            if (extra) add(copy,'small',extra,'stop-extra');
+             const address = target(v.row);
+-            if (!address && !rest.length) add(more,'p','Arkusz nie ma więcej danych o tym punkcie.');
+-            if (address) {
+-                const link = add(more,'a','Nawiguj','trip-navigate');
+-                link.href = navigation([{ address }]);
+-                link.target = '_blank';
+-                link.rel = 'noopener noreferrer';
+-            }
+             if (canMap && (v.lab || v.number)) {
+                 const pin = action(card,'',() => {
+                     select(v.row);
+@@ -170,8 +159,18 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+                     switchMode('map');
+                 });
+                 pin.className = 'stop-pin';
++                pin.title = 'Pokaż na mapie';
+                 pin.setAttribute('aria-label','Pokaż ' + (v.lab || 'punkt ' + v.number) + ' na mapie');
+                 pin.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>';
++            } else if (address) {
++                // A pickup on call is not on the map of the route, so its button leads straight to Google Maps.
++                const link = add(card,'a','','stop-pin');
++                link.href = navigation([{ address }]);
++                link.target = '_blank';
++                link.rel = 'noopener noreferrer';
++                link.title = 'Nawiguj w Mapach Google';
++                link.setAttribute('aria-label','Nawiguj: ' + (v.facility || address));
++                link.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m3 11 18-8-8 18-2.5-7.5Z"/></svg>';
+             }
+         }
+     }
