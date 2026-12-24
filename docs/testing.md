@@ -175,6 +175,13 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Gdy zamyka się trasa powyżej stukniętej, strona oddaje tyle przewinięcia, ile ma, i stuknięty wiersz zostaje w miejscu. Dopiero reszta zwija się płynnie. Dlatego lista ma `overflow-anchor: none`.
   - Zachowanie i łączenie dni sprawdzają testy „open route…” w `tests/e2e/audit.spec.mjs`.
 
+- **`audit-map` (podgląd trasy i mapa).**
+  - Zakres godzin („08:30-10:00”) i „ok. 9:00” to godzina odbioru, tak jak w wyszukiwarce. Wcześniej punkt był „na telefon”, bez numeru, a mapa go pomijała. „tel. 9:00” dalej oznacza punkt na telefon.
+  - Punkt na telefon z podaną godziną pokazuje ją w Trasie i na Osi czasu. Słuchawka stoi na linii trasy, w miejscu numeru.
+  - Na liście punktów mapy „Sprawdź adres” i „Sprawdź lokalizację” są wierszami pod punktem, a nie osobnymi kartami. Strzałki rozwijania pokazują właściwy kierunek.
+  - Czas jazdy od godziny jest w godzinach i minutach. Wybrana lokalizacja działa do zamknięcia podglądu także wtedy, gdy przeglądarka nie może jej zapisać.
+  - Rozwijane szczegóły punktu wsuwają się przez 180 ms, a przy ograniczonym ruchu pojawiają się od razu.
+
 ### Strzałki Grafiku (Stable i Beta)
 
 Jedno kliknięcie ‹ lub › zmienia dzień o jeden, także między miesiącami. Do 23.12.2026 strzałki miały po dwa nasłuchy kliknięcia, więc Grafik przeskakiwał o dwa dni. Poprawka jest w `v2/js/ui/schedule-controller.js`, bez łatki Beta. Test „one press of a schedule arrow…” w `tests/e2e/bug-fixes.spec.mjs` sprawdza oba kanały. Wycofanie: revert commita i poprzedni `stableBuild`.

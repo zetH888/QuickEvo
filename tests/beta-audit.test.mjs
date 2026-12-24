@@ -18,6 +18,7 @@ execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => 
 const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
 const { parseVisitWeekday } = await load('features/search/search-results-sort.js');
 const { createDriverContactsService } = await load('services/driver-contacts-service.js');
+const { visits, mapVisits, filterVisits, visitTime } = await load('features/maps/route-model.js');
 const { createDriverRegistrationsService } = await load('services/driver-registrations-service.js');
 
 test('a sheet named after a place is not a weekday', () => {
@@ -47,4 +48,14 @@ test('a dash in the registrations does not hide the last plate', () => {
         Sheets: { 'Grudzień 2026': [['IMIĘ I NAZWISKO', 1, 2, 3], ['Testowska Anna', 'WX 1', '-', ' – ']] } }, 'Rejestracje.xlsx'));
     const { registration, sourceIsoDate } = service.getRegistrationInfoForDriverNameOnIsoDate('Testowska Anna', '2026-12-03');
     assert.deepEqual([registration, sourceIsoDate], ['WX 1', '2026-12-01']);
+});
+
+test('a pickup with a range of hours is a numbered point of the route', () => {
+    for (const [value, time] of [['08:30-10:00', '08:30–10:00'], ['8.30 - 10.00', '8.30–10.00'], ['ok. 9:00', 'ok. 9:00'], ['9:00', '09:00'],
+        ['tel. 9:00', ''], ['na telefon', ''], ['-', ''], ['', ''], ['99:99', '']]) assert.equal(visitTime(value), time, value);
+    const rows = [['08:00', ''], ['08:30-10:00', ''], ['10:15', 'na telefon'], ['tel.', ''], ['12:00', '']]
+        .map(([time, note], i) => ({ originalRowIndex: i, cells: [time, 'Punkt ' + i, 'Testowo, Polna ' + i, note] }));
+    const all = visits({ rows, headerMap: { GODZ: 0, NAZWA_PLACOWKI: 1, ADRES: 2, UWAGI: 3 } }, () => '');
+    assert.deepEqual(mapVisits(all).map(v => [v.row, v.number]), [[0, 1], [1, 2], [4, 3]]);
+    assert.deepEqual(filterVisits(all, { timed: true }).omitted.map(({ visit }) => visit.row), [3]);
 });

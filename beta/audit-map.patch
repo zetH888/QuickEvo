@@ -1,0 +1,194 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index 0cd122a..eb63dbb 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -104,7 +104,8 @@
+ .qe-map-list button small { grid-column:2; font-size:.79rem }
+ .qe-map-list .is-lab small { color:var(--state-success,var(--primary-color)) }
+ .qe-map-list .is-missing { border-left:3px solid var(--state-warning) }
+-.qe-map-list .map-address-options summary { display:list-item; color:var(--secondary-text); font-size:.82rem }
++.qe-map-list .map-address-options summary { justify-content:flex-start; margin:0 0 0 58px; width:auto; border:0; background:none; padding:0 8px; color:var(--secondary-text); font-size:.82rem }
++.qe-map-list .map-address-options:not([open]) { margin-block:-8px }
+ .qe-map-list .map-address-options[open] > :is(button,a) { width:100%; margin-top:4px }
+ .qe-map-panel .qe-map-stage { padding:4px 8px; font-size:.85rem }
+ .qe-map-panel .qe-map-stage-links a { color:var(--primary-color); padding:0 8px }
+@@ -209,10 +210,18 @@
+ .stop-list .on-call .stop-card summary { min-height:var(--qe-touch); padding-block:4px }
+ .stop-list .on-call .stop-clock small { width:22px; height:22px; border-style:dashed; font-size:.68rem; background:var(--card-bg); color:var(--secondary-text) }
+ .stop-list .on-call .stop-copy :is(strong,span) { font-size:.78rem }
++.stop-list .on-call .stop-clock svg {
++    grid-area:1 / 1 / 3 / 2; place-self:center; position:relative; box-sizing:border-box; width:28px; height:28px; padding:6px;
++    border:1px dashed var(--border-color); border-radius:50%; background:var(--card-bg); color:var(--secondary-text);
++}
++.stop-list .on-call .stop-clock strong { font-size:.82rem }
++.stop-list .on-call .stop-clock:not(:has(strong)) + .stop-copy strong { grid-column:2 / 4 }
+ .stop-list .stop-card dl { margin-left:44px }
+ body.light-theme .stop-list .stop-copy small { color:#924300 }
+ .stop-list .stop-clock strong { max-width:clamp(54px,20cqi,110px); overflow-wrap:anywhere }
+ .stop-list .stop-card summary { row-gap:1px }
++/* On a phone the hours of a range stand one under the other and leave no gap before the address. */
++@media (max-width:699px) { .stop-list .stop-clock strong { width:min-content; overflow-wrap:break-word } }
+ 
+ #qe-update {
+     position:fixed; z-index:10000; left:50%; transform:translateX(-50%);
+diff --git a/v2/css/styles/maps.css b/v2/css/styles/maps.css
+index 6739ae3..e377f0b 100644
+--- a/v2/css/styles/maps.css
++++ b/v2/css/styles/maps.css
+@@ -66,8 +66,10 @@
+ .qe-map-list button { text-align:left; display:grid; gap:2px }
+ .qe-map-list small { color:var(--secondary-text) }
+ .qe-map-panel summary { box-sizing:border-box; width:100%; justify-content:center }
+-.qe-map-panel summary::after { content:' ▴'; margin-left:8px }
+-.qe-map-panel details[open] summary::after { content:' ▾' }
++.qe-map-panel summary::after { content:' ▾'; margin-left:8px }
++.qe-map-panel details[open] > summary::after { content:' ▴' }
++/* The link belongs to the point above it, so it is a line under the point and not one more card. */
++.qe-map-panel .qe-map-list > div > a { justify-self:start; margin:-8px 0 -8px 58px; padding:0 8px; border:0; background:none; color:var(--primary-color); font-size:.85rem }
+ .qe-map-panel [role=status] { font-weight:600; padding:6px 0 }
+ .qe-map-stages:not(:empty) { display:grid; gap:6px; margin-block:8px 12px }
+ .qe-map-stage {
+diff --git a/v2/css/styles/mobile.css b/v2/css/styles/mobile.css
+index 690f456..dbb3e73 100644
+--- a/v2/css/styles/mobile.css
++++ b/v2/css/styles/mobile.css
+@@ -32,6 +32,7 @@ body.light-theme #preview-table th { color:white }
+ .route-timeline time { color:var(--primary-color); font-weight:650; font-variant-numeric:tabular-nums; min-width:var(--qe-touch) }
+ .route-timeline small { display:block; font-size:.84rem; color:var(--secondary-text); margin-top:4px }
+ .visit-number { position:absolute; left:-38px; width:30px; height:30px; display:grid; place-items:center; background:var(--bg-color); border-radius:50%; border:1px solid var(--border-color); font-size:.8rem }
++.visit-number svg { width:14px; height:14px; color:var(--secondary-text) }
+ .route-timeline dl { display:grid; grid-template-columns:1fr 2fr; gap:6px; margin:4px 12px; font-size:.86rem; overflow-wrap:anywhere }
+ .route-timeline dt { color:var(--secondary-text) }
+ .route-timeline dd { margin:0; white-space:pre-line }
+@@ -271,7 +272,7 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
+ }
+ .stop-card summary::after {
+     content:""; width:6px; height:6px; border:solid var(--secondary-text); border-width:0 1.6px 1.6px 0;
+-    transform:rotate(45deg); margin-top:-3px;
++    transform:rotate(45deg); margin-top:-3px; transition:transform .18s;
+ }
+ .stop-card [open] summary::after { transform:rotate(225deg); margin-top:4px }
+ .stop-clock {
+diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
+index 7211205..122aa03 100644
+--- a/v2/css/styles/modals.css
++++ b/v2/css/styles/modals.css
+@@ -1331,6 +1331,7 @@
+ .qe-assignment strong { background: #14c58a26; color: color-mix(in srgb, var(--text-color) 50%, #08b679); box-shadow: 0 0 12px #14c58a16; }
+ @media (prefers-reduced-motion: no-preference) {
+     .qe-assignment { animation: qe-arrive .22s ease-out; }
++    :is(.stop-card, .route-timeline) details[open] > :is(dl, .visit-tools) { animation: qe-arrive .18s ease-out; }
+     @keyframes qe-arrive { from { opacity: 0; transform: translateY(4px); } }
+ }
+ 
+diff --git a/v2/js/features/maps/map-controller.js b/v2/js/features/maps/map-controller.js
+index 4a3f25c..1696e04 100644
+--- a/v2/js/features/maps/map-controller.js
++++ b/v2/js/features/maps/map-controller.js
+@@ -410,7 +410,8 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+                 for (const c of candidates) {
+                     button(options, c.label, async () => {
+                         if (accountSignal.aborted) return;
+-                        await confirmPoint(v.key, c, accountSignal);
++                        // Without storage the choice still holds until the preview closes.
++                        await confirmPoint(v.key, c, accountSignal).catch(error => console.warn('Nie zapisano wybranej lokalizacji:', error));
+                         if (accountSignal.aborted) return;
+                         for (const other of list) if (other.key === v.key) other.point = c.point;
+                         refresh();
+@@ -515,7 +516,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+             const km = lines.reduce((s, l) => s + l.distance, 0) / 1000;
+             const min = Math.round(lines.reduce((s, l) => s + l.time, 0) / 60);
+             const missing = list.filter(v => !v.point).length;
+-            const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + min + ' min jazdy';
++            const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + min % 60 + ' min' : '')) + ' jazdy';
+             const coverage = 'Na mapie: ' + (list.length - missing) + ' z ' + list.length;
+             status.textContent = [coverage, complete ? stats : 'Trasa niepełna',
+                 missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
+diff --git a/v2/js/features/maps/route-model.js b/v2/js/features/maps/route-model.js
+index 1202253..e0d901e 100644
+--- a/v2/js/features/maps/route-model.js
++++ b/v2/js/features/maps/route-model.js
+@@ -24,8 +24,18 @@ const labDefaults = new Map([
+     ['LAB ŁÓDŹ', 'Łódź, ul. Krakusa 28']
+ ]);
+ 
++/** Godzina odbioru do pokazania. „08:30-10:00” i „ok. 9:00” to też godziny, tak jak w wyszukiwarce, a „tel. 9:00” nie. */
++export function visitTime(value) {
++    const text = String(value ?? '').trim();
++    const exact = parseTimeString(text);
++    if (exact) return exact;
++    const first = text.match(/(?<!\d)\d{1,2}\s*[:.]\s*\d{2}(?!\d)/)?.[0];
++    if (!first || !parseTimeString(first.replace(/\s/g, '')) || /tel/i.test(text)) return '';
++    return text.replace(/\s*[-–—]\s*/g, '–');
++}
++
+ export function isPickup(v) {
+-    return !v.lab && !!parseTimeString(v.time) && !/\bna\s+telefon\b/i.test([v.facility, v.notes].join(' '));
++    return !v.lab && !!visitTime(v.time) && !/\bna\s+telefon\b/i.test([v.facility, v.notes].join(' '));
+ }
+ 
+ export function numberOnMap(list) {
+@@ -38,7 +48,7 @@ export function numberOnMap(list) {
+ export function mapVisits(source) {
+     return numberOnMap(source.filter(v => v.lab || isPickup(v)).map(v => {
+         const address = v.address || labDefaults.get(v.lab) || '';
+-        return { ...v, address, key: normalize(address), time: parseTimeString(v.time) || '' };
++        return { ...v, address, key: normalize(address), time: visitTime(v.time) };
+     }));
+ }
+ 
+@@ -52,7 +62,7 @@ export function filterVisits(visits, { timed, addressed, kind } = {}) {
+     for (const visit of visits) {
+         let reason;
+         if (timed && !visit.lab && !visit.time) reason = 'Brak godziny';
+-        else if (timed && !visit.lab && !parseTimeString(visit.time)) reason = 'Godzina do sprawdzenia (' + visit.time + ')';
++        else if (timed && !visit.lab && !visitTime(visit.time)) reason = 'Godzina do sprawdzenia (' + visit.time + ')';
+         else if (addressed && !visit.address) reason = 'Brak adresu';
+         else if (kind === 'labs' && !visit.lab) reason = 'Placówka poza filtrem laboratoriów';
+         else if (kind === 'other' && visit.lab) reason = 'Laboratorium poza filtrem';
+diff --git a/v2/js/ui/preview/route-views.js b/v2/js/ui/preview/route-views.js
+index 2bc760c..9525176 100644
+--- a/v2/js/ui/preview/route-views.js
++++ b/v2/js/ui/preview/route-views.js
+@@ -1,7 +1,8 @@
+ import { displayVisit, supportsMap, mapAddress } from '../../core/formatters/visit-address.js';
+-import { visits, numberOnMap } from '../../features/maps/route-model.js';
++import { visits, numberOnMap, visitTime } from '../../features/maps/route-model.js';
+ import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
+ 
++const phoneIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4c0 1-1 2-3 2C10 21 3 14 2 6c0-2 1-3 2-3Z"/></svg>';
+ const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
+ function add(parent, tag, text = '', className = '') {
+     const el = document.createElement(tag);
+@@ -92,12 +93,15 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+             face.addEventListener('keydown', e => e.stopPropagation());
+             const clock = add(face,'span','','stop-clock');
+             clock.setAttribute('aria-label', [v.lab || (v.number ? 'Punkt ' + v.number : 'Na telefon'), v.time].filter(Boolean).join(', '));
+-            if (v.time && (v.number || v.lab)) add(clock,'strong',v.time);
++            if (v.time && (v.number || v.lab)) add(clock,'strong',visitTime(v.time) || v.time);
+             else if (!v.lab) {
+                 row.classList.add('on-call');
+                 clock.title = 'Na telefon';
+-                clock.setAttribute('aria-label','Na telefon');
+-                clock.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4c0 1-1 2-3 2C10 21 3 14 2 6c0-2 1-3 2-3Z"/></svg>';
++                clock.innerHTML = phoneIcon;
++                // The sheet can give an hour also for a pickup on call.
++                const time = visitTime(v.time);
++                clock.setAttribute('aria-label',['Na telefon', time].filter(Boolean).join(', '));
++                if (time) add(clock,'strong',time);
+             }
+             if (v.lab || v.number) add(clock,'small',v.lab ? 'LAB' : String(v.number).padStart(2,'0'));
+             const copy = add(face,'span','','stop-copy');
+@@ -137,8 +141,10 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+             const line = add(details, 'summary');
+             entries.set(v.row, details);
+             if (v.row === selected) details.setAttribute('aria-current','true');
+-            add(line,'span', v.lab ? 'LAB' : String(v.number ?? ''), 'visit-number');
+-            add(line,'time',v.lab ? v.time : v.number ? v.time : 'Tel.');
++            const time = visitTime(v.time) || (v.lab ? v.time : '');
++            const badge = add(line,'span', v.lab ? 'LAB' : String(v.number ?? ''), 'visit-number');
++            if (!v.lab && !v.number) badge.innerHTML = phoneIcon;
++            add(line,'time',v.lab || v.number ? time : ['Tel.', time].filter(Boolean).join(' '));
+             const copy = add(line,'span');
+             const name = v.lab || v.facility || 'Bez nazwy';
+             add(copy,'strong', v.lab || v.address || name);
