@@ -1957,6 +1957,53 @@ test('v2 Beta removes a route that left the Drive folder only when asked', async
     await expect(modal.getByRole('button', { name: 'OK' })).toBeVisible();
 });
 
+test('v2 Beta shows each result of a synchronisation in one look and offers another try', async ({ page }) => {
+    const drive = await mockDrive(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await importDrive(page);
+    const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
+    const card = modal.getByRole('dialog'), title = modal.locator('#modal-title');
+    const atBottom = () => expect.poll(async () => {
+        const box = await card.boundingBox();
+        return [box.x, box.width, Math.round(box.y + box.height)];
+    }).toEqual([0, 360, 740]);
+
+    await sync.click();
+    await expect(title).toHaveText('Dane aktualne');
+    await expect(modal.locator('.sync-result.is-ok')).toHaveText(/^Na Dysku nie ma nowych zmian\.Sprawdzono o \d{2}:\d{2}$/);
+    await atBottom();
+    await verifyPalette(page, ['#modal-title', '.sync-result p', '.sync-result small']);
+    await page.setViewportSize({ width: 1110, height: 800 });
+    await expect.poll(async () => {
+        const box = await card.boundingBox();
+        return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2), box.width];
+    }).toEqual([555, 400, 440]);
+    await modal.getByRole('button', { name: 'OK' }).click();
+    await expect(modal).toBeHidden();
+    await page.setViewportSize({ width: 360, height: 740 });
+
+    drive.failListing = true;
+    await sync.click();
+    await expect(title).toHaveText('Błąd synchronizacji');
+    await expect(modal.locator('.sync-result.is-error small')).toContainText('Test Drive niedostępny');
+    await atBottom();
+    drive.failListing = false;
+    await modal.getByRole('button', { name: 'Spróbuj ponownie' }).click();
+    await expect(title).toHaveText('Dane aktualne');
+    await modal.getByRole('button', { name: 'OK' }).click();
+
+    // No answer from the network: plain words instead of the message of the browser.
+    const offline = route => route.abort('internetdisconnected');
+    await page.route('https://www.googleapis.com/**', offline);
+    await sync.click();
+    await expect(title).toHaveText('Brak połączenia', { timeout: 15_000 });
+    await expect(modal).toContainText('Sprawdź internet i spróbuj ponownie.');
+    await expect(modal).not.toContainText('fetch');
+    await page.unroute('https://www.googleapis.com/**', offline);
+    await modal.getByRole('button', { name: 'Zamknij' }).click();
+    await expect(modal).toBeHidden();
+});
+
 for (const [type, text] of [['popup_closed', 'zostało zamknięte'], ['popup_failed_to_open', 'zablokowała okno'], ['access_denied', 'Nie udzielono dostępu']]) {
     test('v2 Beta lets the person sign in again at once after ' + type, async ({ page }) => {
         await mockDrive(page);
@@ -2051,7 +2098,7 @@ test('motion: the sync button shows a check mark after a complete synchronisatio
     drive.failListing = true;
     await sync.click();
     await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
-    await modal.getByRole('button', { name: 'OK' }).click();
+    await modal.getByRole('button', { name: 'Zamknij' }).click();
     await page.waitForTimeout(300);
     expect(await sync.getAttribute('data-synced')).toBeNull();
     await expect(icon).toHaveAttribute('d', arrows);

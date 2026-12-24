@@ -241,6 +241,10 @@ Testy: `tests/beta-sync-preview.test.mjs` oraz „shows two changed routes and 4
 
 Łatka `sync-steps`, druga część wariantu B. Okno pokazuje cztery kroki (połączenie, szukanie, podgląd, zapis), a przy bieżącym liczbę znalezionych plików tras albo „3 z 7 plików”. Po udanym zapisie na stronie głównej stoi karta „Zapisano N zmian” z listą zmian i plików do rozwinięcia oraz przyciskiem zamknięcia. Gdy podgląd nie zdążył porównać wszystkich plików, karta liczy pliki. Zapis częściowy lub z błędem pokazuje wszystkie szczegóły jak wcześniej. Testy: „names the step of a synchronisation…” i „shows two changed routes…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-steps` z `betaPatches`.
 
+### Okna z wynikiem synchronizacji (Beta)
+
+Łatka `sync-result`. „Dane aktualne”, niepełna synchronizacja, przerwane logowanie, błąd i brak połączenia mają jeden wygląd: znak obok tytułu, krótkie zdania i duże przyciski, na telefonie przy dolnej krawędzi. Błąd ma przycisk „Spróbuj ponownie”, a treść techniczną w mniejszym wierszu „Szczegóły”. Gdy sieć nie odpowiada, okno „Brak połączenia” zastępuje komunikat przeglądarki. Test: „shows each result of a synchronisation…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-result` z `betaPatches`.
+
 ### Dni odbioru z uwag (Beta)
 
 Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Taka uwaga liczy się też w kolejnej linii komórki placówki lub adresu. Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/beta-audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
