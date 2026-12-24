@@ -245,6 +245,18 @@ Testy: `tests/beta-sync-preview.test.mjs` oraz „shows two changed routes and 4
 
 Łatka `sync-result`. „Dane aktualne”, niepełna synchronizacja, przerwane logowanie, błąd i brak połączenia mają jeden wygląd: znak obok tytułu, krótkie zdania i duże przyciski, na telefonie przy dolnej krawędzi. Błąd ma przycisk „Spróbuj ponownie”, a treść techniczną w mniejszym wierszu „Szczegóły”. Gdy sieć nie odpowiada, okno „Brak połączenia” zastępuje komunikat przeglądarki. Test: „shows each result of a synchronisation…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-result` z `betaPatches`.
 
+### Ekrany wokół wyników (Beta)
+
+Łatka `quiet-screens` przenosi styl nowych wyników, widoku trasy i okna synchronizacji na pozostałe ekrany. Dane i ich odczyt się nie zmieniają.
+
+- Ustawienia: jedno okno z całymi wierszami, przełącznik zamiast pola wyboru, „Baza lokalizacji” i Debugger jako dwa rozwijane wiersze. Na telefonie okna Ustawień, wyboru trasy i wyboru mapy stoją przy dolnej krawędzi.
+- Grafik: pasek w jednej linii na komputerze i w dwóch na telefonie, „Wyczyść” dopiero przy ustawionym filtrze, większe numery tras w filtrze, Escape zamyka listę także na telefonie z klawiaturą. Dzień z kilkoma trasami otwiera okno wyboru z kierowcą i datą.
+- Tabela źródłowa (arkusz bez rozpoznanej trasy): spokojny nagłówek, strony tylko przy ponad 100 wierszach.
+- Lista punktów mapy: numer, godzina, adres i placówka w stałych kolumnach.
+- Trasy, Ludzie i Grafik bez danych pokazują jedną kartę z przyciskiem synchronizacji. Szukanie i filtr bez wyników podpowiadają, co wpisać.
+
+Testy: `tests/e2e/quiet-screens.spec.mjs` (1110, 390 i 320 px). Wycofanie: usunięcie `quiet-screens` z `betaPatches`.
+
 ### Dni odbioru z uwag (Beta)
 
 Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Taka uwaga liczy się też w kolejnej linii komórki placówki lub adresu. Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/beta-audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
