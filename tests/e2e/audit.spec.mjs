@@ -38,3 +38,28 @@ test('audit: a route file named after a month adds no month to the schedule', as
     await expect(page.locator('#schedule-view')).toContainText('Testowska');
     await expect(page.locator('#schedule-view select option', { hasText: '2027' })).toHaveCount(0);
 });
+
+test('audit: every route name takes one width, so the dot, the shelf and the driver stand in columns', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [
+        route('Trasa 2.xlsx', [3, '10:00', 'Równa 1', 'Punkt Alfa']), route('Trasa S-3.xlsx', ['', '10:10', 'Równa 2', 'Punkt Beta']),
+        route('Trasa 118.xlsx', [12, '10:20', 'Równa 3', 'Punkt Gamma']), route('Wieczorna Dalekowzorcowa-Przykładowa.xlsx', [5, '10:30', 'Równa 4', 'Punkt Delta'])
+    ] });
+    await page.locator('#search-input').fill('Równa');
+    const rows = page.locator('.trip-toggle');
+    await expect(rows).toHaveCount(4);
+    for (const [width, dots] of [[1110, false], [700, true], [375, false], [375, true], [320, true]]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(on => document.body.classList.toggle('route-data-mobile', on), dots);
+        const at = await rows.evaluateAll(all => all.map(row => {
+            const box = part => row.querySelector(part)?.getBoundingClientRect();
+            const name = document.createRange();
+            name.selectNodeContents(row.querySelector('.trip-route').firstChild);
+            return { width: box('.trip-route').width, dot: box('.route-data').left, shelf: box('.trip-shelf')?.left, driver: box('.trip-driver').left,
+                line: box('.trip-shelf') ? Math.abs((box('.trip-shelf').top + box('.trip-shelf').bottom - box('.trip-route').top - box('.trip-route').bottom) / 2) : 0,
+                cut: name.getBoundingClientRect().right > (box('.route-data').left || box('.trip-route').right) };
+        }));
+        const distinct = key => [...new Set(at.map(row => row[key]).filter(value => value !== undefined).map(Math.round))].length;
+        expect([width, distinct('width'), distinct('dot'), distinct('shelf'), distinct('driver')]).toEqual([width, 1, 1, 1, 1]);
+        for (const row of at) { expect(row.cut).toBe(false); expect(row.line).toBeLessThan(3); }
+    }
+});

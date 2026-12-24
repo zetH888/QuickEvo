@@ -163,6 +163,7 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Osoba z rolą w kontaktach zapisana jako „Imię Nazwisko” dostaje trasy z grafiku i otwiera się po stuknięciu w wynikach.
   - Kierowca w dwóch wierszach grafiku ma trasy z obu.
   - Plik trasy albo rejestracji z nazwą miesiąca nie dodaje pustego miesiąca do Grafiku.
+- **`audit-route-width` (równe kolumny w wynikach).** Nazwa trasy razem z kropką ma w każdym wierszu tę samą szerokość (`--trip-route-width`: 6,9rem, od 700 px 7,5rem). Kropka, półka i kierowca zaczynają się więc zawsze w tym samym miejscu, także gdy kropka jest na telefonie ukryta. Nazwa dłuższa niż 11 znaków ma mniejsze litery i zawija się w swojej kolumnie.
 
 ### Strzałki Grafiku (Stable i Beta)
 
