@@ -210,6 +210,10 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Listy Grafiku (miesiąc, kierowca, trasa) działają strzałkami. Escape zamyka listę i oddaje fokus jej przyciskowi, a wyjście Tabem ją zamyka, więc nie zasłania tabeli.
   - Czytnik ekranu słyszy wybrany miesiąc, strona ma nagłówek główny, a nazwy „Dziś”, „Podziel” i „Braki” zawierają widoczny napis.
 
+### Dni odbioru z uwag (Beta)
+
+Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Otwarta trasa dalej pokazuje cały arkusz z uwagami. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/beta-audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
+
 ### Strzałki Grafiku (Stable i Beta)
 
 Jedno kliknięcie ‹ lub › zmienia dzień o jeden, także między miesiącami. Do 23.12.2026 strzałki miały po dwa nasłuchy kliknięcia, więc Grafik przeskakiwał o dwa dni. Poprawka jest w `v2/js/ui/schedule-controller.js`, bez łatki Beta. Test „one press of a schedule arrow…” w `tests/e2e/bug-fixes.spec.mjs` sprawdza oba kanały. Wycofanie: revert commita i poprzedni `stableBuild`.

@@ -1,0 +1,117 @@
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index cd581d7..a04aa5d 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -40,8 +40,10 @@ export function parseVisitWeekday(value) {
+ 
+ const weekdayByText = new Map();
+ 
++const foldText = value => value.trim().toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '');
++
+ function readWeekday(value) {
+-    const folded = value.trim().toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '');
++    const folded = foldText(value);
+     if (!/^\p{L}+\.?$/u.test(folded)) return null;
+     const index = WEEKDAY_PATTERNS.findIndex(pattern => pattern.test(folded.replace('.', '')));
+     return index < 0 ? null : index;
+@@ -53,13 +55,53 @@ function extractItemWeekday(item) {
+     return parseVisitWeekday(cell || item?.sheetName || '');
+ }
+ 
++const PICKUP_LABEL = /(?<!\p{L})odbior(?:y)?(?!\p{L})\s*:?/gu;
++const NOTE_HOUR = /^(?:o|od|do|godz)?\.?\s*\d{1,2}[:.]\d{2}(?:\s*[-–—]\s*\d{1,2}[:.]\d{2})?/;
++// „nie” and „so” are weekday abbreviations in a day column. In a sentence „nie” means „not”.
++const noteWeekday = word => ['nie', 'so'].includes(word) ? null : parseVisitWeekday(word);
++
++/**
++ * Dni tygodnia z uwag „Odbiór: wtorek, czwartek” albo „Odbiory: pn-śr” (0 = poniedziałek).
++ * Zapis, którego nie da się odczytać w całości, zwraca null: taki odbiór zostaje w każdy dzień trasy.
++ *
++ * @param {unknown} value
++ * @returns {number[]|null}
++ */
++export function parseNoteWeekdays(value) {
++    const text = foldText(String(value ?? ''));
++    const days = new Set();
++    for (const { 0: label, index } of text.matchAll(PICKUP_LABEL)) {
++        let rest = text.slice(index + label.length), last = null, range = false;
++        for (;;) {
++            rest = rest.replace(/^(?:[\s,;/+&]|(?:i|oraz|tylko|w|we)(?!\p{L}))+/u, '');
++            const word = rest.match(/^\p{L}+/u)?.[0];
++            const day = word ? noteWeekday(word) : null;
++            if (day == null) break;
++            if (range) for (let next = last; next !== day; next = (next + 1) % 7) days.add(next);
++            days.add(last = day);
++            rest = rest.slice(word.length).replace(/^\./, '').trimStart().replace(NOTE_HOUR, '').trimStart();
++            range = /^[-–—]\s*\p{L}/u.test(rest);
++            if (range) rest = rest.replace(/^[-–—]\s*/, '');
++        }
++        // Another day further on („wtorek, zamknięte w piątki”) makes the note unclear. Showing too much is safer than hiding.
++        if ((rest.split(PICKUP_LABEL)[0].match(/\p{L}+/gu) || []).some(word => noteWeekday(word) != null)) return null;
++    }
++    return days.size ? [...days].sort() : null;
++}
++
++/** Dni odbioru wiersza: z kolumny DZIEŃ lub zakładki dnia, a bez nich z uwag. Null: dni kursowania trasy. */
++function extractItemWeekdays(item) {
++    const day = extractItemWeekday(item);
++    return day != null ? [day] : parseNoteWeekdays(item?.cells?.[item?.headerMap?.UWAGI]);
++}
++
+ const rowTimings = new WeakMap();
+ 
+ /** Godzina i dzień tygodnia wiersza. Wiersz się nie zmienia, więc wynik jest zapamiętany. */
+ function rowTiming(item) {
+-    if (!item || typeof item !== 'object') return { time: null, weekday: null };
++    if (!item || typeof item !== 'object') return { time: null, weekdays: null };
+     let timing = rowTimings.get(item);
+-    if (!timing) rowTimings.set(item, timing = { time: extractItemTimeMinutes(item), weekday: extractItemWeekday(item), rows: null, window: null });
++    if (!timing) rowTimings.set(item, timing = { time: extractItemTimeMinutes(item), weekdays: extractItemWeekdays(item), rows: null, window: null });
+     return timing;
+ }
+ 
+@@ -81,7 +123,7 @@ export function getGroupWeekdays(group) {
+ }
+ 
+ /**
+- * Minuty do najbliższej wizyty. Wiersz z dniem tygodnia wypada w ten dzień. Wiersz bez dnia wypada
++ * Minuty do najbliższej wizyty. Wiersz z dniem tygodnia albo dniami w uwagach wypada w te dni. Wiersz bez dnia wypada
+  * w najbliższy dzień kursowania trasy (z kategorii), a gdy go nie znamy — codziennie.
+  *
+  * @param {any} item
+@@ -102,13 +144,13 @@ function computeItemDeltaMinutes(item, now, routeWeekdays = null) {
+  * @returns {number}
+  */
+ function computeItemOffsetMinutes(item, now, routeWeekdays = null, window = null) {
+-    const { time, weekday } = rowTiming(item);
++    const { time, weekdays } = rowTiming(item);
+     // A visit without a time (on call) sits between its neighbours on the route: just after the visit before it,
+     // else just before the next one. With neither it counts for its whole day, after the timed visits, until midnight.
+     const mins = time ?? (window?.after != null ? window.after + 0.5 : window?.before != null ? window.before - 0.5 : UNTIMED_VISIT_MINUTES);
+     const grace = time == null ? 0 : SEARCH_RESULTS_TIME_GRACE_MINUTES;
+     const nowMinutes = (Number(now?.getHours?.()) || 0) * 60 + (Number(now?.getMinutes?.()) || 0);
+-    const days = weekday != null ? [weekday] : routeWeekdays;
++    const days = weekdays ?? routeWeekdays;
+     if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES, grace);
+     const calendar = holidayCalendar(now);
+     if (calendar) return computeCalendarOffset(mins, nowMinutes, days, calendar, grace);
+@@ -451,7 +493,7 @@ function describeDay({ isoDate, day, code, pickups: found }, getDrivers, getRegi
+ const SHORT_WEEKDAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb'];
+ 
+ /** Dni tygodnia (0 = poniedziałek), w które wypada wiersz trasy. Null oznacza codziennie. */
+-const itemWeekdays = (item, routeWeekdays) => { const day = rowTiming(item).weekday; return day == null ? routeWeekdays : [day]; };
++const itemWeekdays = (item, routeWeekdays) => rowTiming(item).weekdays ?? routeWeekdays;
+ 
+ const addressTexts = new WeakMap();
+ 
+@@ -588,7 +630,9 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+             const sources = new Set(card.days.flatMap(sourceKeys));
+             const items = index.itemsAt(card.address.key).filter(item => sources.has(item.fileName + '\n' + item.rowIndex));
+             if (!items.length || items.some(item => extractItemWeekday(item) != null)) return '';
+-            const routeDays = items.map(item => weekdaysOf(String(item.fileName)));
++            const routeDays = items.map(item => itemWeekdays(item, weekdaysOf(String(item.fileName))));
++            // The days come from a note: one day needs no line, and rows with different days have no line in common.
++            if (items.some(item => rowTiming(item).weekdays) && (routeDays[0]?.length === 1 || new Set(routeDays.map(String)).size > 1)) return '';
+             if (routeDays.some(list => !list)) return 'codziennie';
+             const list = [...new Set(routeDays.flat())].sort();
+             return list.join() === '0,1,2,3,4' ? 'pn–pt' : list.map(day => SHORT_WEEKDAYS[(day + 1) % 7]).join(', ');
