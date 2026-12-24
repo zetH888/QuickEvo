@@ -1,0 +1,67 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index c17d91c..e45cdcd 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -311,9 +311,6 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
+ 
+ /* The driver and the plate look as in the results. */
+ @container (max-width:310px) { .stop-face { column-gap:7px } }
+-#preview-filename { gap:0 10px }
+-#preview-filename .result-driver { gap:0 10px }
+-#preview-filename .result-driver-badge { padding:0 4px; border-radius:8px; background:none; color:var(--primary-color); font:600 .9375rem system-ui; letter-spacing:0; text-decoration:underline; text-underline-offset:3px }
+ #preview-filename .trip-plate { margin-left:0 }
+ @media(min-width:700px) {
+     .qe-map-tabs .route-days { flex:0 1 auto; margin-left:auto }
+@@ -662,3 +659,19 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+ .qe-map-list .map-address-options:not([open]) { margin-block:-8px 0 }
+ .qe-map-list .map-address-options summary { margin-left:88px }
+ .qe-map-list .map-address-options[open] { padding:0 10px 10px }
++
++/* The matched driver: the person of the result rows. A name that opens the driver is a button with an arrow, the same in every view. */
++:is(.trip-person > .trip-driver-link, .result-driver > .result-driver-badge) { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; box-sizing:border-box; color:var(--text-color); font:600 .9375rem/1.25 system-ui; letter-spacing:0; text-align:left; white-space:normal; overflow-wrap:anywhere }
++:is(.trip-person > .trip-driver-link, #app-shell .result-driver > button.result-driver-badge) { min-width:var(--qe-touch); min-height:var(--qe-touch); padding:4px 10px 4px 12px; border:1px solid var(--border-color); border-radius:12px; background:var(--card-bg); box-shadow:none; transform:none; cursor:pointer }
++.result-driver > span.result-driver-badge { padding:0; background:none; font-weight:500 }
++:is(.trip-person > .trip-driver-link, .result-driver > .result-driver-badge)::before,
++:is(.trip-person > .trip-driver-link, .result-driver > button.result-driver-badge)::after { content:""; flex:none; width:16px; height:16px; background:var(--secondary-text); -webkit-mask:var(--driver-mark) center/contain no-repeat; mask:var(--driver-mark) center/contain no-repeat }
++:is(.trip-driver-link, .result-driver-badge)::before { --driver-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4 4-6 8-6s8 2 8 6'/%3E%3C/svg%3E") }
++:is(.trip-driver-link, .result-driver-badge)::after { --driver-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") }
++:is(.trip-person > .trip-driver-link, #app-shell .result-driver > button.result-driver-badge):is(:hover,:focus-visible) { border-color:var(--primary-color); background:color-mix(in srgb,var(--primary-color) 10%,var(--card-bg)) }
++.driver-card .trip-person > .trip-driver-link { font-size:1.0625rem; font-weight:700 }
++#preview-filename, #preview-filename .result-driver { justify-content:flex-start; gap:6px 10px }
++.driver-card { padding-block:10px }
++.driver-card .trip-person { justify-content:flex-start; gap:6px 10px }
++.driver-card .driver-today { margin-top:8px }
++@media(min-width:700px) { .route-label:has(> .result-driver) { align-items:center } .route-label .result-driver { margin:0 } }
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 4ec27b5..ad20d5a 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -876,20 +876,6 @@ button.result-driver-badge {
+ .trip-section .trip-person { justify-content: flex-start; }
+ .trip-section .is-missing { color: var(--secondary-text); }
+ .trip-person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; }
+-:not(.trip-actions) > .trip-driver-link {
+-    min-height: 44px;
+-    min-width: 44px;
+-    padding: 0;
+-    border: 0;
+-    background: none;
+-    color: var(--primary-color);
+-    font: 600 .9375rem system-ui;
+-    text-align: left;
+-    text-decoration: underline;
+-    text-underline-offset: 3px;
+-    overflow-wrap: anywhere;
+-    cursor: pointer;
+-}
+ #results-list .result-row.trip-pickup {
+     display: flex;
+     align-items: center;
+@@ -921,7 +907,6 @@ button.result-driver-badge {
+ }
+ .trip-other span { color: var(--trip-time); font-weight: 500; }
+ .driver-card { padding: 4px 12px 8px; }
+-.driver-card .trip-driver-link { font-size: 1.0625rem; font-weight: 700; }
+ .driver-code { min-width: 0; overflow-wrap: anywhere; }
+ .trip-show-more {
+     width: 100%;
