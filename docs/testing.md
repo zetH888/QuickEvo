@@ -187,6 +187,12 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Szczegóły nie powtarzają wiersza. Godziny są tam tylko wtedy, gdy odbiorów jest kilka albo różnią się między dniami. Kierowca z rejestracją i półka też wracają tylko przy różnicy.
   - Dni stoją pod nazwą trasy, placówka pod kierowcą, a przyciski „Kierowca”, „Nawiguj” i „Otwórz trasę” razem na dole. Przy jednym odbiorze otwiera go „Otwórz trasę”.
 
+- **`route-view` (widok otwartej trasy w stylu wyników, prośba Vicky 24.12).**
+  - Trasa jest jedną kartą z linią łączącą punkty. Numer, godzina, półka, adres i placówka mają stałe kolumny, a na węższym ekranie półka i „tel.” stoją pod godziną. Kolory, etykiety i ramka wybranego punktu są takie same jak w wynikach.
+  - Nad punktami stoi kierowca z rejestracją na dany dzień oraz liczba odbiorów, punktów na telefon i laboratoriów z godzinami trasy. Nazwa trasy nie powtarza się, gdy jest już na górnym pasku.
+  - Szczegóły punktu pokazują tylko dane z arkusza, których nie ma w wierszu, i przycisk „Nawiguj”. Laboratorium bez adresu w arkuszu prowadzi pod stały adres.
+  - Na komputerze dni trasy stoją w jednym rzędzie z zakładkami. Mapa, Oś czasu, Podziel i podświetlenie znalezionego punktu działają jak wcześniej.
+
 ### Strzałki Grafiku (Stable i Beta)
 
 Jedno kliknięcie ‹ lub › zmienia dzień o jeden, także między miesiącami. Do 23.12.2026 strzałki miały po dwa nasłuchy kliknięcia, więc Grafik przeskakiwał o dwa dni. Poprawka jest w `v2/js/ui/schedule-controller.js`, bez łatki Beta. Test „one press of a schedule arrow…” w `tests/e2e/bug-fixes.spec.mjs` sprawdza oba kanały. Wycofanie: revert commita i poprzedni `stableBuild`.
