@@ -1,5 +1,5 @@
 diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
-index cd581d7..a04aa5d 100644
+index cd581d7..ff226e7 100644
 --- a/v2/js/features/search/search-results-sort.js
 +++ b/v2/js/features/search/search-results-sort.js
 @@ -40,8 +40,10 @@ export function parseVisitWeekday(value) {
@@ -14,7 +14,7 @@ index cd581d7..a04aa5d 100644
      if (!/^\p{L}+\.?$/u.test(folded)) return null;
      const index = WEEKDAY_PATTERNS.findIndex(pattern => pattern.test(folded.replace('.', '')));
      return index < 0 ? null : index;
-@@ -53,13 +55,53 @@ function extractItemWeekday(item) {
+@@ -53,13 +55,60 @@ function extractItemWeekday(item) {
      return parseVisitWeekday(cell || item?.sheetName || '');
  }
  
@@ -55,7 +55,14 @@ index cd581d7..a04aa5d 100644
 +/** Dni odbioru wiersza: z kolumny DZIEŃ lub zakładki dnia, a bez nich z uwag. Null: dni kursowania trasy. */
 +function extractItemWeekdays(item) {
 +    const day = extractItemWeekday(item);
-+    return day != null ? [day] : parseNoteWeekdays(item?.cells?.[item?.headerMap?.UWAGI]);
++    if (day != null) return [day];
++    // A sheet can hold the note also as another line in the cell of the facility or the address.
++    for (const field of ['UWAGI', 'NAZWA_PLACOWKI', 'ADRES']) {
++        const note = item?.cells?.[item?.headerMap?.[field]];
++        const days = /odbi/i.test(note ?? '') ? parseNoteWeekdays(note) : null;
++        if (days) return days;
++    }
++    return null;
 +}
 +
  const rowTimings = new WeakMap();
@@ -70,7 +77,7 @@ index cd581d7..a04aa5d 100644
      return timing;
  }
  
-@@ -81,7 +123,7 @@ export function getGroupWeekdays(group) {
+@@ -81,7 +130,7 @@ export function getGroupWeekdays(group) {
  }
  
  /**
@@ -79,7 +86,7 @@ index cd581d7..a04aa5d 100644
   * w najbliższy dzień kursowania trasy (z kategorii), a gdy go nie znamy — codziennie.
   *
   * @param {any} item
-@@ -102,13 +144,13 @@ function computeItemDeltaMinutes(item, now, routeWeekdays = null) {
+@@ -102,13 +151,13 @@ function computeItemDeltaMinutes(item, now, routeWeekdays = null) {
   * @returns {number}
   */
  function computeItemOffsetMinutes(item, now, routeWeekdays = null, window = null) {
@@ -95,7 +102,7 @@ index cd581d7..a04aa5d 100644
      if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES, grace);
      const calendar = holidayCalendar(now);
      if (calendar) return computeCalendarOffset(mins, nowMinutes, days, calendar, grace);
-@@ -451,7 +493,7 @@ function describeDay({ isoDate, day, code, pickups: found }, getDrivers, getRegi
+@@ -451,7 +500,7 @@ function describeDay({ isoDate, day, code, pickups: found }, getDrivers, getRegi
  const SHORT_WEEKDAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb'];
  
  /** Dni tygodnia (0 = poniedziałek), w które wypada wiersz trasy. Null oznacza codziennie. */
@@ -104,7 +111,7 @@ index cd581d7..a04aa5d 100644
  
  const addressTexts = new WeakMap();
  
-@@ -588,7 +630,9 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+@@ -588,7 +637,9 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
              const sources = new Set(card.days.flatMap(sourceKeys));
              const items = index.itemsAt(card.address.key).filter(item => sources.has(item.fileName + '\n' + item.rowIndex));
              if (!items.length || items.some(item => extractItemWeekday(item) != null)) return '';

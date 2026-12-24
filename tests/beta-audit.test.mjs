@@ -74,7 +74,8 @@ test('„Czy chodziło o” offers whole words that stand together in one row', 
 });
 
 test('the notes give the pickup days: „Odbiór: wtorek, czwartek”', () => {
-    for (const [value, days] of [['Odbiór: wtorek, czwartek', [1, 3]], ['Odbiory: pn, śr i pt', [0, 2, 4]], ['ODBIÓR: Wtorek', [1]], ['odbiór wt/czw', [1, 3]],
+    for (const [value, days] of [['Odbiory: ŚRODY', [2]], ['Odbiory: Pn, wt, czw, pt', [0, 1, 3, 4]], ['Odbiory: poniedziałki i wtorki', [0, 1]], ['ODBIORY: CZWARTKI, PIĄTKI', [3, 4]],
+        ['Odbiory: soboty, niedziele', [5, 6]], ['Odbiór: wtorek, czwartek', [1, 3]], ['Odbiory: pn, śr i pt', [0, 2, 4]], ['ODBIÓR: Wtorek', [1]], ['odbiór wt/czw', [1, 3]],
         ['Odbiory: pn-śr', [0, 1, 2]], ['Odbiór: wtorek 10:00, czwartek 12:00', [1, 3]], ['Wejście B\nOdbiór: wtorek,\nczwartek\nII piętro', [1, 3]], ['Odbiór: poniedziałek,środa (domofon 5)', [0, 2]],
         // Without a clear list of days the pickup stays on every day of the route.
         ['Odbiór: codziennie', null], ['Odbiór: na telefon', null], ['odbiór od podwórza', null], ['Odbiór: nie w piątki', null],
@@ -87,4 +88,12 @@ test('the time mode puts a pickup with days in its notes on those days', () => {
     // Monday 14.12.2026. A day table knows its day better than the notes.
     const sorted = sortSearchResultGroups([group(1, 'Odbiór: wtorek, czwartek'), group(2, ''), group(3, 'Odbiory: środa'), group(4, 'Odbiór: wtorek', 'Piątek')], { mode: 'time', now: new Date(2026, 11, 14, 7) });
     assert.deepEqual(sorted.map(({ fileName, nextVisitLabel }) => [fileName[6], nextVisitLabel]), [['2', 'dziś 08:00'], ['1', 'jutro 08:00'], ['3', 'Śr 08:00'], ['4', 'Pt 08:00']]);
+});
+
+test('the pickup days count also from a line in the cell of the facility or the address', () => {
+    const next = (address, facility, note) => sortSearchResultGroups([{ fileName: 'Trasa 1.xlsx', categories: ['STANDARD'], items: [{ fileName: 'Trasa 1.xlsx', rowIndex: 1, sheetName: 'Plan',
+        headerMap: { GODZ: 0, ADRES: 1, NAZWA_PLACOWKI: 2, UWAGI: 3 }, cells: ['08:00', address, facility, note] }] }], { mode: 'time', now: new Date(2026, 11, 14, 7) })[0].nextVisitLabel;
+    assert.equal(next('Polna 1', 'Punkt Alfa', ''), 'dziś 08:00');
+    assert.equal(next('Polna 1', 'Punkt Alfa\nOdbiory: ŚRODY', ''), 'Śr 08:00');
+    assert.equal(next('Polna 1\nOdbiory: czw, pt', 'Punkt Alfa', 'domofon 5'), 'Cz 08:00');
 });
