@@ -252,3 +252,39 @@ for (const width of [1110, 390]) test('audit: the stops show a range of hours an
     await expect(page.locator('.route-timeline time')).toHaveText(['08:00', '08:30–10:00', 'Tel. 10:15', 'Tel.', '12:00']);
     await expect(page.locator('.route-timeline .visit-number svg')).toHaveCount(2);
 });
+
+test('open route: the details add only what the row does not say, and days, labels and hours stand in columns', async ({ page, baseURL }) => {
+    const pickup = (from, to, ...at) => [[1, from, 'Inna 1', 'Punkt Inny'], ...at, [2, to, 'Inna 2', 'Punkt Inny']];
+    const phone = facility => ['', '-', 'Kolumnowa 5', facility];
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [
+        route('Trasa 2.xlsx', ...pickup('11:00', '11:40', phone('Punkt Alfa'))), route('Trasa 3.xlsx', [7, '13:15', 'Kolumnowa 5', 'Punkt Alfa']),
+        route('Trasa 4.xlsx', ...pickup('09:30', '10:10', phone('Punkt Alfa')), ...pickup('12:20', '13:00', phone('Punkt Beta'))),
+        schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '2'], ['Wzorowicz Jan', () => '3/4']])] });
+    await page.locator('#search-input').fill('Kolumnowa');
+    const card = title => page.locator('.trip-card').filter({ has: page.locator('.trip-route', { hasText: title }) });
+    const details = page.locator('.trip-details:not([inert])');
+
+    await card('Trasa 2').locator('.trip-toggle').click();
+    await expect(details.locator('h4')).toHaveText('Pn–Pt najbliżej dziś 14.12');
+    await expect(details).toContainText('Punkt Alfa');
+    for (const repeated of ['Testowska', '11:00', 'na telefon']) await expect(details).not.toContainText(repeated);
+    // The driver and the route are still one tap away.
+    await expect(details.locator('.trip-actions').getByRole('button')).toHaveText(['Kierowca', 'Otwórz trasę']);
+    await expect(details.getByRole('button', { name: 'Otwórz kierowcę Testowska Anna' })).toBeVisible();
+    // Two places need their own hours, so that each can be opened.
+    await card('Trasa 4').locator('.trip-toggle').click();
+    await expect(details.locator('.trip-pickup-time')).toHaveText(['na telefon 09:30–10:10', 'na telefon 12:20–13:00']);
+
+    for (const width of [1110, 760]) {
+        await page.setViewportSize({ width, height: 900 });
+        const lefts = selector => page.locator('.trip-when ' + selector).evaluateAll(all => [...new Set(all.map(el => Math.round(el.getBoundingClientRect().left)))].length);
+        expect([width, await lefts('.trip-phone'), await lefts('.trip-times')]).toEqual([width, 1, 1]);
+    }
+    for (const width of [1110, 760, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        // No hour reaches the arrow, and the page does not scroll sideways.
+        const room = await page.locator('.trip-toggle').evaluateAll(all => Math.min(...all.map(row => row.getBoundingClientRect().right - Math.max(...[...row.querySelectorAll('.trip-hour')].map(el => el.getBoundingClientRect().right)))));
+        expect(room).toBeGreaterThanOrEqual(16);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+});
