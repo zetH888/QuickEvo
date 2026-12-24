@@ -1,0 +1,176 @@
+diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
+index c33c533..3882b7d 100644
+--- a/v2/css/styles/modals.css
++++ b/v2/css/styles/modals.css
+@@ -1485,3 +1485,28 @@ body.light-theme :is(.modal-card, .sync-card) {
+ .sync-card > .sync-fold { border-top: 1px solid var(--border-color); }
+ .sync-card > .sync-fold[open] { padding-bottom: 10px; }
+ .sync-card .qe-import-section:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
++
++/* Result of a synchronisation: a mark beside the title, short sentences and large buttons. */
++.modal-overlay:has(.sync-result) .modal-card { position: relative; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 22px 20px 18px; }
++.modal-overlay:has(.sync-result) .modal-title { min-height: 44px; margin: 0; padding: 0 0 0 58px; display: flex; align-items: center; color: var(--text-color); line-height: 1.25; }
++.modal-overlay:has(.sync-result) .modal-content { max-height: none; margin: 0 0 20px; color: var(--text-color); line-height: 1.45; overflow-wrap: anywhere; }
++.modal-overlay:has(.sync-result) .modal-btn { flex: 1 1 auto; padding-inline: 12px; white-space: nowrap; min-height: 48px; border-radius: 13px; font: inherit; font-weight: 700; }
++.sync-result { padding-left: 58px; }
++.sync-result p { margin: 0 0 4px; }
++.sync-result small { display: block; color: var(--secondary-text); font-size: .85rem; }
++.sync-result::before, .sync-result::after { content: ''; position: absolute; box-sizing: border-box; }
++.sync-result::before { left: 20px; top: 22px; width: 44px; height: 44px; border-radius: 50%; background: var(--sync-away, var(--qe-diff-modified-bg)); }
++.sync-result::after { left: 20px; top: 22px; width: 44px; content: '!'; color: var(--sync-away-ink, var(--text-color)); font-size: 1.5rem; font-weight: 800; line-height: 44px; text-align: center; }
++.sync-result.is-error::before { background: var(--sync-gone, var(--qe-diff-removed-bg)); }
++.sync-result.is-error::after { color: var(--sync-gone-ink, var(--qe-diff-removed-text)); }
++.sync-result.is-ok::before { background: var(--sync-add, var(--qe-diff-added-bg)); }
++.sync-result.is-ok::after { content: ''; left: 37px; top: 33px; width: 10px; height: 19px; border: solid var(--sync-add-ink, var(--state-success)); border-width: 0 3px 3px 0; transform: rotate(45deg); }
++.sync-result ~ p { margin: 16px 0 6px; }
++.sync-result ~ ul { margin: 0; padding: 10px 14px 10px 32px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--sync-row, transparent); }
++@media (max-width: 600px) {
++    .modal-overlay:has(.sync-result) { align-items: flex-end; }
++    body:not(.matrix-theme) .modal-overlay:has(.sync-result) .modal-card { width: 100%; padding-bottom: calc(14px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 20px 20px 0 0; }
++}
++@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
++    .modal-overlay:has(.sync-result) .modal-card { animation: sync-rise .24s ease-out; }
++}
+diff --git a/v2/js/app/drive-unified-sync-application.js b/v2/js/app/drive-unified-sync-application.js
+index b0650f7..3c838af 100644
+--- a/v2/js/app/drive-unified-sync-application.js
++++ b/v2/js/app/drive-unified-sync-application.js
+@@ -137,6 +137,27 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             absent.map(({ name }) => '<li>' + escape(format(name)) + '</li>').join('') + '</ul>';
+     }
+ 
++    /** Wynik synchronizacji: ikona (ok, warn, error) obok tytułu okna, pod nim zdania i mniejszy dopisek. */
++    function resultHtml(kind, lines, note = '') {
++        return `<div class="sync-result is-${kind}">` + [lines].flat().filter(Boolean).map(line => `<p>${line}</p>`).join('') +
++            (note ? `<small>${note}</small>` : '') + '</div>';
++    }
++
++    function showFailure(error, text, retry) {
++        const actions = [
++            { label: 'Spróbuj ponownie', class: 'modal-btn--primary', onClick: retry },
++            { label: 'Zamknij', onClick: () => {} }
++        ];
++        if (isOffline(error)) {
++            cfg.showModal('Brak połączenia', resultHtml('error', ['Nie udało się połączyć z Dyskiem Google.',
++                'Sprawdź internet i spróbuj ponownie.']), actions);
++            return;
++        }
++        const message = String(error?.message || '');
++        cfg.showModal('Błąd synchronizacji', resultHtml('error', text,
++            message && 'Szczegóły: ' + (cfg.escapeHtml?.(message) ?? message)), actions);
++    }
++
+     /** Przycisk usuwa tylko pliki wymienione nad nim. Bez niego zostają, jak dotąd. */
+     function absentActions(absent, token, context) {
+         if (!absent?.length) return [];
+@@ -543,10 +564,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
+                     conflicts ? `Pominięte konflikty: ${conflicts}.` : '',
+                     uncertain ? `Zachowane dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : '',
+                     summary.status === 'CANCELLED' ? `Zakończone operacje: ${summary.files.length}.` : ''
+-                ].filter(Boolean).join(' ');
+-                cfg.showModal(message, details + describeAbsent(absent), [
++                ];
++                const failed = summary.status === 'FAILED';
++                cfg.showModal(message, resultHtml(failed ? 'error' : 'warn', details) + describeAbsent(absent), [
++                    ...(failed ? [{ label: 'Spróbuj ponownie', class: 'modal-btn--primary', onClick: () => start({ source }) }] : []),
+                     ...absentActions(absent, token, { source, unavailableSources, conflicts, uncertain, skippedFiles, profile, sessionId }),
+-                    { label: 'OK', class: 'modal-btn--primary', onClick: () => {} }
++                    failed ? { label: 'Zamknij', onClick: () => {} } : { label: 'OK', class: 'modal-btn--primary', onClick: () => {} }
+                 ]);
+             }
+         } catch (err) {
+@@ -556,10 +579,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             try { cfg.logAction?.('sync', { phase: 'fatal_error', message: msg }, 'ERROR'); } catch { }
+             cfg.setLoadingStatusText('Błąd synchronizacji');
+             cfg.setUploadStatusText(`Google Drive: ${msg}`);
+-            const safeMsg = typeof cfg.escapeHtml === 'function' ? cfg.escapeHtml(msg) : msg;
+-            cfg.showModal('Błąd synchronizacji', `Wystąpił błąd podczas synchronizacji z Google Drive: ${safeMsg}`, [
+-                { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
+-            ]);
++            showFailure(err, 'Zapis zmian z Dysku został przerwany.', () => start({ source }));
+         } finally {
+             cfg.setUploadUiVisible(false);
+             cfg.setButtonsBusy(false);
+@@ -570,7 +590,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
+     async function start({ source } = {}) {
+         const api = cfg.getApi();
+         if (!api) {
+-            cfg.showModal('Google Drive', 'Synchronizacja jest niedostępna (brak modułu Google Drive).');
++            cfg.showModal('Google Drive', resultHtml('error', 'Synchronizacja jest niedostępna (brak modułu Google Drive).'));
+             return;
+         }
+ 
+@@ -666,10 +686,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
+                 const content = incomplete
+                     ? [unavailableSources.length ? 'Nie odczytano wszystkich źródeł. Ich lokalne pliki zostały zachowane.' : '',
+                         conflicts ? `Pominięto dokumenty z konfliktem źródła: ${conflicts}.` : '',
+-                        uncertain ? `Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : ''].filter(Boolean).join(' ')
++                        uncertain ? `Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : '']
+                     : cfg.buildNoChangesModalHtml();
++                const checkedAt = 'Sprawdzono o ' + new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+                 const context = { source, unavailableSources, conflicts, uncertain, absent, skippedFiles, profile, sessionId };
+-                cfg.showModal('Synchronizacja', content + describeAbsent(absent), [
++                cfg.showModal(incomplete ? 'Niepełna synchronizacja' : 'Dane aktualne',
++                    resultHtml(incomplete ? 'warn' : 'ok', content, checkedAt) + describeAbsent(absent), [
+                     ...absentActions(absent, token, context),
+                     { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
+                 ]);
+@@ -688,11 +710,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
+ 
+             const msg = err?.message ? String(err.message) : 'Błąd synchronizacji';
+             try { cfg.logAction?.('sync', { phase: 'error', message: msg, source: source || 'unknown' }, 'ERROR'); } catch { }
+-            const safeMsg = typeof cfg.escapeHtml === 'function' ? cfg.escapeHtml(msg) : msg;
+ 
+             if (authorizing && err?.code === 'timeout') {
+                 cfg.setLoadingStatusText('Upłynął czas logowania.');
+-                cfg.showModal('Upłynął czas logowania', 'Zamknij poprzednie okno Google i spróbuj ponownie.', [
++                cfg.showModal('Upłynął czas logowania', resultHtml('warn', 'Zamknij poprzednie okno Google i spróbuj ponownie.'), [
+                     { label: 'Ponów logowanie', class: 'modal-btn--primary', onClick: () => start({ source }) },
+                     { label: 'Anuluj', onClick: () => {} }
+                 ]);
+@@ -705,16 +726,14 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             }[err?.code];
+             if (interrupted) {
+                 cfg.setLoadingStatusText('Logowanie przerwane.');
+-                cfg.showModal('Logowanie przerwane', interrupted, [
++                cfg.showModal('Logowanie przerwane', resultHtml('warn', interrupted), [
+                     { label: 'Ponów logowanie', class: 'modal-btn--primary', onClick: () => start({ source }) },
+                     { label: 'Anuluj', onClick: () => {} }
+                 ]);
+                 return;
+             }
+             cfg.setLoadingStatusText('Błąd synchronizacji');
+-            cfg.showModal('Błąd synchronizacji', `Wystąpił błąd podczas łączenia z Google Drive: ${safeMsg}`, [
+-                { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
+-            ]);
++            showFailure(err, 'Nie udało się sprawdzić zmian na Dysku.', () => start({ source }));
+         } finally {
+             if (connectSession && connectSession.id === sessionId) connectSession = null;
+             if (pendingManualRequest) schedulePendingManualRun();
+@@ -724,6 +743,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
+     return Object.freeze({ start });
+ }
+ 
++/** Przeglądarka nie dostała żadnej odpowiedzi: brak sieci, przekroczony czas albo niepobrany skrypt logowania. */
++function isOffline(error) {
++    return globalThis.navigator?.onLine === false || error?.name === 'TimeoutError'
++        || (error instanceof TypeError && /fetch|network|load failed/i.test(error.message))
++        || /^Nie udało się załadować skryptu/.test(error?.message);
++}
++
+ function safeCall(fn, fallback) {
+     try { return fn(); } catch { return fallback; }
+ }
+diff --git a/v2/js/app/sync.js b/v2/js/app/sync.js
+index 788299d..844c6c5 100644
+--- a/v2/js/app/sync.js
++++ b/v2/js/app/sync.js
+@@ -274,7 +274,7 @@ export function createSyncBindings(deps) {
+     }
+ 
+     function buildDriveNoChangesModalHtml() {
+-        return `<div class="qe-drive-modal qe-drive-modal--ok"><div class="qe-drive-summary"><strong>Dane aktualne.</strong> Nie wykryto zmian w folderze Google Drive od ostatniej synchronizacji.</div></div>`;
++        return 'Na Dysku nie ma nowych zmian.';
+     }
+ 
+     /**

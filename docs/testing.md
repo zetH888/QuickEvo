@@ -241,6 +241,10 @@ Testy: `tests/beta-sync-preview.test.mjs` oraz „shows two changed routes and 4
 
 Łatka `sync-steps`, druga część wariantu B. Okno pokazuje cztery kroki (połączenie, szukanie, podgląd, zapis), a przy bieżącym liczbę znalezionych plików tras albo „3 z 7 plików”. Po udanym zapisie na stronie głównej stoi karta „Zapisano N zmian” z listą zmian i plików do rozwinięcia oraz przyciskiem zamknięcia. Gdy podgląd nie zdążył porównać wszystkich plików, karta liczy pliki. Zapis częściowy lub z błędem pokazuje wszystkie szczegóły jak wcześniej. Testy: „names the step of a synchronisation…” i „shows two changed routes…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-steps` z `betaPatches`.
 
+### Okna z wynikiem synchronizacji (Beta)
+
+Łatka `sync-result`. „Dane aktualne”, niepełna synchronizacja, przerwane logowanie, błąd i brak połączenia mają jeden wygląd: znak obok tytułu, krótkie zdania i duże przyciski, na telefonie przy dolnej krawędzi. Błąd ma przycisk „Spróbuj ponownie”, a treść techniczną w mniejszym wierszu „Szczegóły”. Gdy sieć nie odpowiada, okno „Brak połączenia” zastępuje komunikat przeglądarki. Test: „shows each result of a synchronisation…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-result` z `betaPatches`.
+
 ### Ekrany wokół wyników (Beta)
 
 Łatka `quiet-screens` przenosi styl nowych wyników, widoku trasy i okna synchronizacji na pozostałe ekrany. Dane i ich odczyt się nie zmieniają.
