@@ -141,8 +141,8 @@ test('look: views share one column and use a wide window', async ({ page, baseUR
     expect(await letter(tiles.first())).toBe('"L"');
 
     await page.locator('#nav-routes-button').click();
-    const routes = await box(page.locator('.routes-section--left'));
-    expect(Math.round(routes.width)).toBe(Math.round(header.width));
+    // The tiles are drawn a moment after the view opens. The width counts once they are there.
+    await expect.poll(async () => Math.round((await box(page.locator('.routes-section--left'))).width)).toBe(Math.round(header.width));
     await page.locator('#nav-map-button').click();
     const cards = page.locator('#picker-items .route-card');
     await expect(cards.first()).toBeVisible();
