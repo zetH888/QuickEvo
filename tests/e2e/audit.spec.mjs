@@ -399,3 +399,24 @@ for (const width of [1110, 760, 390]) test('schedule: names differ, routes stay 
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
 });
+
+test('search: the hint in the field follows each letter and never lies under the text', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL, documents: [route('Trasa 1.xlsx', [1, '08:00', 'Polna 1', 'Punkt Alfa'])] });
+    const field = page.locator('#search-input'), hint = page.locator('.qe-ghost');
+    await field.click();
+    await page.keyboard.type('Pol');
+    await expect(hint).toContainText('na 1');
+    // Right after the letter, before the pause that starts a new search for hints.
+    const after = letter => field.evaluate((el, letter) => {
+        el.value += letter;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        const ghost = document.querySelector('.qe-ghost');
+        return ghost.classList.contains('is-hidden') ? '' : ghost.textContent.trim().replace(/\s+/g, ' ');
+    }, letter);
+    expect(await after('n')).toMatch(/^Polna 1/);
+    expect(await after('x')).toBe('');
+    await field.fill('Pol');
+    await expect(hint).toContainText('na 1');
+    await page.keyboard.press('Tab');
+    await expect(field).toHaveValue('Polna 1');
+});

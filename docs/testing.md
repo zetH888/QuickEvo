@@ -203,6 +203,9 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Na telefonie dwie osoby nie mają już tego samego skrótu. Przy powtórzeniu wraca imię, a potem inicjał drugiego.
   - Po wyborze kierowcy lub dnia klawiaturą fokus zostaje na miejscu. Komunikat o braku wyników mieści się na ekranie, a „Dziś” rysuje tabelę raz zamiast dwa razy.
   - Podgląd zmian z Dysku mówi po polsku, że zmieniła się tylko data pliku.
+- **`audit-hints` (podpowiedzi wyszukiwarki).**
+  - „Czy chodziło o” podaje całe słowa z istniejącego adresu, np. „jerozolimskie 12” zamiast uciętego „jerozolimsk 12”.
+  - Szara podpowiedź w polu idzie za każdą literą albo od razu znika. Wcześniej przez 150 ms stara podpowiedź leżała pod nowym tekstem.
 
 ### Strzałki Grafiku (Stable i Beta)
 
