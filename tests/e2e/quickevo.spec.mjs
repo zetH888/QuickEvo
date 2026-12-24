@@ -26,8 +26,16 @@ const metadata = id => ({
     id, name: documents.get(id), mimeType: workbookType, modifiedTime: '2026-12-14T08:00:00Z'
 });
 
+// Stable animates its welcome screen for about ten seconds per page load. Tests skip it with the
+// app's own setting; tests tagged @welcome go through the real screen.
+// Tests tagged @stable cover only v1 and Stable. CI leaves them out when neither changed (scripts/stable-unchanged.mjs).
+const usesWelcome = () => test.info().tags.includes('@welcome');
+
 test.beforeEach(async ({ page, context, baseURL }) => {
     const origin = new URL(baseURL).origin;
+    if (!usesWelcome()) await context.addInitScript(() => {
+        try { localStorage.setItem('qe.mobile.v2:qe_skip_welcome', 'true'); } catch { /* no storage on a blank page */ }
+    });
     await context.addInitScript(() => {
         window.qeModuleURL = path => new URL(path, document.querySelector('script[src$="/entry/app.js"]').src).href;
     });
@@ -35,6 +43,8 @@ test.beforeEach(async ({ page, context, baseURL }) => {
     if (!test.info().tags.includes('@native-clock')) await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
     await context.route('**/*', route => {
         const url = new URL(route.request().url());
+        // A test that opens Beta must never be left out, so @stable tests cannot reach it.
+        if (url.origin === origin && url.pathname.includes('/v2/beta/') && test.info().tags.includes('@stable')) return route.abort();
         if (url.origin === origin) return route.continue();
         if (url.href === 'https://esm.sh/xlsx@0.18.5') {
             return route.fulfill({ contentType: 'text/javascript', headers, body: xlsx });
@@ -65,7 +75,7 @@ test('Pages artifact retains both versions and the existing diagnostics URL', as
 });
 
 for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
-    test(`${label}: existing browser assertions complete without failures`, async ({ page }) => {
+    test(`${label}: existing browser assertions complete without failures`, { tag: ['@stable', '@welcome'] }, async ({ page }) => {
         const failures = [];
         let passed = 0;
         page.on('console', message => {
@@ -91,8 +101,11 @@ async function enterApp(page) {
     if (page.url().includes('/v2/beta/')) {
         // Beta has no welcome screen. Wait until the first load has reported its result.
         await expect(page.locator('#status-indicator')).not.toHaveText('Ładowanie...', { timeout: 25_000 });
-    } else {
+    } else if (usesWelcome()) {
         await page.locator('#loading-continue-button').click({ timeout: 25_000 });
+    } else {
+        await expect(page.locator('#status-indicator')).not.toHaveText('Ładowanie...', { timeout: 25_000 });
+        await expect(page.locator('#loading-overlay')).toBeHidden();
     }
     await expect(page.locator('#app-shell')).toBeVisible();
 }
@@ -241,7 +254,7 @@ async function mockDrive(page) {
     return state;
 }
 
-test('v2: confirm a Drive import, reload through IndexedDB, preserve data when listing fails', async ({ page }) => {
+test('v2: confirm a Drive import, reload through IndexedDB, preserve data when listing fails', { tag: '@stable' }, async ({ page }) => {
     test.setTimeout(90_000);
     const drive = await mockDrive(page);
     await page.goto('v2/');
@@ -332,7 +345,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     expect(copiedRegistration).toBe(0);
 });
 
-test('v2 keeps same-name routes separate after reload, rename and deletion by Drive ID', async ({ page }) => {
+test('v2 keeps same-name routes separate after reload, rename and deletion by Drive ID', { tag: '@stable' }, async ({ page }) => {
     test.setTimeout(90_000);
     const drive = await mockDrive(page);
     drive.duplicateRoute = true;
@@ -397,7 +410,7 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     expect(drive.downloads).toBe(downloads);
 });
 
-test('v2 keeps committed files and the previous replacement if the importing tab closes', async ({ context, page }) => {
+test('v2 keeps committed files and the previous replacement if the importing tab closes', { tag: '@stable' }, async ({ context, page }) => {
     test.setTimeout(90_000);
     const drive = await mockDrive(page);
     await page.goto('v2/');
@@ -446,7 +459,7 @@ test('v2 keeps committed files and the previous replacement if the importing tab
     await expect(reopened.locator('.result-group .group-link')).toHaveCount(2);
 });
 
-test('v2: cancelling authorization prevents a late Drive session', async ({ page }) => {
+test('v2: cancelling authorization prevents a late Drive session', { tag: '@stable' }, async ({ page }) => {
     const drive = await mockDrive(page);
     drive.delayOAuth = true;
     await page.goto('v2/');
@@ -466,7 +479,7 @@ test('v2: cancelling authorization prevents a late Drive session', async ({ page
     expect(driveRequests).toEqual([]);
 });
 
-test('v2: resolve a route through a mocked maps Worker', async ({ page }) => {
+test('v2: resolve a route through a mocked maps Worker', { tag: '@stable' }, async ({ page }) => {
     const calls = [];
     await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
         const path = new URL(route.request().url()).pathname;
@@ -500,7 +513,7 @@ test('v2: resolve a route through a mocked maps Worker', async ({ page }) => {
 });
 
 for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800], [844, 390]]) {
-    test(`v2: navigation fits ${width} × ${height}`, async ({ page }) => {
+    test(`v2: navigation fits ${width} × ${height}`, { tag: '@stable' }, async ({ page }) => {
         await page.setViewportSize({ width, height });
         if (width === 390) await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('v2/');
@@ -572,7 +585,7 @@ for (const daily of [false, true]) test(`v2 retains previous map after source fa
     await expect(page.locator('#file-preview-view .qe-map-tabs button[value="timeline"]')).toHaveCount(0);
 });
 
-test('v2 opens the imported schedule directly without visiting People', async ({ page }) => {
+test('v2 opens the imported schedule directly without visiting People', { tag: '@stable' }, async ({ page }) => {
     test.setTimeout(75_000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -961,7 +974,7 @@ test('v2 Beta Back returns to the same place in results and routes, and a new sc
     await expect.poll(scrollY).toBe(routesY);
 });
 
-test('v2 renumbers filtered map visits without changing source row selection', async ({ page }) => {
+test('v2 renumbers filtered map visits without changing source row selection', { tag: '@stable' }, async ({ page }) => {
     await page.goto('v2/');
     const result = await page.evaluate(async () => {
         const { mount } = await import(window.qeModuleURL('../features/maps/map-controller.js'));
@@ -1016,7 +1029,7 @@ test('v2 renumbers filtered map visits without changing source row selection', a
 
 for (const delayed of [false, true]) test(delayed
     ? 'v2 cancels pending Tuesday geocoding when switching to Monday'
-    : 'v2 split map follows the selected weekday and releases the previous map', async ({ page }) => {
+    : 'v2 split map follows the selected weekday and releases the previous map', { tag: '@stable' }, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const addresses = [];
     const gate = Promise.withResolvers();
@@ -1088,7 +1101,7 @@ for (const delayed of [false, true]) test(delayed
 
 for (const fromSearch of [false, true]) test(fromSearch
     ? 'v2 finds a default city address and opens the matching weekday on the map'
-    : 'v2 opens a daily route without ADRES directly from the bottom map picker', async ({ page }) => {
+    : 'v2 opens a daily route without ADRES directly from the bottom map picker', { tag: '@stable' }, async ({ page }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 390, height: 844 });
     const queries = [];
@@ -1138,7 +1151,7 @@ for (const fromSearch of [false, true]) test(fromSearch
     await expect.poll(() => queries).toEqual(['warszawa, fikcyjna 7', 'testowo, polna 49']);
 });
 
-test('v2: direct routes link and Back work, reload returns home', { tag: '@native-clock' }, async ({ page }) => {
+test('v2: direct routes link and Back work, reload returns home', { tag: ['@stable', '@native-clock'] }, async ({ page }) => {
     await page.goto('v2/#routes');
     await enterApp(page);
     const routes = page.locator('#routes-view');
@@ -1156,7 +1169,7 @@ test('v2: direct routes link and Back work, reload returns home', { tag: '@nativ
     expect(await page.evaluate(() => history.length)).toBe(length);
 });
 
-test('v2 debugger exports only operational fields', async ({ page }) => {
+test('v2 debugger exports only operational fields', { tag: '@stable' }, async ({ page }) => {
     // Expose only this panel to Playwright in the test page. Production stays closed.
     await page.addInitScript(() => {
         const attach = Element.prototype.attachShadow;
@@ -1181,7 +1194,7 @@ test('v2 debugger exports only operational fields', async ({ page }) => {
     expect(JSON.parse(json).entries).toContainEqual(expect.objectContaining({ level: 'CANCEL', msg: 'map · cancelled · 42 ms' }));
 });
 
-test('v2 keeps an open tab on one build and offers an explicit update', { tag: '@native-clock' }, async ({ page }) => {
+test('v2 keeps an open tab on one build and offers an explicit update', { tag: ['@stable', '@native-clock'] }, async ({ page }) => {
     const next = 'abcd'.repeat(5);
     await page.route('**/QuickEvo/release.json', route => route.fulfill({ json: { v2Build: next } }));
     await page.goto('v2/');
@@ -1204,7 +1217,7 @@ test('v2 keeps an open tab on one build and offers an explicit update', { tag: '
     await expect(page.locator('#qe-update')).toHaveCount(0);
 });
 
-test('v2 migrates a browser profile and retains its rollback snapshot, settings and map choices', async ({ page }) => {
+test('v2 migrates a browser profile and retains its rollback snapshot, settings and map choices', { tag: '@stable' }, async ({ page }) => {
     await page.goto('release.json');
     await page.evaluate(async () => {
         const profile = 'a'.repeat(64);
@@ -1252,7 +1265,7 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
     expect(snapshot).toEqual([expect.stringContaining('Punkt Migracja'), 'alpha', [52,21]]);
 });
 
-test('v2 shows schedule changes before approval on mobile and permits cancellation', async ({ page }) => {
+test('v2 shows schedule changes before approval on mobile and permits cancellation', { tag: '@stable' }, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     const drive = await mockDrive(page);
     await page.goto('v2/');
@@ -1418,7 +1431,7 @@ test('v2 Beta retries an expired Google prompt only on demand and ignores its la
 });
 
 for (const [label, url] of [['v2', 'v2/'], ['v2 Beta', 'v2/beta/']]) {
-    test(`${label} colours a registration by the age of its entry and hints only at an outdated one`, async ({ page }) => {
+    test(`${label} colours a registration by the age of its entry and hints only at an outdated one`, { tag: label === 'v2' ? '@stable' : [] }, async ({ page }) => {
         test.setTimeout(60_000);
         const drive = await mockDrive(page);
         // One workbook with December only. The clock moves instead of the data.
@@ -1660,7 +1673,7 @@ test('Beta R2 persists system preference and allows manual override', async ({ p
     expect(await page.evaluate(() => localStorage.getItem('qe.mobile.beta:theme'))).toBe('light');
 });
 
-test('Beta opens straight into the app without a welcome screen or logo animation', async ({ page }) => {
+test('Beta opens straight into the app without a welcome screen or logo animation', { tag: '@welcome' }, async ({ page }) => {
     const requested = [];
     page.on('request', request => requested.push(new URL(request.url()).pathname));
     await page.goto('v2/beta/');
@@ -1721,7 +1734,7 @@ test('Beta R3 keeps the home date and yields space to mobile search', async ({ b
 });
 
 for (const path of ['v2/', 'v2/beta/', 'tests/maps.html?live']) {
-    test('map pickup and lab markers ' + path, async ({ page }) => {
+    test('map pickup and lab markers ' + path, { tag: path === 'v2/beta/' ? [] : '@stable' }, async ({ page }) => {
         await page.setViewportSize({ width: path.startsWith('tests') ? 1280 : 390, height: 820 });
         await page.goto(path);
         const result = await page.evaluate(async () => {
@@ -1898,7 +1911,7 @@ test('v2 Beta signs in to maps after an offline attempt without reloading the pa
     expect(maps.requests).toEqual([]);
 });
 
-test('v2 Stable still loads maps without signing in', async ({ page }) => {
+test('v2 Stable still loads maps without signing in', { tag: '@stable' }, async ({ page }) => {
     const paths = [];
     await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
         paths.push([new URL(route.request().url()).pathname, route.request().headers().authorization]);

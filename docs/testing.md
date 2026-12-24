@@ -12,6 +12,10 @@ W katalogu repozytorium wykonaj `npm ci` i `npx playwright install chromium`. Pe
 
 Testy korzystają z `tests/fixtures/revitalization/` oraz skoroszytów generowanych w pamięci. Skrypt `generate.py` odtwarza zestaw plików testowych. Nie podmieniaj go na grafiki z eksploatacji. Testy przeglądarkowe przechwytują ruch zewnętrzny. W przypadku błędu sprawdź raport Playwright i ślad w `test-results/`.
 
+Playwright uruchamia 4 testy naraz, tyle ile rdzeni ma `ubuntu-latest` w publicznym repozytorium. Na słabszym komputerze użyj `npm run test:e2e -- --workers=2`. Testy Stable pomijają animację ekranu powitalnego (ok. 10 s na każde otwarcie strony) ustawieniem aplikacji `qe_skip_welcome`. Prawdziwy ekran powitalny v1 i Stable przechodzą testy z tagiem `@welcome`. Nowy test Stable dostaje ten tag tylko wtedy, gdy sprawdza sam ekran powitalny. Wycofanie: revert commitu.
+
+Testy z tagiem `@stable` otwierają tylko v1 i Stable. CI pomija je, gdy `scripts/stable-unchanged.mjs` potwierdzi oba warunki względem opublikowanej wersji (SHA z publicznego `release.json`): zmieniły się tylko pliki Bety, dokumenty lub testy Bety, a zbudowane pliki poza `v2/beta/` są identyczne poza SHA commitu. Każda inna zmiana, także w `quickevo.spec.mjs`, zależnościach lub workflow, oraz każdy błąd porównania uruchamia pełny zestaw. Powód widać w kroku „Compare v1 and Stable with the published revision”. Testy bez tagu, w tym start Stable z ekranem powitalnym, działają zawsze. Lokalnie `npm run check` uruchamia wszystko. Wycofanie: usuń ten krok z workflow.
+
 ## Próba ręczna
 
 1. Sprawdź otwarcie v1 i v2, odświeżenie do ekranu głównego v2 i działanie Wstecz.

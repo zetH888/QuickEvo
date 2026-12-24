@@ -5,8 +5,10 @@ const executablePath = process.env.QUICKEVO_CHROMIUM_EXECUTABLE;
 export default defineConfig({
     testDir: './tests/e2e',
     timeout: 45_000,
-    workers: 2,
+    workers: 4,
     fullyParallel: true,
+    // Set by scripts/stable-unchanged.mjs in CI only.
+    grepInvert: process.env.QUICKEVO_SKIP_STABLE === '1' ? /@stable/ : undefined,
     reporter: [['list'], ['html', { open: 'never' }]],
     use: {
         baseURL: 'http://127.0.0.1:8769/QuickEvo/',
