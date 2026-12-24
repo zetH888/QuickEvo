@@ -16,7 +16,7 @@ for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' })
 }
 execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
 const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
-const { parseVisitWeekday } = await load('features/search/search-results-sort.js');
+const { parseVisitWeekday, parseNoteWeekdays, sortSearchResultGroups } = await load('features/search/search-results-sort.js');
 const { createDriverContactsService } = await load('services/driver-contacts-service.js');
 const { visits, mapVisits, filterVisits, visitTime } = await load('features/maps/route-model.js');
 const { createDriverRegistrationsService } = await load('services/driver-registrations-service.js');
@@ -71,4 +71,20 @@ test('„Czy chodziło o” offers whole words that stand together in one row', 
     assert.equal(await offer('klonova'), 'klonowa');
     assert.equal(await offer('klonova 99'), undefined);
     assert.equal(await offer('klonowa'), undefined);
+});
+
+test('the notes give the pickup days: „Odbiór: wtorek, czwartek”', () => {
+    for (const [value, days] of [['Odbiór: wtorek, czwartek', [1, 3]], ['Odbiory: pn, śr i pt', [0, 2, 4]], ['ODBIÓR: Wtorek', [1]], ['odbiór wt/czw', [1, 3]],
+        ['Odbiory: pn-śr', [0, 1, 2]], ['Odbiór: wtorek 10:00, czwartek 12:00', [1, 3]], ['Wejście B\nOdbiór: wtorek,\nczwartek\nII piętro', [1, 3]], ['Odbiór: poniedziałek,środa (domofon 5)', [0, 2]],
+        // Without a clear list of days the pickup stays on every day of the route.
+        ['Odbiór: codziennie', null], ['Odbiór: na telefon', null], ['odbiór od podwórza', null], ['Odbiór: nie w piątki', null],
+        ['Odbiór: wtorek, zamknięte w piątki', null], ['w piątki nieczynne', null], ['', null], [undefined, null]]) assert.deepEqual(parseNoteWeekdays(value), days, value);
+});
+
+test('the time mode puts a pickup with days in its notes on those days', () => {
+    const group = (n, note, day) => ({ fileName: 'Trasa ' + n + '.xlsx', categories: ['STANDARD'], items: [{ fileName: 'Trasa ' + n + '.xlsx', rowIndex: 1, sheetName: 'Plan',
+        headerMap: { GODZ: 0, ADRES: 1, UWAGI: 2, ...day && { DZIEN: 3 } }, cells: ['08:00', 'Polna 1', note, day] }] });
+    // Monday 14.12.2026. A day table knows its day better than the notes.
+    const sorted = sortSearchResultGroups([group(1, 'Odbiór: wtorek, czwartek'), group(2, ''), group(3, 'Odbiory: środa'), group(4, 'Odbiór: wtorek', 'Piątek')], { mode: 'time', now: new Date(2026, 11, 14, 7) });
+    assert.deepEqual(sorted.map(({ fileName, nextVisitLabel }) => [fileName[6], nextVisitLabel]), [['2', 'dziś 08:00'], ['1', 'jutro 08:00'], ['3', 'Śr 08:00'], ['4', 'Pt 08:00']]);
 });

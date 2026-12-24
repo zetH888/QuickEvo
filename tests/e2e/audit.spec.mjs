@@ -452,3 +452,21 @@ test('schedule: the lists work from the keyboard and the month button says the m
     await page.locator('#schedule-today').focus();
     await expect(menu).toBeHidden();
 });
+
+test('search: a pickup with days in the notes shows only on those days', async ({ page, baseURL }) => {
+    const plan = file('Trasa 1.xlsx', { Plan: [[...header, 'UWAGI'], [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''],
+        [2, '09:00', 'Testowo, Polna 2', 'Punkt Beta', 'Odbiór: wtorek, czwartek'], [3, '10:00', 'Testowo, Polna 3', 'Punkt Gamma', 'Odbiory: środa']] });
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [plan] });
+    await page.locator('#search-input').fill('polna');
+    const cards = page.locator('#results-list .address-card'), day = name => page.locator('.day-filter button', { hasText: name });
+    await expect(cards).toHaveCount(3);
+    await expect(cards.filter({ hasText: 'Polna 2' })).toContainText('jutro');
+    await day('Dziś').click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText('Polna 1');
+    await day('Jutro').click();
+    await expect(cards).toHaveCount(2);
+    await expect(cards.filter({ hasText: 'Polna 3' })).toHaveCount(0);
+    await page.locator('#search-input').fill('polna 2');
+    await expect(page.locator('#results-list')).toContainText('Wt, Cz');
+});
