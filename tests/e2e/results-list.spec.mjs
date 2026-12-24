@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { manyRoutes, openResultsBeta, resultDocuments, spellings } from '../fixtures/results-list.mjs';
+import { contactsDocument, manyRoutes, openResultsBeta, resultDocuments, spellings } from '../fixtures/results-list.mjs';
 
 // The Beta results list: one card per address, one row per route in it. Synthetic data only, Monday 07:00.
 const places = page => page.locator('#results-list .address-card');
@@ -348,4 +348,44 @@ test('results: 1800 pickups in one town show the first twenty cards quickly', { 
     test.info().annotations.push({ type: 'list ms at 4x slowdown', description: times.join(', ') });
     await expect(cards(page)).toHaveCount(20);
     expect(Math.min(...times)).toBeLessThan(250);
+});
+
+test('results: the driver of a route is one tap away and the buttons keep one row on a phone', async ({ page, baseURL }) => {
+    const contacts = [['', 'PRACOWNIK', 'NR TELEFONU'], ['', 'Próbny Adam', '500 100 200'], ['', 'Testowska Anna', '500 100 201, 600 300 400']];
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openResultsBeta(page, { baseURL, documents: [...resultDocuments(), contactsDocument(contacts)] });
+    await page.locator('#search-input').fill('Rejestrowa 8');
+    // The closed rows stay as they were.
+    await expect(cards(page)).toHaveCount(3);
+    await expect(page.locator('.trip-call')).toHaveCount(0);
+
+    const one = cardOf(page, 'Trasa 9');
+    await one.locator('.trip-toggle').click();
+    const call = one.getByRole('link', { name: 'Zadzwoń do kierowcy Próbny Adam: 500 100 200' });
+    await expect(call).toHaveAttribute('href', 'tel:500100200');
+    for (const width of [360, 375, 430, 1110]) {
+        await page.setViewportSize({ width, height: 800 });
+        const boxes = await one.locator('.trip-actions > *').evaluateAll(all => all.map(el => el.getBoundingClientRect().toJSON()));
+        expect(boxes).toHaveLength(4);
+        expect(new Set(boxes.map(box => Math.round(box.top))).size, 'one row at ' + width).toBe(1);
+        expect(Math.min(...boxes.flatMap(box => [box.width, box.height]))).toBeGreaterThanOrEqual(44);
+    }
+    await expect(call.getByText('Zadzwoń')).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect(one.getByRole('button', { name: 'Otwórz trasę' })).toBeVisible();
+
+    // Without a number there is no button.
+    await cardOf(page, 'Trasa 10').locator('.trip-toggle').click();
+    await expect(cardOf(page, 'Trasa 10').locator('.trip-actions')).toBeVisible();
+    await expect(cardOf(page, 'Trasa 10').locator('.trip-call')).toHaveCount(0);
+
+    // Two numbers are both on the screen, so the dispatcher picks one.
+    await page.locator('#search-input').fill('Wzorcowa 3');
+    const two = cardOf(page, 'Trasa 2');
+    await two.locator('.trip-toggle').click();
+    await expect(two.locator('.trip-calls .trip-call')).toHaveText(['500 100 201', '600 300 400']);
+    await expect(two.locator('.trip-actions .trip-call')).toHaveCount(0);
+    await page.locator('#search-input').fill('Testowska');
+    await expect(page.locator('.driver-card .trip-call')).toHaveText(['500 100 201', '600 300 400']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
