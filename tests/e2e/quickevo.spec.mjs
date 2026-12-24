@@ -1946,3 +1946,36 @@ test('v2 Beta ignores a Google window left over from a cancelled login', async (
     await page.evaluate(() => window.windows[1].finish());
     await expect(page.getByRole('button', { name: 'Nadpisz zmienione' })).toBeVisible();
 });
+
+test('motion: the sync button shows a check mark after a complete synchronisation only', async ({ page }) => {
+    const drive = await mockDrive(page);
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
+    const icon = sync.locator('path'), arrows = await icon.getAttribute('d');
+    await sync.click();
+    await modal.getByRole('button', { name: 'Nadpisz zmienione' }).click();
+    await expect.poll(() => drive.downloads).toBe(documents.size);
+    await expect(sync).toBeEnabled();
+    if (await modal.isVisible()) await modal.getByRole('button', { name: 'OK' }).click();
+    await expect(sync).toHaveAttribute('data-synced', '');
+    expect(await icon.getAttribute('d')).not.toBe(arrows);
+    await expect(sync).not.toHaveAttribute('data-synced', '', { timeout: 3000 });
+    await expect(icon).toHaveAttribute('d', arrows);
+
+    // Nothing new on the Drive: the check mark waits until the dialog over the button closes.
+    await sync.click();
+    await expect(modal.getByRole('button', { name: 'OK' })).toBeVisible();
+    expect(await sync.getAttribute('data-synced')).toBeNull();
+    await modal.getByRole('button', { name: 'OK' }).click();
+    await expect(sync).toHaveAttribute('data-synced', '');
+    await expect(sync).not.toHaveAttribute('data-synced', '', { timeout: 3000 });
+
+    drive.failListing = true;
+    await sync.click();
+    await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
+    await modal.getByRole('button', { name: 'OK' }).click();
+    await page.waitForTimeout(300);
+    expect(await sync.getAttribute('data-synced')).toBeNull();
+    await expect(icon).toHaveAttribute('d', arrows);
+});

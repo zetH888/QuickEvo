@@ -1,0 +1,275 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index 9c19a7a..ead6d77 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -262,9 +262,18 @@ body:not(.matrix-theme) :is(#search-input, .directory-filter input, .point-filte
+ body:not(.matrix-theme) :is(#search-input, .directory-filter input, .point-filter input)::placeholder {
+     color:var(--secondary-text); opacity:1;
+ }
+-body:not(.matrix-theme) :is(#settings-sync, .header-top .primary-nav-button.is-active) {
++body:not(.matrix-theme) #settings-sync {
+     background:var(--primary-color); color:var(--qe-on-primary); border-radius:var(--qe-radius);
+ }
++/* The mark of the active tab lies behind all the tabs, so that it can slide under them. */
++.primary-nav { isolation:isolate }
++.header-top .primary-nav-button { position:relative; transition:color .22s }
++.header-top .primary-nav .primary-nav-button.is-active { background:none }
++.primary-nav-button.is-active::before {
++    content:""; position:absolute; z-index:-1; inset:0; transform-origin:0 0; border-radius:var(--qe-radius); background:var(--highlight-color);
++}
++body:not(.matrix-theme) .header-top .primary-nav-button.is-active { color:var(--qe-on-primary) }
++body:not(.matrix-theme) .primary-nav-button.is-active::before { background:var(--primary-color) }
+ body:not(.matrix-theme) #schedule-view {
+     --schedule-selection-header-bg:var(--primary-color);
+     --schedule-selection-border:var(--primary-color);
+diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
+index 0decda8..9551636 100644
+--- a/v2/css/styles/header.css
++++ b/v2/css/styles/header.css
+@@ -33,6 +33,8 @@ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-
+ .header-top button:is(:hover,.is-active),.v2-dialog button:hover,#route-dashboard button:hover { color:var(--primary-color); background:var(--highlight-color) }
+ #import-google-drive-button { color:var(--primary-color); font-weight:600; padding:0 9px; font-size:.83rem }
+ #import-google-drive-button[aria-busy=true] svg { animation:qe-map-spin 1.2s linear infinite }
++#import-google-drive-button[data-synced] path { color:var(--state-success); stroke-width:2.6; stroke-dasharray:24; animation:qe-sync-done .26s ease-out }
++@keyframes qe-sync-done { from { stroke-dashoffset:24 } }
+ .icon { width:18px; height:18px; fill:currentColor }
+ .v2-dialog { color:var(--text-color); background:var(--bg-color); border:1px solid var(--border-color); border-radius:18px; padding:18px; width:min(430px,90vw); max-height:80dvh; box-sizing:border-box; overscroll-behavior:contain }
+ .v2-dialog::backdrop { background:#040b17ac }
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 986264c..b6cd4fc 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -860,7 +860,8 @@ body.light-theme { --route-data-0: #c81e1e; --route-data-1: #d9590b; --route-dat
+ #results-list .route-data[data-level="4"] { background: var(--route-data-4); }
+ .route-card .route-data-note { padding: 4px 0 2px; }
+ /* A wider target than the dot itself. */
+-.route-data { position: relative; }
++.route-data { position: relative; transition: transform .16s ease-out; }
++@media (hover: hover) { .route-data:hover { transform: scale(1.6); } }
+ .route-data::after { content: ""; position: absolute; inset: -8px; }
+ #route-data-hint {
+     position: fixed;
+@@ -877,7 +878,9 @@ body.light-theme { --route-data-0: #c81e1e; --route-data-1: #d9590b; --route-dat
+     white-space: pre-line;
+     overflow-wrap: anywhere;
+     pointer-events: none;
++    animation: route-data-hint .16s ease-out;
+ }
++@keyframes route-data-hint { from { opacity: 0; transform: translateY(var(--hint-from, -6px)); } }
+ #route-data-hint[hidden], #results-list .route-data-note { display: none; }
+ .settings-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; cursor: pointer; }
+ .settings-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary-color); }
+diff --git a/v2/js/app/navigation.js b/v2/js/app/navigation.js
+index e2981f1..989d636 100644
+--- a/v2/js/app/navigation.js
++++ b/v2/js/app/navigation.js
+@@ -48,10 +48,6 @@ export function createNavigationBindings(deps) {
+ 
+     let currentViewEnteredFrom = '';
+ 
+-    let currentActiveNavKey = null;
+-
+-    let isNavResizeListenerAdded = false;
+-
+     function prefersReducedMotion() {
+         return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+     }
+@@ -243,52 +239,25 @@ export function createNavigationBindings(deps) {
+             { key: 'drivers', el: dom.navDriversButton },
+             { key: 'schedule', el: dom.navScheduleButton }
+         ];
+-        for (const it of items) {
+-            if (!it.el) continue;
+-            try { it.el.classList.remove('is-active'); } catch { }
+-            try { it.el.removeAttribute('aria-current'); } catch { }
+-        }
+         const key = String(activeKey || '').trim();
+-        currentActiveNavKey = key || null;
+-        const nav = document.querySelector('.primary-nav');
+-        if (!key) {
+-            if (nav) {
+-                nav.style.setProperty('--nav-active-opacity', '0');
+-            }
+-            return;
+-        }
+-        const target = items.find(i => i.key === key);
+-        if (!target?.el) {
+-            if (nav) {
+-                nav.style.setProperty('--nav-active-opacity', '0');
+-            }
+-            return;
+-        }
+-        try { target.el.classList.add('is-active'); } catch { }
+-        try { target.el.setAttribute('aria-current', 'page'); } catch { }
+-
+-        if (nav) {
+-            const offsetLeft = target.el.offsetLeft;
+-            const offsetWidth = target.el.offsetWidth;
+-            nav.style.setProperty('--nav-active-left', `${offsetLeft}px`);
+-            nav.style.setProperty('--nav-active-width', `${offsetWidth}px`);
+-            nav.style.setProperty('--nav-active-opacity', '1');
++        const target = items.find(item => item.key === key)?.el;
++        const previous = items.find(item => item.el?.classList.contains('is-active'))?.el;
++        for (const { el } of items) {
++            el?.classList.toggle('is-active', el === target);
++            if (el !== target) el?.removeAttribute('aria-current');
+         }
++        target?.setAttribute('aria-current', 'page');
++        if (target && previous && previous !== target) slideNavMark(previous, target);
++    }
+ 
+-        // Dodanie jednorazowego nasłuchiwania na zmianę rozmiaru okna
+-        if (!isNavResizeListenerAdded) {
+-            isNavResizeListenerAdded = true;
+-            window.addEventListener('resize', () => {
+-                if (currentActiveNavKey) {
+-                    const activeEl = items.find(i => i.key === currentActiveNavKey)?.el;
+-                    const navContainer = document.querySelector('.primary-nav');
+-                    if (activeEl && navContainer) {
+-                        navContainer.style.setProperty('--nav-active-left', `${activeEl.offsetLeft}px`);
+-                        navContainer.style.setProperty('--nav-active-width', `${activeEl.offsetWidth}px`);
+-                    }
+-                }
+-            }, { passive: true });
+-        }
++    /** The mark behind the active tab arrives from the tab that was active before. */
++    function slideNavMark(from, to) {
++        const start = from.getBoundingClientRect(), end = to.getBoundingClientRect();
++        if (!start.width || !end.width || prefersReducedMotion()) return;
++        to.animate([
++            { transform: `translateX(${start.left - end.left}px) scaleX(${start.width / end.width})` },
++            { transform: 'none' }
++        ], { pseudoElement: '::before', duration: 220, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+     }
+ 
+     /**
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index 4dbb346..14f7566 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -647,9 +647,10 @@ export function createResultsBindings(deps) {
+         dataHint.textContent = dot.dataset.hint;
+         dataHint.hidden = false;
+         const at = dot.getBoundingClientRect(), box = dataHint.getBoundingClientRect();
+-        const below = at.bottom + 8;
++        const below = at.bottom + 8, above = below + box.height > innerHeight - 8;
+         dataHint.style.left = Math.max(8, Math.min(at.left - 12, innerWidth - box.width - 8)) + 'px';
+-        dataHint.style.top = (below + box.height > innerHeight - 8 ? at.top - box.height - 8 : below) + 'px';
++        dataHint.style.top = (above ? at.top - box.height - 8 : below) + 'px';
++        dataHint.style.setProperty('--hint-from', above ? '6px' : '-6px');
+     });
+     dom.resultsList.addEventListener('pointerleave', hideDataHint);
+     dom.resultsList.addEventListener('pointerdown', hideDataHint);
+diff --git a/v2/js/app/sync.js b/v2/js/app/sync.js
+index d529bb2..05fba1f 100644
+--- a/v2/js/app/sync.js
++++ b/v2/js/app/sync.js
+@@ -49,6 +49,8 @@ export function createSyncBindings(deps) {
+ 
+     let driveChangesModalController = null;
+ 
++    let syncSucceeded = false, syncDoneTimer = 0, syncIcon;
++
+     /**
+      * Konfiguruje listenery synchronizacji z Google Drive.
+      */
+@@ -57,6 +59,7 @@ export function createSyncBindings(deps) {
+             logAction('sync', { phase: 'start', source: 'toolbar' }, 'INFO');
+             await handleGoogleDriveSync({ source: 'toolbar' });
+         });
++        if (dom.modalOverlay) new MutationObserver(announceSyncDone).observe(dom.modalOverlay, { attributeFilter: ['class'] });
+     }
+ 
+     function ensureDriveUnifiedSyncApplication() {
+@@ -76,6 +79,8 @@ export function createSyncBindings(deps) {
+             },
+             onSyncSuccess() {
+                 deps.preferences.storageSet('syncAt', String(Date.now()));
++                syncSucceeded = true;
++                queueMicrotask(announceSyncDone);
+                 deps.navigation.refreshDashboard();
+             },
+ 
+@@ -162,6 +167,24 @@ export function createSyncBindings(deps) {
+         return driveUnifiedSyncApplication;
+     }
+ 
++    /** The result of a synchronisation is a dialog over the button, so the check mark waits until it closes. */
++    function announceSyncDone() {
++        if (!syncSucceeded || googleDriveSyncBusyLocks || !dom.modalOverlay?.classList.contains('hidden')) return;
++        syncSucceeded = false;
++        showSyncDone(true);
++    }
++
++    /** After a complete synchronisation the icon of the button is a check mark for a moment. */
++    function showSyncDone(done) {
++        const button = dom.googleDriveButton, icon = button?.querySelector('svg path');
++        if (!icon) return;
++        clearTimeout(syncDoneTimer);
++        syncIcon ??= icon.getAttribute('d');
++        icon.setAttribute('d', done ? 'm4.5 12.5 5 5 10-11' : syncIcon);
++        button.toggleAttribute('data-synced', done);
++        if (done) syncDoneTimer = setTimeout(showSyncDone, 1500, false);
++    }
++
+     /**
+      * Przełącza stan „zajętości” przycisków Google Drive, aby uniknąć uruchamiania wielu synchronizacji równocześnie.
+      */
+@@ -174,6 +197,7 @@ export function createSyncBindings(deps) {
+         const busy = String(effectiveBusy);
+         if (dom.googleDriveButton) { dom.googleDriveButton.setAttribute('aria-busy', busy); dom.googleDriveButton.disabled = effectiveBusy; }
+         if (dom.syncGDriveButton) { dom.syncGDriveButton.setAttribute('aria-busy', busy); dom.syncGDriveButton.disabled = effectiveBusy; }
++        announceSyncDone();
+     }
+ 
+     function ensureDriveChangesModalController() {
+diff --git a/v2/js/ui/schedule-controller.js b/v2/js/ui/schedule-controller.js
+index d1bf460..6f70951 100644
+--- a/v2/js/ui/schedule-controller.js
++++ b/v2/js/ui/schedule-controller.js
+@@ -26,6 +26,10 @@ function isCompactScheduleLayout() {
+     }
+ }
+ 
++function prefersReducedMotion() {
++    return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
++}
++
+ /**
+  * Tworzy logiczny komponent `ScheduleGrid`.
+  *
+@@ -877,11 +881,20 @@ function createScheduleGrid(cfg = {}) {
+             headerCell.scrollIntoView({
+                 block: 'nearest',
+                 inline: 'center',
+-                behavior
++                behavior: prefersReducedMotion() ? 'auto' : behavior
+             });
+         });
+     }
+ 
++    /** The day chosen with an arrow comes in from the side of that arrow. */
++    function slideSelectedDay(direction) {
++        if (prefersReducedMotion()) return;
++        for (const cell of scheduleView?.querySelectorAll('.is-selected-day') ?? []) {
++            cell.animate([{ transform: `translateX(${direction * 24}px)`, opacity: .35 }, { transform: 'none', opacity: 1 }],
++                { duration: 180, easing: 'ease-out' });
++        }
++    }
++
+     /**
+      * Renderuje cały widok grafiku na podstawie aktualnego stanu.
+      *
+@@ -1503,10 +1516,12 @@ function createScheduleGrid(cfg = {}) {
+ 
+         prevDayBtn?.addEventListener?.('click', () => {
+             navigateToPrevDay();
++            slideSelectedDay(-1);
+         });
+ 
+         nextDayBtn?.addEventListener?.('click', () => {
+             navigateToNextDay();
++            slideSelectedDay(1);
+         });
+ 
+         todayBtn?.addEventListener?.('click', () => {

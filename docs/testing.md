@@ -164,6 +164,11 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Kierowca w dwóch wierszach grafiku ma trasy z obu.
   - Plik trasy albo rejestracji z nazwą miesiąca nie dodaje pustego miesiąca do Grafiku.
 - **`audit-route-width` (równe kolumny w wynikach).** Nazwa trasy razem z kropką ma w każdym wierszu tę samą szerokość (`--trip-route-width`: 6,9rem, od 700 px 7,5rem). Kropka, półka i kierowca zaczynają się więc zawsze w tym samym miejscu, także gdy kropka jest na telefonie ukryta. Nazwa dłuższa niż 11 znaków ma mniejsze litery i zawija się w swojej kolumnie.
+- **`motion` (cztery animacje wybrane przez Vicky 24.12).** Żadna nie blokuje kliknięć, a przy ograniczonym ruchu w systemie nie ma żadnej.
+  - Zaznaczenie zakładki przesuwa się z poprzedniej do wybranej (220 ms). Leży w `::before` aktywnego przycisku.
+  - Dzień wybrany strzałką w Grafiku wjeżdża ze strony tej strzałki (180 ms). Wybór dnia kliknięciem w tabeli się nie animuje.
+  - Kropka danych trasy rośnie pod myszą 1,6 raza, a jej opis się wysuwa (160 ms).
+  - Po pełnej synchronizacji ikona przycisku na 1,5 s zmienia się w ✓. Wynik synchronizacji pokazuje okno zasłaniające przycisk, dlatego ✓ czeka na jego zamknięcie. Po błędzie, anulowaniu i synchronizacji częściowej ✓ się nie pojawia.
 
 ### Strzałki Grafiku (Stable i Beta)
 
