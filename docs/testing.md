@@ -212,7 +212,11 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
 
 ### Dni odbioru z uwag (Beta)
 
-Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Taka uwaga liczy się też w kolejnej linii komórki placówki lub adresu. Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Otwarta trasa dalej pokazuje cały arkusz z uwagami. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/beta-audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
+Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Taka uwaga liczy się też w kolejnej linii komórki placówki lub adresu. Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/beta-audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
+
+### „Nie dziś” w otwartej trasie (Beta)
+
+Łatka `route-off-days`. Widok trasy pokazuje cały arkusz, ale punkt, którego dni z uwag nie obejmują dnia trasy, ma spokojniejsze kolory i dopisek „nie dziś”. Niejasny zapis dni niczego nie przygasza. Gdy trasa dziś nie kursuje (inna kategoria albo święto), liczy się jej najbliższy kurs: dopisek brzmi np. „nie Pn 28.12”, a pasek nad listą podaje „kurs Pn 28.12”. Trasa otwarta z Grafiku dla innego dnia liczy ten dzień. Po powrocie do karty dzień jest liczony od nowa. Trasy z podziałem na dni, mapa i Oś czasu bez zmian. Test: „route view: a stop without a pickup today…” w `tests/e2e/audit.spec.mjs`.
 
 ### Strzałki Grafiku (Stable i Beta)
 
