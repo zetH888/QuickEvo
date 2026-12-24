@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
-index 7e5939a..80e3f54 100644
+index 7e5939a..6b8cc0a 100644
 --- a/v2/css/styles/results.css
 +++ b/v2/css/styles/results.css
-@@ -828,6 +828,40 @@ button.result-driver-badge {
+@@ -828,6 +828,44 @@ button.result-driver-badge {
  .trip-actions > :is(.trip-open, .trip-navigate, .trip-driver-link) { flex: 1 1 auto; padding-inline: 14px; }
  @media (max-width: 699px) { .trip-actions > :is(.trip-open, .trip-navigate, .trip-driver-link) { padding-inline: 6px; } }
  .trip-actions .trip-open { background: var(--highlight-color); }
@@ -31,6 +31,10 @@ index 7e5939a..80e3f54 100644
 +    .trip-calls { gap: 6px; }
 +    .trip-calls .trip-call { gap: 6px; padding-inline: 6px; }
 +    .trip-numbers { order: 1; flex-basis: 100%; }
++    /* The row may use the space below the arrow. Fonts of phones differ in width, so four buttons need some to spare. */
++    .trip-foot:has(.trip-actions .trip-call) { margin-right: -10px; }
++    .trip-actions:has(.trip-call) { gap: 6px; }
++    .trip-actions:has(.trip-call) > :is(.trip-open, .trip-navigate, .trip-driver-link) { padding-inline: 3px; }
 +    .trip-actions .trip-open { font-size: 0; }
 +    .trip-actions .trip-open::before { content: attr(data-short); content: attr(data-short) / ""; font-size: .9375rem; }
 +}
