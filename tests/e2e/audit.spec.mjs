@@ -334,3 +334,37 @@ test('route view: a cell which no other part of the row shows stands in the row'
     await expect(page.locator('.stop-card')).toHaveCount(3);
     await expect(page.locator('.stop-extra')).toHaveText(['KONTAKT: dzwonek 12', 'GODZ: tel. 9:00']);
 });
+
+for (const width of [1110, 390, 320]) test('timeline and points of the map: columns, whole cells of the sheet and no line for a link, ' + width + ' px', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL, documents: [file('Trasa 18.xlsx', { Plan: [[...header, 'UWAGI'],
+        [4, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [5, '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', 'wejście od podwórza'],
+        ['', '-', 'Testowo, Polna 4', 'Punkt Gamma', 'na telefon'], ['', '11:00', '', 'LAB DZIKA', '']] })] });
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('#search-input').fill('18');
+    await page.locator('#results-list .group-link').first().click();
+    if (width < 700) await page.locator('.qe-map-tabs select').selectOption('timeline');
+    else await page.locator('.qe-map-tabs button[value=timeline]').click();
+    const stops = page.locator('.route-timeline li');
+    await expect(stops.locator('.visit-number')).toHaveText(['01', '02', '', 'LAB']);
+    const places = await stops.locator('summary > span:not(.visit-number)').evaluateAll(all => new Set(all.map(el => Math.round(el.getBoundingClientRect().left))).size);
+    expect(places).toBe(1);
+    // An hour takes one line, and only a range may take two.
+    expect((await stops.first().locator('time').boundingBox()).height).toBeLessThan(26);
+    await stops.nth(1).locator('summary').click();
+    await expect(stops.nth(1).locator('dd')).toHaveText(['5', '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', 'wejście od podwórza']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+    // Without a sign-in no address is found, so each point has the link for checking it.
+    await page.locator('.qe-map-tabs button[value=map]').click();
+    const points = page.locator('.qe-map-list > div');
+    await expect(points).toHaveCount(3);
+    await expect(page.locator('.qe-map-status')).toContainText('Na mapie: 0 z 3');
+    await expect(page.locator('.qe-map-status small')).toHaveText('Pominięte: 1 · Adresy: 3 · Wiersze tabeli: 4');
+    if (!await page.locator('.map-sheet.is-open').count()) await page.locator('.full-summary').click();
+    const check = points.first().locator('a');
+    await expect(check).toHaveAccessibleName('Sprawdź adres: Testowo, Polna 1');
+    const [entry, link] = [await points.first().locator('button').boundingBox(), await check.boundingBox()];
+    expect(link.x).toBeGreaterThanOrEqual(entry.x + entry.width);
+    expect(link.y).toBeLessThan(entry.y + entry.height);
+    expect(Math.min(link.width, link.height)).toBeGreaterThanOrEqual(43);
+});

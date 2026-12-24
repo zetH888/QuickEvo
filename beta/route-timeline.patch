@@ -1,0 +1,116 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index 3b0b563..ff75929 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -278,8 +278,38 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
+     .qe-map-tabs .route-days { flex:0 1 auto; margin-left:auto }
+     .qe-map-tabs .route-days button { min-width:52px; padding-inline:12px }
+ }
+-.route-timeline time { display:grid; align-content:start; justify-items:start; gap:3px; color:var(--trip-time) }
+-.route-timeline .trip-phone { font-size:.75rem }
++.route-timeline time { display:grid; align-content:start; justify-items:start; gap:3px; width:min-content; min-width:0; color:var(--trip-time); font-size:1rem; line-height:1.25; overflow-wrap:break-word }
++.route-timeline .trip-phone { margin-left:-6px; font-size:.75rem; white-space:nowrap }
++/* The timeline has the columns, the numbers and the labs of the route view. */
++.route-timeline { --ink:var(--primary-color); max-width:none }
++.route-timeline .is-lab { --ink:var(--state-success) }
++body.light-theme .route-timeline .is-lab { --ink:#087448 }
++.route-timeline summary { display:grid; grid-template-columns:4.6rem minmax(0,1fr) 14px; gap:10px; padding:11px 14px 11px 12px }
++.route-timeline summary::after, .route-timeline details[open] summary::after {
++    content:""; width:7px; height:7px; margin:5px 0 0 3px; border:solid var(--secondary-text); border-width:0 2px 2px 0; transform:rotate(45deg);
++}
++.route-timeline details[open] summary::after { transform:translateY(4px) rotate(225deg) }
++.route-timeline .is-lab details { background:color-mix(in srgb, var(--ink) 6%, var(--card-bg)) }
++.route-timeline .is-lab strong { color:var(--ink) }
++.route-timeline details[aria-current] { box-shadow:inset 0 0 0 .5px var(--primary-color), inset 5px 0 0 var(--primary-color) }
++.route-timeline .visit-number { left:-37px; top:7px; width:28px; height:28px; box-sizing:border-box; border-color:var(--ink); color:var(--ink); font-size:.75rem; font-weight:650; font-variant-numeric:tabular-nums }
++.route-timeline .is-lab .visit-number { background:var(--ink); color:var(--bg-color) }
++.route-timeline .visit-note { padding-left:8px; border-left:2px solid var(--trip-time); color:var(--text-color) }
++.route-timeline dl { grid-template-columns:4.6rem minmax(0,1fr); gap:6px 10px; margin:0 12px 4px; padding-top:10px; border-top:1px solid var(--border-color) }
++.route-timeline dt { font-size:.78rem; line-height:1.4 }
++.route-timeline .visit-tools { margin:10px 12px 12px }
++.route-timeline .visit-tools button { white-space:nowrap }
++@media(min-width:700px) {
++    .route-timeline summary { grid-template-columns:6.6rem minmax(0,1fr) 14px }
++    .route-timeline dl { grid-template-columns:6.6rem minmax(0,1fr) }
++    .route-timeline time { white-space:nowrap }
++    .route-timeline .visit-tools { margin-left:calc(6.6rem + 22px) }
++}
++@media(prefers-reduced-motion:no-preference) { .route-timeline summary::after { transition:transform .18s ease-out } }
++/* The link of a point without a place stands beside it, so it does not take a line of the list. */
++.qe-map-panel .qe-map-list > .has-check { grid-template-columns:minmax(0,1fr) 44px }
++.qe-map-panel .qe-map-list > .has-check > a { justify-self:stretch; justify-content:center; margin:0; padding:0; font-size:1rem }
++.qe-map-status small { display:block; margin-top:2px; color:var(--secondary-text); font-size:.8rem; font-weight:400 }
+ 
+ #qe-update {
+     position:fixed; z-index:10000; left:50%; transform:translateX(-50%);
+diff --git a/v2/js/features/maps/map-controller.js b/v2/js/features/maps/map-controller.js
+index 1696e04..bb73d26 100644
+--- a/v2/js/features/maps/map-controller.js
++++ b/v2/js/features/maps/map-controller.js
+@@ -120,7 +120,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+         showItems();
+         refresh();
+     } });
+-    const status = node(toolbar, 'div');
++    const status = node(toolbar, 'div', '', 'qe-map-status');
+     status.setAttribute('role', 'status');
+     const frame = node(panel, 'div', '', 'qe-map-frame');
+     panel.prepend(frame);
+@@ -417,7 +417,16 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+                         refresh();
+                     });
+                 }
+-                if (v.address) link(options, 'Sprawdź adres ↗', [v]);
++                if (v.address) {
++                    const check = link(options, 'Sprawdź adres ↗', [v]);
++                    // Beside the point there is room for the mark only.
++                    if (options === item) {
++                        item.classList.add('has-check');
++                        check.textContent = '↗';
++                        check.title = 'Sprawdź adres w Mapach Google';
++                        check.setAttribute('aria-label', 'Sprawdź adres: ' + v.address);
++                    }
++                }
+             }
+         }
+         filterList();
+@@ -518,11 +527,11 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+             const missing = list.filter(v => !v.point).length;
+             const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + min % 60 + ' min' : '')) + ' jazdy';
+             const coverage = 'Na mapie: ' + (list.length - missing) + ' z ' + list.length;
+-            status.textContent = [coverage, complete ? stats : 'Trasa niepełna',
+-                missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
++            status.textContent = [coverage, complete ? stats : 'Trasa niepełna', failure].filter(Boolean).join(' · ');
+             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
+-            if (skipped || omitted.length) status.textContent += ' · Pominięte: ' + (skipped + omitted.length);
+-            status.textContent += ' · ' + visitCount(list) + ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
++            // The list of points has its own count of pickups and labs.
++            node(status, 'small', [skipped || omitted.length ? 'Pominięte: ' + (skipped + omitted.length) : '',
++                'Adresy: ' + addressCount, 'Wiersze tabeli: ' + model.rows.length].filter(Boolean).join(' · '));
+             announce(visitCount(list));
+             retry.hidden = complete || (!failure && missing > 0 && list.every(v => v.point || !v.address));
+             empty.hidden = missing !== list.length;
+diff --git a/v2/js/ui/preview/route-views.js b/v2/js/ui/preview/route-views.js
+index 85bea03..db0c593 100644
+--- a/v2/js/ui/preview/route-views.js
++++ b/v2/js/ui/preview/route-views.js
+@@ -182,8 +182,9 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+             const line = add(details, 'summary');
+             entries.set(v.row, details);
+             if (v.row === selected) details.setAttribute('aria-current','true');
++            item.classList.toggle('is-lab', Boolean(v.lab));
+             const time = visitTime(v.time) || (v.lab ? v.time : '');
+-            const badge = add(line,'span', v.lab ? 'LAB' : String(v.number ?? ''), 'visit-number');
++            const badge = add(line,'span', v.lab ? 'LAB' : v.number ? String(v.number).padStart(2,'0') : '', 'visit-number');
+             if (!v.lab && !v.number) badge.innerHTML = phoneIcon;
+             const clock = add(line,'time',time);
+             if (!v.lab && !v.number) phoneTag(clock);
+@@ -191,7 +192,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+             const name = v.lab || v.facility || 'Bez nazwy';
+             add(copy,'strong', v.lab || v.address || name);
+             if (v.address && !v.lab) add(copy,'small',name);
+-            if (v.notes && !/^na telefon$/i.test(v.notes)) add(copy,'small',v.notes);
++            if (v.notes && !/^na telefon$/i.test(v.notes)) add(copy,'small',v.notes,'visit-note');
+             const info = add(details,'dl');
+             const src = model.rows.find(r => r.originalRowIndex === v.row);
+             src.cells.forEach((value,i) => {

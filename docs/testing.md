@@ -194,6 +194,9 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
 - **`route-view-flat` (punkty bez rozwijania, prośba Vicky 24.12).**
   - Punkt w widoku trasy nie ma strzałki ani szczegółów. Pinezka otwiera punkt na mapie trasy, a przy punkcie na telefon, którego na tej mapie nie ma, w tym samym miejscu jest strzałka „Nawiguj” do Map Google.
   - Dane z arkusza, których wiersz inaczej by nie pokazał (dodatkowa kolumna, „tel. 9:00” w kolumnie godziny), stoją małym drukiem w wierszu. Pełny oryginalny opis laboratorium jest w Osi czasu.
+- **`route-timeline` (Oś czasu i lista punktów mapy).**
+  - Oś czasu ma kolumny, numery i kolory laboratoriów z widoku trasy, zajmuje całą szerokość i ma zwykłą strzałkę zamiast plusa. Po rozwinięciu nadal pokazuje wszystkie komórki z arkusza.
+  - Link „Sprawdź adres” stoi obok punktu bez lokalizacji, a nie w osobnym wierszu. Opis stanu mapy nie powtarza liczby odbiorów i braków, a liczby kontrolne są pod nim małym drukiem.
 
 ### Strzałki Grafiku (Stable i Beta)
 
