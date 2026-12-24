@@ -63,3 +63,77 @@ test('audit: every route name takes one width, so the dot, the shelf and the dri
         for (const row of at) { expect(row.cut).toBe(false); expect(row.line).toBeLessThan(3); }
     }
 });
+
+/** Zapisuje ruchy uruchomione przez kod: element, przesunięcie na starcie i czas. */
+const recordMotion = page => page.evaluate(() => {
+    window.motion = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+        window.motion.push({ id: this.id || this.dataset.isoDate, part: options.pseudoElement ?? '', from: Number(/translateX\((-?[\d.]+)px\)/.exec(frames[0].transform)?.[1]), duration: options.duration });
+        return animate.call(this, frames, options);
+    };
+});
+const takeMotion = page => page.evaluate(() => window.motion.splice(0));
+const motionDocuments = () => [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']),
+    schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '2'], ['Wzorowicz Jan', () => '3']])];
+
+for (const width of [1110, 375]) test('motion: the mark of the active tab slides from the previous tab, ' + width + ' px', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
+    await recordMotion(page);
+    const left = id => page.locator(id).evaluate(el => el.getBoundingClientRect().left);
+    const distance = await left('#nav-search-button') - await left('#nav-schedule-button');
+    await page.locator('#nav-schedule-button').click();
+    await expect(page.locator('#nav-schedule-button')).toHaveAttribute('aria-current', 'page');
+    const [slide, ...rest] = (await takeMotion(page)).filter(({ part }) => part);
+    expect(rest).toEqual([]);
+    expect(slide).toMatchObject({ id: 'nav-schedule-button', part: '::before', duration: 220 });
+    expect(slide.from).toBeCloseTo(distance, 0);
+    // The mark at rest covers its tab, and the other tabs have none.
+    const mark = id => page.locator(id).evaluate(el => { const { content, width, transformOrigin } = getComputedStyle(el, '::before'); return { shown: content !== 'none', origin: transformOrigin, full: Math.abs(parseFloat(width) - el.clientWidth) < 1 }; });
+    expect(await mark('#nav-schedule-button')).toEqual({ shown: true, origin: '0px 0px', full: true });
+    expect((await mark('#nav-search-button')).shown).toBe(false);
+});
+
+test('motion: a day chosen with an arrow comes from the side of the arrow, other choices stay still', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
+    await page.locator('#nav-schedule-button').click();
+    const chosen = page.locator('#schedule-table th.is-selected-day');
+    await expect(chosen).toHaveAttribute('data-iso-date', '2026-12-14');
+    await recordMotion(page);
+    for (const [button, day, side] of [['#schedule-next-month', '2026-12-15', 1], ['#schedule-prev-month', '2026-12-14', -1]]) {
+        await page.locator(button).click();
+        await expect(chosen).toHaveAttribute('data-iso-date', day);
+        const moves = await takeMotion(page);
+        expect(moves).toHaveLength(3);
+        for (const move of moves) expect(move).toEqual({ id: day, part: '', from: side * 24, duration: 180 });
+    }
+    await page.locator('#schedule-table th[data-iso-date="2026-12-16"] button').click();
+    await expect(chosen).toHaveAttribute('data-iso-date', '2026-12-16');
+    expect(await takeMotion(page)).toEqual([]);
+});
+
+test('motion: the dot of a route grows under the mouse and its description slides out', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1110, height: 800 });
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
+    await page.locator('#search-input').fill('Próbna');
+    const dot = page.locator('.trip-card .route-data').first();
+    const size = () => dot.evaluate(el => el.getBoundingClientRect().width);
+    expect(await size()).toBe(8);
+    await dot.hover();
+    await expect.poll(size).toBeCloseTo(12.8, 1);
+    await expect(page.locator('#route-data-hint')).toBeVisible();
+    expect(await page.locator('#route-data-hint').evaluate(el => getComputedStyle(el).animationName)).toBe('route-data-hint');
+    await page.mouse.move(5, 5);
+    await expect.poll(size).toBe(8);
+});
+
+test('motion: reduced motion switches the tab and the day without any movement', async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
+    await recordMotion(page);
+    await page.locator('#nav-schedule-button').click();
+    await page.locator('#schedule-next-month').click();
+    await expect(page.locator('#schedule-table th.is-selected-day')).toHaveAttribute('data-iso-date', '2026-12-15');
+    expect(await takeMotion(page)).toEqual([]);
+});
