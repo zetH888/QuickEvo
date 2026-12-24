@@ -306,12 +306,19 @@ for (const [width, theme] of [[1110, 'Ciemny'], [760, 'Jasny'], [390, 'Ciemny'],
     expect((await page.locator('#preview-filename .preview-filename-title').boundingBox()).width).toBeLessThanOrEqual(1);
     await expect(stops.locator('.trip-shelf')).toHaveText(['Półka 4', 'Półka 14']);
 
-    // The row says everything, so no stop unfolds. A timed stop opens on the map, one on call in Google Maps.
+    // The row says everything, so no stop unfolds. Every stop, timed, on call or a lab, leads to Google Maps.
     await expect(stops.locator('details, summary')).toHaveCount(0);
     await expect(stops.locator('.stop-extra')).toHaveCount(0);
-    await expect(page.locator('.stop-card button.stop-pin')).toHaveCount(4);
-    await expect(stops.nth(2).locator('a.stop-pin')).toHaveAttribute('href', /destination=Testowo%2C\+Polna\+4/);
-    await expect(stops.nth(2).locator('a.stop-pin')).toHaveAccessibleName('Nawiguj: Punkt Gamma');
+    await expect(page.locator('.stop-card button')).toHaveCount(0);
+    const links = stops.locator('a.stop-pin');
+    expect(await links.evaluateAll(all => all.map(a => [a.getAttribute('aria-label'), new URL(a.href).origin, new URL(a.href).searchParams.get('destination')]))).toEqual([
+        ['Nawiguj: Punkt Alfa', 'https://www.google.com', 'Testowo, Polna 1'],
+        ['Nawiguj: Przychodnia Specjalistyczna Beta', 'https://www.google.com', 'Testowo, Aleja Przykładowych Patronów 117a'],
+        ['Nawiguj: Punkt Gamma', 'https://www.google.com', 'Testowo, Polna 4'],
+        ['Nawiguj: LAB DZIKA', 'https://www.google.com', 'Warszawa, ul. Dzika 4'],
+        ['Nawiguj: Punkt Delta', 'https://www.google.com', 'Testowo, Polna 5']]);
+    // The map of the route stays under its button above the stops.
+    await expect(page.locator('.qe-map-tabs button[value="map"]')).toBeVisible();
 
     const lefts = selector => page.locator('.stop-card ' + selector).evaluateAll(all => new Set(all.map(el => Math.round(el.getBoundingClientRect().left))).size);
     expect([await lefts('.stop-clock strong'), await lefts('.stop-copy strong'), await lefts('.stop-pin')]).toEqual([1, 1, 1]);

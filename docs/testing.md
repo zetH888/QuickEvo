@@ -192,7 +192,7 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Nad punktami stoi kierowca z rejestracją na dany dzień oraz liczba odbiorów, punktów na telefon i laboratoriów z godzinami trasy. Nazwa trasy nie powtarza się, gdy jest już na górnym pasku.
   - Na komputerze dni trasy stoją w jednym rzędzie z zakładkami. Mapa, Oś czasu, Podziel i podświetlenie znalezionego punktu działają jak wcześniej.
 - **`route-view-flat` (punkty bez rozwijania, prośba Vicky 24.12).**
-  - Punkt w widoku trasy nie ma strzałki ani szczegółów. Pinezka otwiera punkt na mapie trasy, a przy punkcie na telefon, którego na tej mapie nie ma, w tym samym miejscu jest strzałka „Nawiguj” do Map Google.
+  - Punkt w widoku trasy nie rozwija się i nie ma szczegółów. Po prawej ma jedną ikonkę mapy (zob. `stop-navigate`).
   - Dane z arkusza, których wiersz inaczej by nie pokazał (dodatkowa kolumna, „tel. 9:00” w kolumnie godziny), stoją małym drukiem w wierszu. Pełny oryginalny opis laboratorium jest w Osi czasu.
 - **`route-timeline` (Oś czasu i lista punktów mapy).**
   - Oś czasu ma kolumny, numery i kolory laboratoriów z widoku trasy, zajmuje całą szerokość i ma zwykłą strzałkę zamiast plusa. Po rozwinięciu nadal pokazuje wszystkie komórki z arkusza.
@@ -220,6 +220,10 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Przy kilku numerach lub kierowcach numery stoją osobno nad przyciskami, żeby było wiadomo, do kogo się dzwoni. Bez numeru nie ma przycisku. Gdy kierowcy różnią się między dniami, słuchawka stoi przy nazwisku w każdym dniu. Karta kierowcy znalezionego po nazwisku też ma słuchawkę.
   - Kontakty wczytują się po starcie razem z rejestracjami, a nie dopiero po wejściu do Ludzi.
   - Test: „the driver of a route is one tap away…” w `tests/e2e/results-list.spec.mjs`. Wycofanie: usunięcie `result-call` z `betaPatches`.
+- **`stop-navigate` (jedna ikonka mapy przy punkcie, prośba Vicky 24.12).**
+  - Każdy punkt otwartej trasy, także laboratorium i odbiór na telefon, ma tę samą strzałkę „Nawiguj” do Map Google. Pinezka do mapy wewnętrznej zniknęła. Mapę trasy otwiera przycisk „Mapa” nad punktami, a pojedynczy punkt na niej „Na mapie” w Osi czasu.
+  - Punkt bez adresu, którego nie da się odczytać z arkusza, nie ma ikonki.
+  - Test: „route view: speaks the language of the results…” w `tests/e2e/audit.spec.mjs`. Wycofanie: usunięcie `stop-navigate` z `betaPatches`.
 
 ### Dni odbioru z uwag (Beta)
 
