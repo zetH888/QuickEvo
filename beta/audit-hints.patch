@@ -1,0 +1,79 @@
+diff --git a/v2/js/app/search.js b/v2/js/app/search.js
+index a7333df..7ff564c 100644
+--- a/v2/js/app/search.js
++++ b/v2/js/app/search.js
+@@ -114,6 +114,7 @@ export function createSearchBindings(deps) {
+         dom.searchInput.addEventListener('input', (e) => {
+             if (!session.isSearchEnabled) return;
+             const query = e.target.value.trim();
++            ensurePredictiveGhostController().follow(e.target.value);
+             debouncedPredictive(query, 'input');
+             handleSearchInput(query, debouncedSearch, debouncedLogSearch);
+         });
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index f582123..be8a3fc 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -242,11 +242,7 @@ export async function executeSearch(args) {
+         }
+     }
+     // Only fuzzy hits, or none: offer the corrected query.
+-    if (matcher.suggestion && !grouped.some(group => group.rank < 3)) {
+-        // „Klonova 99” gives „klonowa 99”, which helps only when such an address exists.
+-        const words = queryTerms(matcher.suggestion);
+-        if ([...rowText, ...routes.map(route => route.text)].some(text => words.every(word => text.includes(word)))) grouped.suggestion = matcher.suggestion;
+-    }
++    if (matcher.suggestion && !grouped.some(group => group.rank < 3)) grouped.suggestion = matcher.suggestion;
+     updateSearchCache(searchCache, query, grouped);
+     return grouped;
+ }
+@@ -444,8 +440,16 @@ export function createTermMatcher(terms, texts) {
+         if (alternatives.length === 0) return terms.length > 0 ? 1 : 0;
+         return alternatives.every(words => words.some(word => text.includes(word))) ? 2 : 0;
+     }
+-    const best = close => [...close.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+-    const suggestion = fuzzy.size > 0 ? terms.map(term => fuzzy.has(term) ? best(fuzzy.get(term)) : term).join(' ') : '';
++    // Whole words from a row which has all of them: „jerozolimska 12” gives „jerozolimskie 12”, not a cut „jerozolimsk 12”.
++    const offers = new Map();
++    for (const text of fuzzy.size > 0 ? texts : []) {
++        if (match(text) !== 2) continue;
++        const words = [...text.matchAll(wordPattern)].map(([word]) => word);
++        const offer = terms.map(term => !fuzzy.has(term) ? term
++            : words.find(word => fuzzy.get(term).has(word)) ?? words.find(word => [...fuzzy.get(term).keys()].some(start => word.startsWith(start)))).join(' ');
++        offers.set(offer, (offers.get(offer) || 0) + 1);
++    }
++    const suggestion = [...offers].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
+     return { match, suggestion };
+ }
+ 
+diff --git a/v2/js/ui/search/predictive-ghost.js b/v2/js/ui/search/predictive-ghost.js
+index df23887..bdadea0 100644
+--- a/v2/js/ui/search/predictive-ghost.js
++++ b/v2/js/ui/search/predictive-ghost.js
+@@ -150,6 +150,19 @@ export function createPredictiveGhostController(cfg) {
+         render();
+     }
+ 
++    /** The hint is counted after a pause in typing. Until then it follows each letter or goes away, so it never lies under the text. */
++    function follow(value) {
++        if (!ghostOverlay || ghostOverlay.classList.contains('is-hidden')) return;
++        const suggestion = state.options[state.index] || '';
++        if (value === value.trim() && value.length >= minChars && value.length < suggestion.length && candidateStartsWithQuery(value, suggestion)) {
++            state.raw = state.norm = value;
++            render();
++        } else {
++            state.raw = '';
++            hide();
++        }
++    }
++
+     function acceptSuggestion() {
+         const query = String(state.norm || '').trim();
+         const suggestion = state.options[state.index] || '';
+@@ -262,5 +275,5 @@ export function createPredictiveGhostController(cfg) {
+     }
+     try { window.addEventListener('resize', onViewportResize, { passive: true }); } catch { }
+ 
+-    return { update, onKeydown, onScroll, onBlur, onCompositionStart, onCompositionEnd, hide, reset };
++    return { update, follow, onKeydown, onScroll, onBlur, onCompositionStart, onCompositionEnd, hide, reset };
+ }

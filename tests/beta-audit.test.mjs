@@ -59,3 +59,16 @@ test('a pickup with a range of hours is a numbered point of the route', () => {
     assert.deepEqual(mapVisits(all).map(v => [v.row, v.number]), [[0, 1], [1, 2], [4, 3]]);
     assert.deepEqual(filterVisits(all, { timed: true }).omitted.map(({ visit }) => visit.row), [3]);
 });
+
+test('„Czy chodziło o” offers whole words that stand together in one row', async () => {
+    const { executeSearch } = await load('core/search-engine.js');
+    const row = (n, address) => ({ fileName: 'Trasa ' + n + '.xlsx', rowIndex: n, isComplete: true, displayText: address, headerMap: { GODZ: 0, ADRES: 1, NAZWA_PLACOWKI: 2 },
+        cells: ['08:00', address, 'Punkt ' + n], visit: { address, facility: 'Punkt ' + n } });
+    const data = [row(1, 'Al. Jerozolimskie 12'), row(2, 'Jerozolimskich Bohaterów 7'), row(3, 'Jerozolimskich Bohaterów 9'), row(4, 'Klonowa 3')];
+    const offer = async query => (await executeSearch({ query, allData: data, getRouteName: key => key })).suggestion;
+    assert.equal(await offer('Jerozolimska 12'), 'jerozolimskie 12');
+    assert.equal(await offer('Jerozolimska 9'), 'jerozolimskich 9');
+    assert.equal(await offer('klonova'), 'klonowa');
+    assert.equal(await offer('klonova 99'), undefined);
+    assert.equal(await offer('klonowa'), undefined);
+});
