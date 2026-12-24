@@ -26,8 +26,15 @@ const metadata = id => ({
     id, name: documents.get(id), mimeType: workbookType, modifiedTime: '2026-12-14T08:00:00Z'
 });
 
+// Stable animates its welcome screen for about ten seconds per page load. Tests skip it with the
+// app's own setting; tests tagged @welcome go through the real screen.
+const usesWelcome = () => test.info().tags.includes('@welcome');
+
 test.beforeEach(async ({ page, context, baseURL }) => {
     const origin = new URL(baseURL).origin;
+    if (!usesWelcome()) await context.addInitScript(() => {
+        try { localStorage.setItem('qe.mobile.v2:qe_skip_welcome', 'true'); } catch { /* no storage on a blank page */ }
+    });
     await context.addInitScript(() => {
         window.qeModuleURL = path => new URL(path, document.querySelector('script[src$="/entry/app.js"]').src).href;
     });
@@ -65,7 +72,7 @@ test('Pages artifact retains both versions and the existing diagnostics URL', as
 });
 
 for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
-    test(`${label}: existing browser assertions complete without failures`, async ({ page }) => {
+    test(`${label}: existing browser assertions complete without failures`, { tag: '@welcome' }, async ({ page }) => {
         const failures = [];
         let passed = 0;
         page.on('console', message => {
@@ -91,8 +98,11 @@ async function enterApp(page) {
     if (page.url().includes('/v2/beta/')) {
         // Beta has no welcome screen. Wait until the first load has reported its result.
         await expect(page.locator('#status-indicator')).not.toHaveText('Ładowanie...', { timeout: 25_000 });
-    } else {
+    } else if (usesWelcome()) {
         await page.locator('#loading-continue-button').click({ timeout: 25_000 });
+    } else {
+        await expect(page.locator('#status-indicator')).not.toHaveText('Ładowanie...', { timeout: 25_000 });
+        await expect(page.locator('#loading-overlay')).toBeHidden();
     }
     await expect(page.locator('#app-shell')).toBeVisible();
 }
@@ -1660,7 +1670,7 @@ test('Beta R2 persists system preference and allows manual override', async ({ p
     expect(await page.evaluate(() => localStorage.getItem('qe.mobile.beta:theme'))).toBe('light');
 });
 
-test('Beta opens straight into the app without a welcome screen or logo animation', async ({ page }) => {
+test('Beta opens straight into the app without a welcome screen or logo animation', { tag: '@welcome' }, async ({ page }) => {
     const requested = [];
     page.on('request', request => requested.push(new URL(request.url()).pathname));
     await page.goto('v2/beta/');

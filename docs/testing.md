@@ -12,6 +12,8 @@ W katalogu repozytorium wykonaj `npm ci` i `npx playwright install chromium`. Pe
 
 Testy korzystają z `tests/fixtures/revitalization/` oraz skoroszytów generowanych w pamięci. Skrypt `generate.py` odtwarza zestaw plików testowych. Nie podmieniaj go na grafiki z eksploatacji. Testy przeglądarkowe przechwytują ruch zewnętrzny. W przypadku błędu sprawdź raport Playwright i ślad w `test-results/`.
 
+Playwright uruchamia 4 testy naraz, tyle ile rdzeni ma `ubuntu-latest` w publicznym repozytorium. Na słabszym komputerze użyj `npm run test:e2e -- --workers=2`. Testy Stable pomijają animację ekranu powitalnego (ok. 10 s na każde otwarcie strony) ustawieniem aplikacji `qe_skip_welcome`. Prawdziwy ekran powitalny v1 i Stable przechodzą testy z tagiem `@welcome`. Nowy test Stable dostaje ten tag tylko wtedy, gdy sprawdza sam ekran powitalny. Wycofanie: revert commitu.
+
 ## Próba ręczna
 
 1. Sprawdź otwarcie v1 i v2, odświeżenie do ekranu głównego v2 i działanie Wstecz.

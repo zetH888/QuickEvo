@@ -5,7 +5,7 @@ const executablePath = process.env.QUICKEVO_CHROMIUM_EXECUTABLE;
 export default defineConfig({
     testDir: './tests/e2e',
     timeout: 45_000,
-    workers: 2,
+    workers: 4,
     fullyParallel: true,
     reporter: [['list'], ['html', { open: 'never' }]],
     use: {
