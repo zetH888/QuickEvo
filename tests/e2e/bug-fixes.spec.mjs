@@ -122,7 +122,7 @@ test.describe('without a network', () => {
 });
 
 for (const [label, channel] of [['Stable', 'v2/'], ['Beta', 'v2/beta/']]) {
-    test(`fixes: one press of a schedule arrow moves one day, also into the next month in ${label}`, async ({ page, baseURL }) => {
+    test(`fixes: one press of a schedule arrow moves one day, also into the next month in ${label}`, { tag: label === 'Stable' ? '@stable' : [] }, async ({ page, baseURL }) => {
         const schedule = title => file(title + '.xlsx', month('Grafik', [['Testowska Anna', () => '2']]), 'schedule');
         // Only Stable still has the welcome screen. Its animation is tested in quickevo.spec.mjs (@welcome).
         await page.addInitScript(() => { try { localStorage.setItem('qe.mobile.v2:qe_skip_welcome', 'true'); } catch { /* no storage on a blank page */ } });

@@ -23,6 +23,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Compare v1 and Stable with the published revision
+        run: node scripts/stable-unchanged.mjs
       - run: npm run check
       - name: Save Playwright failures
         if: failure()
