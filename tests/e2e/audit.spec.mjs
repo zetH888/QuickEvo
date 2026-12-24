@@ -470,3 +470,39 @@ test('search: a pickup with days in the notes shows only on those days', async (
     await page.locator('#search-input').fill('polna 2');
     await expect(page.locator('#results-list')).toContainText('Wt, Cz');
 });
+
+for (const width of [1110, 390, 320]) test('route view: a stop without a pickup today is quiet and says so, ' + width + ' px', async ({ page, baseURL }) => {
+    const columns = [...header, 'UWAGI'];
+    const plan = [columns, [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [2, '09:00', 'Testowo, Polna 2', 'Punkt Beta', 'Odbiory: ŚRODY'],
+        [3, '10:00', 'Testowo, Polna 3', 'Punkt Gamma', 'Odbiory: Pn, wt, czw, pt'], [4, '11:00', 'Testowo, Polna 4', 'Punkt Delta', 'Odbiór: wtorek, zamknięte w piątki'], ['', '12:00', '', 'LAB DZIKA', '']];
+    // Thursday.
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-17T07:00:00'), documents: [file('Trasa 1.xlsx', { Plan: plan })] });
+    await page.setViewportSize({ width, height: 844 });
+    const open = async () => {
+        await page.locator('#search-input').fill('');
+        await page.locator('#search-input').fill('1');
+        await page.locator('#results-list .group-link').first().click();
+        await expect(page.locator('.stop-card')).toHaveCount(5);
+    };
+    await open();
+    const off = page.locator('#table-body tr.is-off');
+    await expect(off).toHaveCount(1);
+    await expect(off).toContainText('Polna 2');
+    await expect(off.locator('.stop-off')).toHaveText('nie dziś');
+    await expect(page.locator('.stop-overview')).not.toContainText('kurs');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+    // The app stays open until Wednesday.
+    await page.clock.setFixedTime(new Date('2026-12-23T07:00:00'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(off).toHaveCount(1);
+    await expect(off).toContainText('Polna 3');
+
+    // A holiday on Thursday and Friday: the route runs next on Monday, and the label names that day.
+    await page.clock.setFixedTime(new Date('2026-12-24T07:00:00'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(off).toContainText('Polna 2');
+    await expect(off.locator('.stop-off')).toHaveText('nie Pn 28.12');
+    await expect(page.locator('.stop-overview')).toContainText('kurs Pn 28.12');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
