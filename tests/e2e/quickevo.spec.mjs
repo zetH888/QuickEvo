@@ -1288,6 +1288,7 @@ test('v2 Beta shows two changed routes and 44 assignments by day before the impo
     await sync.click();
     await approve();
     await expect(page.locator('#status-indicator')).toHaveText('Pliki tras: 2', { timeout: 20000 });
+    await page.locator('.sync-card summary', { hasText: 'Pokaż pliki (5)' }).click();
     const chip = page.locator('.qe-import-chip summary').last();
     await expect(chip).toBeVisible();
     for (let i = 0; i < 2; i++) {
@@ -1323,6 +1324,40 @@ test('v2 Beta shows two changed routes and 44 assignments by day before the impo
     // Everything was on the screen before the approval, so nothing asks for another tap.
     await expect(sync).toBeEnabled({ timeout: 20000 });
     await expect(modal).toBeHidden();
+    const card = page.locator('.sync-card');
+    await expect(card.locator('strong')).toHaveText('Zapisano 46 zmian');
+    await expect(card.locator('.sync-card-head small')).toContainText('wszystkie pliki aktualne');
+    await card.locator('summary', { hasText: 'Pokaż zmiany' }).click();
+    await expect(card.locator('.sync-entry:visible')).toHaveCount(13);
+    await verifyPalette(page, ['.sync-card strong', '.sync-card-head small']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await card.getByRole('button', { name: 'Zamknij podsumowanie' }).click();
+    await expect(card).toHaveCount(0);
+});
+
+test('v2 Beta names the step of a synchronisation and what it has done so far', async ({ page }) => {
+    const drive = await mockDrive(page);
+    drive.delayOAuth = true;
+    let releaseList, releaseFile;
+    const listed = new Promise(resolve => { releaseList = resolve; }), saved = new Promise(resolve => { releaseFile = resolve; });
+    await page.route(/drive\/v3\/files\?.*test-schedules/, async route => { await listed; await route.fallback(); });
+    await page.route(/drive\/v3\/files\/test-schedule\?alt=media/, async route => { await saved; await route.fallback(); });
+    await page.goto('v2/beta/');
+    await enterApp(page);
+    const modal = page.locator('#modal-overlay'), step = modal.locator('[aria-current=step]');
+    await page.locator('#import-google-drive-button').click();
+    await expect(step).toHaveText('Łączenie z Google Drive...');
+    await page.waitForFunction(() => window.finishTestOAuth);
+    await page.evaluate(() => window.finishTestOAuth());
+    await expect(step).toHaveText('Szukam zmian...Pliki tras na Dysku: 1');
+    await expect(modal.locator('.sync-steps .is-done')).toHaveText(['Połączono z Dyskiem']);
+    releaseList();
+    await modal.getByRole('button', { name: approval }).click();
+    await expect(step).toHaveText('Zapisuję w aplikacji...3 z 4 plików');
+    await expect(modal.getByRole('button', { name: 'Anuluj' })).toBeVisible();
+    releaseFile();
+    await expect(page.locator('.sync-card strong')).toHaveText('Pobrano 4 nowe pliki');
+    await expect(modal).toBeHidden();
 });
 
 test('v2 Beta removes a file deleted from the Drive in the same window, or keeps it', async ({ page }) => {
@@ -1339,7 +1374,7 @@ test('v2 Beta removes a file deleted from the Drive in the same window, or keeps
     await remove.uncheck();
     await expect(approve).toHaveText('Zapisz zmiany');
     await approve.click();
-    await expect(sync).toBeEnabled({ timeout: 20000 });
+    await expect(page.locator('.sync-card')).toContainText('pliki usunięte z Dysku zostały w aplikacji', { timeout: 20000 });
     await input.fill('Testowa Alfa');
     await expect(page.locator('.address-card')).toHaveCount(1);
 
