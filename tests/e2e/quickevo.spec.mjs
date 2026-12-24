@@ -772,7 +772,8 @@ test('v2 Beta lists places with their next pickups across routes and days', asyn
     await expect(list.locator('.results-category')).toHaveCount(0);
     await expect(list.locator('.trip-card')).toHaveCount(1);
     await expect(list.locator('.trip-when')).toHaveText('jutro 08:00');
-    await expect(list.locator('.trip-section h4')).toHaveText(['jutro 15.12', 'Pn 21.12']);
+    // The same pickup on both days is one line with both days.
+    await expect(list.locator('.trip-section h4')).toHaveText(['Pn, Wt najbliżej jutro 15.12']);
     // A digit in the query does not mark part of a time.
     await input.fill('Punkt Delta 0');
     await expect(list.locator('.trip-card')).toHaveCount(1);
@@ -909,6 +910,8 @@ test('v2 Beta Back returns to the same place in results and routes, and a new sc
     const row = card.locator('.result-row');
     await expect(row).toBeAttached();
     await input.blur();
+    // The place on the screen counts once the details have unfolded.
+    await expect.poll(() => card.locator('.trip-details').evaluate(el => el.getAnimations().length)).toBe(0);
     await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
     const rowTop = await top(row);
     for (const goBack of [() => back.click(), () => page.goBack()]) {

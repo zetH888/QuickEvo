@@ -169,6 +169,11 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Dzień wybrany strzałką w Grafiku wjeżdża ze strony tej strzałki (180 ms). Wybór dnia kliknięciem w tabeli się nie animuje.
   - Kropka danych trasy rośnie pod myszą 1,6 raza, a jej opis się wysuwa (160 ms).
   - Po pełnej synchronizacji ikona przycisku na 1,5 s zmienia się w ✓. Wynik synchronizacji pokazuje okno zasłaniające przycisk, dlatego ✓ czeka na jego zamknięcie. Po błędzie, anulowaniu i synchronizacji częściowej ✓ się nie pojawia.
+- **`results-one-open` (rozwijanie tras, wariant A wybrany przez Vicky 24.12).**
+  - Otwarta jest najwyżej jedna trasa. Ma wspólną ramkę, tło i pasek z lewej, a pozostałe wiersze bledną do koloru zbliżonego do tekstu pomocniczego (kontrast co najmniej 4,5:1).
+  - Godziny stoją obok siebie, osobno dla każdej placówki i półki. Dni łączą się („Pn–Pt najbliżej 28.12”) tylko wtedy, gdy mają te same godziny, placówki, półki, kierowców i rejestracje. Dzień wybrany w filtrze stoi osobno, jeśli nie jest najbliższy.
+  - Gdy zamyka się trasa powyżej stukniętej, strona oddaje tyle przewinięcia, ile ma, i stuknięty wiersz zostaje w miejscu. Dopiero reszta zwija się płynnie. Dlatego lista ma `overflow-anchor: none`.
+  - Zachowanie i łączenie dni sprawdzają testy „open route…” w `tests/e2e/audit.spec.mjs`.
 
 ### Strzałki Grafiku (Stable i Beta)
 
