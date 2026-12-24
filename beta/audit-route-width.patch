@@ -1,0 +1,44 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index 28d47a5..9c19a7a 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -291,7 +291,7 @@ body:not(.matrix-theme) :is(.qe-assignment strong, .qe-cell-changes ins) {
+ 
+ @media(min-width:700px) {
+     /* A route is one line, and the columns line up from card to card. */
+-    .trip-toggle { grid-template-columns:minmax(0,1fr) 7rem minmax(0,2.1fr) minmax(0,1.1fr); gap:4px 16px; align-items:center }
++    .trip-toggle { --trip-route-width:7.5rem; grid-template-columns:var(--trip-route-width) 7rem minmax(0,2.1fr) minmax(0,1.1fr); gap:4px 16px; align-items:center }
+     .trip-line { display:contents }
+     .trip-route { grid-area:1/1 }
+     .trip-line .trip-shelf { grid-area:1/2; justify-self:start }
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 6a55c0a..986264c 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -732,8 +732,11 @@ button.result-driver-badge {
+ }
+ .trip-toggle:focus-visible { outline-offset: -3px !important; border-radius: 14px; }
+ /* Source order is the reading order. Only the shelf moves next to the route. Hours that do not fit take the next line. */
+-.trip-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; }
+-.trip-route { max-width: 100%; overflow-wrap: anywhere; font-size: 1.1875rem; line-height: 1.2; font-weight: 700; color: var(--primary-color); }
++.trip-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
++/* One width for the name with its dot, so that the dot and the shelf stand in columns. A long name wraps inside. */
++.trip-route { display: flex; flex: none; align-items: center; justify-content: space-between; box-sizing: border-box; width: var(--trip-route-width, 6.9rem); max-width: 100%; overflow-wrap: anywhere; font-size: 1.1875rem; line-height: 1.2; font-weight: 700; color: var(--primary-color); }
++.trip-route.is-long { font-size: .9375rem; }
++.trip-route .route-data { flex: none; }
+ .trip-line .trip-shelf { order: 1; }
+ .trip-when { order: 2; min-width: 0; margin-left: auto; text-align: right; color: var(--trip-time); font-size: 1.0625rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+ .trip-day { font-size: .875rem; font-weight: 600; }
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index 4470b64..ad12e12 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -194,7 +194,7 @@ export function createResultsRenderer(cfg) {
+     /** Wiersz trasy na karcie adresu. Kolejność w kodzie to kolejność czytania: trasa, godzina, półka, kierowca, rejestracja. */
+     function tripSummary(card) {
+         const { route, days: [day] } = card;
+-        return '<span class="trip-line"><span class="trip-route">' + escapeHtml(route.title) + dataDot(cfg.getRouteData(cardFiles(card))) + '</span> ' +
++        return '<span class="trip-line"><span class="trip-route' + (route.title.length > 11 ? ' is-long' : '') + '">' + escapeHtml(route.title) + dataDot(cfg.getRouteData(cardFiles(card))) + '</span> ' +
+             '<span class="trip-when"><span class="trip-day">' + escapeHtml(day.day) + '</span> ' + dayTimes(day) + '</span>' +
+             (day.shelves.length ? ' <span class="trip-shelf">' + shelfLabel(day.shelves) + '</span>' : '') + '</span> ' +
+             (day.drivers.length ? day.drivers.map(driver => '<span class="trip-driver">' + personIcon + driverName(driver.name) + ' ' + plate(driver) + '</span>').join(' ')
