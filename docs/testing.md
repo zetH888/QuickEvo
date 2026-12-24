@@ -225,6 +225,18 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Punkt bez adresu, którego nie da się odczytać z arkusza, nie ma ikonki.
   - Test: „route view: speaks the language of the results…” w `tests/e2e/audit.spec.mjs`. Wycofanie: usunięcie `stop-navigate` z `betaPatches`.
 
+### Okno synchronizacji według dni (Beta)
+
+Łatka `sync-preview`, wybór Vicky z 24.12.2026 (wariant B). Podgląd przed zapisem mówi, co się zmienia i kiedy, a nie które komórki.
+
+- Najpierw stoi „Dziś”, potem kolejne dni i zmiany bez daty. Ta sama zmiana osoby w kolejnych dniach jest jednym wierszem („do czw. 17.12, 4 dni”), ale nagłówek i filtry liczą każdy dzień. Minione dni są zwinięte. Gdy jednego dnia zmienia się ponad 4 rejestracje, one też są zwinięte.
+- Trasy są porównywane odbiorami: nowy lub usunięty odbiór, zmiana godziny, półki, adresu, placówki albo uwag. Zmiana trafia pod „Dziś” lub „Jutro”, jeśli trasa wtedy kursuje (kategoria, dzień z tabeli, uwagi i święta). Pozostałe zmiany tras są „Bez daty”.
+- Zmiana, której nie da się tak opisać (nagłówek, nieznany układ), ma wiersz „inne zmiany w arkuszu”. Porównanie komórek jest w „Zmienione pliki” po otwarciu pliku.
+- Plik usunięty z Dysku ma w tym samym oknie pole „Usuń także z aplikacji”, a przycisk nazywa usunięcie. Drugie pytanie zniknęło. Pliki, których tylko nie ma już w folderze, działają jak wcześniej.
+- Poprawione usterki: okno nie wychodzi poza ekran telefonu, przy samych nowych plikach przycisk brzmi „Pobierz N plików”, a po udanym zapisie nie pojawia się druga lista tych samych zmian.
+
+Testy: `tests/beta-sync-preview.test.mjs` oraz „shows two changed routes and 44 assignments by day…” i „removes a file deleted from the Drive in the same window…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-preview` z `betaPatches`.
+
 ### Dni odbioru z uwag (Beta)
 
 Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Taka uwaga liczy się też w kolejnej linii komórki placówki lub adresu. Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/beta-audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
