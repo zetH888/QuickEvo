@@ -1,0 +1,168 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index ff75929..43d32d0 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -61,6 +61,18 @@
+ #schedule-view .schedule-table-container { border-radius:var(--qe-radius); box-shadow:none; background:var(--card-bg); border:1px solid var(--border-color) }
+ #schedule-view .schedule-day-nav,#schedule-view .schedule-filter-control { border-radius:10px; background:var(--bg-color) }
+ #schedule-view .schedule-filter-input { font-size:16px }
++#schedule-view .schedule-filter-menu { background:var(--card-bg) }
++/* The message stays on the screen, although the empty table is as wide as the month. */
++#schedule-view .schedule-empty-state :is(strong,span) { position:sticky; left:12px; width:min(560px,100vw - 60px); box-sizing:border-box; white-space:normal }
++#schedule-view .schedule-empty-state { text-align:left; padding-left:12px }
++@media(min-width:541px) { #schedule-view .schedule-table td.schedule-cell { padding-inline:4px } }
++@media(min-width:769px) {
++    /* Two routes of one day share its column, so they do not cover the days beside it. */
++    #schedule-view .schedule-cell-inner .route-badge { font-size:.875rem }
++    #schedule-view .schedule-cell-inner:not([data-badge-count="1"]) .route-badge { flex:1 1 0; width:auto; min-width:0; max-width:42px; padding:0; font-size:.8125rem }
++    #schedule-view .schedule-cell-inner:is([data-badge-count="3"],[data-badge-count="4"]) { flex-wrap:wrap!important }
++    #schedule-view .schedule-cell-inner:is([data-badge-count="3"],[data-badge-count="4"]) .route-badge { flex-basis:calc(50% - 2px); height:24px }
++}
+ #schedule-view .schedule-table .driver-cell { color:var(--text-color); font-weight:600 }
+ #schedule-view .schedule-table thead th:not(.is-weekend,.is-selected-day) { background:var(--schedule-panel-strong); color:var(--text-color) }
+ #schedule-view .schedule-table th.schedule-day-header.is-selected-day { background:var(--primary-color); color:var(--bg-color) }
+diff --git a/v2/js/core/simple-xlsx-diff.js b/v2/js/core/simple-xlsx-diff.js
+index a117871..647ac16 100644
+--- a/v2/js/core/simple-xlsx-diff.js
++++ b/v2/js/core/simple-xlsx-diff.js
+@@ -139,7 +139,7 @@ export async function buildSimpleXlsxDiff(input) {
+         hasChanges,
+         message: hasChanges
+             ? ''
+-            : 'Timestamp pliku zmienił się na Google Drive, ale nie wykryto zmian w zawartości arkusza.',
++            : 'Data pliku na Dysku się zmieniła, ale zawartość arkusza jest taka sama.',
+         summary,
+         changes
+     };
+diff --git a/v2/js/features/schedule/calendar.js b/v2/js/features/schedule/calendar.js
+index 3f12960..c6b9ead 100644
+--- a/v2/js/features/schedule/calendar.js
++++ b/v2/js/features/schedule/calendar.js
+@@ -86,6 +86,29 @@ export function formatCompactDriverName(driverName) {
+     return `${surname} ${firstGiven.charAt(0).toLocaleUpperCase('pl-PL')}.`;
+ }
+ 
++/**
++ * Skróty nazwisk dla całego grafiku. Dwie osoby nigdy nie mają tego samego skrótu:
++ * najpierw wraca pełne imię, potem inicjał drugiego, a gdy i to się powtarza, całe nazwisko z imionami.
++ *
++ * @param {string[]} names
++ * @returns {Map<string, string>}
++ */
++export function compactDriverNames(names) {
++    const full = [...new Set(names.map(name => String(name ?? '').trim()).filter(Boolean))];
++    const given = name => name.split(/\s+/);
++    const forms = [formatCompactDriverName, name => given(name).slice(0, 2).join(' '),
++        name => given(name).slice(0, 2).concat(given(name).slice(2).map(part => part[0] + '.')).join(' '), name => name];
++    const out = new Map();
++    let left = full;
++    for (const form of forms) {
++        const count = new Map();
++        for (const name of left) count.set(form(name), (count.get(form(name)) || 0) + 1);
++        for (const name of left) if (count.get(form(name)) === 1 || form === forms.at(-1)) out.set(name, form(name));
++        left = left.filter(name => !out.has(name));
++    }
++    return out;
++}
++
+ /**
+  * Formatuje label dnia do headera i statusu toolbaru.
+  *
+diff --git a/v2/js/tests/tests.js b/v2/js/tests/tests.js
+index 7888e22..0fc1f76 100644
+--- a/v2/js/tests/tests.js
++++ b/v2/js/tests/tests.js
+@@ -739,7 +739,7 @@ const QuickEvoTests = {
+                 newSource: oldBuffer
+             });
+             this.assert(unchanged?.hasChanges === false, 'Diff nie zgłasza zmian, gdy zawartość arkusza jest identyczna');
+-            this.assert(String(unchanged?.message || '').includes('Timestamp pliku zmienił się na Google Drive'), 'Diff zwraca komunikat o zmianie timestampu bez zmian w treści');
++            this.assert(String(unchanged?.message || '').includes('zawartość arkusza jest taka sama'), 'Diff zwraca komunikat o zmianie timestampu bez zmian w treści');
+         } catch (e) {
+             this.assert(false, "Nie udało się przetestować prostego diffu XLSX");
+             console.error(e);
+diff --git a/v2/js/ui/drive/xlsx-diff-modal.js b/v2/js/ui/drive/xlsx-diff-modal.js
+index 9fbe07c..59cb963 100644
+--- a/v2/js/ui/drive/xlsx-diff-modal.js
++++ b/v2/js/ui/drive/xlsx-diff-modal.js
+@@ -57,7 +57,7 @@ export function renderXlsxDiff(diff, options = {}) {
+     const summary = buildVisibleSummary(preparedChanges);
+     const hasChanges = preparedChanges.length > 0;
+     const infoMessage = String(diff?.message || '').trim()
+-        || 'Timestamp pliku zmienił się na Google Drive, ale nie wykryto zmian w zawartości arkusza.';
++        || 'Data pliku na Dysku się zmieniła, ale zawartość arkusza jest taka sama.';
+     const message = changes.length > 0 && !hasChanges
+         ? 'Nie wykryto istotnych zmian po ujednoliceniu pustych wartości i spacji.'
+         : infoMessage;
+diff --git a/v2/js/ui/schedule-controller.js b/v2/js/ui/schedule-controller.js
+index 6f70951..9bd66a0 100644
+--- a/v2/js/ui/schedule-controller.js
++++ b/v2/js/ui/schedule-controller.js
+@@ -10,7 +10,7 @@ import { applyScheduleFilters, buildDriverDropdownItems, buildRouteDropdownSecti
+ 
+ import {
+     parseYearMonth, buildIsoDate, normalizeFilterValue, coerceIsoDate,
+-    buildDriverId, formatCompactDriverName, formatDayHeaderParts, isCurrentMonthKey
++    buildDriverId, compactDriverNames, formatDayHeaderParts, isCurrentMonthKey
+ } from '../features/schedule/calendar.js';
+ 
+ /**
+@@ -231,10 +231,11 @@ function createScheduleGrid(cfg = {}) {
+      * Synchronizuje wartości pól filtrów z aktualnym stanem.
+      */
+     function syncFilterInputs() {
+-        if (driverFilterInput && driverFilterInput.value !== state.driverFilter) {
++        // The state holds trimmed text. A space typed between two words has to stay in the field.
++        if (driverFilterInput && driverFilterInput.value.trim() !== state.driverFilter) {
+             driverFilterInput.value = state.driverFilter;
+         }
+-        if (routeFilterInput && routeFilterInput.value !== state.routeFilter) {
++        if (routeFilterInput && routeFilterInput.value.trim() !== state.routeFilter) {
+             routeFilterInput.value = state.routeFilter;
+         }
+     }
+@@ -825,6 +826,7 @@ function createScheduleGrid(cfg = {}) {
+             return;
+         }
+ 
++        const compactNames = isCompactScheduleLayout() ? compactDriverNames(state.monthTable.rows.map(row => row.driverName)) : null;
+         const bodyFragment = document.createDocumentFragment();
+         for (const row of view.rows) {
+             const tr = document.createElement('tr');
+@@ -841,7 +843,7 @@ function createScheduleGrid(cfg = {}) {
+             driverCell.setAttribute('tabindex', '0');
+             driverCell.setAttribute('aria-pressed', row.isSelectedDriver ? 'true' : 'false');
+             driverCell.title = row.driverName;
+-            driverCell.textContent = isCompactScheduleLayout() ? formatCompactDriverName(row.driverName) : row.driverName;
++            driverCell.textContent = compactNames?.get(row.driverName) || row.driverName;
+             tr.appendChild(driverCell);
+ 
+             for (const cell of row.cells) {
+@@ -913,7 +915,16 @@ function createScheduleGrid(cfg = {}) {
+         state.viewModel = applyScheduleFilters(state, getTodayIsoForCurrentSchedule());
+         syncSelectionState();
+         renderScheduleToolbar();
++        // The table is built anew, so the keyboard goes back to the same driver, day or route.
++        const { action, driverId, isoDate, routeCode } = document.activeElement?.dataset ?? {};
++        const row = document.activeElement?.closest('.schedule-row')?.dataset.driverId;
++        const focused = tableContainer?.contains(document.activeElement) && action;
+         renderScheduleGrid();
++        if (focused) {
++            [...tableContainer.querySelectorAll(`[data-action="${action}"]`)].find(({ dataset, parentElement }) =>
++                dataset.driverId === driverId && dataset.isoDate === isoDate && dataset.routeCode === routeCode
++                && parentElement.closest('.schedule-row')?.dataset.driverId === row)?.focus({ preventScroll: true });
++        }
+ 
+         if (shouldPreserveScroll && tableContainer instanceof HTMLElement) {
+             window.requestAnimationFrame(() => {
+@@ -1524,10 +1535,6 @@ function createScheduleGrid(cfg = {}) {
+             slideSelectedDay(1);
+         });
+ 
+-        todayBtn?.addEventListener?.('click', () => {
+-            goToday();
+-        });
+-
+         document.addEventListener('pointerdown', (event) => {
+             const target = event?.target;
+             if (!(target instanceof Element)) return;
