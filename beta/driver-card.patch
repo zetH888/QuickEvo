@@ -44,7 +44,7 @@ index 43d32d0..cfa9bc9 100644
  #schedule-view .schedule-toolbar { padding:5px; gap:4px; background:var(--card-bg) }
  #schedule-view .schedule-table-container { border-radius:var(--qe-radius); box-shadow:none; background:var(--card-bg); border:1px solid var(--border-color) }
 diff --git a/v2/css/styles/drivers.css b/v2/css/styles/drivers.css
-index a0224e0..345aab4 100644
+index a0224e0..6a06227 100644
 --- a/v2/css/styles/drivers.css
 +++ b/v2/css/styles/drivers.css
 @@ -379,8 +379,7 @@ body.light-theme .qe-driver-tile--with-route-badges .qe-driver-tile__trigger::af
@@ -57,7 +57,7 @@ index a0224e0..345aab4 100644
      animation: qeDriverTileFlash 1.45s ease;
  }
  
-@@ -559,102 +558,10 @@ button.qe-driver-tile__route-badge:focus-visible {
+@@ -559,102 +558,11 @@ button.qe-driver-tile__route-badge:focus-visible {
      font-weight: 800;
  }
  
@@ -99,9 +99,7 @@ index a0224e0..345aab4 100644
 -    transform: translateY(-6px) scale(0.985);
 -    transform-origin: top center;
 -    pointer-events: none;
-+    min-width: 0;
-+    min-height: 0;
-     overflow: hidden;
+-    overflow: hidden;
 -    max-height: 0;
 -    transition: opacity 0.22s ease, transform 0.22s ease, border-width 0.22s ease, max-height 0.26s ease, padding 0.22s ease;
 -    backdrop-filter: blur(10px);
@@ -149,7 +147,7 @@ index a0224e0..345aab4 100644
 -    display: inline-flex;
 -    align-items: center;
 -    justify-content: center;
--    position: relative;
+     position: relative;
 -    width: fit-content;
 -    min-height: 32px;
 -    padding: 0 10px;
@@ -159,10 +157,13 @@ index a0224e0..345aab4 100644
 -    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 -    letter-spacing: 0.08em;
 -    text-transform: uppercase;
++    min-width: 0;
++    min-height: 0;
++    overflow: hidden;
  }
  
  /* Wiek wpisu rejestracji (getRegistrationAge): od zieleni, przez szarość, do przygaszonego bordo. */
-@@ -680,134 +587,6 @@ body.light-theme {
+@@ -680,134 +588,6 @@ body.light-theme {
  .qe-plate-age[data-age="3"] { color: var(--qe-plate-age-3); }
  .qe-plate-age[data-age="4"] { color: var(--qe-plate-age-4); }
  
@@ -297,7 +298,7 @@ index a0224e0..345aab4 100644
  .qe-driver-tile:hover .qe-driver-tile__route-badges,
  .qe-driver-tile:focus-within .qe-driver-tile__route-badges {
      transform: translateY(-1px);
-@@ -847,16 +626,6 @@ body.light-theme {
+@@ -847,16 +627,6 @@ body.light-theme {
      box-shadow: var(--shadow);
  }
  
@@ -314,7 +315,7 @@ index a0224e0..345aab4 100644
  @media (max-width: 860px) {
      .routes-sections {
          grid-template-columns: 1fr;
-@@ -882,30 +651,6 @@ body.light-theme {
+@@ -882,30 +652,6 @@ body.light-theme {
          font-size: 1rem;
      }
  
@@ -346,7 +347,7 @@ index a0224e0..345aab4 100644
          min-height: 68px;
          padding-right: var(--qe-driver-content-right-gap, 4.25rem);
 diff --git a/v2/js/app/driver-grid.js b/v2/js/app/driver-grid.js
-index 5a7f612..6a4c2e9 100644
+index 5a7f612..c5b0611 100644
 --- a/v2/js/app/driver-grid.js
 +++ b/v2/js/app/driver-grid.js
 @@ -15,6 +15,24 @@ import { clearElement } from './display.js';
@@ -400,7 +401,7 @@ index 5a7f612..6a4c2e9 100644
                  const roleCategory = String(item?.roleCategory ?? '').trim();
                  const shouldShowRegistration = !roleCategory;
                  const todayScheduleTokens = normalizeDriverTileScheduleTokens(item?.todayScheduleTokens);
-@@ -384,104 +390,73 @@ export function createDriverGridBindings(deps) {
+@@ -384,104 +390,77 @@ export function createDriverGridBindings(deps) {
                  trigger.setAttribute('aria-controls', panel.id);
                  setPanelInteractivity(panel, false);
  
@@ -553,7 +554,11 @@ index 5a7f612..6a4c2e9 100644
 +                        // Data wpisu stoi obok numeru, bo podpowiedzi pod myszą nie widać na telefonie.
 +                        const [, month, day] = registrationInfo.tooltipTone === 'stale' ? registrationInfo.sourceIsoDate.split('-') : [];
 +                        const source = document.createElement('small');
-+                        source.textContent = day ? `z ${day}.${month}` : '';
++                        // Czytnik ekranu nie widzi koloru numeru, więc słyszy, czy wpis jest aktualny.
++                        const status = document.createElement('span');
++                        status.className = 'qe-spoken';
++                        status.textContent = day ? ', starsza, ' : registrationInfo.tooltipTone === 'current' ? ', aktualna' : '';
++                        source.append(status, day ? `z ${day}.${month}` : '');
 +                        vehicle.append('Pojazd', plate, source);
 +                        if (registrationInfo.tooltipText) vehicle.title = registrationInfo.tooltipText;
 +                    } else {
@@ -567,7 +572,7 @@ index 5a7f612..6a4c2e9 100644
                  }
  
                  trigger.addEventListener('click', (event) => {
-@@ -524,8 +499,11 @@ export function createDriverGridBindings(deps) {
+@@ -524,8 +503,11 @@ export function createDriverGridBindings(deps) {
  
                  tileMain.appendChild(trigger);
                  if (todayScheduleBadgesEl instanceof HTMLElement) tileMain.appendChild(todayScheduleBadgesEl);

@@ -1385,7 +1385,7 @@ for (const [label, url] of [['v2', 'v2/'], ['v2 Beta', 'v2/beta/']]) {
             if (label === 'v2') await expect(text.locator('..')).toHaveAttribute('data-tooltip', hint);
             else {
                 await expect(text.locator('..')).toHaveAttribute('title', hint);
-                await expect(text.locator('..')).toHaveText('PojazdTEST-031' + (hint === 'Aktualny' ? '' : 'z 31.12'));
+                await expect(text.locator('..')).toHaveText('PojazdTEST-031' + (hint === 'Aktualny' ? ', aktualna' : ', starsza, z 31.12'));
             }
             for (const theme of ['dark-theme', 'light-theme']) {
                 const { colour, contrast } = await text.evaluate((element, theme) => {

@@ -183,7 +183,7 @@ test('look: an open driver is one light card with the numbers to call or copy an
         await expect(call).toHaveText('500 100 200');
         await expect(call).toHaveAttribute('href', 'tel:500100200');
         // The entry of 10 December is outdated on the 14th. Its date is on the screen, not only under the mouse.
-        await expect(adam.locator('.qe-driver-tile__vehicle')).toHaveText('PojazdXX 00003z 10.12');
+        await expect(adam.locator('.qe-driver-tile__vehicle')).toHaveText('PojazdXX 00003, starsza, z 10.12');
         await expect.poll(() => adam.evaluate(el => el.querySelector('.qe-driver-tile__panel').offsetHeight - el.querySelector('.qe-driver-tile__body').offsetHeight)).toBe(0);
         const size = await adam.evaluate(el => {
             const card = el.querySelector('.qe-driver-tile__card').getBoundingClientRect();
@@ -200,7 +200,7 @@ test('look: an open driver is one light card with the numbers to call or copy an
     const anna = tile('Testowska');
     await anna.locator('.qe-driver-tile__trigger').click();
     await expect(anna.locator('.qe-driver-tile__call')).toHaveText(['500 100 201', '600 300 400']);
-    await expect(anna.locator('.qe-driver-tile__vehicle')).toHaveText('PojazdXX 00001');
+    await expect(anna.locator('.qe-driver-tile__vehicle')).toHaveText('PojazdXX 00001, aktualna');
     await anna.getByRole('button', { name: /^Kopiuj numer.*600 300 400/ }).click();
     await expect(anna.getByRole('button', { name: 'Skopiowano' })).toBeVisible();
     expect(await page.evaluate(() => window.copied)).toBe('600300400');

@@ -212,7 +212,7 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
 - **`driver-card` (informacje kierowcy w Ludziach, prośba Vicky 24.12).**
   - Wiersz kierowcy i szczegóły to jedna karta z ramką otwartej trasy z wyników. Panel jest ponad dwa razy niższy niż wcześniej i nie ma osobnych ramek, cieni ani nagłówków.
   - Numer telefonu jest przyciskiem „Zadzwoń”, a obok stoi kopiowanie. Kilka numerów to kilka takich wierszy.
-  - Rejestracja wygląda jak w wynikach. Przy nieaktualnej data wpisu („z 10.12”) stoi obok numeru, a nie tylko w podpowiedzi pod myszą. Brak telefonu lub rejestracji jest napisany słowami.
+  - Rejestracja wygląda jak w wynikach. Przy nieaktualnej data wpisu („z 10.12”) stoi obok numeru, a nie tylko w podpowiedzi pod myszą. Czytnik ekranu słyszy „aktualna” albo „starsza”. Brak telefonu lub rejestracji jest napisany słowami.
   - Etykieta roli zniknęła ze szczegółów, bo rolę podaje nagłówek sekcji.
   - Test: „an open driver is one light card…” w `tests/e2e/beta-look.spec.mjs`. Wycofanie: usunięcie `driver-card` z `betaPatches`.
 
