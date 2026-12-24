@@ -739,7 +739,7 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     await expect(card.locator('.trip-section h4')).toHaveText(['jutro 15.12', 'Pn 21.12']);
     const pickups = card.locator('.result-row');
     await expect(pickups.locator('.trip-pickup-time')).toHaveText(['na telefon', 'na telefon przed 08:00', 'na telefon po 08:00']);
-    await expect(pickups.locator('svg')).toHaveCount(3);
+    await expect(pickups.locator('.trip-phone')).toHaveCount(3);
     await pickups.nth(1).click();
     await expect(page.locator('.qe-map-tabs .route-days [aria-pressed=true]')).toHaveText('Pn');
     await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
@@ -818,9 +818,9 @@ test('v2 Beta keeps notes out of the results, drops reversed hours and merges ro
     await input.fill('Testowa Alfa');
     await expect(list.locator('.trip-when')).toHaveText('jutro 09:00');
     // Tuesday: the variant named after that day opens.
-    await expect(list.locator('.result-row')).toHaveAttribute('data-file-name', 'drive:test-route');
+    await expect(list.locator('.trip-open')).toHaveAttribute('data-file-name', 'drive:test-route');
     // The note stays in the route itself.
-    await list.locator('.result-row').click();
+    await list.locator('.trip-open').click();
     await expect(page.locator('#table-body')).toContainText('klucz do szafki');
 });
 
@@ -907,7 +907,7 @@ test('v2 Beta Back returns to the same place in results and routes, and a new sc
     await page.locator('.trip-show-more').click();
     const card = page.locator('#results-list .trip-card').nth(24);
     await card.locator('.trip-toggle').click();
-    const row = card.locator('.result-row');
+    const row = card.locator('.trip-open');
     await expect(row).toBeAttached();
     await input.blur();
     // The place on the screen counts once the details have unfolded.

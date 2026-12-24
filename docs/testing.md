@@ -171,7 +171,7 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Po pełnej synchronizacji ikona przycisku na 1,5 s zmienia się w ✓. Wynik synchronizacji pokazuje okno zasłaniające przycisk, dlatego ✓ czeka na jego zamknięcie. Po błędzie, anulowaniu i synchronizacji częściowej ✓ się nie pojawia.
 - **`results-one-open` (rozwijanie tras, wariant A wybrany przez Vicky 24.12).**
   - Otwarta jest najwyżej jedna trasa. Ma wspólną ramkę, tło i pasek z lewej, a pozostałe wiersze bledną do koloru zbliżonego do tekstu pomocniczego (kontrast co najmniej 4,5:1).
-  - Godziny stoją obok siebie, osobno dla każdej placówki i półki. Dni łączą się („Pn–Pt najbliżej 28.12”) tylko wtedy, gdy mają te same godziny, placówki, półki, kierowców i rejestracje. Dzień wybrany w filtrze stoi osobno, jeśli nie jest najbliższy.
+  - Godziny jednej placówki i półki stoją obok siebie. Dni łączą się („Pn–Pt najbliżej 28.12”) tylko wtedy, gdy mają te same godziny, placówki, półki, kierowców i rejestracje. Dzień wybrany w filtrze stoi osobno, jeśli nie jest najbliższy.
   - Gdy zamyka się trasa powyżej stukniętej, strona oddaje tyle przewinięcia, ile ma, i stuknięty wiersz zostaje w miejscu. Dopiero reszta zwija się płynnie. Dlatego lista ma `overflow-anchor: none`.
   - Zachowanie i łączenie dni sprawdzają testy „open route…” w `tests/e2e/audit.spec.mjs`.
 
@@ -181,6 +181,11 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Na liście punktów mapy „Sprawdź adres” i „Sprawdź lokalizację” są wierszami pod punktem, a nie osobnymi kartami. Strzałki rozwijania pokazują właściwy kierunek.
   - Czas jazdy od godziny jest w godzinach i minutach. Wybrana lokalizacja działa do zamknięcia podglądu także wtedy, gdy przeglądarka nie może jej zapisać.
   - Rozwijane szczegóły punktu wsuwają się przez 180 ms, a przy ograniczonym ruchu pojawiają się od razu.
+
+- **`results-details` (układ wiersza i rozwiniętej trasy, prośba Vicky 24.12).**
+  - Od 700 px dzień, etykieta „na telefon” i godziny mają w wierszu stałe kolumny. Na węższym ekranie etykieta to krótkie „tel.” pod dniem. Każde okno na telefon ma osobny wiersz, a zwykłe godziny stoją razem.
+  - Szczegóły nie powtarzają wiersza. Godziny są tam tylko wtedy, gdy odbiorów jest kilka albo różnią się między dniami. Kierowca z rejestracją i półka też wracają tylko przy różnicy.
+  - Dni stoją pod nazwą trasy, placówka pod kierowcą, a przyciski „Kierowca”, „Nawiguj” i „Otwórz trasę” razem na dole. Przy jednym odbiorze otwiera go „Otwórz trasę”.
 
 ### Strzałki Grafiku (Stable i Beta)
 

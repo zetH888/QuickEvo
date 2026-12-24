@@ -77,11 +77,11 @@ test('results: other numbers and towns stay apart, a shelf is a number and notes
     // Identical rows of two variants are one pickup.
     await search(page, 'Wariantowa');
     await expect(titles(page)).toHaveText(['Trasa 38']);
-    await expect(cards(page).locator('.trip-pickup')).toHaveCount(1);
+    await expect(cards(page).locator('.trip-open')).toHaveCount(1);
     // Neighbours at 10:50 and 10:30 say nothing about the hour between them.
     await search(page, 'Okienna 2');
     await expect(cards(page).locator('.trip-when')).toHaveText('dziś na telefon');
-    await expect(cards(page).locator('.trip-when svg')).toHaveCount(1);
+    await expect(cards(page).locator('.trip-when .trip-phone')).toHaveCount(1);
     await search(page, 'Okienna 4');
     await expect(cards(page).locator('.trip-when')).toHaveText('dziś na telefon 10:30–11:15');
     await page.locator('#search-input').fill('Notatkowej');
@@ -135,8 +135,8 @@ for (const width of [320, 375, 430]) {
             };
         });
         expect(cut).toEqual({ parts: [], surname: 'Fikcyjna-Przykładowska', whole: true });
-        // The full name is still read out and shown in the open card.
-        await expect(card.locator('.trip-person .trip-driver-link')).toHaveText('Fikcyjna-Przykładowska Aleksandra Magdalena');
+        // The full name is read out and opens the driver.
+        await expect(card.locator('.trip-actions .trip-driver-link')).toHaveAccessibleName('Otwórz kierowcę Fikcyjna-Przykładowska Aleksandra Magdalena');
     });
 }
 
@@ -193,24 +193,27 @@ for (const theme of ['Ciemny', 'Jasny']) {
     test('results: every kind of data is readable in the theme ' + theme, async ({ page, baseURL }) => {
         await open(page, baseURL);
         await page.evaluate(value => document.querySelector('fieldset input[value="' + value + '"]').click(), theme === 'Jasny' ? 'light' : 'dark');
-        await search(page, 'Rejestrowa 8');
-        await cards(page).first().locator('.trip-toggle').click();
-        // The rows beside the open one fade. Measure them once they have.
-        await expect(page.locator('.trip-list')).toHaveClass(/has-open/);
-        await page.waitForTimeout(400);
-        // The text colour against the real background, painted on a canvas to resolve every colour syntax.
-        const weak = await page.locator('.address-card').evaluateAll(list => {
-            const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-            const paint = colors => { context.clearRect(0, 0, 1, 1); for (const color of colors) { context.fillStyle = color; context.fillRect(0, 0, 1, 1); } return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-            const light = rgb => rgb.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4).reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
-            return list.flatMap(card => [...card.querySelectorAll('.trip-address, .trip-facilities, .trip-route, .trip-day, .trip-hour, .trip-shelf, .trip-shelf small, .trip-surname, .trip-plate-number, .trip-plate small, .trip-actions > *, .trip-section h4, .trip-section h4 small, .trip-driver-link, .trip-pickup-place')]).flatMap(el => {
-                const layers = [];
-                for (let node = el; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor);
-                const [a, b] = [light(paint(layers)), light(paint([...layers, getComputedStyle(el).color]))].sort((x, y) => y - x);
-                return (a + .05) / (b + .05) < 4.5 ? [el.className + ' ' + el.textContent] : [];
+        for (const query of ['Rejestrowa 8', 'Okienna']) {
+            await search(page, query);
+            await expect(page.locator('.trip-address').first()).toContainText(query);
+            await cards(page).first().locator('.trip-toggle').click();
+            // The rows beside the open one fade. Measure them once they have.
+            await expect(page.locator('.trip-list')).toHaveClass(/has-open/);
+            await page.waitForTimeout(400);
+            // The text colour against the real background, painted on a canvas to resolve every colour syntax.
+            const weak = await page.locator('.address-card').evaluateAll(list => {
+                const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+                const paint = colors => { context.clearRect(0, 0, 1, 1); for (const color of colors) { context.fillStyle = color; context.fillRect(0, 0, 1, 1); } return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+                const light = rgb => rgb.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4).reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
+                return list.flatMap(card => [...card.querySelectorAll('.trip-address, .trip-facilities, .trip-route, .trip-day, .trip-hour, .trip-phone, .trip-shelf, .trip-shelf small, .trip-surname, .trip-plate-number, .trip-plate small, .trip-actions > *, .trip-section h4, .trip-section h4 small, .trip-driver-link, .trip-pickup-place')]).flatMap(el => {
+                    const layers = [];
+                    for (let node = el; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor);
+                    const [a, b] = [light(paint(layers)), light(paint([...layers, getComputedStyle(el).color]))].sort((x, y) => y - x);
+                    return (a + .05) / (b + .05) < 4.5 ? [el.className + ' ' + el.textContent] : [];
+                });
             });
-        });
-        expect(weak).toEqual([]);
+            expect(weak).toEqual([]);
+        }
     });
 }
 
