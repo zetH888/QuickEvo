@@ -161,3 +161,41 @@ test('screens: a search or a filter without a match says what to type', async ({
     await filter.fill('');
     await expect(note).toBeHidden();
 });
+
+for (const [width, theme] of [[1110, 'dark'], [390, 'dark'], [320, 'light']]) test('driver: a matched driver is the same button in every view, not a link, ' + width + ' px', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height: 800 });
+    // Two drivers on route 11 today, and another driver of route 70 on Wednesday, so the days of its open card name them.
+    const row = (name, day, code) => [name, ...Array.from({ length: 31 }, (_, i) => i + 1 === day ? code : '')];
+    const extraSchedule = [row('Drugi Kierowca', 14, '11/70'), row('Trzeci Kierowca', 16, '70')];
+    await openResultsBeta(page, { baseURL, documents: resultDocuments({}, { extraSchedule }) });
+    await page.locator('input[value=' + theme + ']').evaluate(el => el.click());
+    await expect(page.locator('body')).toHaveClass(new RegExp(theme + '-theme'));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const looks = [];
+    const check = async (driver, name) => {
+        await expect(driver).toHaveAccessibleName('Otwórz kierowcę ' + name);
+        // The colours of a new theme fade in.
+        await expect.poll(() => driver.evaluate(el => getComputedStyle(el).color === getComputedStyle(document.querySelector('#app-shell')).color)).toBe(true);
+        looks.push(await driver.evaluate(el => {
+            const style = getComputedStyle(el);
+            return { underline: style.textDecorationLine, border: style.borderTopWidth + ' ' + style.borderTopColor, radius: style.borderRadius, height: el.offsetHeight >= 44,
+                icons: [getComputedStyle(el, '::before').width, getComputedStyle(el, '::after').width].join() };
+        }));
+        expect(await noOverflow(page)).toBeLessThanOrEqual(0);
+    };
+    await page.locator('#search-input').fill('Testowska');
+    await check(page.locator('.driver-card .trip-driver-link'), 'Testowska Anna');
+    await page.locator('#search-input').fill('Dniowa 1');
+    // The only route of a search opens by itself.
+    await expect(page.locator('.trip-details:not([inert]) .trip-person > .trip-driver-link').first()).toBeVisible();
+    await check(page.locator('.trip-details:not([inert]) .trip-driver-link').filter({ hasText: 'Trzeci' }), 'Trzeci Kierowca');
+    await page.locator('#search-input').fill('Trasa 11');
+    await expect(page.locator('.route-card--compact .result-driver-badge')).toHaveCount(2);
+    await page.locator('#results-list .group-link', { hasText: 'Trasa 11' }).first().click();
+    const drivers = page.locator('#preview-filename .result-driver-badge');
+    await expect(drivers).toHaveCount(2);
+    await check(drivers.filter({ hasText: 'Drugi' }), 'Drugi Kierowca');
+    for (const look of looks) expect(look).toEqual({ ...looks[0], underline: 'none', height: true, icons: '16px,16px' });
+    await drivers.filter({ hasText: 'Drugi' }).click();
+    await expect(page.locator('#nav-drivers-button')).toHaveAttribute('aria-current', 'page');
+});
