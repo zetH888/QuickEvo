@@ -199,3 +199,37 @@ for (const [width, theme] of [[1110, 'dark'], [390, 'dark'], [320, 'light']]) te
     await drivers.filter({ hasText: 'Drugi' }).click();
     await expect(page.locator('#nav-drivers-button')).toHaveAttribute('aria-current', 'page');
 });
+
+for (const [width, theme] of [[1110, 'light'], [390, 'dark'], [320, 'light']]) test('category: the label stands by the name of the route and tells the four categories apart, ' + width + ' px', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const rows = [[1, '09:00', 'Etykietowa 1', 'Punkt Testowy']];
+    const folders = { 'Trasa 201.xlsx': 'WIECZORKI', 'Trasa 202.xlsx': 'SOBOTY', 'Wieczorna Dalekowzorcowa-Przykładowa Testowa.xlsx': 'NIEDZIELE' };
+    const documents = resultDocuments(Object.fromEntries(Object.keys(folders).map(name => [name, rows])))
+        .map(file => ({ ...file, folder: folders[file.name] ?? file.folder }));
+    await openResultsBeta(page, { baseURL, documents });
+    await page.locator('input[value=' + theme + ']').evaluate(el => el.click());
+    const colors = new Set();
+    for (const [search, name] of [['Trasa 2', 'Standard'], ['Trasa 201', 'Wieczorek'], ['Trasa 202', 'Sobota'], ['Dalekowzorcowa', 'Niedziela']]) {
+        await page.locator('#nav-search-button').click();
+        await page.locator('#search-input').fill(search);
+        await page.locator('#results-list .group-link', { hasText: search }).first().click();
+        const label = page.locator('#route-category .route-category-badge');
+        await expect(label).toHaveText(name);
+        await expect(page.locator('#preview-filename .route-category-badge')).toHaveCount(0);
+        const look = await label.evaluate(el => {
+            const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+            const paint = (...layers) => { for (const color of layers) { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); } return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+            const light = rgb => rgb.map(c => c / 255).reduce((sum, c, i) => sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), 0);
+            const page = getComputedStyle(document.body).backgroundColor, { color, backgroundColor } = getComputedStyle(el);
+            const [a, b] = [light(paint(color)), light(paint(page, backgroundColor))];
+            const box = el.getBoundingClientRect(), bar = el.closest('.header-top').getBoundingClientRect(), next = document.querySelector('.toolbar').getBoundingClientRect();
+            return { color, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), inside: box.top >= bar.top && box.bottom <= bar.bottom && box.right <= next.left };
+        });
+        expect(look.contrast, name).toBeGreaterThanOrEqual(4.5);
+        expect(look.inside, name).toBe(true);
+        colors.add(look.color);
+        expect(await noOverflow(page)).toBeLessThanOrEqual(0);
+    }
+    expect(colors.size).toBe(4);
+});

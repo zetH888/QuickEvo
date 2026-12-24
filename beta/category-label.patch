@@ -1,0 +1,185 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index e45cdcd..5db1dde 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -675,3 +675,21 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+ .driver-card .trip-person { justify-content:flex-start; gap:6px 10px }
+ .driver-card .driver-today { margin-top:8px }
+ @media(min-width:700px) { .route-label:has(> .result-driver) { align-items:center } .route-label .result-driver { margin:0 } }
++
++/* The category of a route: a quiet tinted label in the colour that its tile and its number in the schedule have. It stands by the name of the route, under it where the bar is short. */
++.route-category-badge { --category:var(--secondary-text); --category-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Cpath d='M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/%3E%3C/svg%3E"); display:inline-flex; flex:none; align-items:center; gap:5px; padding:3px 9px 3px 7px; border-radius:8px; background:color-mix(in srgb,var(--category) 16%,transparent); color:color-mix(in srgb,var(--category) 82%,var(--text-color)); font:600 .8125rem/1.25 system-ui; white-space:nowrap }
++.route-category-badge::before { content:""; flex:none; width:14px; height:14px; background:currentColor; -webkit-mask:var(--category-mark) center/contain no-repeat; mask:var(--category-mark) center/contain no-repeat }
++.route-category-badge[data-route-category=WIECZOREK] { --category:var(--primary-color); --category-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z'/%3E%3C/svg%3E") }
++.route-category-badge:is([data-route-category=SOBOTA],[data-route-category=NIEDZIELA]) { --category:var(--state-warning); --category-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M3 10h18M8 2.5v4M16 2.5v4'/%3E%3C/svg%3E") }
++.route-category-badge[data-route-category=NIEDZIELA] { --category:var(--state-success) }
++.route-name { display:flex; align-items:center; gap:10px; min-width:0 }
++.route-name #route-title { min-width:0 }
++#route-category { display:flex; gap:4px }
++#route-category:empty { display:none }
++@media(max-width:980px) {
++    .route-name { flex-direction:column; align-items:flex-start; gap:2px }
++    .route-name #route-title { max-width:100%; line-height:1.25 }
++    #route-category .route-category-badge { padding:1px 7px 1px 5px; border-radius:6px; font-size:.75rem }
++    #route-category .route-category-badge::before { width:12px; height:12px }
++}
++#preview-filename:has(> .preview-filename-title.qe-spoken:only-child) { margin:0 }
+diff --git a/v2/css/styles/preview.css b/v2/css/styles/preview.css
+index 5dade62..02e5f58 100644
+--- a/v2/css/styles/preview.css
++++ b/v2/css/styles/preview.css
+@@ -15,40 +15,6 @@
+     min-width: 0;
+ }
+ 
+-.route-category-badge {
+-    --route-cat-color: var(--primary-color);
+-    display: inline-flex;
+-    align-items: center;
+-    padding: 2px 10px;
+-    border-radius: 999px;
+-    font-weight: 900;
+-    font-size: 0.78rem;
+-    letter-spacing: 0.35px;
+-    text-transform: uppercase;
+-    border: 1px solid var(--route-cat-color);
+-    color: var(--route-cat-color);
+-    background: var(--state-hover);
+-    white-space: nowrap;
+-}
+-
+-.route-category-badge[data-route-category="STANDARD"] {
+-    --route-cat-color: var(--secondary-text);
+-    background: transparent;
+-    border-color: var(--border-color);
+-}
+-
+-.route-category-badge[data-route-category="WIECZOREK"] {
+-    --route-cat-color: var(--primary-color);
+-}
+-
+-.route-category-badge[data-route-category="SOBOTA"] {
+-    --route-cat-color: var(--state-warning);
+-}
+-
+-.route-category-badge[data-route-category="NIEDZIELA"] {
+-    --route-cat-color: var(--state-success);
+-}
+-
+ .preview-meta {
+     margin-top: 12px;
+     padding: 10px 12px;
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index ad20d5a..31afa89 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -645,15 +645,6 @@ button.result-driver-badge {
+     font-weight: 700;
+ }
+ 
+-.route-category {
+-    padding: 1px 8px;
+-    border-radius: 999px;
+-    border: 1px solid var(--border-color);
+-    font-size: 0.74rem;
+-    font-weight: 700;
+-    color: var(--text-color, inherit);
+-}
+-
+ /* Beta: karta „jedna trasa pod jednym adresem”. */
+ .qe-spoken {
+     position: absolute;
+diff --git a/v2/index.html b/v2/index.html
+index ca82dec..9598781 100644
+--- a/v2/index.html
++++ b/v2/index.html
+@@ -34,7 +34,7 @@
+                 </div>
+                 <div class="route-heading">
+                     <button id="back-to-search" class="v2-icon" type="button" aria-label="Powrót"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+-                    <strong id="route-title"></strong>
++                    <div class="route-name"><strong id="route-title"></strong><span id="route-category"></span></div>
+                 </div>
+                 <nav class="primary-nav" aria-label="Główna nawigacja">
+                     <button id="nav-search-button" class="primary-nav-button is-active" aria-current="page" type="button">
+diff --git a/v2/js/ui/preview/preview-controller.js b/v2/js/ui/preview/preview-controller.js
+index 65e73c4..a64e392 100644
+--- a/v2/js/ui/preview/preview-controller.js
++++ b/v2/js/ui/preview/preview-controller.js
+@@ -2,6 +2,7 @@ import { routeDays } from '../../core/route-days.js';
+ import { attachViews } from './route-views.js';
+ import { getGroupWeekdays } from '../../features/search/search-results-sort.js';
+ import { fuzzyNormalizeText } from '../../core/utils.js';
++import { createCategoryBadge } from '../results/results-dom.js';
+ 
+ export function createPreviewController(cfg) {
+     const searchView = cfg?.searchView || null;
+@@ -93,6 +94,7 @@ export function createPreviewController(cfg) {
+     function renderFileName(fileName, opts = {}) {
+         if (!previewFileName) return;
+         previewFileName.replaceChildren();
++        document.getElementById('route-category')?.replaceChildren();
+ 
+         const title = document.createElement('span');
+         title.className = 'preview-filename-title';
+@@ -103,13 +105,8 @@ export function createPreviewController(cfg) {
+ 
+         const categories = getRouteCategoriesFromFileName(fileName);
+         const uniqueCats = Array.from(new Set((Array.isArray(categories) ? categories : []).map(c => String(c || '').trim()).filter(Boolean)));
+-        for (const cat of uniqueCats) {
+-            const badge = document.createElement('span');
+-            badge.className = 'route-category-badge';
+-            badge.dataset.routeCategory = cat;
+-            badge.textContent = cat;
+-            previewFileName.appendChild(badge);
+-        }
++        // The category stands by the name of the route in the top bar, so it takes no row of its own.
++        (document.getElementById('route-category') ?? previewFileName).append(...uniqueCats.map(createCategoryBadge));
+ 
+         const routeCode = extractRouteCodeFromFileName(fileName);
+         const contextIsoDate = coerceIsoDate(opts?.contextIsoDate);
+diff --git a/v2/js/ui/results/results-dom.js b/v2/js/ui/results/results-dom.js
+index ed6d266..0f1e940 100644
+--- a/v2/js/ui/results/results-dom.js
++++ b/v2/js/ui/results/results-dom.js
+@@ -19,3 +19,13 @@ export function updateResultsCountInfoDom(resultsInfoEl, { matchedCount = 0, loa
+     const b = Number.isFinite(loadedFileCount) ? loadedFileCount : 0;
+     resultsInfoEl.innerHTML = `Trasy: ${a} / ${b}`;
+ }
++
++const CATEGORY_NAMES = { STANDARD: 'Standard', WIECZOREK: 'Wieczorek', SOBOTA: 'Sobota', NIEDZIELA: 'Niedziela' };
++/** Etykieta kategorii trasy. Ikonę i kolor daje CSS według `data-route-category`. */
++export function createCategoryBadge(category) {
++    const badge = document.createElement('span');
++    badge.className = 'route-category-badge';
++    badge.dataset.routeCategory = category;
++    badge.textContent = CATEGORY_NAMES[category] ?? category;
++    return badge;
++}
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index e066312..848daa4 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -1,5 +1,6 @@
+ import { groupVisits, routeVariant } from '../../core/formatters/route-variant.js';
+ import { displayVisit } from '../../core/formatters/visit-address.js';
++import { createCategoryBadge } from './results-dom.js';
+ import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
+ 
+ const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
+@@ -19,13 +20,12 @@ export function createResultsRenderer(cfg) {
+         const visit = displayVisit({ facility: text, address: '', notes: '' });
+         return visit.address ? [visit.address, visit.facility, ...visit.notes.split(/\r?\n/)].filter(Boolean).join(', ') : text;
+     }
+-    const categoryNames = { WIECZOREK: 'Wieczorne', SOBOTA: 'Sobota', NIEDZIELA: 'Niedziela' };
+     // Time mode only: when the next pickup is and, outside the standard routes, which category the route is.
+     function nextVisitLine(group) {
+         if (!group.nextVisitLabel) return '';
+-        const names = [...new Set((group.categories || []).map(c => categoryNames[String(c).trim().toUpperCase()]).filter(Boolean))];
++        const names = [...new Set((group.categories || []).map(c => String(c).trim().toUpperCase()).filter(c => c && c !== 'STANDARD'))];
+         return '<div class="route-next">Najbliżej: <strong>' + escapeHtml(group.nextVisitLabel) + '</strong>' +
+-            names.map(n => '<span class="route-category">' + escapeHtml(n) + '</span>').join('') + '</div>';
++            names.map(name => createCategoryBadge(name).outerHTML).join('') + '</div>';
+     }
+     const dataText = ({ issues }) => 'Dane trasy: ' + (issues.length ? 'brakuje ' + issues.join(', ') : 'kompletne');
+     /** Kropka kompletności danych: od czerwonej (0) do jasnozielonej (4). `data-hint` to treść dymka po najechaniu. */
