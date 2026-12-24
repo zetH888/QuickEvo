@@ -215,6 +215,11 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Rejestracja wygląda jak w wynikach. Przy nieaktualnej data wpisu („z 10.12”) stoi obok numeru, a nie tylko w podpowiedzi pod myszą. Czytnik ekranu słyszy „aktualna” albo „starsza”. Brak telefonu lub rejestracji jest napisany słowami.
   - Etykieta roli zniknęła ze szczegółów, bo rolę podaje nagłówek sekcji.
   - Test: „an open driver is one light card…” w `tests/e2e/beta-look.spec.mjs`. Wycofanie: usunięcie `driver-card` z `betaPatches`.
+- **`result-call` (dzwonienie z wyników, prośba Vicky 24.12).**
+  - Rozwinięta trasa ma słuchawkę w rzędzie przycisków. Na telefonie jest to sama ikona, a „Otwórz trasę” skraca się do „Trasa”, żeby cztery przyciski zmieściły się w jednym rzędzie od 360 px. Zwinięte wiersze się nie zmieniają.
+  - Przy kilku numerach lub kierowcach numery stoją osobno nad przyciskami, żeby było wiadomo, do kogo się dzwoni. Bez numeru nie ma przycisku. Gdy kierowcy różnią się między dniami, słuchawka stoi przy nazwisku w każdym dniu. Karta kierowcy znalezionego po nazwisku też ma słuchawkę.
+  - Kontakty wczytują się po starcie razem z rejestracjami, a nie dopiero po wejściu do Ludzi.
+  - Test: „the driver of a route is one tap away…” w `tests/e2e/results-list.spec.mjs`. Wycofanie: usunięcie `result-call` z `betaPatches`.
 
 ### Dni odbioru z uwag (Beta)
 
