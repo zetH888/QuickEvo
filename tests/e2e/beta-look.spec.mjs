@@ -29,6 +29,10 @@ test('look: schedule numbers are legible and every day button can be tapped', as
         return whole && parseFloat(getComputedStyle(el).fontSize) >= 12 ? [] : [el.textContent + ' ' + getComputedStyle(el).fontSize + ' ' + el.scrollWidth + '/' + el.clientWidth];
     }));
     expect(faults).toEqual([]);
+    // „Wyczyść” appears with a filter to clear.
+    await expect(page.locator('#schedule-clear-filters')).toBeHidden();
+    await page.locator('#schedule-driver-filter').fill('Ewa');
+    await page.keyboard.press('Escape');
     for (const width of [290, 320, 375]) {
         await page.setViewportSize({ width, height: 700 });
         for (const id of ['schedule-prev-month', 'schedule-today', 'schedule-next-month', 'schedule-clear-filters']) {
