@@ -209,6 +209,12 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
 - **`audit-keyboard` (klawiatura i czytnik ekranu).**
   - Listy Grafiku (miesiąc, kierowca, trasa) działają strzałkami. Escape zamyka listę i oddaje fokus jej przyciskowi, a wyjście Tabem ją zamyka, więc nie zasłania tabeli.
   - Czytnik ekranu słyszy wybrany miesiąc, strona ma nagłówek główny, a nazwy „Dziś”, „Podziel” i „Braki” zawierają widoczny napis.
+- **`driver-card` (informacje kierowcy w Ludziach, prośba Vicky 24.12).**
+  - Wiersz kierowcy i szczegóły to jedna karta z ramką otwartej trasy z wyników. Panel jest ponad dwa razy niższy niż wcześniej i nie ma osobnych ramek, cieni ani nagłówków.
+  - Numer telefonu jest przyciskiem „Zadzwoń”, a obok stoi kopiowanie. Kilka numerów to kilka takich wierszy.
+  - Rejestracja wygląda jak w wynikach. Przy nieaktualnej data wpisu („z 10.12”) stoi obok numeru, a nie tylko w podpowiedzi pod myszą. Czytnik ekranu słyszy „aktualna” albo „starsza”. Brak telefonu lub rejestracji jest napisany słowami.
+  - Etykieta roli zniknęła ze szczegółów, bo rolę podaje nagłówek sekcji.
+  - Test: „an open driver is one light card…” w `tests/e2e/beta-look.spec.mjs`. Wycofanie: usunięcie `driver-card` z `betaPatches`.
 
 ### Dni odbioru z uwag (Beta)
 

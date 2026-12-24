@@ -86,6 +86,9 @@ export function resultDocuments(extraRoutes = {}, { withSchedule = true, extraSc
     return list;
 }
 
+/** Plik kontaktów kierowców z podanych wierszy. */
+export const contactsDocument = rows => ({ name: 'Kontakty.xlsx', kind: 'driver_contacts', data: workbook({ Kontakty: rows }) });
+
 /** 1800 odbiorów na 75 trasach w jednym mieście: pomiar szybkości listy. */
 export const manyRoutes = Object.fromEntries(Array.from({ length: 75 }, (_, i) => ['Trasa ' + (100 + i) + '.xlsx', Array.from({ length: 24 }, (_, j) =>
     [j + 1, String(6 + (j >> 1)).padStart(2, '0') + ':' + (j % 2 ? '30' : '00'), 'Warszawa, Masowa' + String.fromCharCode(97 + j) + ' ' + (i + 1), 'Punkt Masowy ' + (j + 1)])]));

@@ -1382,7 +1382,11 @@ for (const [label, url] of [['v2', 'v2/'], ['v2 Beta', 'v2/beta/']]) {
             const text = page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' }).locator('.qe-plate-age');
             await expect(text).toHaveText('TEST-031');
             await expect(text).toHaveAttribute('data-age', age);
-            await expect(text.locator('..')).toHaveAttribute('data-tooltip', hint);
+            if (label === 'v2') await expect(text.locator('..')).toHaveAttribute('data-tooltip', hint);
+            else {
+                await expect(text.locator('..')).toHaveAttribute('title', hint);
+                await expect(text.locator('..')).toHaveText('PojazdTEST-031' + (hint === 'Aktualny' ? ', aktualna' : ', starsza, z 31.12'));
+            }
             for (const theme of ['dark-theme', 'light-theme']) {
                 const { colour, contrast } = await text.evaluate((element, theme) => {
                     document.body.classList.remove('dark-theme', 'light-theme');
