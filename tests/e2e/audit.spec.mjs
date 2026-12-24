@@ -232,3 +232,23 @@ for (const reducedMotion of ['no-preference', 'reduce']) test('open route: the t
         expect(after).toBeLessThan(560);
     }
 });
+
+for (const width of [1110, 390]) test('audit: the stops show a range of hours and the hour of a pickup on call, ' + width + ' px', async ({ page, baseURL }) => {
+    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [file('Trasa 16.xlsx', { Plan: [[...header, 'UWAGI'],
+        [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [2, '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', ''],
+        ['', '10:15', 'Testowo, Polna 3', 'Punkt Gamma', 'na telefon'], ['', '-', 'Testowo, Polna 4', 'Punkt Delta', ''], [3, '12:00', 'Testowo, Polna 5', 'Punkt Epsilon', '']] })] });
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator('#search-input').fill('16');
+    await page.locator('#results-list .group-link').first().click();
+    const clocks = page.locator('.stop-card .stop-clock');
+    await expect(clocks).toHaveText(['08:0001', '08:30–10:0002', '10:15', '', '12:0003']);
+    await expect(clocks.nth(2)).toHaveAttribute('aria-label', 'Na telefon, 10:15');
+    await expect(clocks.nth(3)).toHaveAttribute('aria-label', 'Na telefon');
+    // The phone stands on the line of the route and covers neither the hour nor the address.
+    const boxes = await clocks.nth(2).evaluate(clock => ['svg', 'strong'].map(part => clock.querySelector(part).getBoundingClientRect().toJSON()));
+    expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+    if (width < 700) await page.locator('.qe-map-tabs select').selectOption('timeline');
+    else await page.locator('.qe-map-tabs button[value=timeline]').click();
+    await expect(page.locator('.route-timeline time')).toHaveText(['08:00', '08:30–10:00', 'Tel. 10:15', 'Tel.', '12:00']);
+    await expect(page.locator('.route-timeline .visit-number svg')).toHaveCount(2);
+});
