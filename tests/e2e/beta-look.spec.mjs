@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openResultsBeta, resultDocuments } from '../fixtures/results-list.mjs';
+import { contactsDocument, openResultsBeta, resultDocuments } from '../fixtures/results-list.mjs';
 
 // Readability of the Beta on a phone. Synthetic data only, Monday 14 December 2026, 07:00.
 async function open(page, baseURL, { width = 375, height = 812, ...opts } = {}) {
@@ -51,7 +51,7 @@ test('look: closed drivers stand close together and an open one still shows its 
     expect(await tiles.first().locator('.qe-driver-tile__route-badge').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
     await tiles.first().locator('.qe-driver-tile__trigger').click();
     await expect(tiles.first().locator('.qe-driver-tile__panel')).toContainText('XX 00110');
-    await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeGreaterThan(80);
+    await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeGreaterThan(50);
     await tiles.first().locator('.qe-driver-tile__trigger').click();
     await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeLessThan(10);
 });
@@ -166,4 +166,47 @@ test('look: nothing sticks out at phone, tablet and desktop widths', async ({ pa
             expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), view + ' at ' + width).toBeLessThanOrEqual(0);
         }
     }
+});
+
+test('look: an open driver is one light card with the numbers to call or copy and the plate', async ({ page, baseURL }) => {
+    const contacts = [['', 'PRACOWNIK', 'NR TELEFONU'], ['', 'Próbny Adam', '500 100 200'], ['', 'Testowska Anna', '500 100 201, 600 300 400']];
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } }));
+    await open(page, baseURL, { documents: [...resultDocuments(), contactsDocument(contacts)] });
+    await page.locator('#nav-drivers-button').click();
+    const tile = name => page.locator('#drivers-view .qe-driver-tile').filter({ hasText: name });
+    const adam = tile('Próbny');
+    await expect(adam.locator('.qe-driver-tile__call')).toBeHidden();
+    for (const width of [290, 375, 599, 600, 1110]) {
+        await page.setViewportSize({ width, height: 800 });
+        await adam.locator('.qe-driver-tile__trigger').click();
+        const call = adam.locator('.qe-driver-tile__call');
+        await expect(call).toHaveText('500 100 200');
+        await expect(call).toHaveAttribute('href', 'tel:500100200');
+        // The entry of 10 December is outdated on the 14th. Its date is on the screen, not only under the mouse.
+        await expect(adam.locator('.qe-driver-tile__vehicle')).toHaveText('PojazdXX 00003z 10.12');
+        await expect.poll(() => adam.evaluate(el => el.querySelector('.qe-driver-tile__panel').offsetHeight - el.querySelector('.qe-driver-tile__body').offsetHeight)).toBe(0);
+        const size = await adam.evaluate(el => {
+            const card = el.querySelector('.qe-driver-tile__card').getBoundingClientRect();
+            const parts = [...el.querySelectorAll('.qe-driver-tile__action, .qe-driver-tile__vehicle > *')].map(part => part.getBoundingClientRect());
+            return { panel: el.querySelector('.qe-driver-tile__panel').offsetHeight, inside: parts.every(box => box.left >= card.left && box.right <= card.right && box.bottom <= card.bottom),
+                touch: Math.min(...[...el.querySelectorAll('.qe-driver-tile__action')].map(button => Math.min(button.offsetWidth, button.offsetHeight))) };
+        });
+        expect(size.inside, 'inside at ' + width).toBe(true);
+        expect(size.touch).toBeGreaterThanOrEqual(44);
+        // It was 213 px high before.
+        expect(size.panel, 'height at ' + width).toBeLessThan(110);
+        await adam.locator('.qe-driver-tile__trigger').click();
+    }
+    const anna = tile('Testowska');
+    await anna.locator('.qe-driver-tile__trigger').click();
+    await expect(anna.locator('.qe-driver-tile__call')).toHaveText(['500 100 201', '600 300 400']);
+    await expect(anna.locator('.qe-driver-tile__vehicle')).toHaveText('PojazdXX 00001');
+    await anna.getByRole('button', { name: /^Kopiuj numer.*600 300 400/ }).click();
+    await expect(anna.getByRole('button', { name: 'Skopiowano' })).toBeVisible();
+    expect(await page.evaluate(() => window.copied)).toBe('600300400');
+    // One driver is open at a time, and missing data says so.
+    const piotr = tile('Zmyślony');
+    await piotr.locator('.qe-driver-tile__trigger').click();
+    await expect(piotr.locator('.qe-driver-tile__panel')).toHaveText('Brak numeru telefonuBrak rejestracji');
+    await expect(page.locator('#drivers-view .qe-driver-tile.is-open')).toHaveCount(1);
 });
