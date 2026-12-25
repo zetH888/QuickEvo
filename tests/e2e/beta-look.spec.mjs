@@ -215,13 +215,37 @@ test('look: an open driver is one light card with the numbers to call or copy an
     await expect(page.locator('#drivers-view .qe-driver-tile.is-open')).toHaveCount(1);
 });
 
+test('look: the Matrix theme is gone and a device that had it on gets its normal theme', async ({ page, baseURL }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('qe.mobile.beta:matrixThemeActive', 'true');
+        localStorage.setItem('qe.mobile.beta:theme', 'light');
+        // The log panel is closed to the page. Open it so the test can look for the old button.
+        const attach = Element.prototype.attachShadow;
+        Element.prototype.attachShadow = function (options) { return attach.call(this, { ...options, mode: 'open' }); };
+    });
+    const requested = [];
+    page.on('request', request => requested.push(new URL(request.url()).pathname));
+    await open(page, baseURL, { documents: resultDocuments() });
+    await expect(page.locator('body')).toHaveClass(/light-theme/);
+    await expect(page.locator('body')).not.toHaveClass(/matrix/);
+    await expect(page.locator('canvas[class*=matrix]')).toHaveCount(0);
+    await page.locator('#settings-open').click();
+    const settings = page.locator('#settings');
+    await settings.getByRole('radio', { name: 'Ciemny' }).check();
+    await expect(page.locator('body')).toHaveClass(/dark-theme/);
+    await page.locator('#settings-debugger').evaluate(el => { el.open = true; });
+    await expect(settings.getByRole('button', { name: 'Eksport JSON' })).toBeVisible();
+    await expect(settings.getByRole('button', { name: /matrix/i })).toHaveCount(0);
+    expect(requested.filter(path => /matrix/i.test(path))).toEqual([]);
+});
+
 test('look: the logo follows the theme, stays clear of the BETA mark and matches the tab icon', async ({ page, baseURL }) => {
     await open(page, baseURL, { documents: resultDocuments() });
     const logo = page.locator('#app-header-logo svg');
     await expect(logo).toBeVisible();
     // Outlined letters: the fonts of the device cannot change them.
     await expect(logo.locator('text')).toHaveCount(0);
-    for (const theme of ['dark-theme', 'light-theme', 'dark-theme matrix-theme']) {
+    for (const theme of ['dark-theme', 'light-theme']) {
         const { ink, accent, back } = await page.evaluate(name => {
             document.body.className = name;
             const fill = part => getComputedStyle(document.querySelector('#app-header-logo .qe-logo-' + part)).fill;
