@@ -44,10 +44,10 @@ index 40289a4..7211205 100644
  .app-header-logo .qe-orbit-dot {
      filter: drop-shadow(0 2px 6px var(--orbit-dot-shadow));
 diff --git a/v2/index.html b/v2/index.html
-index 85a76af..63a569a 100644
+index 48a8223..e774ce1 100644
 --- a/v2/index.html
 +++ b/v2/index.html
-@@ -17,38 +17,6 @@
+@@ -16,38 +16,6 @@
      <script src="js/entry/dev-flags.js"></script>
  </head>
  <body class="dark-theme">
@@ -86,7 +86,7 @@ index 85a76af..63a569a 100644
      <!-- Modale systemowe -->
      <div id="modal-overlay" class="modal-overlay hidden" aria-hidden="true">
          <div class="modal-card">
-@@ -57,7 +25,7 @@
+@@ -56,7 +24,7 @@
              <div id="modal-actions" class="modal-actions"></div>
          </div>
      </div>
@@ -280,10 +280,10 @@ index 0462f9f..6b8ac59 100644
       * Polifill dla funkcji fetch.
       */
 diff --git a/v2/js/app/preferences.js b/v2/js/app/preferences.js
-index ad2773a..c6297e3 100644
+index f6923cf..107ecf6 100644
 --- a/v2/js/app/preferences.js
 +++ b/v2/js/app/preferences.js
-@@ -59,7 +59,6 @@ export function createPreferencesBindings(deps) {
+@@ -49,7 +49,6 @@ export function createPreferencesBindings(deps) {
          document.body.classList.add(theme + '-theme');
          dom.themeIcon.textContent = theme === 'dark' ? '🌙' : '☀️';
          deps.welcome.ensureLogoRenderer().renderHeaderLogo(dom.appHeaderLogo);
@@ -576,10 +576,19 @@ index 448fec6..b150500 100644
 +    return { ensureLogoRenderer, setLoadingProgressPercent, setLoadingStatusText, showLoadingError, handleLoadError, finalizeLoad, setUploadStatusText, continueToApp, isMobileViewport };
  }
 diff --git a/v2/js/devtools/qe-debugger.js b/v2/js/devtools/qe-debugger.js
-index 5dad37c..206b1d3 100644
+index 16c35f2..378e4ed 100644
 --- a/v2/js/devtools/qe-debugger.js
 +++ b/v2/js/devtools/qe-debugger.js
-@@ -157,14 +157,7 @@
+@@ -83,8 +83,6 @@
+ .btn:active{transform:translateY(1px)}
+ .btn:focus-visible{outline:2px solid var(--primary-color); outline-offset:2px}
+ .btn svg{width:16px; height:16px; fill:currentColor}
+-.btn--ghost{background:transparent}
+-.btn[aria-pressed="true"]{border-color:var(--primary-color); color:var(--primary-color)}
+ .btn--danger{border-color:rgba(255, 107, 107, 0.5)}
+ .btn--danger:hover{background:rgba(255, 107, 107, 0.14)}
+ 
+@@ -150,13 +148,6 @@
          clearDbBtn.innerHTML = dbIconSvg() + '<span>Usuń pliki i mapy tego profilu</span>';
          dom.clearDbBtn = clearDbBtn;
  
@@ -589,12 +598,11 @@ index 5dad37c..206b1d3 100644
 -        dom.welcomeToggleBtn = welcomeToggleBtn;
 -        updateWelcomeToggleButton();
 -
-         actions.appendChild(matrixToggleBtn);
 -        actions.appendChild(welcomeToggleBtn);
          const download = document.createElement('button');
          download.className = 'btn';
          download.type = 'button';
-@@ -197,7 +190,6 @@
+@@ -189,7 +180,6 @@
          panel.append(header, toast, list);
          frag.append(style, panel);
  
@@ -602,7 +610,7 @@ index 5dad37c..206b1d3 100644
          clearBtn.addEventListener('click', onClearClick);
          clearDbBtn.addEventListener('click', onClearDbClick);
          list.addEventListener('scroll', () => scheduleRender(), { passive: true });
-@@ -440,40 +432,6 @@
+@@ -424,40 +414,6 @@
          return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-4.97 0-9 1.79-9 4v12c0 2.21 4.03 4 9 4s9-1.79 9-4V6c0-2.21-4.03-4-9-4Zm0 2c4.07 0 7 .99 7 2s-2.93 2-7 2-7-.99-7-2 2.93-2 7-2Zm0 6c4.07 0 7-.99 7-2v3c0 1.01-2.93 2-7 2s-7-.99-7-2V8c0 1.01 2.93 2 7 2Zm0 6c4.07 0 7-.99 7-2v3c0 1.01-2.93 2-7 2s-7-.99-7-2v-3c0 1.01 2.93 2 7 2Z"/></svg>`;
      }
  

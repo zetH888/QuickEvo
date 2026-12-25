@@ -639,32 +639,7 @@ function getLogoOrbitConfig(size) {
 function getLogoPalette() {
     const bodyStyle = getComputedStyle(document.body);
     const primary = bodyStyle.getPropertyValue('--primary-color').trim() || '#0066CC';
-    const isMatrix = document.body.classList.contains('matrix-theme') || Boolean(window.isMatrixThemeActive);
     const isDark = document.body.classList.contains('dark-theme');
-    if (isMatrix) {
-        return {
-            primary,
-            accentStart: '#00D26A',
-            accentMid: '#2DFF8F',
-            accentEnd: '#7BFFC0',
-            accentSoft: '#4AFFA7',
-            wordmarkStrong: 'rgba(237, 255, 243, 0.96)',
-            wordmarkSoft: 'rgba(179, 255, 205, 0.88)',
-            wordmarkStroke: 'rgba(8, 54, 24, 0.32)',
-            wordmarkStrokeWidth: 1.25,
-            wordmarkShadow: 'rgba(0, 54, 22, 0.6)',
-            wordmarkShadowOpacity: 0.34,
-            accentStroke: 'rgba(0, 60, 24, 0.24)',
-            accentStrokeWidth: 1,
-            shadowColor: 'rgba(0, 73, 28, 0.6)',
-            panelStroke: 'rgba(110, 220, 156, 0.52)',
-            panelLineStrong: 'rgba(66, 255, 162, 0.44)',
-            panelLineSoft: 'rgba(126, 255, 192, 0.38)',
-            nodeHalo: 'rgba(37, 183, 255, 0.06)',
-            lineSoft: 'rgba(175, 255, 210, 0.42)',
-            lineGhost: 'rgba(175, 255, 210, 0.2)'
-        };
-    }
     if (!isDark) {
         /* Paleta barw logotypu dostosowana do nowego, kontrastowego motywu Sleek Slate/Blue */
         return {

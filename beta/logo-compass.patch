@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
-index 9551636..212b0b8 100644
+index 9551636..abe9cbf 100644
 --- a/v2/css/styles/header.css
 +++ b/v2/css/styles/header.css
-@@ -21,7 +21,11 @@ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-
+@@ -21,7 +21,9 @@ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-
  .logo,.home-link,.route-heading { min-width:0; color:var(--primary-color) }
  .home-link { min-height:44px }
  .app-header-logo { display:flex; user-select:none }
@@ -10,12 +10,10 @@ index 9551636..212b0b8 100644
 +.app-header-logo svg { width:clamp(110px,14vw,150px); height:auto }
 +.qe-logo-ink { fill:var(--text-color) }
 +.qe-logo-accent { fill:var(--primary-color) }
-+.matrix-theme .qe-logo-ink { fill:#edfff3 }
-+.matrix-theme .qe-logo-accent { fill:#2dff8f }
  .version-mark,.day-match,.variant-count { font-size:.72rem; color:var(--primary-color); background:var(--highlight-color); border-radius:7px; padding:2px 6px; font-weight:650 }
  .route-heading,#route-star,[data-view=preview] .logo { display:none }
  [data-view=preview] :is(.route-heading,#route-star) { display:flex }
-@@ -69,7 +73,7 @@ html:has(dialog[open]) { overflow:hidden }
+@@ -69,7 +71,7 @@ html:has(dialog[open]) { overflow:hidden }
      header { margin-bottom:14px }
      .header-top { height:56px; gap:3px }
      .header-top .v2-icon { padding:0 }
@@ -25,7 +23,7 @@ index 9551636..212b0b8 100644
          position:fixed; z-index:21; inset:auto 0 0; height:var(--nav-height); box-sizing:border-box;
          padding:4px max(6px,var(--safe-right)) calc(4px + var(--safe-bottom)) max(6px,var(--safe-left));
 diff --git a/v2/index.html b/v2/index.html
-index 9598781..f61bf4d 100644
+index 13dd1e0..6b3b7a4 100644
 --- a/v2/index.html
 +++ b/v2/index.html
 @@ -7,7 +7,7 @@
@@ -36,7 +34,7 @@ index 9598781..f61bf4d 100644
 +    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='-20' y='-20' width='140' height='140'%3E%3Cpath fill='%23fff' d='M-20-20h140v140H-20z'/%3E%3Cpath d='M-3.7 -3.7L64.8 35.2L103.7 103.7L35.2 64.8Z'/%3E%3C/mask%3E%3Crect width='100' height='100' rx='23' fill='%2314223d'/%3E%3Cg transform='translate%2817 17%29 scale%28.66%29'%3E%3Ccircle cx='50' cy='50' r='41' fill='none' stroke='%23fff' stroke-width='18' mask='url%28%23m%29'/%3E%3Cpath d='M3.3 3.3L59.9 40.1L96.7 96.7L40.1 59.9Z' fill='%2338bdf8'/%3E%3C/g%3E%3C/svg%3E">
      <!-- Style aplikacji (bez parametrów wersji w URL) -->
      <link rel="stylesheet" href="css/style.css">
-     <link rel="stylesheet" href="css/matrix.css">
+     <link rel="stylesheet" href="css/styles/directory.css">
 diff --git a/v2/js/app/welcome.js b/v2/js/app/welcome.js
 index b150500..1ce2348 100644
 --- a/v2/js/app/welcome.js
@@ -51,10 +49,10 @@ index b150500..1ce2348 100644
          });
          return logoRenderer;
 diff --git a/v2/js/ui/logo/quickevo-logo.js b/v2/js/ui/logo/quickevo-logo.js
-index 35271f8..5da51da 100644
+index 94d9f77..5da51da 100644
 --- a/v2/js/ui/logo/quickevo-logo.js
 +++ b/v2/js/ui/logo/quickevo-logo.js
-@@ -2,714 +2,30 @@
+@@ -2,689 +2,30 @@
   * @module ui/logo/quickevo-logo
   *
   * @description
@@ -705,32 +703,7 @@ index 35271f8..5da51da 100644
 -function getLogoPalette() {
 -    const bodyStyle = getComputedStyle(document.body);
 -    const primary = bodyStyle.getPropertyValue('--primary-color').trim() || '#0066CC';
--    const isMatrix = document.body.classList.contains('matrix-theme') || Boolean(window.isMatrixThemeActive);
 -    const isDark = document.body.classList.contains('dark-theme');
--    if (isMatrix) {
--        return {
--            primary,
--            accentStart: '#00D26A',
--            accentMid: '#2DFF8F',
--            accentEnd: '#7BFFC0',
--            accentSoft: '#4AFFA7',
--            wordmarkStrong: 'rgba(237, 255, 243, 0.96)',
--            wordmarkSoft: 'rgba(179, 255, 205, 0.88)',
--            wordmarkStroke: 'rgba(8, 54, 24, 0.32)',
--            wordmarkStrokeWidth: 1.25,
--            wordmarkShadow: 'rgba(0, 54, 22, 0.6)',
--            wordmarkShadowOpacity: 0.34,
--            accentStroke: 'rgba(0, 60, 24, 0.24)',
--            accentStrokeWidth: 1,
--            shadowColor: 'rgba(0, 73, 28, 0.6)',
--            panelStroke: 'rgba(110, 220, 156, 0.52)',
--            panelLineStrong: 'rgba(66, 255, 162, 0.44)',
--            panelLineSoft: 'rgba(126, 255, 192, 0.38)',
--            nodeHalo: 'rgba(37, 183, 255, 0.06)',
--            lineSoft: 'rgba(175, 255, 210, 0.42)',
--            lineGhost: 'rgba(175, 255, 210, 0.2)'
--        };
--    }
 -    if (!isDark) {
 -        /* Paleta barw logotypu dostosowana do nowego, kontrastowego motywu Sleek Slate/Blue */
 -        return {

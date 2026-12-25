@@ -53,10 +53,10 @@ index 2fb80c2..6a55c0a 100644
 +    body.route-data-mobile #results-list .route-data-note { display: block; }
 +}
 diff --git a/v2/index.html b/v2/index.html
-index 7248245..4b3d53c 100644
+index 6b3a96f..71508b4 100644
 --- a/v2/index.html
 +++ b/v2/index.html
-@@ -74,6 +74,7 @@
+@@ -73,6 +73,7 @@
                      <label><input name="theme" type="radio" value="light"><span>Jasny</span></label>
                      <label><input name="theme" type="radio" value="system"><span>Systemowy</span></label>
                  </fieldset>
@@ -77,10 +77,10 @@ index d7870ff..94fa780 100644
          setupEventListeners();
          deps.results.setupResultsListLayoutObservers();
 diff --git a/v2/js/app/preferences.js b/v2/js/app/preferences.js
-index c6297e3..84d0cbc 100644
+index 107ecf6..c4713d2 100644
 --- a/v2/js/app/preferences.js
 +++ b/v2/js/app/preferences.js
-@@ -51,6 +51,18 @@ export function createPreferencesBindings(deps) {
+@@ -41,6 +41,18 @@ export function createPreferencesBindings(deps) {
          });
      }
  
@@ -99,16 +99,16 @@ index c6297e3..84d0cbc 100644
      /**
       * Aplikuje wybrany motyw graficzny.
       */
-@@ -65,7 +77,7 @@ export function createPreferencesBindings(deps) {
+@@ -55,7 +67,7 @@ export function createPreferencesBindings(deps) {
       * Pobiera wartość z localStorage.
       */
      function settingKey(key) {
--        return key === 'theme' || key === 'matrixThemeActive' ? 'qe.mobile.v2:' + key : profileKey(key);
-+        return key === 'theme' || key === 'matrixThemeActive' || key === 'routeDataMobile' ? 'qe.mobile.v2:' + key : profileKey(key);
+-        return key === 'theme' ? 'qe.mobile.v2:' + key : profileKey(key);
++        return key === 'theme' || key === 'routeDataMobile' ? 'qe.mobile.v2:' + key : profileKey(key);
      }
  
      function storageGet(key) {
-@@ -81,5 +93,5 @@ export function createPreferencesBindings(deps) {
+@@ -71,5 +83,5 @@ export function createPreferencesBindings(deps) {
          memoryStorage.set(settingKey(key), String(value));
      }
  

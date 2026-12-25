@@ -1,15 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { buildV2, release } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
-export const stableBuild = '3c04285ead9d05c1d9ed';
+export const stableBuild = '2087e986f656db559a58';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
-export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login', 'schedule-legible', 'people-compact', 'bug-fixes', 'driver-given-name', 'search-clear', 'wide-layout', 'route-data-dot', 'audit-data', 'audit-route-width', 'motion', 'results-one-open', 'audit-map', 'results-details', 'route-view', 'route-view-flat', 'route-timeline', 'audit-schedule', 'audit-hints', 'audit-keyboard', 'note-days', 'route-off-days', 'driver-card', 'result-call', 'stop-navigate', 'sync-preview', 'sync-steps', 'sync-result', 'quiet-screens', 'driver-chip', 'category-label', 'logo-compass', 'no-matrix'];
+export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login', 'schedule-legible', 'people-compact', 'bug-fixes', 'driver-given-name', 'search-clear', 'wide-layout', 'route-data-dot', 'audit-data', 'audit-route-width', 'motion', 'results-one-open', 'audit-map', 'results-details', 'route-view', 'route-view-flat', 'route-timeline', 'audit-schedule', 'audit-hints', 'audit-keyboard', 'note-days', 'route-off-days', 'driver-card', 'result-call', 'stop-navigate', 'sync-preview', 'sync-steps', 'sync-result', 'quiet-screens', 'driver-chip', 'category-label', 'logo-compass'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
@@ -23,9 +22,7 @@ export async function buildBeta(output, files, sha, dirty) {
         }
         // Only apply the selected changes to a temporary source tree.
         execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: source });
-        // A patch may delete a file, so only the files that are left go into the build.
-        const kept = inputs.filter(path => existsSync(join(source, path)));
-        for (const path of kept.filter(path => path.startsWith('v2/js/') || path === 'v2/index.html')) {
+        for (const path of inputs.filter(path => path.startsWith('v2/js/') || path === 'v2/index.html')) {
             const file = join(source, path);
             const content = await readFile(file, 'utf8');
             const beta = content.replaceAll('qe.mobile.v2:', 'qe.mobile.beta:')
@@ -39,7 +36,7 @@ export async function buildBeta(output, files, sha, dirty) {
         const metadata = { ...release, channel: 'Beta' };
         await mkdir(join(destination, 'js/entry'), { recursive: true });
         await copyFile(join(source, 'v2/js/entry/release.js'), join(destination, 'js/entry/release.js'));
-        const v2Build = await buildV2(output, kept, sha, { source, destination, metadata });
+        const v2Build = await buildV2(output, inputs, sha, { source, destination, metadata });
         await writeServiceWorker(destination, v2Build);
         await writeFile(join(destination, 'release.json'), JSON.stringify({ sha, dirty, v2Build, ...metadata, stableBuild }) + '\n');
         console.log('QuickEvo Beta', v2Build);

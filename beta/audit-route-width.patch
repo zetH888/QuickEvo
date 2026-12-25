@@ -2,7 +2,7 @@ diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
 index 28d47a5..9c19a7a 100644
 --- a/v2/css/styles/directory.css
 +++ b/v2/css/styles/directory.css
-@@ -291,7 +291,7 @@ body:not(.matrix-theme) :is(.qe-assignment strong, .qe-cell-changes ins) {
+@@ -291,7 +291,7 @@ body[class] :is(.qe-assignment strong, .qe-cell-changes ins) {
  
  @media(min-width:700px) {
      /* A route is one line, and the columns line up from card to card. */

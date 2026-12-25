@@ -31,7 +31,6 @@
         clearBtn: null,
         clearDbBtn: null,
         clearRndBtn: null,
-        matrixToggleBtn: null,
         countEl: null,
         list: null,
         toast: null
@@ -250,16 +249,6 @@
 .count{font-weight:700; font-size:0.82rem; color:var(--secondary-text); line-height:1}
 
 .actions{display:flex; align-items:center; gap:8px}
-.matrix-toggle-dot{appearance:none; width:12px; height:12px; border-radius:999px; padding:0; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; transform:translateZ(0); --led-bright:#ff2e2e; --led-dim:#8d1616; --led-border-bright:rgba(255,46,46,0.55); --led-border-dim:rgba(255,46,46,0.22); --led-glow-bright:rgba(255,46,46,0.55); --led-glow-dim:rgba(255,46,46,0.14); border:1px solid var(--led-border-dim); background:var(--led-dim); box-shadow:0 0 0 1px rgba(0,0,0,0.45) inset, 0 0 10px var(--led-glow-dim); transition:filter 200ms ease, transform 120ms ease; animation:qe-led-blip 800ms steps(1,end) infinite}
-.matrix-toggle-dot:hover{filter:brightness(1.08)}
-.matrix-toggle-dot:active{transform:translateY(1px)}
-.matrix-toggle-dot:focus-visible{outline:2px solid var(--primary-color); outline-offset:3px}
-.matrix-toggle-dot[data-active="true"]{--led-bright:#00ff41; --led-dim:#0a7f2a; --led-border-bright:rgba(0,255,65,0.58); --led-border-dim:rgba(0,255,65,0.22); --led-glow-bright:rgba(0,255,65,0.62); --led-glow-dim:rgba(0,255,65,0.16)}
-
-@keyframes qe-led-blip{
-  0%, 74.999%{background:var(--led-dim); border-color:var(--led-border-dim); box-shadow:0 0 0 1px rgba(0,0,0,0.45) inset, 0 0 10px var(--led-glow-dim)}
-  75%, 100%{background:var(--led-bright); border-color:var(--led-border-bright); box-shadow:0 0 0 1px rgba(0,0,0,0.45) inset, 0 0 12px var(--led-glow-bright)}
-}
 .btn{appearance:none; border:1px solid var(--border-color); background:var(--state-hover); color:var(--text-color); border-radius:10px; padding:6px 10px; cursor:pointer; font-weight:800; line-height:1; display:inline-flex; align-items:center; gap:6px; transition:background 140ms ease, border-color 140ms ease, transform 120ms ease}
 .btn:hover{background:var(--state-active)}
 .btn:active{transform:translateY(1px)}
@@ -291,8 +280,7 @@
 }
 
 @media (prefers-reduced-motion: reduce){
-  .fab, .panel, .toast, .btn, .matrix-toggle-dot{transition:none !important}
-  .matrix-toggle-dot{animation:none !important}
+  .fab, .panel, .toast, .btn{transition:none !important}
 }
 
 @media (forced-colors: active){
@@ -343,15 +331,6 @@
 
         const actions = document.createElement('div');
         actions.className = 'actions';
-
-        const matrixToggleBtn = document.createElement('button');
-        matrixToggleBtn.type = 'button';
-        matrixToggleBtn.className = 'matrix-toggle-dot';
-        matrixToggleBtn.setAttribute('aria-label', 'Przełącz motyw Matrix');
-        matrixToggleBtn.dataset.active = (window.QE_MatrixTheme?.isActive?.() ?? window.isMatrixThemeActive) ? 'true' : 'false';
-        dom.matrixToggleBtn = matrixToggleBtn;
-
-        title.insertBefore(matrixToggleBtn, titleName);
 
         const clearBtn = document.createElement('button');
         clearBtn.className = 'btn btn--danger';
@@ -425,16 +404,6 @@
         clearDbBtn.addEventListener('click', onClearDbClick);
         clearRndBtn.addEventListener('click', onClearRndClick);
         list.addEventListener('scroll', () => scheduleRender(), { passive: true });
-
-        matrixToggleBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            const next = window.QE_MatrixTheme?.toggle?.();
-            if (typeof next === 'boolean') matrixToggleBtn.dataset.active = next ? 'true' : 'false';
-        });
-        window.addEventListener('qe:matrix-theme-changed', (ev) => {
-            const next = Boolean(ev && ev.detail && ev.detail.active);
-            if (dom.matrixToggleBtn) dom.matrixToggleBtn.dataset.active = next ? 'true' : 'false';
-        }, { passive: true });
 
         document.addEventListener('keydown', (e) => {
             if (!state.open) return;

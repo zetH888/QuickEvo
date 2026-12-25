@@ -2,7 +2,7 @@ diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
 index ead6d77..0cd122a 100644
 --- a/v2/css/styles/directory.css
 +++ b/v2/css/styles/directory.css
-@@ -306,7 +306,6 @@ body:not(.matrix-theme) :is(.qe-assignment strong, .qe-cell-changes ins) {
+@@ -306,7 +306,6 @@ body[class] :is(.qe-assignment strong, .qe-cell-changes ins) {
      .trip-line .trip-shelf { grid-area:1/2; justify-self:start }
      .trip-toggle .trip-driver { grid-column:3 }
      .trip-when { grid-area:1/4 }

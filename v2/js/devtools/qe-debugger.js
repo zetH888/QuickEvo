@@ -136,13 +136,6 @@
         const actions = document.createElement('div');
         actions.className = 'actions';
 
-        const matrixToggleBtn = document.createElement('button');
-        matrixToggleBtn.type = 'button';
-        matrixToggleBtn.className = 'btn btn--ghost';
-        matrixToggleBtn.textContent = 'Motyw Matrix';
-        const matrixActive = window.QE_MatrixTheme?.isActive?.() ?? window.isMatrixThemeActive;
-        matrixToggleBtn.setAttribute('aria-pressed', String(Boolean(matrixActive)));
-
         const clearBtn = document.createElement('button');
         clearBtn.className = 'btn btn--danger';
         clearBtn.type = 'button';
@@ -163,7 +156,6 @@
         dom.welcomeToggleBtn = welcomeToggleBtn;
         updateWelcomeToggleButton();
 
-        actions.appendChild(matrixToggleBtn);
         actions.appendChild(welcomeToggleBtn);
         const download = document.createElement('button');
         download.className = 'btn';
@@ -201,14 +193,6 @@
         clearBtn.addEventListener('click', onClearClick);
         clearDbBtn.addEventListener('click', onClearDbClick);
         list.addEventListener('scroll', () => scheduleRender(), { passive: true });
-
-        matrixToggleBtn.addEventListener('click', () => {
-            window.QE_MatrixTheme?.toggle?.();
-        });
-        window.addEventListener('qe:matrix-theme-changed', (ev) => {
-            const next = Boolean(ev && ev.detail && ev.detail.active);
-            matrixToggleBtn.setAttribute('aria-pressed', String(next));
-        }, { passive: true });
 
         return frag;
     }

@@ -90,13 +90,13 @@
 }
 
 .qe-map-road { stroke:var(--primary-color) }
-:is(.dark-theme,.matrix-theme) .qe-map-canvas .leaflet-tile {
+.dark-theme .qe-map-canvas .leaflet-tile {
     filter:invert(1) hue-rotate(180deg) saturate(.72) brightness(.87);
 }
-:is(.dark-theme,.matrix-theme) .qe-map-panel .leaflet-control-attribution {
+.dark-theme .qe-map-panel .leaflet-control-attribution {
     background:var(--bg-color); color:var(--secondary-text);
 }
-:is(.dark-theme,.matrix-theme) .qe-map-panel .leaflet-control-attribution a { color:var(--primary-color) }
+.dark-theme .qe-map-panel .leaflet-control-attribution a { color:var(--primary-color) }
 
 .qe-flask { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
 .qe-map-panel .qe-map-pin.lab > .qe-map-number { background:#51e1cf; border-color:#09544e; color:#073630; display:inline-flex; align-items:center; justify-content:center }
