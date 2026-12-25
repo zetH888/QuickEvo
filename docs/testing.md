@@ -31,7 +31,7 @@ Scenariusz Playwright „Beta R1c” korzysta z 58 fikcyjnych osób, 31 dni i 17
 
 ### Beta R2 — palety i ustawienia
 
-W Ustawieniach dostępne są tryby Ciemny, Jasny i Systemowy. Pierwsze uruchomienie zachowuje ciemny motyw. Beta korzysta z qe.mobile.beta:theme. Przy aktywnym Matrix wybór jest zablokowany. Po wyłączeniu Matrix ponownie obowiązuje wybrany tryb.
+W Ustawieniach dostępne są tryby Ciemny, Jasny i Systemowy. Pierwsze uruchomienie zachowuje ciemny motyw. Beta korzysta z qe.mobile.beta:theme.
 
 Playwright sprawdza zmianę preferencji systemu i trwałość wyboru oraz wybrane pary tekstu i jednolitego tła w obu paletach (minimum 4,5 do 1). Przed R3 oceń na telefonie nagłówek dnia i obrys kolumny w grafiku, stare i nowe kody w raporcie oraz kartę pustej mapy. Test kontrastu nie uwzględnia gradientów ani kafelków mapy. Wycofanie przez revert commitu R2 przywraca R1c bez zmiany Stable.
 
@@ -271,7 +271,11 @@ Testy: `tests/e2e/quiet-screens.spec.mjs` (1110, 390 i 320 px). Wycofanie: usuni
 
 ### Logo i ikona karty (Beta)
 
-Łatka `logo-compass`. Logo to uproszczony kompas w roli litery „Q” i zębatka w roli „o”, bez kolców, kropek, poświaty i cieni. Litery są krzywymi, więc nie zależą od czcionek urządzenia, a kolory pochodzą z motywu (jasny, ciemny, Matrix). Ikona karty ma ten sam kompas zamiast kółka „QE”. Logo pozostaje nieruchome. Test: „look: the logo…” w `tests/e2e/beta-look.spec.mjs` (trzy motywy, kontrast, szerokości od 290 do 1110 px, ikona). Wycofanie: usunięcie `logo-compass` z `betaPatches`.
+Łatka `logo-compass`. Logo to uproszczony kompas w roli litery „Q” i zębatka w roli „o”, bez kolców, kropek, poświaty i cieni. Litery są krzywymi, więc nie zależą od czcionek urządzenia, a kolory pochodzą z motywu (jasny i ciemny). Ikona karty ma ten sam kompas zamiast kółka „QE”. Logo pozostaje nieruchome. Test: „look: the logo…” w `tests/e2e/beta-look.spec.mjs` (oba motywy, kontrast, szerokości od 290 do 1110 px, ikona). Wycofanie: usunięcie `logo-compass` z `betaPatches`.
+
+### Usunięty motyw Matrix (Beta)
+
+Łatka `no-matrix` usuwa motyw Matrix: arkusz stylów, animację, przycisk w Logach, blokadę wyboru motywu i wyjątki w stylach. Zostają tryby Ciemny, Jasny i Systemowy. Kto miał włączony Matrix, zobaczy motyw wybrany wcześniej w Ustawieniach, a bez wyboru ciemny. Stary zapis `matrixThemeActive` w przeglądarce nie jest już czytany. Selektory `body[class]` zachowują dotychczasowe pierwszeństwo reguł. Łatka kasuje dwa pliki, dlatego `scripts/build-beta.mjs` buduje tylko pliki, które zostały po nałożeniu łatek. Stable nadal ma ten motyw. Test: „look: the Matrix theme is gone…” w `tests/e2e/beta-look.spec.mjs`. Wycofanie: usunięcie `no-matrix` z `betaPatches`.
 
 ### Dni odbioru z uwag (Beta)
 
