@@ -18,43 +18,11 @@ export function createPreferencesBindings(deps) {
      * Konfiguruje motyw graficzny aplikacji.
      */
     function setupTheme() {
-        let isMatrixThemeActive = (storageGet('matrixThemeActive') === 'true') || Boolean(window.isMatrixThemeActive);
-
-        window.addEventListener('qe:matrix-theme-changed', (ev) => {
-            isMatrixThemeActive = Boolean(ev && ev.detail && ev.detail.active);
-            try { window.isMatrixThemeActive = isMatrixThemeActive; } catch { }
-            // Przy aktywnym MATRIX® blokujemy przełącznik dark/light, aby nie mieszać dwóch systemów styli.
-            updateThemeToggleLock();
-            // Prze-renderowanie logo zapewnia spójne kolory w headerze i na ekranie powitalnym.
-            deps.welcome.ensureLogoRenderer().renderHeaderLogo(dom.appHeaderLogo);
-            deps.welcome.ensureLogoRenderer().refreshWelcomeGraphicIfPresent(dom.welcomeGraphic);
-        }, { passive: true });
-
-        function updateThemeToggleLock() {
-            if (!dom.themeToggle) return;
-            const container = dom.themeToggle.closest('.theme-switch-container');
-            dom.themeToggle.disabled = isMatrixThemeActive;
-            if (container) container.classList.toggle('matrix-theme-locked', isMatrixThemeActive);
-        }
-
         const savedTheme = storageGet('theme') || 'dark';
         applyTheme(savedTheme);
         dom.themeToggle.checked = savedTheme === 'dark';
-        updateThemeToggleLock();
 
-        dom.themeToggle.addEventListener('click', (e) => {
-            if (!isMatrixThemeActive) return;
-            if (e && typeof e.preventDefault === 'function') e.preventDefault();
-            if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-        }, true);
-
-        dom.themeToggle.addEventListener('change', (e) => {
-            if (isMatrixThemeActive) {
-                if (e && typeof e.preventDefault === 'function') e.preventDefault();
-                if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-                dom.themeToggle.checked = document.body.classList.contains('dark-theme');
-                return;
-            }
+        dom.themeToggle.addEventListener('change', () => {
             const newTheme = dom.themeToggle.checked ? 'dark' : 'light';
             applyTheme(newTheme);
             storageSet('theme', newTheme);
@@ -77,7 +45,7 @@ export function createPreferencesBindings(deps) {
      * Pobiera wartość z localStorage.
      */
     function settingKey(key) {
-        return key === 'theme' || key === 'matrixThemeActive' ? 'qe.mobile.v2:' + key : profileKey(key);
+        return key === 'theme' ? 'qe.mobile.v2:' + key : profileKey(key);
     }
 
     function storageGet(key) {

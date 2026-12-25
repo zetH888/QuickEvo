@@ -1,13 +1,13 @@
 diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
-index a74c613..c33c533 100644
+index cd56b8a..4d1c8fe 100644
 --- a/v2/css/styles/modals.css
 +++ b/v2/css/styles/modals.css
 @@ -1380,10 +1380,10 @@
  }
  
  /* Preview of the changes from the Drive: a sheet at the bottom of a phone, a dialog on a computer. */
--body:not(.matrix-theme) .modal-card {
-+body:not(.matrix-theme) :is(.modal-card, .sync-card) {
+-body[class] .modal-card {
++body[class] :is(.modal-card, .sync-card) {
      --sync-row: #1b2740; --sync-add: #123f3a; --sync-add-ink: #6ee7b7; --sync-gone: #4a2530; --sync-gone-ink: #ffb9c1; --sync-away: #46371a; --sync-away-ink: #fcd070;
  }
 -body.light-theme .modal-card {
@@ -44,7 +44,7 @@ index a74c613..c33c533 100644
 +.modal-overlay:has(.sync-steps) .modal-btn { flex: 1; min-height: 48px; }
 +@media (max-width: 600px) {
 +    .modal-overlay:has(.sync-steps) { align-items: flex-end; }
-+    body:not(.matrix-theme) .modal-overlay:has(.sync-steps) .modal-card { width: 100%; padding: 18px 18px calc(14px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 20px 20px 0 0; }
++    body[class] .modal-overlay:has(.sync-steps) .modal-card { width: 100%; padding: 18px 18px calc(14px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 20px 20px 0 0; }
 +}
 +.qe-import-summary { position: relative; }
 +.sync-card { padding: 8px 14px; font-size: 1rem; font-weight: 400; }

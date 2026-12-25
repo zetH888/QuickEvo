@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
-index 7bdfc7c..c17d91c 100644
+index e77350e..89d6ecc 100644
 --- a/v2/css/styles/directory.css
 +++ b/v2/css/styles/directory.css
-@@ -478,3 +478,187 @@ body:not(.matrix-theme) :is(.qe-assignment strong, .qe-cell-changes ins) {
+@@ -478,3 +478,187 @@ body[class] :is(.qe-assignment strong, .qe-cell-changes ins) {
  @media(min-width:900px) and (min-height:481px) {
      .full-map .qe-map-panel:has(.map-sheet.is-open) :is(.map-empty,.map-login,.visit-rail,.map-notice:not(:empty)) { left:calc((100% - 440px)/2) }
  }
@@ -55,7 +55,7 @@ index 7bdfc7c..c17d91c 100644
 +.choice-list small { font-weight:400 }
 +@media(max-width:600px) {
 +    .v2-dialog { width:100%; max-width:100%; max-height:88dvh; margin:auto 0 0; padding-bottom:calc(18px + env(safe-area-inset-bottom)) }
-+    body:not(.matrix-theme) .v2-dialog { border-width:1px 0 0; border-radius:20px 20px 0 0 }
++    body[class] .v2-dialog { border-width:1px 0 0; border-radius:20px 20px 0 0 }
 +}
 +@media(max-width:600px) and (prefers-reduced-motion:no-preference) {
 +    .v2-dialog[open] { animation:sync-rise .24s ease-out }
@@ -135,8 +135,8 @@ index 7bdfc7c..c17d91c 100644
 +#file-preview-view .table-container:not(.stop-list) { margin-top:8px; border-radius:14px; background:var(--card-bg); box-shadow:none }
 +#file-preview-view .table-container:not(.stop-list) :is(table,th,td) { border-left:0; border-right:0 }
 +#file-preview-view .table-container:not(.stop-list) table { border-top:0 }
-+body:not(.matrix-theme) .table-container:not(.stop-list) #preview-table th { background:var(--trip-tint); color:var(--secondary-text); font-size:.82rem; font-weight:600 }
-+body:not(.matrix-theme) .table-container:not(.stop-list) #preview-table td { background:none }
++body[class] .table-container:not(.stop-list) #preview-table th { background:var(--trip-tint); color:var(--secondary-text); font-size:.82rem; font-weight:600 }
++body[class] .table-container:not(.stop-list) #preview-table td { background:none }
 +.table-container:not(.stop-list) #preview-table tr:last-child td { border-bottom:0 }
 +.source-tabs { align-items:center }
 +.source-tabs [role=status] { margin:0 auto 0 6px; color:var(--secondary-text); font-size:.9rem; font-variant-numeric:tabular-nums }
@@ -228,10 +228,10 @@ index 3a64d5b..fea7a9d 100644
      #schedule-view { gap: 4px; }
      #schedule-view .schedule-toolbar { padding: 3px; gap: 4px; }
 diff --git a/v2/index.html b/v2/index.html
-index fb86c23..ca82dec 100644
+index af5dddc..2cd0650 100644
 --- a/v2/index.html
 +++ b/v2/index.html
-@@ -66,7 +66,7 @@
+@@ -65,7 +65,7 @@
                  </div>
              </div>
              <dialog id="settings" class="v2-dialog" aria-labelledby="settings-heading">
@@ -240,7 +240,7 @@ index fb86c23..ca82dec 100644
                  <fieldset class="theme-switch-container">
                      <legend>Motyw</legend>
                      <span id="theme-icon" hidden></span>
-@@ -74,17 +74,22 @@
+@@ -73,17 +73,22 @@
                      <label><input name="theme" type="radio" value="light"><span>Jasny</span></label>
                      <label><input name="theme" type="radio" value="system"><span>Systemowy</span></label>
                  </fieldset>
@@ -271,7 +271,7 @@ index fb86c23..ca82dec 100644
                  <div id="picker-items"></div>
              </dialog>
  
-@@ -157,10 +162,8 @@
+@@ -156,10 +161,8 @@
  
              <div id="schedule-view" class="view-transition view-hidden">
                  <div class="schedule-toolbar" aria-label="Pasek narzędzi grafiku">
@@ -283,7 +283,7 @@ index fb86c23..ca82dec 100644
                          <div class="schedule-day-nav" role="group" aria-label="Nawigacja po dniach grafiku">
                              <button id="schedule-prev-month" class="schedule-day-btn" type="button" aria-label="Poprzedni dzień" title="Poprzedni dzień">
                                  <svg class="schedule-day-icon" viewBox="0 0 24 24" aria-hidden="true">
-@@ -178,7 +181,6 @@
+@@ -177,7 +180,6 @@
                          <button type="button" class="btn-secondary" id="schedule-fold" aria-controls="schedule-filters" aria-expanded="false">Filtry</button>
                          <button id="schedule-clear-filters" class="schedule-nav-btn schedule-nav-btn--ghost" type="button" aria-label="Wyczyść filtry grafiku" title="Wyczyść filtry">
                              <span class="schedule-clear-text">Wyczyść</span>
@@ -291,7 +291,7 @@ index fb86c23..ca82dec 100644
                          </button>
                      </div>
  
-@@ -228,7 +230,7 @@
+@@ -227,7 +229,7 @@
                                          aria-autocomplete="list"
                                          inputmode="search"
                                          autocomplete="off"
@@ -361,7 +361,7 @@ index 7ff564c..7130d5d 100644
      }
  
 diff --git a/v2/js/devtools/qe-debugger.js b/v2/js/devtools/qe-debugger.js
-index 206b1d3..4a93004 100644
+index 378e4ed..4122da2 100644
 --- a/v2/js/devtools/qe-debugger.js
 +++ b/v2/js/devtools/qe-debugger.js
 @@ -78,7 +78,7 @@

@@ -533,6 +533,31 @@ for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800],
     });
 }
 
+for (const [label, url, prefix] of [['v1', './', ''], ['v2', 'v2/', 'qe.mobile.v2:']]) {
+    test(`${label}: a device that had the removed Matrix theme on gets its normal theme`, { tag: ['@stable', '@welcome'] }, async ({ page }) => {
+        await page.addInitScript(prefix => {
+            if (localStorage.getItem(prefix + 'theme')) return;
+            localStorage.setItem(prefix + 'matrixThemeActive', 'true');
+            localStorage.setItem(prefix + 'theme', 'light');
+        }, prefix);
+        const missing = [];
+        page.on('response', response => { if (response.status() === 404) missing.push(response.url()); });
+        await page.goto(url);
+        await enterApp(page);
+        await expect(page.locator('body')).toHaveAttribute('class', /^(?!.*matrix).*light-theme/);
+        if (label === 'v2') await page.locator('#settings-open').click();
+        const toggle = page.locator('#theme-toggle');
+        await expect(toggle).toBeEnabled();
+        await page.locator('label:has(#theme-toggle), label[for=theme-toggle]').first().click();
+        await expect(page.locator('body')).toHaveClass(/dark-theme/);
+        // The choice survives a reload.
+        await page.reload();
+        await enterApp(page);
+        await expect(page.locator('body')).toHaveClass(/dark-theme/);
+        expect(missing).toEqual([]);
+    });
+}
+
 
 for (const daily of [false, true]) test(`v2 retains previous map after source fallback (daily=${daily})`, async ({ page }) => {
     test.setTimeout(90_000);

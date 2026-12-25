@@ -725,43 +725,11 @@ function updateLoadingProgressStart(total) {
  * Konfiguruje motyw graficzny aplikacji.
  */
 function setupTheme() {
-    let isMatrixThemeActive = (storageGet('matrixThemeActive') === 'true') || Boolean(window.isMatrixThemeActive);
-
-    window.addEventListener('qe:matrix-theme-changed', (ev) => {
-        isMatrixThemeActive = Boolean(ev && ev.detail && ev.detail.active);
-        try { window.isMatrixThemeActive = isMatrixThemeActive; } catch { }
-        // Przy aktywnym MATRIX® blokujemy przełącznik dark/light, aby nie mieszać dwóch systemów styli.
-        updateThemeToggleLock();
-        // Prze-renderowanie logo zapewnia spójne kolory w headerze i na ekranie powitalnym.
-        ensureLogoRenderer().renderHeaderLogo(appHeaderLogo);
-        ensureLogoRenderer().refreshWelcomeGraphicIfPresent(welcomeGraphic);
-    }, { passive: true });
-
-    function updateThemeToggleLock() {
-        if (!themeToggle) return;
-        const container = themeToggle.closest('.theme-switch-container');
-        themeToggle.disabled = isMatrixThemeActive;
-        if (container) container.classList.toggle('matrix-theme-locked', isMatrixThemeActive);
-    }
-
     const savedTheme = storageGet('theme') || 'dark';
     applyTheme(savedTheme);
     themeToggle.checked = savedTheme === 'dark';
-    updateThemeToggleLock();
 
-    themeToggle.addEventListener('click', (e) => {
-        if (!isMatrixThemeActive) return;
-        if (e && typeof e.preventDefault === 'function') e.preventDefault();
-        if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-    }, true);
-
-    themeToggle.addEventListener('change', (e) => {
-        if (isMatrixThemeActive) {
-            if (e && typeof e.preventDefault === 'function') e.preventDefault();
-            if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-            themeToggle.checked = document.body.classList.contains('dark-theme');
-            return;
-        }
+    themeToggle.addEventListener('change', () => {
         const newTheme = themeToggle.checked ? 'dark' : 'light';
         applyTheme(newTheme);
         storageSet('theme', newTheme);

@@ -273,9 +273,9 @@ Testy: `tests/e2e/quiet-screens.spec.mjs` (1110, 390 i 320 px). Wycofanie: usuni
 
 Łatka `logo-compass`. Logo to uproszczony kompas w roli litery „Q” i zębatka w roli „o”, bez kolców, kropek, poświaty i cieni. Litery są krzywymi, więc nie zależą od czcionek urządzenia, a kolory pochodzą z motywu (jasny i ciemny). Ikona karty ma ten sam kompas zamiast kółka „QE”. Logo pozostaje nieruchome. Test: „look: the logo…” w `tests/e2e/beta-look.spec.mjs` (oba motywy, kontrast, szerokości od 290 do 1110 px, ikona). Wycofanie: usunięcie `logo-compass` z `betaPatches`.
 
-### Usunięty motyw Matrix (Beta)
+### Usunięty motyw Matrix (v1, Stable i Beta)
 
-Łatka `no-matrix` usuwa motyw Matrix: arkusz stylów, animację, przycisk w Logach, blokadę wyboru motywu i wyjątki w stylach. Zostają tryby Ciemny, Jasny i Systemowy. Kto miał włączony Matrix, zobaczy motyw wybrany wcześniej w Ustawieniach, a bez wyboru ciemny. Stary zapis `matrixThemeActive` w przeglądarce nie jest już czytany. Selektory `body[class]` zachowują dotychczasowe pierwszeństwo reguł. Łatka kasuje dwa pliki, dlatego `scripts/build-beta.mjs` buduje tylko pliki, które zostały po nałożeniu łatek. Stable nadal ma ten motyw. Test: „look: the Matrix theme is gone…” w `tests/e2e/beta-look.spec.mjs`. Wycofanie: usunięcie `no-matrix` z `betaPatches`.
+Od 25.12.2026 żadna wersja nie ma motywu Matrix. Zostają motywy Ciemny i Jasny, a w Becie także Systemowy. Kto miał włączony Matrix, zobaczy motyw wybrany wcześniej, a bez wyboru ciemny. Stary zapis `matrixThemeActive` w przeglądarce nie jest już czytany. Selektory `body[class]` w łatkach Beta zachowują dotychczasowe pierwszeństwo reguł. Testy: „… the removed Matrix theme…” w `tests/e2e/quickevo.spec.mjs` (v1 i Stable) oraz „look: the Matrix theme is gone…” w `tests/e2e/beta-look.spec.mjs`. Wycofanie: revert commita razem z poprzednim `stableBuild`.
 
 ### Dni odbioru z uwag (Beta)
 

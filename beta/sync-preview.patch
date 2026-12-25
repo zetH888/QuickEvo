@@ -1,5 +1,5 @@
 diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
-index 6ba0e07..a74c613 100644
+index 6ba0e07..cd56b8a 100644
 --- a/v2/css/styles/modals.css
 +++ b/v2/css/styles/modals.css
 @@ -1378,3 +1378,73 @@
@@ -8,7 +8,7 @@ index 6ba0e07..a74c613 100644
  }
 +
 +/* Preview of the changes from the Drive: a sheet at the bottom of a phone, a dialog on a computer. */
-+body:not(.matrix-theme) .modal-card {
++body[class] .modal-card {
 +    --sync-row: #1b2740; --sync-add: #123f3a; --sync-add-ink: #6ee7b7; --sync-gone: #4a2530; --sync-gone-ink: #ffb9c1; --sync-away: #46371a; --sync-away-ink: #fcd070;
 +}
 +body.light-theme .modal-card {
@@ -62,7 +62,7 @@ index 6ba0e07..a74c613 100644
 +.sync-cells { padding-bottom: 12px; font-size: .9rem; }
 +@media (max-width: 600px) {
 +    .modal-overlay--drive { align-items: flex-end; }
-+    body:not(.matrix-theme) .modal-overlay--drive .modal-card { width: 100%; max-height: 92dvh; border-width: 1px 0 0; border-radius: 20px 20px 0 0; }
++    body[class] .modal-overlay--drive .modal-card { width: 100%; max-height: 92dvh; border-width: 1px 0 0; border-radius: 20px 20px 0 0; }
 +}
 +@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
 +    .modal-overlay--drive .modal-card { animation: sync-rise .24s ease-out; }
@@ -77,10 +77,10 @@ index 6ba0e07..a74c613 100644
 +}
 +.modal-overlay--drive .modal-content > p { margin: 6px 4px 8px; }
 diff --git a/v2/index.html b/v2/index.html
-index 114ae9f..fb86c23 100644
+index 8bc9612..af5dddc 100644
 --- a/v2/index.html
 +++ b/v2/index.html
-@@ -19,7 +19,7 @@
+@@ -18,7 +18,7 @@
  <body class="dark-theme">
      <!-- Modale systemowe -->
      <div id="modal-overlay" class="modal-overlay hidden" aria-hidden="true">

@@ -1,9 +1,9 @@
 diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
-index bc85c77..28d47a5 100644
+index 51d560f..ccf08fe 100644
 --- a/v2/css/styles/directory.css
 +++ b/v2/css/styles/directory.css
-@@ -281,3 +281,43 @@ body:not(.matrix-theme) :is(.qe-assignment, .qe-cell-changes) del {
- body:not(.matrix-theme) :is(.qe-assignment strong, .qe-cell-changes ins) {
+@@ -281,3 +281,43 @@ body[class] :is(.qe-assignment, .qe-cell-changes) del {
+ body[class] :is(.qe-assignment strong, .qe-cell-changes ins) {
      color:var(--state-success); background:var(--qe-positive); box-shadow:none;
  }
 +

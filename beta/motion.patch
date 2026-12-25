@@ -1,13 +1,13 @@
 diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
-index 9c19a7a..ead6d77 100644
+index ed9a38e..3d620a4 100644
 --- a/v2/css/styles/directory.css
 +++ b/v2/css/styles/directory.css
-@@ -262,9 +262,18 @@ body:not(.matrix-theme) :is(#search-input, .directory-filter input, .point-filte
- body:not(.matrix-theme) :is(#search-input, .directory-filter input, .point-filter input)::placeholder {
+@@ -262,9 +262,18 @@ body[class] :is(#search-input, .directory-filter input, .point-filter input) {
+ body[class] :is(#search-input, .directory-filter input, .point-filter input)::placeholder {
      color:var(--secondary-text); opacity:1;
  }
--body:not(.matrix-theme) :is(#settings-sync, .header-top .primary-nav-button.is-active) {
-+body:not(.matrix-theme) #settings-sync {
+-body[class] :is(#settings-sync, .header-top .primary-nav-button.is-active) {
++body[class] #settings-sync {
      background:var(--primary-color); color:var(--qe-on-primary); border-radius:var(--qe-radius);
  }
 +/* The mark of the active tab lies behind all the tabs, so that it can slide under them. */
@@ -17,9 +17,9 @@ index 9c19a7a..ead6d77 100644
 +.primary-nav-button.is-active::before {
 +    content:""; position:absolute; z-index:-1; inset:0; transform-origin:0 0; border-radius:var(--qe-radius); background:var(--highlight-color);
 +}
-+body:not(.matrix-theme) .header-top .primary-nav-button.is-active { color:var(--qe-on-primary) }
-+body:not(.matrix-theme) .primary-nav-button.is-active::before { background:var(--primary-color) }
- body:not(.matrix-theme) #schedule-view {
++body[class] .header-top .primary-nav-button.is-active { color:var(--qe-on-primary) }
++body[class] .primary-nav-button.is-active::before { background:var(--primary-color) }
+ body[class] #schedule-view {
      --schedule-selection-header-bg:var(--primary-color);
      --schedule-selection-border:var(--primary-color);
 diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
