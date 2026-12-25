@@ -214,3 +214,41 @@ test('look: an open driver is one light card with the numbers to call or copy an
     await expect(piotr.locator('.qe-driver-tile__panel')).toHaveText('Brak numeru telefonuBrak rejestracji');
     await expect(page.locator('#drivers-view .qe-driver-tile.is-open')).toHaveCount(1);
 });
+
+test('look: the logo follows the theme, stays clear of the BETA mark and matches the tab icon', async ({ page, baseURL }) => {
+    await open(page, baseURL, { documents: resultDocuments() });
+    const logo = page.locator('#app-header-logo svg');
+    await expect(logo).toBeVisible();
+    // Outlined letters: the fonts of the device cannot change them.
+    await expect(logo.locator('text')).toHaveCount(0);
+    for (const theme of ['dark-theme', 'light-theme', 'dark-theme matrix-theme']) {
+        const { ink, accent, back } = await page.evaluate(name => {
+            document.body.className = name;
+            const fill = part => getComputedStyle(document.querySelector('#app-header-logo .qe-logo-' + part)).fill;
+            const probe = document.body.appendChild(document.createElement('i'));
+            probe.style.color = 'var(--bg-color)';
+            const back = getComputedStyle(probe).color;
+            probe.remove();
+            return { ink: fill('ink'), accent: fill('accent'), back };
+        }, theme);
+        const light = color => color.match(/[\d.]+/g).slice(0, 3).map(value => value / 255)
+            .reduce((sum, c, i) => sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), 0);
+        const contrast = color => (Math.max(light(color), light(back)) + 0.05) / (Math.min(light(color), light(back)) + 0.05);
+        expect(ink, theme).not.toBe(accent);
+        expect(contrast(ink), theme).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(accent), theme).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const width of [290, 375, 768, 1110]) {
+        await page.setViewportSize({ width, height: 700 });
+        const box = await logo.boundingBox(), mark = await page.locator('.version-mark').boundingBox();
+        expect(box.x, String(width)).toBeGreaterThanOrEqual(0);
+        expect(box.width, String(width)).toBeGreaterThanOrEqual(90);
+        expect(box.x + box.width, String(width)).toBeLessThanOrEqual(mark.x);
+    }
+    const needle = await logo.locator('.qe-logo-accent').first().getAttribute('d');
+    const icon = decodeURIComponent(await page.locator('link[rel="icon"]').getAttribute('href'));
+    expect(icon).toContain(needle);
+    // A broken data address would leave the tab without an icon.
+    expect(await page.evaluate(src => new Promise(done => { const image = new Image(); image.onload = () => done(true); image.onerror = () => done(false); image.src = src; }),
+        await page.locator('link[rel="icon"]').getAttribute('href'))).toBe(true);
+});
