@@ -276,3 +276,30 @@ test('look: the logo follows the theme, stays clear of the BETA mark and matches
     expect(await page.evaluate(src => new Promise(done => { const image = new Image(); image.onload = () => done(true); image.onerror = () => done(false); image.src = src; }),
         await page.locator('link[rel="icon"]').getAttribute('href'))).toBe(true);
 });
+
+test('update: the notice appears only for a page the server already gives, and one press ends it', async ({ page, baseURL }) => {
+    await open(page, baseURL);
+    const build = page.locator('meta[name=qe-build]'), notice = page.locator('#qe-update');
+    const current = await build.getAttribute('content'), next = 'abcd'.repeat(5);
+    let served = current, pages = 0;
+    await page.route('**/v2/beta/release.json', route => route.fulfill({ json: { v2Build: next } }));
+    await page.route(url => url.pathname.endsWith('/v2/beta/'), async route => {
+        const response = await route.fetch();
+        pages++;
+        await route.fulfill({ response, body: (await response.text()).replace(`name="qe-build" content="${current}"`, `name="qe-build" content="${served}"`) });
+    });
+    // A manifest that differs from the page alone is not a new version.
+    await page.evaluate(() => window.dispatchEvent(new Event('qe:module-error')));
+    await expect.poll(() => pages).toBe(1);
+    await page.waitForTimeout(200);
+    await expect(notice).toHaveCount(0);
+    served = next;
+    await page.evaluate(() => window.dispatchEvent(new Event('qe:module-error')));
+    await expect(notice).toBeVisible();
+    const before = { url: page.url(), length: await page.evaluate(() => history.length) };
+    await notice.click();
+    await expect(build).toHaveAttribute('content', next);
+    await page.waitForSelector('#search-input:enabled');
+    await expect(notice).toHaveCount(0);
+    expect({ url: page.url(), length: await page.evaluate(() => history.length) }).toEqual(before);
+});

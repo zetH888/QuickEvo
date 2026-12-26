@@ -9,6 +9,12 @@ self.addEventListener('install', event => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE);
         await cache.addAll(FILES.map(file => new Request(file, { cache: 'no-cache' })));
+        // The server may still give the previous page for a while. Keep the old worker then; the next visit tries again.
+        const page = await (await cache.match('./')).text();
+        if (!page.includes('content="__BUILD__"')) {
+            await caches.delete(CACHE);
+            throw Error('The page is from another build');
+        }
         await self.skipWaiting();
     })());
 });
