@@ -339,3 +339,11 @@ Testy: `tests/beta-address-query.test.mjs` i `tests/e2e/beta-address-query.spec.
 - Godziny bez minut są godzinami już przy odczycie arkusza (`hoursWithoutMinutes`): „8-10” to 08:00–10:00, „po 14” to po 14:00. „14-8” i „rano” zostają bez zmian, jako odbiór na telefon.
 
 Testy: `tests/beta-route-return.test.mjs` i `tests/e2e/beta-route-return.spec.mjs`. Wycofanie: usuń `route-return` z `betaPatches`.
+
+### Spokojniejsze kolory (tylko Beta)
+
+Łatka `beta/calm-colours.patch` zmienia same style. Ciemny motyw to neutralny grafit ze stalowym akcentem, jasny to ciepła biel z ciemną stalą. Kolor ma znaczenie tylko tam, gdzie coś mówi: bursztyn to godzina, czerwień to brak kierowcy lub błąd, zieleń to aktualna rejestracja.
+
+Paleta jest w `variables.css`: bloki `body.dark-theme[class]` i `body.light-theme[class]` trzymają kolory semantyczne, a pozostałe zmienne używają tych samych wartości. Nowy kolor w arkuszu stylów bierz ze zmiennych.
+
+Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.mjs`, `results-list.spec.mjs` i testy rejestracji. Ekrany obejrzane na 390 i 1110 px w obu motywach: wyniki, trasa, Trasy, Ludzie, Grafik, Ustawienia, wybór trasy na mapie. Okno synchronizacji obejrzane tylko w ciemnym motywie, jako „Brak połączenia”. Wycofanie: usuń `calm-colours` z `betaPatches`.
