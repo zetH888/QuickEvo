@@ -318,3 +318,14 @@ Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, świ�
 - Dopiski są pełnymi słowami: „jutro, wtorek”, „środa, 16 grudnia”, „ostatni wpis: 10 grudnia”.
 
 Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach). Testy listy z rozwijanymi trasami działają dalej na Stable, a w Becie pomija je `groupedListOnly` z `tests/fixtures/channel.mjs`. Wycofanie: usuń `visit-cards` z `betaPatches`.
+
+### Numer budynku, „ul.”, dzień kierowcy i notatki (tylko Beta)
+
+Łatka `beta/address-query.patch`, nakładana po `visit-cards`.
+
+- Liczba wpisana obok słowa („Wilcza 45”) to numer budynku. Nie jest szukana w godzinie. Dokładny numer ukrywa inne budynki. Gdy go nie ma, lista mówi „W trasach nie ma „Wilcza 45”.” i pokazuje najwyżej numery, które się tak zaczynają. Godzinę wpisuje się z dwukropkiem.
+- `cleanQuery` pomija w zapytaniu „ul.”, „al.”, „pl.”, „os.”, kod pocztowy i numer lokalu („5/12”, „m. 3”). „12b” znajduje zapis „12 B”.
+- Otwarta trasa zawsze podaje dzień kursu i kierowcę z tego dnia: „Kierowca na poniedziałek 28.12”. Trasa, która dziś nie kursuje, bierze następny kurs, chyba że grafik ma na niej kierowcę dziś. Brak kierowcy działa jak na kartach odbiorów (`getRouteCrewOnIsoDate`).
+- Notatki z arkusza nie liczą się w otwartej trasie jako odbiory (`visits` w `route-model.js`). Zostają na liście punktów jako tekst, a na Osi czasu ich nie ma. Wiersz z godziną, półką, dopiskiem „tel.” w godzinie lub „na telefon” w uwagach zawsze jest odbiorem.
+
+Testy: `tests/beta-address-query.test.mjs` i `tests/e2e/beta-address-query.spec.mjs`. Wycofanie: usuń `address-query` z `betaPatches`.

@@ -1,0 +1,404 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index 52bd5bb..b0a7556 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -671,6 +671,8 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+ :is(.trip-person > .trip-driver-link, #app-shell .result-driver > button.result-driver-badge):is(:hover,:focus-visible) { border-color:var(--primary-color); background:color-mix(in srgb,var(--primary-color) 10%,var(--card-bg)) }
+ .driver-card .trip-person > .trip-driver-link { font-size:1.0625rem; font-weight:700 }
+ #preview-filename, #preview-filename .result-driver { justify-content:flex-start; gap:6px 10px }
++.route-crew-day { color:var(--secondary-text); font:500 .9375rem/1.3 system-ui }
++.route-crew-day.is-unassigned { padding:8px 12px; border:1.5px solid var(--state-error); border-radius:10px; background:color-mix(in srgb,var(--state-error) 14%,transparent); color:var(--text-color); font-weight:700 }
+ .driver-card { padding-block:10px }
+ .driver-card .trip-person { justify-content:flex-start; gap:6px 10px }
+ .driver-card .driver-today { margin-top:8px }
+diff --git a/v2/js/app/preview.js b/v2/js/app/preview.js
+index b7ebb2b..e1645bb 100644
+--- a/v2/js/app/preview.js
++++ b/v2/js/app/preview.js
+@@ -168,7 +168,7 @@ export function createPreviewBindings(deps) {
+             getPlate: (name, isoDate) => buildDriverRegistrationDisplayModel(deps.directory.getDriverRegistrationInfoForNameOnIsoDate(name, isoDate || buildTodayIsoDate())),
+             getRouteCategoriesFromFileName: deps.routes.getRouteCategoriesForFile,
+             extractRouteCodeFromFileName,
+-            getDriverForRouteOnDate: deps.directory.getDriverForRouteOnDate,
++            getRouteCrew: deps.directory.getRouteCrewOnIsoDate,
+             getDriverForRouteOnIsoDate: deps.directory.getDriverForRouteOnIsoDate,
+             buildDriverBadgesHtml: deps.driverGrid.buildDriverBadgesHtml,
+             onDriverBadgeClick: (driverName) => {
+diff --git a/v2/js/app/search.js b/v2/js/app/search.js
+index 7130d5d..1720d2a 100644
+--- a/v2/js/app/search.js
++++ b/v2/js/app/search.js
+@@ -248,6 +248,7 @@ export function createSearchBindings(deps) {
+             setLastQuery: (q) => { dataStore.setLastQuery(q); },
+             setMatchedResults: (results) => {
+                 session.searchSuggestion = String(results?.suggestion || '');
++                session.searchMissing = String(results?.missing || '');
+                 dataStore.setMatchedResults(results);
+             },
+             setCurrentResults: (results) => {
+@@ -324,8 +325,9 @@ export function createSearchBindings(deps) {
+             deps.results.requestResultsScrollRestore({ reason: 'render_results_empty' });
+             return;
+         }
+-        deps.results.renderResultCards(query, { highlight: session.searchSuggestion || query });
++        deps.results.renderResultCards(query, { highlight: searchEngine.cleanQuery(session.searchSuggestion || query) });
+         appendSuggestion();
++        appendMissingNumber(query);
+         dataStore.setLastRenderedSearch(query, dataStore.getRevision());
+         window.requestAnimationFrame(() => {
+             if (signal.aborted) return;
+@@ -359,7 +361,7 @@ export function createSearchBindings(deps) {
+         dataStore.clearMatchedResults();
+         dataStore.clearCurrentResults();
+         dataStore.resetLastRenderedSearch();
+-        session.searchSuggestion = '';
++        session.searchSuggestion = session.searchMissing = '';
+         clearElement(dom.resultsList);
+         dom.resultsInfo.textContent = '';
+         deps.results.clearActiveResultRow();
+@@ -372,7 +374,7 @@ export function createSearchBindings(deps) {
+      * Obsługuje brak wyników wyszukiwania.
+      */
+     function handleNoSearchResults() {
+-        const suggestion = session.searchSuggestion;
++        const suggestion = session.searchSuggestion, missing = session.searchMissing;
+         clearResults({ preserveQuery: true });
+         // Nobody and nothing on the routes matches, but the query may name a driver from the schedule.
+         if (deps.results.renderResultCards(String(dataStore.getLastQuery() || ''))) {
+@@ -381,6 +383,8 @@ export function createSearchBindings(deps) {
+         }
+         dom.resultsInfo.textContent = 'Brak wyników.'; dom.statusIndicator.textContent = 'Dane gotowe.';
+         session.searchSuggestion = suggestion;
++        session.searchMissing = missing;
++        if (missing) return appendMissingNumber(String(dataStore.getLastQuery() || ''));
+         const note = document.createElement('p');
+         note.className = 'empty-note';
+         note.textContent = 'Wpisz numer trasy, ulicę, placówkę albo nazwisko kierowcy.';
+@@ -397,16 +401,32 @@ export function createSearchBindings(deps) {
+         if (!suggestion || !dom.resultsList) return;
+         const box = document.createElement('p');
+         box.className = 'search-suggestion';
+-        box.append('Czy chodziło o: ');
++        box.append('Czy chodziło o: ', createQueryButton(suggestion, suggestion), '?');
++        dom.resultsList.prepend(box);
++    }
++
++    /** Przycisk, który podstawia zapytanie do pola i wyszukuje je. */
++    function createQueryButton(text, query) {
+         const button = document.createElement('button');
+         button.type = 'button';
+         button.className = 'search-suggestion-button';
+-        button.textContent = suggestion;
++        button.textContent = text;
+         button.addEventListener('click', () => {
+-            dom.searchInput.value = suggestion;
++            dom.searchInput.value = query;
+             dom.searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+         });
+-        box.append(button, '?');
++        return button;
++    }
++
++    /** Mówi wprost, że wpisanego numeru nie ma w trasach, i daje wyszukanie bez numeru. */
++    function appendMissingNumber(query) {
++        const words = String(session.searchMissing || '');
++        if (!words || !dom.resultsList) return;
++        const box = document.createElement('p');
++        box.className = 'search-suggestion search-missing';
++        const text = document.createElement('strong');
++        text.textContent = 'W trasach nie ma „' + searchEngine.cleanQuery(query) + '”.';
++        box.append(text, dom.resultsList.childElementCount ? ' Poniżej podobne numery. ' : ' ', createQueryButton('Pokaż wszystko dla „' + words + '”', words));
+         dom.resultsList.prepend(box);
+     }
+ 
+diff --git a/v2/js/core/route-days.js b/v2/js/core/route-days.js
+index 5136845..78ed839 100644
+--- a/v2/js/core/route-days.js
++++ b/v2/js/core/route-days.js
+@@ -42,6 +42,16 @@ export function routeServiceDay(weekdays, contextIsoDate, now = new Date()) {
+     return { weekday: (serviceDay(date) + 6) % 7, label };
+ }
+ 
++const spokenDays = ['niedzielę', 'poniedziałek', 'wtorek', 'środę', 'czwartek', 'piątek', 'sobotę'];
++
++/** Dzień kursu po słowie „na”: „dziś (sobota 26.12)”, „jutro (niedziela 27.12)”, „poniedziałek 28.12”. */
++export function spokenDate(iso, now = new Date()) {
++    const date = new Date(iso + 'T12:00:00');
++    const short = ' ' + date.getDate() + '.' + String(date.getMonth() + 1).padStart(2, '0');
++    const near = [0, 1].findIndex(ahead => isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead, 12)) === iso);
++    return near < 0 ? spokenDays[date.getDay()] + short : ['dziś', 'jutro'][near] + ' (' + names[date.getDay()].toLowerCase() + short + ')';
++}
++
+ /** Data ISO najbliższego dnia rozkładu z listy (0 = poniedziałek), null: codziennie. */
+ export const nextServiceIsoDate = (weekdays, now = new Date()) =>
+     isoDate(nextServiceDate({ has: day => !weekdays || weekdays.includes((day + 6) % 7) }, now));
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index edcd2d7..9296744 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -130,18 +130,34 @@ export async function executeSearch(args) {
+ 
+     // Each word must occur somewhere in the row: address, facility and notes together, in any order.
+     // A word of five or more letters found nowhere in the data may match with one typo, ranked below exact hits.
+-    const terms = queryTerms(query);
++    const terms = queryTerms(cleanQuery(query));
+     const nameTerms = terms.filter(term => term !== 'trasa');
++    // „Wilcza 45”: a number next to a word is a building number, so it is checked apart from the hour of the pickup.
++    const numbers = terms.filter(term => houseNumberTerm.test(term));
++    const words = numbers.length < terms.length ? terms.filter(term => !numbers.includes(term)) : terms;
++    const inside = words.some(word => insideWord.test(word));
+     // Notes and instructions are no places, so they are neither matched nor offered as a correction.
+     const visitRows = allData.filter(isVisitRow);
+     const rowText = visitRows.map(rowSearchText);
+-    const matcher = createTermMatcher(terms, [...rowText, ...routes.map(route => route.text)]);
++    const matcher = createTermMatcher(words, [...rowText, ...routes.map(route => route.text)]);
+     const levels = new Map();
+-    const filtered = visitRows.filter((item, idx) => {
++    let filtered = visitRows.filter((item, idx) => {
+         const level = matcher.match(rowText[idx]);
+         if (level) levels.set(item, level);
+         return level > 0;
+     });
++    let suggestion = matcher.suggest([...rowText, ...routes.map(route => route.text)]);
++    let missing = null;
++    if (words !== terms) {
++        const withNumbers = pattern => filtered.filter(item => numbers.every(number => pattern(number).test(placeSearchText(item, inside))));
++        const exact = withNumbers(exactNumber);
++        if (!exact.length && filtered.length) missing = suggestion || queryWithoutNumbers(query);
++        // The corrected words go back to their places between the numbers.
++        const corrected = matcher.suggest(exact.map(rowSearchText)).split(' ').filter(Boolean);
++        suggestion = corrected.length ? terms.map(term => numbers.includes(term) ? term : corrected.shift()).join(' ') : '';
++        // No such building: offer only the numbers that may still be typed, „Wilcza 4” to „Wilcza 45”, and say so.
++        filtered = exact.length ? exact : withNumbers(startOfNumber);
++    }
+     const grouped = groupSearchResults(filtered, { getRouteCategoriesFromFileName });
+     for (const group of grouped) group.rank = group.items.some(item => levels.get(item) === 1) ? 2 : 3;
+     // The route name, its variant and the file name are searchable too.
+@@ -154,7 +170,9 @@ export async function executeSearch(args) {
+         }
+     }
+     // Only fuzzy hits, or none: offer the corrected query.
+-    if (matcher.suggestion && !grouped.some(group => group.rank < 3)) grouped.suggestion = matcher.suggestion;
++    if (suggestion && !grouped.some(group => group.rank < 3)) grouped.suggestion = suggestion;
++    // „38 medicover” is a route, not a building that is missing.
++    if (missing && !grouped.some(group => group.routeOnly)) grouped.missing = missing;
+     updateSearchCache(searchCache, query, grouped);
+     return grouped;
+ }
+@@ -267,6 +285,38 @@ export function queryTerms(query) {
+     return terms;
+ }
+ 
++const houseNumberTerm = /^\d{1,4}\p{L}?$/u;
++// Words before a number inside a building: „piętro 2” is no building number unless the query asks for it.
++const insideWord = /^(?:pietro|pok|pokoj|gab|gabinet|sala|lok|lokal|klatka|wejscie|budynek|bud)$/;
++const insideNumber = /(?<!\p{L})(?:pietro|pok|pokoj|gab|gabinet|sala|lok|lokal|klatka|wejscie|m)\.?\s*(?:nr\.?\s*)?\d+\p{L}?(?!\p{L})|(?<=\d\p{L}?[\s,]+)\d+\s*pietro/gu;
++const joinHouseLetter = text => text.replace(/(\d)\s+([a-h])(?![\p{L}\d.])/giu, '$1$2');
++const exactNumber = number => new RegExp('(?<![\\p{L}\\d])' + number + '(?![\\p{L}\\d])', 'u');
++const startOfNumber = number => new RegExp('(?<![\\p{L}\\d])' + number, 'u');
++
++/**
++ * Zapytanie bez słów, których arkusz może nie mieć: „ul.”, „aleja”, kod pocztowy i numer lokalu.
++ * „ul. Krótka 5/12, 00-001 Warszawa” → „Krótka 5, Warszawa”. Gdy nic by nie zostało, zwraca zapytanie bez zmian.
++ *
++ * @param {unknown} query
++ * @returns {string}
++ */
++export function cleanQuery(query) {
++    const source = String(query ?? '').normalize('NFC').trim();
++    if (parseRouteQuery(source)) return source;
++    const text = joinHouseLetter(source
++        .replace(/(?<![\p{L}\d])(?:ulica|ulicy|ul|aleje|aleja|alei|al|plac|pl|osiedle|os)(?:\.\s*|\s+)(?=[\p{L}\d])/giu, ' ')
++        .replace(/(?<![\p{L}\d/-])\d{2}-\d{3}(?![\p{L}\d])/gu, ' ')
++        .replace(/(?<=\d\p{L}?)\s*[,/]?\s*(?<!\p{L})(?:lok(?:al)?|mieszkani[ea]|m)\.?\s*(?:nr\.?\s*)?(?:u[\s-]?)?\d+\p{L}?(?![\p{L}\d])/giu, '')
++        .replace(/(?<=\d\p{L}?)\s*\/\s*(?:u[\s-]?)?\d+\p{L}?(?![\p{L}\d])/giu, ''))
++        .replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
++    return (text.match(/\p{L}/gu) || []).length >= 3 ? text : source;
++}
++
++/** „Wilcza 45” → „Wilcza”, w pisowni z zapytania. */
++function queryWithoutNumbers(query) {
++    return cleanQuery(query).split(/[\s,]+/).filter(word => !houseNumberTerm.test(fuzzyNormalizeText(word))).join(' ');
++}
++
+ /** „jerozolimskie96” → „jerozolimskie 96”. Krótkie kody jak „ł1” lub „s1” zostają bez zmian. */
+ export function splitLettersAndDigits(text) {
+     return String(text ?? '').replace(/(\p{L}{3,})(?=\p{N})/gu, '$1 ');
+@@ -301,6 +351,20 @@ export function rowSearchText(item) {
+     return text;
+ }
+ 
++const placeRowTexts = new WeakMap();
++
++/** Adres i nazwa placówki bez dnia i godziny, do szukania numeru budynku. `inside` zostawia numery pięter i gabinetów. */
++function placeSearchText(item, inside) {
++    let texts = placeRowTexts.get(item);
++    if (!texts) {
++        const place = visitPlace(item);
++        const source = Array.isArray(item.cells) ? [place?.address, place?.facility, item.visit?.address] : [item.displayText];
++        const whole = joinHouseLetter(splitLettersAndDigits(fuzzyNormalizeText(source.map(value => value ?? '').join(' , '))));
++        placeRowTexts.set(item, texts = { whole, building: whole.replace(insideNumber, ' ') });
++    }
++    return inside ? texts.whole : texts.building;
++}
++
+ /** Odległość Levenshteina co najwyżej 1. */
+ export function withinOneEdit(a, b) {
+     if (a === b) return true;
+@@ -321,7 +385,7 @@ const letterCount = term => (term.match(/\p{L}/gu) || []).length;
+  *
+  * @param {string[]} terms
+  * @param {string[]} texts wszystkie przeszukiwane teksty (wiersze i nazwy tras)
+- * @returns {{ match: (text: string) => 0|1|2, suggestion: string }} 0 brak, 1 dokładne, 2 rozmyte
++ * @returns {{ match: (text: string) => 0|1|2, suggest: (rows: string[]) => string }} 0 brak, 1 dokładne, 2 rozmyte; suggest: poprawione zapytanie z podanych wierszy
+  */
+ export function createTermMatcher(terms, texts) {
+     const fuzzy = new Map();
+@@ -353,16 +417,18 @@ export function createTermMatcher(terms, texts) {
+         return alternatives.every(words => words.some(word => text.includes(word))) ? 2 : 0;
+     }
+     // Whole words from a row which has all of them: „jerozolimska 12” gives „jerozolimskie 12”, not a cut „jerozolimsk 12”.
+-    const offers = new Map();
+-    for (const text of fuzzy.size > 0 ? texts : []) {
+-        if (match(text) !== 2) continue;
+-        const words = [...text.matchAll(wordPattern)].map(([word]) => word);
+-        const offer = terms.map(term => !fuzzy.has(term) ? term
+-            : words.find(word => fuzzy.get(term).has(word)) ?? words.find(word => [...fuzzy.get(term).keys()].some(start => word.startsWith(start)))).join(' ');
+-        offers.set(offer, (offers.get(offer) || 0) + 1);
++    function suggest(rows) {
++        const offers = new Map();
++        for (const text of fuzzy.size > 0 ? rows : []) {
++            if (match(text) !== 2) continue;
++            const words = [...text.matchAll(wordPattern)].map(([word]) => word);
++            const offer = terms.map(term => !fuzzy.has(term) ? term
++                : words.find(word => fuzzy.get(term).has(word)) ?? words.find(word => [...fuzzy.get(term).keys()].some(start => word.startsWith(start)))).join(' ');
++            offers.set(offer, (offers.get(offer) || 0) + 1);
++        }
++        return [...offers].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
+     }
+-    const suggestion = [...offers].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
+-    return { match, suggestion };
++    return { match, suggest };
+ }
+ 
+ /**
+diff --git a/v2/js/features/maps/route-model.js b/v2/js/features/maps/route-model.js
+index e0d901e..074ee8b 100644
+--- a/v2/js/features/maps/route-model.js
++++ b/v2/js/features/maps/route-model.js
+@@ -1,4 +1,4 @@
+-import { visitFields } from '../../core/formatters/visit-address.js';
++import { visitFields, visitPlace } from '../../core/formatters/visit-address.js';
+ import { parseTimeString } from '../../core/utils.js';
+ 
+ export const normalize = value => String(value ?? '').normalize('NFC').trim()
+@@ -10,8 +10,13 @@ export function visits({ headerMap: h, rows }, lab) {
+     for (const { cells, originalRowIndex: row } of rows) {
+         const { address, facility, time, notes } = visitFields(cells, h);
+         if (!address && !facility && !time) continue;
++        const label = lab(facility, row);
++        // A note of the sheet is no visit. Without an hour a shelf or „na telefon” still tells a pickup on call from a note.
++        const onCall = /(?<!\p{L})tel/iu.test(time) || /^(?:odbiór\s+)?na\s+tel/iu.test(notes);
++        const shelf = Number.isInteger(Number.parseInt(cells[h.NR_POL], 10));
++        if (!label && !onCall && !shelf && !/\d/.test(time) && (address || facility) && !visitPlace({ cells, headerMap: h })) continue;
+         result.push({ row, number: result.length + 1, address, key: normalize(address),
+-            time, facility, notes, lab: lab(facility, row) });
++            time, facility, notes, lab: label });
+     }
+     return result;
+ }
+diff --git a/v2/js/ui/preview/preview-controller.js b/v2/js/ui/preview/preview-controller.js
+index a64e392..2487a7b 100644
+--- a/v2/js/ui/preview/preview-controller.js
++++ b/v2/js/ui/preview/preview-controller.js
+@@ -1,4 +1,4 @@
+-import { routeDays } from '../../core/route-days.js';
++import { nextServiceIsoDate, routeDays, spokenDate } from '../../core/route-days.js';
+ import { attachViews } from './route-views.js';
+ import { getGroupWeekdays } from '../../features/search/search-results-sort.js';
+ import { fuzzyNormalizeText } from '../../core/utils.js';
+@@ -19,9 +19,6 @@ export function createPreviewController(cfg) {
+     const extractRouteCodeFromFileName = typeof cfg?.extractRouteCodeFromFileName === 'function'
+         ? cfg.extractRouteCodeFromFileName
+         : (() => '');
+-    const getDriverForRouteOnDate = typeof cfg?.getDriverForRouteOnDate === 'function'
+-        ? cfg.getDriverForRouteOnDate
+-        : (() => null);
+     const getDriverForRouteOnIsoDate = typeof cfg?.getDriverForRouteOnIsoDate === 'function'
+         ? cfg.getDriverForRouteOnIsoDate
+         : (() => null);
+@@ -86,7 +83,17 @@ export function createPreviewController(cfg) {
+     }
+ 
+     /**
+-     * Renderuje nazwę pliku oraz metadane trasy (kategorie + kierowca dla danej daty kontekstowej).
++     * Dzień, którego dotyczy trasa bez podziału na dni: wskazany albo dzisiejszy, a gdy dziś nie kursuje, dzień następnego kursu.
++     * Kierowca wpisany w grafiku na dziś oznacza kurs także poza zwykłymi dniami trasy.
++     */
++    function serviceIsoDate(fileName, routeCode) {
++        const today = nextServiceIsoDate(null);
++        if (routeCode && getDriverForRouteOnIsoDate(routeCode, today)?.length) return today;
++        return nextServiceIsoDate(getGroupWeekdays({ categories: getRouteCategoriesFromFileName(fileName) }));
++    }
++
++    /**
++     * Renderuje nazwę pliku oraz metadane trasy: kategorię, dzień kursu i kierowcę z tego dnia.
+      *
+      * @param {string} fileName
+      * @param {{ contextIsoDate?: string }} [opts]
+@@ -109,18 +116,25 @@ export function createPreviewController(cfg) {
+         (document.getElementById('route-category') ?? previewFileName).append(...uniqueCats.map(createCategoryBadge));
+ 
+         const routeCode = extractRouteCodeFromFileName(fileName);
+-        const contextIsoDate = coerceIsoDate(opts?.contextIsoDate);
+-        const driverNames = routeCode
+-            ? (contextIsoDate
+-                ? getDriverForRouteOnIsoDate(routeCode, contextIsoDate)
+-                : getDriverForRouteOnDate(routeCode, new Date()))
+-            : null;
++        const contextIsoDate = coerceIsoDate(opts?.contextIsoDate) || serviceIsoDate(fileName, routeCode);
++        const driverNames = routeCode ? getDriverForRouteOnIsoDate(routeCode, contextIsoDate) : null;
++        const day = document.createElement('span');
++        day.className = 'route-crew-day';
+         const driverBadgesHtml = buildDriverBadgesHtml(driverNames, { interactive: Boolean(onDriverBadgeClick) });
+-        if (driverBadgesHtml) {
++        if (!driverBadgesHtml) {
++            // The same rule as on the visit cards: only a filled schedule without a driver is an alarm.
++            const status = routeCode ? cfg.getRouteCrew?.(routeCode, contextIsoDate).status : '';
++            day.classList.toggle('is-unassigned', status === 'missing');
++            day.textContent = status === 'missing' ? 'Brak kierowcy na ' + spokenDate(contextIsoDate) + ', wymaga reakcji'
++                : 'Kurs na ' + spokenDate(contextIsoDate) +
++                    ({ 'not-loaded': ' · nie wczytano grafiku na ten miesiąc', unknown: ' · nie ma jeszcze grafiku tej trasy' }[status] ?? '');
++            previewFileName.appendChild(day);
++        } else {
++            day.textContent = (driverNames.length > 1 ? 'Kierowcy na ' : 'Kierowca na ') + spokenDate(contextIsoDate);
+             const driverEl = document.createElement('span');
+             driverEl.className = 'result-driver';
+-            driverEl.setAttribute('aria-label', contextIsoDate ? `Kierowcy z grafiku dla dnia ${contextIsoDate}` : 'Kierowcy z grafiku');
+-            if (contextIsoDate) driverEl.title = `Grafik: ${contextIsoDate}`;
++            driverEl.setAttribute('aria-label', `Kierowcy z grafiku dla dnia ${contextIsoDate}`);
++            driverEl.title = `Grafik: ${contextIsoDate}`;
+             driverEl.innerHTML = driverBadgesHtml;
+             for (const badge of driverEl.querySelectorAll('.result-driver-badge')) {
+                 const { registration, sourceIsoDate, tooltipTone, age } = cfg.getPlate?.(badge.textContent, contextIsoDate) ?? {};
+@@ -139,6 +153,7 @@ export function createPreviewController(cfg) {
+                 }
+                 badge.after(plate);
+             }
++            driverEl.prepend(day);
+             previewFileName.appendChild(driverEl);
+         }
+     }
+diff --git a/v2/js/ui/preview/route-views.js b/v2/js/ui/preview/route-views.js
+index f05cbc1..fd60047 100644
+--- a/v2/js/ui/preview/route-views.js
++++ b/v2/js/ui/preview/route-views.js
+@@ -124,7 +124,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+             const card = add(row, 'td', '', 'stop-card');
+             if (!v) {
+                 card.classList.add('stop-info');
+-                card.textContent = source.cells.filter(x => x != null && String(x).trim()).join(' · ');
++                card.textContent = source.cells.filter(x => !/^[-–—]?$/.test(String(x ?? '').trim())).join(' · ');
+                 continue;
+             }
+             row.classList.toggle('highlight-lab', Boolean(v.lab));
