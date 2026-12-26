@@ -1,0 +1,292 @@
+diff --git a/v2/js/core/formatters/visit-address.js b/v2/js/core/formatters/visit-address.js
+index b786123..5c88712 100644
+--- a/v2/js/core/formatters/visit-address.js
++++ b/v2/js/core/formatters/visit-address.js
+@@ -11,7 +11,7 @@ export const TOWNS = ['Białystok', 'Błonie', 'Brwinów', 'Ciechanów', 'Garwol
+     'Celestynów', 'Chotomów', 'Czosnów', 'Józefosław', 'Kampinos', 'Klembów', 'Kołbiel', 'Komorów', 'Kozienice', 'Leoncin', 'Lesznowola',
+     'Łajski', 'Łochów', 'Łowicz', 'Maków Mazowiecki', 'Mysiadło', 'Nasielsk', 'Nieporęt', 'Nowa Iwiczna', 'Nowy Dwór', 'Pomiechówek',
+     'Prażmów', 'Przasnysz', 'Sokołów Podlaski', 'Tarczyn', 'Teresin', 'Węgrów', 'Wiązowna', 'Wieliszew', 'Zakroczym', 'Zegrze',
+-    'Brańszczyk', 'Długosiodło', 'Gzy', 'Krasne', 'Michałów-Reginów', 'Obryte', 'Pokrzywnica', 'Rząśnik', 'Somianka', 'Świercze', 'Winnica', 'Zabrodzie', 'Zatory'];
++    'Brańszczyk', 'Długosiodło', 'Gzy', 'Krasne', 'Michałów-Reginów', 'Obryte', 'Pokrzywnica', 'Rząśnik', 'Somianka', 'Świercze', 'Winnica', 'Zabrodzie', 'Zatory', 'Laski', 'Łazy'];
+ 
+ // Display only. The original worksheet text remains available in the details.
+ export function displayVisit(visit) {
+@@ -180,7 +180,7 @@ export function supportsMap(model) {
+     const h = model?.headerMap;
+     if (!model?.rows?.length || !h) return false;
+     return h.ADRES != null || (h.NAZWA_PLACOWKI != null &&
+-        model.rows.some(row => inlineAddress(row.cells[h.NAZWA_PLACOWKI]) || getLabLabel(row.cells[h.NAZWA_PLACOWKI])));
++        model.rows.some(row => mapPlace({ address: '', facility: String(row.cells[h.NAZWA_PLACOWKI] ?? '') }).address || getLabLabel(row.cells[h.NAZWA_PLACOWKI])));
+ }
+ 
+ // Apply only to an isolated street and house number. Preserve qualified addresses.
+@@ -193,6 +193,88 @@ export function mapAddress(visit) {
+     return (hint?.[1] || 'Warszawa') + ', ' + address;
+ }
+ 
++const TOWN_ANYWHERE = new RegExp('(?<![\\p{L}-])' + townPattern + '(?![\\p{L}-])', 'giu');
++const HOUSE = /(?<![\p{L}\d/:.+-])\d{1,4}\p{L}?(?:\/\d{1,4}\p{L}?)?(?![\p{L}\d/:]|[.-]\d)/gu;
++const STREET_MARK = /(?:^|[\s,])(?:ulica|ul|aleja|aleje|al|plac|pl|osiedle|os)(?:\.\s*|\s+)/giu;
++
++// „w Piasecznie”: the inflected town, matched by its stem.
++function plainTown(text) {
++    return text.replace(/(?<!\p{L})we?\s+(\p{Lu}\p{L}{4,})/gu, (match, word) =>
++        TOWNS.find(town => !town.includes(' ') && town.length > 5 && Math.abs(town.length - word.length) < 3 &&
++            word.toLowerCase().startsWith(town.slice(0, -2).toLowerCase())) ?? match);
++}
++
++/**
++ * Ulica i miejscowość z opisu bez myślnika i przecinka: „Placówka Miejscowość Ulica 5 REJESTRACJA”.
++ * Nic nie oddziela nazwy od ulicy, więc pewna jest tylko ulica po miejscowości, po „ul.” albo na początku wiersza.
++ */
++function looseAddress(facility) {
++    const line = plainTown(String(facility ?? '').split(/\r?\n/)[0].replace(/\([^()]*\)/g, ' ').replace(/Nowy Dwór Maz\./giu, 'Nowy Dwór Mazowiecki'))
++        .replace(/(\p{L}{4,})(?=\d)/gu, '$1 ').replace(/(\d)\s*\/\s*(?=\d)/g, '$1/').replace(/(\d)-(?=\p{L}{4})/gu, '$1 ').replace(/["„”]/g, '').replace(/\s+/g, ' ').trim();
++    if (getLabLabel(facility) || !withoutNote(line)) return null;
++    const towns = [...line.matchAll(TOWN_ANYWHERE)].map(match => ({ name: townName(match[0]), start: match.index, end: match.index + match[0].length }));
++    for (const house of line.matchAll(HOUSE)) {
++        const before = line.slice(0, house.index).trimEnd();
++        const mark = [...before.matchAll(STREET_MARK)].at(-1);
++        const town = towns.filter(({ end }) => end <= before.length).at(-1);
++        const comma = before.lastIndexOf(',') + 1;
++        const from = Math.max(mark ? mark.index + mark[0].length : 0, town?.end ?? 0, comma);
++        const words = before.slice(from).replace(/^[\s,.]+/, '').split(' ').filter(Boolean);
++        const last = words.at(-1) ?? '';
++        if (!/^\p{L}{3,}(?:-\p{L}{3,})?$/u.test(last) || NOT_STREET.test(last) || /^(?:PŁN|PŁD|piętro|pietro|sala|tel|lok|kod|dzw)$/iu.test(last)) continue;
++        // „3 maja 43”: the first number belongs to the street.
++        const dated = /^\d{1,2}$/.test(words.at(-2) ?? '') && /^(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)$/iu.test(last);
++        if (words.slice(0, dated ? -2 : -1).some(word => /\d/.test(word)) && from > 0) continue;
++        const size = dated ? 2 : /^(?:z|ze|na|pod|nad|od)$/iu.test(words.at(-2) ?? '') ? 3 : 1;
++        const alone = from > 0 ? words.length <= 4 : words.length === size;
++        const street = (alone ? words : words.slice(-size)).join(' ') + ' ' + house[0];
++        if (firstSecret(foldInPlace(street)) >= 0) continue;
++        const name = (town ?? towns[0])?.name || (DISTRICT.test(line) ? 'Warszawa' : '');
++        return { address: (name || 'Warszawa') + ', ' + street, guess: alone ? name ? '' : 'town' : 'unclear' };
++    }
++    return null;
++}
++
++// Names of facilities and brands may go to the maps service. The name of a person may not.
++const NAMED_PLACE = /(?<!\p{L})(?:szpital|instytut|przychodni|klinik|centrum|clinic|medic|hospicj|sanatori|cmp(?!\p{L})|zoz(?!\p{L})|nzoz|spzoz)/iu;
++const PERSON = /(?<!\p{L})(?:gabinet|praktyk|Adam|Agata|Agnieszka|Aleksandra|Alicja|Andrzej|Anna|Barbara|Beata|Bożena|Dariusz|Dorota|Elżbieta|Ewa|Grażyna|Grzegorz|Halina|Hanna|Irena|Iwona|Jacek|Jadwiga|Jan|Janusz|Jerzy|Joanna|Jolanta|Józef|Justyna|Karolina|Katarzyna|Krystyna|Krzysztof|Maciej|Magdalena|Małgorzata|Marcin|Marek|Maria|Mariusz|Marta|Michał|Monika|Natalia|Paweł|Piotr|Renata|Robert|Ryszard|Stanisław|Sylwia|Teresa|Tomasz|Urszula|Wojciech|Zbigniew|Zofia)(?!\p{L})|(?<!\p{L})gabinet|(?<!\p{L})praktyk/iu;
++const GENERIC = /^(?:szpital|instytut|przychodni|poradni|klinik|centrum|medyczn|clinic|medic|dental|stomatolog|praktyk|lekarsk|rodzinn|specjalist|punkt|nzoz|spzoz|rejestracj|gabinet|zakład)/iu;
++
++/** Słowa z nazwy, które odróżniają tę placówkę od innych, bez miejscowości i słów ogólnych. */
++function ownWords(name) {
++    return name.replace(TOWN_ANYWHERE, ' ').split(/[^\p{L}\d]+/u).filter(word => word.length > 3 && !GENERIC.test(word));
++}
++
++/** Nazwa i miejscowość do wyszukania na mapie, gdy sam adres nie wystarcza. `null`, gdy nazwa może być osobą albo jest zbyt ogólna. */
++function placeName(facility, town, street) {
++    const line = placeText(plainTown(String(facility ?? '').split(/\r?\n/)[0]).replace(/\([^()]*\)/g, ' '));
++    const full = line.split(/,|\s[-–—]|[-–—]\s|\d|(?<!\p{L})(?:ul|al|dr|lek|prof)(?:\.|\s)/iu)[0].replace(/["„”]/g, '').replace(/\s+/g, ' ').trim();
++    const name = street && full.toLowerCase().endsWith(street.toLowerCase()) ? full.slice(0, -street.length).trim() : full;
++    const words = ownWords(name);
++    if (!NAMED_PLACE.test(name) || PERSON.test(name) || getLabLabel(facility)) return null;
++    // „Centrum Medyczne Wieliszew”: a general name still helps when the sheet names the town.
++    if (!words.length && !(town && /szpital|hospicj|sanatori|centrum medyczne|przychodni/iu.test(name))) return null;
++    return { name: name.replace(TOWN_ANYWHERE, ' ').replace(/\s+/g, ' ').trim(), town: town || 'Warszawa' };
++}
++
++/**
++ * Miejsce na mapie: adres jak w `mapAddress`, a gdy go brak, ulica z reszty wiersza. Wyszukiwarka i rozpoznawanie notatek
++ * z tego nie korzystają. `words` i `place` pomagają wybrać właściwy budynek po nazwie placówki.
++ */
++export function mapPlace(visit) {
++    const known = mapAddress(visit);
++    const loose = known || visit.address ? null : looseAddress(visit.facility);
++    const address = known || loose?.address || '';
++    const guess = loose ? loose.guess : addressGuess(visit);
++    const towns = [...plainTown(String(visit.facility ?? '').split(/\r?\n/)[0]).matchAll(TOWN_ANYWHERE)];
++    const town = guess === 'town' || !address ? towns.length ? townName(towns.at(-1)[0]) : '' : address.includes(',') ? townOf(address.split(',')[0]) : '';
++    const street = address.split(',').at(-1).replace(/\s+\d\S*$/u, '').trim();
++    const place = placeName(visit.facility, town, street);
++    const inStreet = new Set(street.toLowerCase().split(/[^\p{L}\d]+/u));
++    const words = ownWords(place?.name ?? String(visit.facility ?? '').split(/\s[-–—]|,|\d/u)[0]).filter(word => !inStreet.has(word.toLowerCase()));
++    return { address, guess, words, place };
++}
++
+ // Restrict fallback to explicit address cells of the currently loaded profile.
+ export function labAddresses(models, labLabel, normalize) {
+     const found = new Map();
+diff --git a/v2/js/features/maps/map-controller.js b/v2/js/features/maps/map-controller.js
+index 4fdb9cc..ee14b4d 100644
+--- a/v2/js/features/maps/map-controller.js
++++ b/v2/js/features/maps/map-controller.js
+@@ -2,7 +2,7 @@ import { logAction } from '../../devtools/log-action.js';
+ import { profileSignal } from '../../storage/profile.js';
+ import { mapVisits, numberOnMap, visitCount, visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js';
+ import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
+-import { confirmPoint, resolveRoute, signedIn, signInButton, SignInRequired } from '../../services/maps-service.js';
++import { confirmPoint, placeKey, resolveRoute, signedIn, signInButton, SignInRequired } from '../../services/maps-service.js';
+ import { onIdentity } from '../../services/drive-service.js';
+ import { renderMap, flask } from './map-renderer.js';
+ 
+@@ -327,7 +327,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+     }
+ 
+     navigationStages.before(drawer);
+-    const label = v => (v.lab || v.number) + ' – ' + (v.address || 'Brak adresu');
++    const label = v => (v.lab || v.number) + ' – ' + (v.address || (v.point ? v.facility : 'Brak adresu'));
+     /** Czego arkusz nie podał w adresie odczytanym z nazwy. */
+     const guessNote = v => !v.guess || !v.address ? ''
+         : v.guess === 'town' ? 'Brak miejscowości w pliku, przyjęto Warszawę' : 'Adres niepewny, sprawdź zapis w pliku';
+@@ -402,15 +402,15 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+                 // The number stands in its circle, and the text stays „1 – address” for a screen reader.
+                 node(copy, 'b', String(v.number));
+                 node(copy, 'i', ' – ');
+-                copy.append(v.address || 'Brak adresu');
++                copy.append(v.address || (v.point ? v.facility : 'Brak adresu'));
+             }
+             entry.classList.toggle('is-lab', !!v.lab);
+             entry.classList.toggle('is-missing', !v.point);
+-            const issue = v.point ? '' : !v.address ? 'Uzupełnij adres w pliku'
++            const issue = v.point ? '' : !v.address && !v.candidates?.length && !(v.place && v.lookupFailed) ? 'Uzupełnij adres w pliku'
+                 : v.lookupFailed ? 'Usługa niedostępna · ponów'
+                 : v.candidates?.length ? 'Wybierz lokalizację'
+                 : v.candidates ? 'Brak dopasowania' : 'Sprawdzanie adresu';
+-            if (v.facility && !v.lab) node(entry, 'small', v.facility);
++            if (v.facility && !v.lab && (v.address || !v.point)) node(entry, 'small', v.facility);
+             if (issue) node(entry, 'small', issue, 'point-issue');
+             if (guessNote(v)) node(entry, 'small', guessNote(v), 'point-issue');
+             buttons.set(v, entry);
+@@ -422,9 +422,9 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+                     button(options, c.label, async () => {
+                         if (accountSignal.aborted) return;
+                         // Without storage the choice still holds until the preview closes.
+-                        await confirmPoint(v.key, c, accountSignal).catch(error => console.warn('Nie zapisano wybranej lokalizacji:', error));
++                        await confirmPoint(placeKey(v), c, accountSignal).catch(error => console.warn('Nie zapisano wybranej lokalizacji:', error));
+                         if (accountSignal.aborted) return;
+-                        for (const other of list) if (other.key === v.key) other.point = c.point;
++                        for (const other of list) if (placeKey(other) === placeKey(v)) other.point = c.point;
+                         refresh();
+                     });
+                 }
+diff --git a/v2/js/features/maps/route-model.js b/v2/js/features/maps/route-model.js
+index 074ee8b..5a1afb2 100644
+--- a/v2/js/features/maps/route-model.js
++++ b/v2/js/features/maps/route-model.js
+@@ -157,6 +157,37 @@ export function exactMatch(key, candidates) {
+     return matches.sort((a, b) => score(a) - score(b))[0];
+ }
+ 
++const plain = text => normalize(text).replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\d/]+/gu, ' ').trim();
++
++/**
++ * Budynek dla skróconej nazwy ulicy („Sobieskiego 49” to „Jana III Sobieskiego 49”) albo wskazany przez nazwę placówki.
++ * Miejscowość i numer muszą się zgadzać, a ulica musi być jedna. W innym razie wybiera użytkownik.
++ */
++export function likelyMatch(key, candidates, words = []) {
++    const parts = key.split(',').map(plain).filter(Boolean);
++    const [, street, house] = (parts.at(-1) ?? '').match(/^(?:(?:ul|al|pl|os) )?(.+?) (\d+ ?[a-z]?(?:\/\d+[a-z]?)?)$/) ?? [];
++    if (!street) return null;
++    const town = parts.length > 1 ? parts[0] : street;
++    const same = candidates.filter(c => c.point && plain(c.city) === town && plain(c.house).replace(' ', '') === house.replace(' ', ''));
++    const streets = same.filter(c => c.street && (' ' + plain(c.street)).endsWith(' ' + street) && c.confidence >= 0.8);
++    const named = same.filter(c => words.some(word => plain(c.label).split(' ').includes(plain(word))) &&
++        (parts.length < 2 || (' ' + plain(c.street)).endsWith(' ' + street)));
++    const near = list => list.length && list.every(c => plain(c.street) === plain(list[0].street) &&
++        Math.hypot(c.point[0] - list[0].point[0], (c.point[1] - list[0].point[1]) * 0.6) < 0.001) ? list[0] : null;
++    return near(named) ?? near(streets);
++}
++
++/** Wyniki wyszukiwania po nazwie, które leżą w tej miejscowości i mają w opisie słowo z nazwy placówki. Budynki przed przystankami. */
++export function namedCandidates({ name, town }, candidates) {
++    const words = plain(name).split(' ').filter(word => word.length > 3 || word === 'cmp');
++    const fits = candidates.filter(c => c.point && plain(c.city) === plain(town) && words.length &&
++        words.every(word => plain(c.label).includes(word)));
++    const some = fits.length ? fits : candidates.filter(c => c.point && plain(c.city) === plain(town) && c.house &&
++        words.some(word => plain(c.label.split(',')[0]).split(' ').includes(word)));
++    const buildings = some.filter(c => c.house);
++    return buildings.length ? buildings : some;
++}
++
+ // Split at unknown visits. Preserve repeated visits even when no drive is needed.
+ export function segments(list) {
+     const parts = [];
+diff --git a/v2/js/services/maps-service.js b/v2/js/services/maps-service.js
+index f80fb35..deb9592 100644
+--- a/v2/js/services/maps-service.js
++++ b/v2/js/services/maps-service.js
+@@ -2,7 +2,7 @@ import { endpoint } from '../config/maps.js';
+ import { driveEmail, profileKey, profileSignal } from '../storage/profile.js';
+ import { currentIdentity, forgetIdentity, identityToken, onIdentity, showIdentityButton } from './drive-service.js';
+ import { cache } from '../storage/maps-db.js';
+-import { exactMatch, segments } from '../features/maps/route-model.js';
++import { exactMatch, likelyMatch, namedCandidates, segments } from '../features/maps/route-model.js';
+ 
+ const version = 'geoapify:drive:v1:';
+ export const confirmPoint = (key, candidate, scope = profileSignal()) => cache(version + key, { selected: candidate }, scope);
+@@ -84,6 +84,9 @@ const post = async (path, data, signal) => (await request(path, {
+ 
+ export const fetchTile = async ({ z, x, y }, signal) => (await request(`/tile/${z}/${x}/${y}.png`, {}, signal)).blob();
+ 
++/** Klucz ręcznego wyboru: adres, a bez niego nazwa placówki z miejscowością. */
++export const placeKey = v => v.key || (v.place ? 'nazwa:' + v.place.name + ', ' + v.place.town : '');
++
+ export async function resolveRoute(list, routeSignal, progress, { groups = [{ visits: list }], read = cache, call = post } = {}) {
+     const signal = AbortSignal.any([routeSignal, profileSignal()]);
+     const locations = new Map();
+@@ -113,10 +116,13 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
+     for (const [index, v] of list.entries()) {
+         signal.throwIfAborted();
+         progress('Geokodowanie ' + (index + 1) + '/' + list.length + ' · ' + (v.lab || 'punkt nr ' + v.number));
+-        if (!v.key || v.point) continue;
+-        if (!locations.has(v.key)) {
++        if ((!v.key && !v.place) || v.point) continue;
++        // Rows of one address can name different facilities.
++        const spot = [v.key, v.words?.join(' '), v.place?.name].filter(Boolean).join('\n');
++        if (!locations.has(spot)) {
+             const query = searchAddress(v.key);
+-            const found = await lookup('/address', { address: query }, v.key, 86400000 * 30);
++            const chosen = v.key ? null : await read(version + placeKey(v), undefined, signal);
++            const found = v.key ? await lookup('/address', { address: query }, v.key, 86400000 * 30) : { selected: chosen?.selected, candidates: [] };
+             const parts = addressParts(query);
+             const local = rows => parts ? rows.filter(c => cityKey(c.city) === parts.city &&
+                 (!parts.postcode || c.label?.includes(parts.postcode))) : rows;
+@@ -132,10 +138,18 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
+                     selected = exactMatch(query, candidates);
+                 }
+             }
+-            locations.set(v.key, { candidates, point: selected?.point, lookupFailed: !found.candidates && !selected && !!failure });
++            if (!selected && v.key) selected = likelyMatch(query, candidates, v.words);
++            // Without a match, look for the facility itself. The user confirms such a place on the list.
++            if (!selected && !failure && v.place) {
++                const text = (v.place.name + ' ' + v.place.town).toLocaleLowerCase('pl');
++                const byName = await lookup('/address', { address: text }, 'retry:' + text, 86400000 * 30);
++                const known = new Set(candidates.map(c => c.label));
++                candidates = namedCandidates(v.place, byName.candidates || []).filter(c => !known.has(c.label)).concat(candidates);
++            }
++            locations.set(spot, { candidates, point: selected?.point, lookupFailed: !(v.key ? found.candidates : candidates.length) && !selected && !!failure });
+         }
+         signal.throwIfAborted();
+-        Object.assign(v, locations.get(v.key));
++        Object.assign(v, locations.get(spot));
+         // A lab may share its street number with several unrelated entrances.
+         // Never reuse this visit-specific choice for another facility.
+         if (v.lab && !v.point) {
+diff --git a/v2/js/ui/preview/route-views.js b/v2/js/ui/preview/route-views.js
+index 0666658..74d415d 100644
+--- a/v2/js/ui/preview/route-views.js
++++ b/v2/js/ui/preview/route-views.js
+@@ -1,4 +1,4 @@
+-import { displayVisit, supportsMap, mapAddress, addressGuess } from '../../core/formatters/visit-address.js';
++import { displayVisit, supportsMap, mapPlace } from '../../core/formatters/visit-address.js';
+ import { visits, numberOnMap, visitTime, mapVisits, navigation } from '../../features/maps/route-model.js';
+ import { noteWeekdays } from '../../features/search/search-results-sort.js';
+ import { routeServiceDay } from '../../core/route-days.js';
+@@ -80,12 +80,12 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+     const sourceVisits = visits(model, facility => getLabLabel(facility, labs));
+     const points = numberOnMap(sourceVisits.map(v => displayVisit({ ...v })));
+     function prepareMapVisits() {
+-        return sourceVisits.map(v => ({ ...v, address: mapAddress(v), guess: addressGuess(v) }));
++        return sourceVisits.map(v => ({ ...v, ...mapPlace(v) }));
+     }
+     /** Adres do nawigacji. Laboratorium bez adresu w arkuszu ma stały adres. */
+     function target(row) {
+         const source = sourceVisits.find(v => v.row === row);
+-        const visit = { ...source, address: mapAddress(source) };
++        const visit = { ...source, address: mapPlace(source).address };
+         return mapVisits([visit])[0]?.address || visit.address;
+     }
+     /** „6 odbiorów · 2 na telefon · 3 lab.” i godziny od pierwszej do ostatniej. */
