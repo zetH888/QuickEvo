@@ -26,16 +26,10 @@ const metadata = id => ({
     id, name: documents.get(id), mimeType: workbookType, modifiedTime: '2026-12-14T08:00:00Z'
 });
 
-// Stable animates its welcome screen for about ten seconds per page load. Tests skip it with the
-// app's own setting; tests tagged @welcome go through the real screen.
+// Only v1 still has a welcome screen; tests tagged @welcome open v1 and go through it.
 // Tests tagged @stable cover only v1 and Stable. CI leaves them out when neither changed (scripts/stable-unchanged.mjs).
-const usesWelcome = () => test.info().tags.includes('@welcome');
-
 test.beforeEach(async ({ page, context, baseURL }) => {
     const origin = new URL(baseURL).origin;
-    if (!usesWelcome()) await context.addInitScript(() => {
-        try { localStorage.setItem('qe.mobile.v2:qe_skip_welcome', 'true'); } catch { /* no storage on a blank page */ }
-    });
     await context.addInitScript(() => {
         window.qeModuleURL = path => new URL(path, document.querySelector('script[src$="/entry/app.js"]').src).href;
     });
@@ -75,7 +69,7 @@ test('Pages artifact retains both versions and the existing diagnostics URL', as
 });
 
 for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
-    test(`${label}: existing browser assertions complete without failures`, { tag: ['@stable', '@welcome'] }, async ({ page }) => {
+    test(`${label}: existing browser assertions complete without failures`, { tag: label === 'v1' ? ['@stable', '@welcome'] : '@stable' }, async ({ page }) => {
         const failures = [];
         let passed = 0;
         page.on('console', message => {
@@ -88,7 +82,7 @@ for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
         await complete;
         expect(passed).toBeGreaterThan(0);
         expect(failures).toEqual([]);
-        // Legacy DOM assertions modify the welcome overlay. Smoke-test a clean page.
+        // Legacy DOM assertions modify the page. Smoke-test a clean one.
         await page.goto(url.split('?')[0]);
         await enterApp(page);
     });
@@ -98,14 +92,12 @@ for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
 const approval = /^(Nadpisz zmienione|Zapisz zmiany|Pobierz \d+ plik)/;
 
 async function enterApp(page) {
-    if (page.url().includes('/v2/beta/')) {
-        // Beta has no welcome screen. Wait until the first load has reported its result.
+    if (new URL(page.url()).pathname.includes('/v2/')) {
+        // Stable and Beta have no welcome screen. Wait until the first load has reported its result.
         await expect(page.locator('#status-indicator')).not.toHaveText('Ładowanie...', { timeout: 25_000 });
-    } else if (usesWelcome()) {
-        await page.locator('#loading-continue-button').click({ timeout: 25_000 });
     } else {
-        await expect(page.locator('#status-indicator')).not.toHaveText('Ładowanie...', { timeout: 25_000 });
-        await expect(page.locator('#loading-overlay')).toBeHidden();
+        // v1 keeps its welcome screen.
+        await page.locator('#loading-continue-button').click({ timeout: 25_000 });
     }
     await expect(page.locator('#app-shell')).toBeVisible();
 }
@@ -534,7 +526,7 @@ for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800],
 }
 
 for (const [label, url, prefix] of [['v1', './', ''], ['v2', 'v2/', 'qe.mobile.v2:']]) {
-    test(`${label}: a device that had the removed Matrix theme on gets its normal theme`, { tag: ['@stable', '@welcome'] }, async ({ page }) => {
+    test(`${label}: a device that had the removed Matrix theme on gets its normal theme`, { tag: label === 'v1' ? ['@stable', '@welcome'] : '@stable' }, async ({ page }) => {
         await page.addInitScript(prefix => {
             if (localStorage.getItem(prefix + 'theme')) return;
             localStorage.setItem(prefix + 'matrixThemeActive', 'true');
@@ -1261,7 +1253,6 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
         const profile = 'a'.repeat(64);
         localStorage.setItem('qe.mobile.v2:profile', profile);
         localStorage.setItem('qe.mobile.v2:' + profile + ':example', 'alpha');
-        localStorage.setItem('qe.mobile.v2:qe_skip_welcome', 'true');
         await new Promise((resolve, reject) => {
             const req = indexedDB.open('quickevo_mobile_preview_' + profile, 3);
             req.onupgradeneeded = () => {
@@ -1711,40 +1702,39 @@ test('Beta R2 persists system preference and allows manual override', async ({ p
     expect(await page.evaluate(() => localStorage.getItem('qe.mobile.beta:theme'))).toBe('light');
 });
 
-test('Beta opens straight into the app without a welcome screen or logo animation', { tag: '@welcome' }, async ({ page }) => {
-    const requested = [];
-    page.on('request', request => requested.push(new URL(request.url()).pathname));
-    await page.goto('v2/beta/');
-    await expect(page.locator('#loading-overlay')).toHaveCount(0);
-    await expect(page.locator('#loading-continue-button')).toHaveCount(0);
-    const shell = page.locator('#app-shell');
-    await expect(shell).toBeVisible();
-    await expect(shell).not.toHaveClass(/app-shell-hidden/);
-    await expect(shell).not.toHaveAttribute('aria-hidden', 'true');
-    await expect(page.locator('#status-indicator')).toHaveText('Brak wczytanych tras.', { timeout: 25_000 });
-    const logo = page.locator('#app-header-logo svg');
-    await expect(logo).toHaveCount(1);
-    const dots = () => logo.evaluate(svg => [...svg.querySelectorAll('[data-qe-orbit-dot]')].map(dot => dot.getAttribute('cx') + ',' + dot.getAttribute('cy')).join(' '));
-    const before = await dots();
-    await page.waitForTimeout(400);
-    expect(await dots()).toBe(before);
-    const animations = await logo.evaluate(svg => [...svg.querySelectorAll('*')].map(node => getComputedStyle(node).animationName).filter(name => name !== 'none'));
-    expect(animations).toEqual([]);
-    for (const module of ['welcome-loading-overlay-controller.js', 'loading-title.js', 'loading-progress-controller.js', 'logo-renderer.js', 'welcome-progress-renderer.js', 'loading-application.js']) {
-        expect(requested.filter(path => path.endsWith('/' + module))).toEqual([]);
-    }
-    // A failed first load stays visible in the status line instead of an overlay.
-    const broken = await page.context().newPage();
-    await broken.addInitScript(() => { indexedDB.open = () => { throw new Error('synthetic IndexedDB failure'); }; });
-    await broken.goto('v2/beta/');
-    await expect(broken.locator('#status-indicator')).toHaveText('Błąd ładowania danych. Uruchom synchronizację z Google Drive.', { timeout: 25_000 });
-    await expect(broken.locator('#app-shell')).toBeVisible();
-    await broken.close();
-    // Stable keeps its welcome screen until a promotion is approved.
-    await page.goto('v2/');
-    await expect(page.locator('#loading-overlay')).toHaveCount(1);
-    await enterApp(page);
-});
+for (const [label, channel] of [['Stable', 'v2/'], ['Beta', 'v2/beta/']]) {
+    test(`${label} opens straight into the app without a welcome screen or logo animation`, { tag: label === 'Stable' ? '@stable' : [] }, async ({ page }) => {
+        const requested = [];
+        const missing = [];
+        page.on('request', request => requested.push(new URL(request.url()).pathname));
+        page.on('response', response => { if (response.status() === 404) missing.push(response.url()); });
+        await page.goto(channel);
+        await expect(page.locator('#loading-overlay')).toHaveCount(0);
+        await expect(page.locator('#loading-continue-button')).toHaveCount(0);
+        const shell = page.locator('#app-shell');
+        await expect(shell).toBeVisible();
+        await expect(shell).not.toHaveClass(/app-shell-hidden/);
+        await expect(shell).not.toHaveAttribute('aria-hidden', 'true');
+        await expect(page.locator('#status-indicator')).toHaveText('Brak wczytanych tras.', { timeout: 25_000 });
+        const logo = page.locator('#app-header-logo svg');
+        await expect(logo).toHaveCount(1);
+        const dots = () => logo.evaluate(svg => [...svg.querySelectorAll('[data-qe-orbit-dot]')].map(dot => dot.getAttribute('cx') + ',' + dot.getAttribute('cy')).join(' '));
+        const before = await dots();
+        await page.waitForTimeout(400);
+        expect(await dots()).toBe(before);
+        const animations = await logo.evaluate(svg => [...svg.querySelectorAll('*')].map(node => getComputedStyle(node).animationName).filter(name => name !== 'none'));
+        expect(animations).toEqual([]);
+        expect(requested.filter(path => /\/ui\/loading\/|\/loading-application\.js$/.test(path))).toEqual([]);
+        expect(missing).toEqual([]);
+        // A failed first load stays visible in the status line instead of an overlay.
+        const broken = await page.context().newPage();
+        await broken.addInitScript(() => { indexedDB.open = () => { throw new Error('synthetic IndexedDB failure'); }; });
+        await broken.goto(channel);
+        await expect(broken.locator('#status-indicator')).toHaveText('Błąd ładowania danych. Uruchom synchronizację z Google Drive.', { timeout: 25_000 });
+        await expect(broken.locator('#app-shell')).toBeVisible();
+        await broken.close();
+    });
+}
 
 test('Beta R3 keeps the home date and yields space to mobile search', async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });

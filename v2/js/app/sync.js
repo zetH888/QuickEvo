@@ -131,10 +131,7 @@ export function createSyncBindings(deps) {
             },
             setUploadStatusText: (text, opts) => deps.welcome.setUploadStatusText(text, opts),
             setUploadProgressValue: (v) => { if (dom.uploadProgress) dom.uploadProgress.value = Number(v) || 0; },
-            setLoadingProgress: (value, metaText) => {
-                if (dom.loadingProgressBar) dom.loadingProgressBar.value = Number(value) || 0;
-                if (dom.loadingProgressMeta && metaText) dom.loadingProgressMeta.textContent = String(metaText);
-            },
+            setLoadingProgress: () => { },
             setUploadUiVisible: (visible, total) => {
                 if (visible) {
                     dom.uploadProgressContainer?.classList.remove('hidden');
@@ -151,13 +148,14 @@ export function createSyncBindings(deps) {
                 loadPreviews
             }),
             formatFileName,
-            isWelcomeVisible: () => deps.welcome.ensureWelcomeLoadingOverlayController().isVisible(),
-            prepareWelcomeProgressList: () => deps.welcome.ensureWelcomeLoadingOverlayController().prepareWelcomeProgressList(),
-            createWelcomeItem: (name) => deps.welcome.ensureWelcomeProgressRenderer().createItem(name),
-            appendWelcomeItem: (item) => { if (dom.welcomeProgressList && item) dom.welcomeProgressList.appendChild(item); },
-            scrollWelcomeItemIntoView: (item) => { try { item?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }); } catch { } },
-            updateWelcomeItem: (item, percent, label, opts) => deps.welcome.ensureWelcomeProgressRenderer().updateItem(item, percent, label, opts),
-            shouldDeferWelcomeUpdates: () => deps.welcome.ensureWelcomeLoadingOverlayController().shouldDeferWelcomeUpdates(),
+            // Bez ekranu powitalnego postęp pokazuje tylko pasek synchronizacji.
+            isWelcomeVisible: () => false,
+            prepareWelcomeProgressList: () => { },
+            createWelcomeItem: () => null,
+            appendWelcomeItem: () => { },
+            scrollWelcomeItemIntoView: () => { },
+            updateWelcomeItem: () => { },
+            shouldDeferWelcomeUpdates: () => false,
             runWithConcurrency
         });
 

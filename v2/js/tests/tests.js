@@ -22,7 +22,6 @@ const QuickEvoTests = {
         await this.testSimpleXlsxDiff(ctx);
         await this.testDriveChangesInlinePreview(ctx);
         await this.testModalControllerFocusRestore(ctx);
-        await this.testLoadingOverlayFocusSafety(ctx);
         await this.testDriveUnifiedSyncQueuedManual(ctx);
         await this.testDriveUnifiedSyncDeletesMissingDriveFiles(ctx);
         this.testModuleIsolation(ctx);
@@ -40,7 +39,7 @@ const QuickEvoTests = {
      * @returns {Promise<{ utils: any, searchEngine: any }>}
      */
     async loadModules() {
-        const [utils, searchEngine, scheduleService, driverContactsService, driverRegistrationsService, driveService, previewController, modalController, loadingOverlayDom, driveUnifiedSyncApplication, searchResultsSort, routeNameFormatter, previewLabsHighlight, resultsRenderer, simpleXlsxDiff, driveChangesModal] = await Promise.all([
+        const [utils, searchEngine, scheduleService, driverContactsService, driverRegistrationsService, driveService, previewController, modalController, driveUnifiedSyncApplication, searchResultsSort, routeNameFormatter, previewLabsHighlight, resultsRenderer, simpleXlsxDiff, driveChangesModal] = await Promise.all([
             import('../core/utils.js'),
             import('../core/search-engine.js'),
             import('../services/schedule-service.js'),
@@ -49,7 +48,6 @@ const QuickEvoTests = {
             import('../services/drive-service.js'),
             import('../ui/preview/preview-controller.js'),
             import('../ui/preview/modal-controller.js'),
-            import('../ui/loading/loading-overlay-dom.js'),
             import('../app/drive-unified-sync-application.js'),
             import('../features/search/search-results-sort.js'),
             import('../core/formatters/route-name.js'),
@@ -58,7 +56,7 @@ const QuickEvoTests = {
             import('../core/simple-xlsx-diff.js'),
             import('../ui/drive/drive-changes-modal.js')
         ]);
-        return { utils, searchEngine, scheduleService, driverContactsService, driverRegistrationsService, driveService, previewController, modalController, loadingOverlayDom, driveUnifiedSyncApplication, searchResultsSort, routeNameFormatter, previewLabsHighlight, resultsRenderer, simpleXlsxDiff, driveChangesModal };
+        return { utils, searchEngine, scheduleService, driverContactsService, driverRegistrationsService, driveService, previewController, modalController, driveUnifiedSyncApplication, searchResultsSort, routeNameFormatter, previewLabsHighlight, resultsRenderer, simpleXlsxDiff, driveChangesModal };
     },
 
     async testXlsxLoaded() {
@@ -823,47 +821,6 @@ const QuickEvoTests = {
             opener.remove();
         } catch (e) {
             this.assert(false, "Nie udało się przetestować bezpiecznego przywracania fokusu modala");
-            console.error(e);
-        }
-    },
-
-    async testLoadingOverlayFocusSafety(ctx) {
-        console.log("\nTesting Loading Overlay — bezpieczne ukrywanie z aktywnym fokusem:");
-        try {
-            const hideLoadingOverlayDom = ctx?.loadingOverlayDom?.hideLoadingOverlayDom;
-            const showLoadingOverlayDom = ctx?.loadingOverlayDom?.showLoadingOverlayDom;
-            this.assert(typeof hideLoadingOverlayDom === 'function', "loading-overlay-dom.hideLoadingOverlayDom jest dostępne przez import");
-            this.assert(typeof showLoadingOverlayDom === 'function', "loading-overlay-dom.showLoadingOverlayDom jest dostępne przez import");
-            if (typeof hideLoadingOverlayDom !== 'function' || typeof showLoadingOverlayDom !== 'function') return;
-
-            const opener = document.createElement('button');
-            opener.type = 'button';
-            opener.textContent = 'Pokaż loading';
-            document.body.appendChild(opener);
-            opener.focus();
-
-            const loadingOverlay = document.createElement('div');
-            loadingOverlay.className = 'loading-overlay hidden';
-            loadingOverlay.setAttribute('aria-hidden', 'true');
-            const loadingButton = document.createElement('button');
-            loadingButton.type = 'button';
-            loadingButton.textContent = 'Kontynuuj';
-            loadingOverlay.appendChild(loadingButton);
-            document.body.appendChild(loadingOverlay);
-
-            showLoadingOverlayDom({ loadingOverlay });
-            loadingButton.focus();
-            this.assert(document.activeElement === loadingButton, 'Przycisk w ekranie loadingu przejmuje fokus w scenariuszu testowym');
-
-            hideLoadingOverlayDom({ loadingOverlay, fadeOutMs: 0 });
-
-            this.assert(loadingOverlay.getAttribute('aria-hidden') === 'true', 'Loading overlay otrzymuje aria-hidden po ukryciu');
-            this.assert(!loadingOverlay.contains(document.activeElement), 'Po ukryciu loadingu fokus nie pozostaje w overlayu');
-
-            loadingOverlay.remove();
-            opener.remove();
-        } catch (e) {
-            this.assert(false, "Nie udało się przetestować bezpiecznego ukrywania loading overlay");
             console.error(e);
         }
     },

@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
-index 6ba0e07..cd56b8a 100644
+index 44bc332..9105501 100644
 --- a/v2/css/styles/modals.css
 +++ b/v2/css/styles/modals.css
-@@ -1378,3 +1378,73 @@
+@@ -762,3 +762,73 @@
      .modal-overlay--drive .modal-title { margin: 0; font-size: 1rem; }
      .qe-drive-modal[data-qe-drive-changes] { gap: 3px; }
  }
@@ -292,7 +292,7 @@ index 4beafb4..5b76acb 100644
 +    return { loadAllFiles, getRouteSpreadsheetFiles, prepareDriveFile, describeDriveFile, finalizeImportedFiles, readWorkbook };
  }
 diff --git a/v2/js/app/sync.js b/v2/js/app/sync.js
-index 05fba1f..c5990cf 100644
+index bc1875e..bef30a6 100644
 --- a/v2/js/app/sync.js
 +++ b/v2/js/app/sync.js
 @@ -2,7 +2,6 @@
@@ -333,7 +333,7 @@ index 05fba1f..c5990cf 100644
 +                renderCells: async (change, signal) => renderXlsxDiff(await compareCells(change, token, signal), { escapeHtml, inline: true })
              }),
              formatFileName,
-             // Beta: bez ekranu powitalnego postęp pokazuje tylko pasek synchronizacji.
+             // Bez ekranu powitalnego postęp pokazuje tylko pasek synchronizacji.
 @@ -206,89 +204,54 @@ export function createSyncBindings(deps) {
              modalOverlay: dom.modalOverlay,
              modalContent: dom.modalContent,
@@ -666,10 +666,10 @@ index 5f8cca5..30fdf51 100644
 +    return entries;
 +}
 diff --git a/v2/js/tests/tests.js b/v2/js/tests/tests.js
-index 0fc1f76..f28a3a2 100644
+index 12893d8..08a64f8 100644
 --- a/v2/js/tests/tests.js
 +++ b/v2/js/tests/tests.js
-@@ -756,7 +756,6 @@ const QuickEvoTests = {
+@@ -754,7 +754,6 @@ const QuickEvoTests = {
              const ctrl = modalMod.createDriveChangesModalController({
                  modalOverlay: document.createElement('div'),
                  modalContent: document.createElement('div'),
@@ -677,7 +677,7 @@ index 0fc1f76..f28a3a2 100644
                  formatFileName: (name) => String(name || '')
              });
  
-@@ -766,8 +765,8 @@ const QuickEvoTests = {
+@@ -764,8 +763,8 @@ const QuickEvoTests = {
                  { name: 'TRASA 3.xlsx', changeReason: 'Plik usunięty z Google Drive', qeAction: 'delete_local', isDeletedOnDrive: true }
              ]);
  
@@ -688,7 +688,7 @@ index 0fc1f76..f28a3a2 100644
          } catch (e) {
              this.assert(false, "Nie udało się przetestować podglądu w modalu zmian");
              console.error(e);
-@@ -921,8 +920,7 @@ const QuickEvoTests = {
+@@ -878,8 +877,7 @@ const QuickEvoTests = {
                  escapeHtml: (s) => String(s ?? ''),
                  buildConnectingModalHtml: (stage) => String(stage ?? ''),
                  buildNoChangesModalHtml: () => 'NO_CHANGES',
@@ -698,7 +698,7 @@ index 0fc1f76..f28a3a2 100644
                  showModal: (title, content, actions) => { modals.push({ title, content, actions }); },
                  hideModal: () => { },
                  setLoadingStatusText: () => { },
-@@ -949,23 +947,14 @@ const QuickEvoTests = {
+@@ -906,23 +904,14 @@ const QuickEvoTests = {
              await app.start({ source: 'toolbar' });
              const changesModal = modals[modals.length - 1];
              const modal = new DOMParser().parseFromString(changesModal.content, 'text/html');

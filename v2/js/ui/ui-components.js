@@ -2,14 +2,8 @@
  * @module ui-components
  *
  * Warstwa zgodności wstecznej: publiczny interfejs pozostaje bez zmian,
- * a implementacje są rozbite na wyspecjalizowane moduły w `ui/loading`, `ui/results`, `ui/preview`.
+ * a implementacje są rozbite na wyspecjalizowane moduły w `ui/results`, `ui/preview`.
  */
-
-export { LoadingTitleRotator, animateLoadingTitleSwap, getLoadingTitleCategoryForProgress, pickRandomNonRepeating, setLoadingTitleContent } from './loading/loading-title.js';
-export { createLoadingProgressController } from './loading/loading-progress-controller.js';
-export { applyWelcomeElementsInitStateDom, clearLoadingErrorDom, clearWelcomeElementsInitStateDom, hideLoadingOverlayDom, scheduleWelcomeLogoEntranceDom, setLoadingStatusTextDom, setLoadingTitleTextDom, showLoadingErrorDom, showLoadingOverlayDom } from './loading/loading-overlay-dom.js';
-export { createWelcomeProgressRenderer } from './loading/welcome-progress-renderer.js';
-export { createLogoRenderer } from './loading/logo-renderer.js';
 
 export { createModalController } from './preview/modal-controller.js';
 export { createPreviewController } from './preview/preview-controller.js';

@@ -16,38 +16,6 @@
     <script src="js/entry/dev-flags.js"></script>
 </head>
 <body class="dark-theme">
-    <div id="loading-overlay" class="loading-overlay" data-welcome-seq="init">
-        <div class="loading-card" role="status" aria-live="polite" aria-busy="true">
-            <div id="welcome-graphic" class="welcome-graphic" aria-hidden="true"></div>
-            <div id="welcome-text" class="loading-title loading-title-welcome">Witamy w QuickEvo!</div>
-            <div class="loading-subtitle" id="loading-status-text">Inicjalizacja...</div>
-            <div class="loading-progress">
-                <progress id="loading-progress-bar" class="loading-progress-bar" max="100" value="0"></progress>
-                <div class="loading-progress-meta"><span id="loading-progress-meta">0%</span></div>
-            </div>
-            <div id="loading-error" class="loading-error hidden" role="alert"></div>
-            
-            <div id="welcome-import-progress" class="welcome-import-progress hidden">
-                <div class="welcome-progress-list" id="welcome-progress-list"></div>
-            </div>
-
-            <div class="loading-actions">
-                <button id="sync-gdrive-button" class="loading-sync-button" type="button">
-                    <svg class="btn-icon" viewBox="0 0 24 24">
-                        <path d="M9.5 3h5L22 16l-3.2 5H5.2L2 16l7.5-13zm1.16 2L5.26 14h3.71l3.19-9zm2.49 0L16.34 14h3.71L14.65 5h-1.5zM8.97 16H4.38l1.9 3h12.44l1.9-3H8.97z"></path>
-                    </svg>
-                    Synchronizuj z Dyskiem
-                </button>
-                <button id="loading-continue-button" class="loading-continue-button" type="button" disabled>
-                    Przejdź do aplikacji
-                    <svg class="btn-icon" viewBox="0 0 24 24">
-                        <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/>
-                    </svg>
-                </button>
-            </div>
-        </div>
-    </div>
-
     <!-- Modale systemowe -->
     <div id="modal-overlay" class="modal-overlay hidden" aria-hidden="true">
         <div class="modal-card">
@@ -56,7 +24,7 @@
             <div id="modal-actions" class="modal-actions"></div>
         </div>
     </div>
-    <div id="app-shell" class="container app-shell app-shell-hidden" aria-hidden="true">
+    <div id="app-shell" class="container app-shell">
         <header>
             <div class="header-top">
                 <div class="logo">

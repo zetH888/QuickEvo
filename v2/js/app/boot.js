@@ -33,6 +33,8 @@ export function createBootBindings(deps) {
 
     let bootWatchdogTimer = null;
 
+    let bootError = '';
+
     /**
      * Uruchamia aplikację po załadowaniu modułów ESM oraz zainicjalizowaniu stanu.
      * W przypadku błędu startu, blokuje inicjalizację i pokazuje komunikat awaryjny.
@@ -45,14 +47,6 @@ export function createBootBindings(deps) {
             session.searchCache = session.appState.search.searchCache;
             session.predictiveSuggestionsCache = session.appState.predictive.predictiveSuggestionsCache;
             session.compiledKeyLabTokenSets = session.appState.search.compiledKeyLabTokenSets;
-
-            const onDomReady = () => {
-                const ctrl = deps.welcome.ensureWelcomeLoadingOverlayController();
-                ctrl.markWelcomeLogoDomContentLoadedNow();
-                ctrl.scheduleWelcomeLogoEntrance();
-            };
-            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onDomReady, { once: true });
-            else onDomReady();
 
             await init();
         } catch (err) {
@@ -69,31 +63,14 @@ export function createBootBindings(deps) {
         deps.preferences.setupTheme();
         deps.navigation.setupMobileShell();
         setupEventListeners();
-        deps.welcome.setupLoadingContinueHandlers();
         deps.results.setupResultsListLayoutObservers();
         deps.search.compileKeyLabTokenSets();
-
-        const skipWelcome = deps.welcome.shouldSkipWelcomeScreen();
-
-        if (!skipWelcome) {
-            deps.welcome.ensureWelcomeLoadingOverlayController().setupParallax();
-            deps.welcome.ensureLogoRenderer().lazyLoadWelcomeGraphic(dom.welcomeGraphic);
-        }
 
         deps.welcome.ensureLogoRenderer().renderHeaderLogo(dom.appHeaderLogo);
 
         deps.search.setSearchEnabled(false);
-        if (skipWelcome) {
-            const overlay = document.getElementById('loading-overlay');
-            if (overlay) {
-                overlay.classList.add('hidden');
-                overlay.setAttribute('aria-hidden', 'true');
-            }
-        } else {
-            deps.welcome.startLoadingScreen();
-        }
         loadingStartedAt = performance.now();
-        logAction('boot', { phase: 'start', skipWelcome });
+        logAction('boot', { phase: 'start' });
 
         if (bootWatchdogTimer !== null) {
             window.clearTimeout(bootWatchdogTimer);
@@ -102,10 +79,8 @@ export function createBootBindings(deps) {
         bootWatchdogTimer = window.setTimeout(() => {
             bootWatchdogTimer = null;
             if (session.loadingProgressDone) return;
-            deps.welcome.forceWelcomeSequenceDone();
             session.loadingFailed = true;
-            deps.welcome.setLoadingProgressPercent(100, { force: true });
-            deps.welcome.showLoadingError('Ładowanie trwa zbyt długo. Możesz przejść dalej do aplikacji i uruchomić synchronizację z Google Drive.');
+            bootError = 'Ładowanie trwa zbyt długo. Uruchom synchronizację z Google Drive.';
             finalizeBoot();
         }, BOOT_WATCHDOG_MS);
 
@@ -122,9 +97,6 @@ export function createBootBindings(deps) {
             session.loadingDataReady = true;
             session.loadingFailed = false;
             deps.search.setSearchEnabled(allData.length > 0);
-            if (allData.length === 0) {
-                deps.welcome.setLoadingStatusText('Brak danych. Kliknij „Dalej”, a potem uruchom synchronizację z Google Drive.');
-            }
         } catch (err) {
             handleInitialLoadError(err);
         } finally {
@@ -138,7 +110,7 @@ export function createBootBindings(deps) {
     function handleInitialLoadError(err) {
         session.loadingFailed = true;
         deps.search.setSearchEnabled(false);
-        deps.welcome.showLoadingError('Błąd ładowania danych. Uruchom synchronizację z Google Drive.');
+        bootError = 'Błąd ładowania danych. Uruchom synchronizację z Google Drive.';
         logAction('boot', { phase: 'error', message: err?.message ? String(err.message) : 'error' }, 'ERROR');
     }
 
@@ -152,22 +124,17 @@ export function createBootBindings(deps) {
         }
         session.loadingProgressDone = true;
         deps.navigation.refreshDashboard();
-        deps.welcome.prepareManualContinue();
+        // Bez ekranu powitalnego błąd startu zostaje w wierszu statusu, ponad komunikatem pulpitu.
+        if (session.loadingFailed && bootError) deps.welcome.showLoadingError(bootError);
         const totalMs = Math.round(performance.now() - loadingStartedAt);
         logAction('boot', { phase: 'done', ms: totalMs });
-
-        // Jeśli włączenie ekranu powitalnego zostało wyłączone w debuggerze, przechodzimy natychmiast do aplikacji
-        if (deps.welcome.shouldSkipWelcomeScreen()) {
-            deps.welcome.continueToApp();
-        }
+        deps.welcome.continueToApp();
     }
 
     /**
      * Aktualizuje stan paska postępu na początku ładowania.
      */
-    function updateLoadingProgressStart(total) {
-        deps.welcome.ensureWelcomeLoadingOverlayController().updateProgressStart(total);
-    }
+    function updateLoadingProgressStart() { }
 
     /**
      * Rejestruje globalne event listenery.
@@ -178,7 +145,6 @@ export function createBootBindings(deps) {
         deps.sync.setupSyncListeners();
         deps.navigation.setupNavigationListeners();
         setupGlobalErrorListeners();
-        setupDeveloperFakeLoadingBypass();
 
         document.addEventListener('qe:preview-ready', () => deps.preview.highlightLabsInPreviewTable(), { passive: true });
     }
@@ -196,56 +162,6 @@ export function createBootBindings(deps) {
             const msg = reason?.message ? String(reason.message) : (reason ? String(reason) : 'unhandledrejection');
             logAction('error', { message: msg }, 'ERROR');
         });
-    }
-
-    /**
-     * Backdoor deweloperski: umożliwia pominięcie „fake loading” poprzez kliknięcie w centralną część loga na ekranie ładowania.
-     * Mechanizm działa wyłącznie wtedy, gdy faktyczne ładowanie danych jest zakończone, ale UI nadal symuluje domykanie progresu.
-     */
-    function setupDeveloperFakeLoadingBypass() {
-        const container = dom.welcomeGraphic;
-        if (!container || !dom.loadingOverlay) return;
-
-        const HIT_RADIUS_SCALE = 0.72;
-        const MIN_HIT_RADIUS_PX = 10;
-
-        const isFakeLoadingActive = () => {
-            if (!dom.loadingOverlay || dom.loadingOverlay.classList.contains('hidden')) return false;
-            if (!dom.loadingContinueButton || !dom.loadingContinueButton.disabled) return false;
-            return deps.welcome.isLoadingVisualFinishAllowed();
-        };
-
-        const getPulseCircleRect = () => {
-            const svg = container.querySelector('svg');
-            if (!svg) return null;
-            const circle = svg.querySelector('circle.qe-pulse');
-            if (!circle) return null;
-            const rect = circle.getBoundingClientRect();
-            if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-            return rect;
-        };
-
-        container.addEventListener('pointerdown', (e) => {
-            if (!isFakeLoadingActive()) return;
-            if (!e.isTrusted) return;
-            if (e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
-
-            const rect = getPulseCircleRect();
-            if (!rect) return;
-
-            const cx = rect.left + rect.width / 2;
-            const cy = rect.top + rect.height / 2;
-            const baseRadius = Math.min(rect.width, rect.height) / 2;
-            const hitRadius = Math.max(MIN_HIT_RADIUS_PX, baseRadius * HIT_RADIUS_SCALE);
-
-            const dx = e.clientX - cx;
-            const dy = e.clientY - cy;
-            if ((dx * dx + dy * dy) > (hitRadius * hitRadius)) return;
-
-            e.preventDefault();
-            e.stopPropagation();
-            deps.welcome.continueToApp();
-        }, { passive: false });
     }
 
     /**

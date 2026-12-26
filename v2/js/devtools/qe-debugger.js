@@ -83,8 +83,6 @@
 .btn:active{transform:translateY(1px)}
 .btn:focus-visible{outline:2px solid var(--primary-color); outline-offset:2px}
 .btn svg{width:16px; height:16px; fill:currentColor}
-.btn--ghost{background:transparent}
-.btn[aria-pressed="true"]{border-color:var(--primary-color); color:var(--primary-color)}
 .btn--danger{border-color:rgba(255, 107, 107, 0.5)}
 .btn--danger:hover{background:rgba(255, 107, 107, 0.14)}
 
@@ -150,13 +148,6 @@
         clearDbBtn.innerHTML = dbIconSvg() + '<span>Usuń pliki i mapy tego profilu</span>';
         dom.clearDbBtn = clearDbBtn;
 
-        const welcomeToggleBtn = document.createElement('button');
-        welcomeToggleBtn.className = 'btn btn--ghost';
-        welcomeToggleBtn.type = 'button';
-        dom.welcomeToggleBtn = welcomeToggleBtn;
-        updateWelcomeToggleButton();
-
-        actions.appendChild(welcomeToggleBtn);
         const download = document.createElement('button');
         download.className = 'btn';
         download.type = 'button';
@@ -189,7 +180,6 @@
         panel.append(header, toast, list);
         frag.append(style, panel);
 
-        welcomeToggleBtn.addEventListener('click', () => toggleWelcomeScreenSetting());
         clearBtn.addEventListener('click', onClearClick);
         clearDbBtn.addEventListener('click', onClearDbClick);
         list.addEventListener('scroll', () => scheduleRender(), { passive: true });
@@ -422,40 +412,6 @@
 
     function dbIconSvg() {
         return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-4.97 0-9 1.79-9 4v12c0 2.21 4.03 4 9 4s9-1.79 9-4V6c0-2.21-4.03-4-9-4Zm0 2c4.07 0 7 .99 7 2s-2.93 2-7 2-7-.99-7-2 2.93-2 7-2Zm0 6c4.07 0 7-.99 7-2v3c0 1.01-2.93 2-7 2s-7-.99-7-2V8c0 1.01 2.93 2 7 2Zm0 6c4.07 0 7-.99 7-2v3c0 1.01-2.93 2-7 2s-7-.99-7-2v-3c0 1.01 2.93 2 7 2Z"/></svg>`;
-    }
-
-    function isSkipWelcomeActive() {
-        try { return localStorage.getItem('qe.mobile.v2:qe_skip_welcome') === 'true'; } catch { return false; }
-    }
-
-    function updateWelcomeToggleButton() {
-        if (!dom.welcomeToggleBtn) return;
-        const skip = isSkipWelcomeActive();
-        dom.welcomeToggleBtn.setAttribute('aria-label', skip ? 'Włącz ekran powitalny' : 'Wyłącz ekran powitalny');
-        dom.welcomeToggleBtn.innerHTML = welcomeIconSvg() + `<span>Ekran powitalny: ${skip ? 'WYŁ' : 'WŁ'}</span>`;
-        dom.welcomeToggleBtn.style.borderColor = skip ? 'rgba(255, 107, 107, 0.45)' : 'rgba(0, 255, 65, 0.45)';
-    }
-
-    function toggleWelcomeScreenSetting() {
-        try {
-            const current = isSkipWelcomeActive();
-            const next = !current;
-            localStorage.setItem('qe.mobile.v2:qe_skip_welcome', next ? 'true' : 'false');
-            if (next) {
-                document.documentElement.classList.add('qe-skip-welcome');
-            } else {
-                document.documentElement.classList.remove('qe-skip-welcome');
-            }
-            updateWelcomeToggleButton();
-            showToast(next ? 'Ekran powitalny: WYŁ (pomijany)' : 'Ekran powitalny: WŁ');
-            push('dev_toggle_welcome', { skipWelcome: next }, 'INFO');
-        } catch (err) {
-            showToast('Błąd zapisu ustawienia');
-        }
-    }
-
-    function welcomeIconSvg() {
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>`;
     }
 
     function checkIconSvg() {

@@ -38,7 +38,6 @@ export function createPreferencesBindings(deps) {
         document.body.classList.add(theme + '-theme');
         dom.themeIcon.textContent = theme === 'dark' ? '🌙' : '☀️';
         deps.welcome.ensureLogoRenderer().renderHeaderLogo(dom.appHeaderLogo);
-        deps.welcome.ensureLogoRenderer().refreshWelcomeGraphicIfPresent(dom.welcomeGraphic);
     }
 
     /**

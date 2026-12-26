@@ -1,180 +1,63 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
-import { createLoadingApplication } from './loading-application.js';
-import { createLogoRenderer, createWelcomeProgressRenderer } from '../ui/ui-components.js';
-import { createWelcomeLoadingOverlayController } from '../ui/loading/welcome-loading-overlay-controller.js';
-import { buildQuickEvoLogoSvg, startLogoOrbitInContainer } from '../ui/logo/quickevo-logo.js';
-import { LOADING_PROGRESS_JUMP_MAX, LOADING_PROGRESS_JUMP_MIN, LOADING_PROGRESS_MICROSTOP_MAX_MS, LOADING_PROGRESS_MICROSTOP_MIN_MS, LOADING_PROGRESS_SOFT_CAP_BEFORE_FINISH, LOADING_TITLE_FADE_IN_MS, LOADING_TITLE_FADE_OUT_MS, LOADING_TITLE_INTERVAL_MAX_MS, LOADING_TITLE_INTERVAL_MIN_MS, LOADING_TITLE_MESSAGES, WELCOME_LOGO_ENTER_DELAY_MS, WELCOME_SEQUENCE_FAILSAFE_EXTRA_MS, WELCOME_SEQUENCE_UNLOCK_AFTER_MS } from '../config/constants.js';
-import { escapeHtml } from '../core/utils.js';
-import { setElementHtml, setElementSvg } from './display.js';
+import { buildQuickEvoLogoSvg } from '../ui/logo/quickevo-logo.js';
+import { setElementSvg } from './display.js';
 /** @import { createNavigationBindings } from './navigation.js' */
-/** @import { createSyncBindings } from './sync.js' */
 
 /**
  * @param {object} deps
  * @param {any} deps.session
  * @param {ReturnType<typeof getAppDomRefs>} deps.dom
- * @param {any} deps.formatFileName
  * @param {ReturnType<typeof createNavigationBindings>} deps.navigation
- * @param {ReturnType<typeof createSyncBindings>} deps.sync
  */
 export function createWelcomeBindings(deps) {
-    const { session, dom, formatFileName } = deps;
+    const { session, dom } = deps;
 
-    const DOM_READY_TS = performance.now();
-
-    let loadingApplication = null;
-
-    let welcomeProgressRenderer = null;
-
+    // Bez ekranu powitalnego. Aplikacja jest widoczna od pierwszej klatki,
+    // a stan ładowania i błędy pokazuje wiersz statusu pod wyszukiwarką.
     let logoRenderer = null;
-
-    let welcomeLoadingOverlayController = null;
-
-    const SKIP_WELCOME_STORAGE_KEY = 'qe.mobile.v2:qe_skip_welcome';
 
     let uploadStatusSwapTimer = null;
 
-    function isLoadingVisualFinishAllowed() {
-        return Boolean(session.loadingProgressDone && (session.loadingDataReady || session.loadingFailed));
-    }
-
-    function ensureWelcomeLoadingOverlayController() {
-        if (welcomeLoadingOverlayController) return welcomeLoadingOverlayController;
-        welcomeLoadingOverlayController = createWelcomeLoadingOverlayController({
-            els: {
-                loadingOverlay: dom.loadingOverlay,
-                loadingTitleText: dom.loadingTitleText,
-                loadingStatusText: dom.loadingStatusText,
-                loadingError: dom.loadingError,
-                loadingContinueButton: dom.loadingContinueButton,
-                loadingProgressMeta: dom.loadingProgressMeta,
-                loadingProgressBar: dom.loadingProgressBar,
-                welcomeImportProgress: dom.welcomeImportProgress,
-                welcomeProgressList: dom.welcomeProgressList
-            },
-            constants: {
-                LOADING_TITLE_MESSAGES,
-                LOADING_TITLE_FADE_OUT_MS,
-                LOADING_TITLE_FADE_IN_MS,
-                LOADING_TITLE_INTERVAL_MIN_MS,
-                LOADING_TITLE_INTERVAL_MAX_MS,
-                LOADING_PROGRESS_SOFT_CAP_BEFORE_FINISH,
-                LOADING_PROGRESS_MICROSTOP_MIN_MS,
-                LOADING_PROGRESS_MICROSTOP_MAX_MS,
-                LOADING_PROGRESS_JUMP_MIN,
-                LOADING_PROGRESS_JUMP_MAX,
-                WELCOME_LOGO_ENTER_DELAY_MS,
-                WELCOME_SEQUENCE_UNLOCK_AFTER_MS,
-                WELCOME_SEQUENCE_FAILSAFE_EXTRA_MS
-            },
-            prefersReducedMotion: deps.navigation.prefersReducedMotion,
-            isVisualFinishAllowed: isLoadingVisualFinishAllowed,
-            focusBodySafely: deps.navigation.focusBodySafely,
-            getWelcomeGraphicEl: () => dom.welcomeGraphic,
-            flags: {
-                getLoadingProgressDone: () => session.loadingProgressDone,
-                setLoadingProgressDone: (v) => { session.loadingProgressDone = Boolean(v); },
-                getLoadingDataReady: () => session.loadingDataReady,
-                getLoadingFailed: () => session.loadingFailed,
-                getLoadErrorsCount: () => session.loadErrors.length
-            },
-            setElementHtml
-        });
-        return welcomeLoadingOverlayController;
-    }
-
-    function forceWelcomeSequenceDone() {
-        ensureWelcomeLoadingOverlayController().forceWelcomeSequenceDone();
-    }
-
-    /**
-     * Sprawdza, czy włączona jest opcja automatycznego pomijania ekranu powitalnego (localStorage).
-     *
-     * @returns {boolean}
-     */
-    function shouldSkipWelcomeScreen() {
-        try {
-            return localStorage.getItem(SKIP_WELCOME_STORAGE_KEY) === 'true';
-        } catch {
-            return false;
-        }
-    }
-
-    /**
-     * Konfiguruje obsługę przycisków kontynuacji na ekranie ładowania.
-     */
-    function setupLoadingContinueHandlers() {
-        if (dom.loadingContinueButton) {
-            dom.loadingContinueButton.addEventListener('click', continueToApp);
-        }
-        if (dom.syncGDriveButton) {
-            dom.syncGDriveButton.addEventListener('click', () => deps.sync.handleGoogleDriveSync({ source: 'welcome' }));
-        }
-    }
-
-    function ensureWelcomeProgressRenderer() {
-        if (welcomeProgressRenderer) return welcomeProgressRenderer;
-        welcomeProgressRenderer = createWelcomeProgressRenderer({
-            formatFileName,
-            escapeHtml,
-            setElementHtml
-        });
-        return welcomeProgressRenderer;
+    function setStatusText(text) {
+        if (!dom.statusIndicator) return;
+        dom.statusIndicator.textContent = String(text || '');
+        dom.statusIndicator.classList.remove('status--hint');
     }
 
     function ensureLogoRenderer() {
         if (logoRenderer) return logoRenderer;
-        logoRenderer = createLogoRenderer({
-            setElementSvg,
-            buildQuickEvoLogoSvg,
-            startLogoOrbitInContainer
+        // Statyczne logo w nagłówku: bez orbity i pętli requestAnimationFrame.
+        logoRenderer = Object.freeze({
+            renderHeaderLogo(el) {
+                if (el) setElementSvg(el, buildQuickEvoLogoSvg({ size: 'header' }));
+            }
         });
         return logoRenderer;
     }
 
-    function startLoadingScreen() {
-        ensureWelcomeLoadingOverlayController().start();
-    }
+    // Postęp wczytywania był rysowany na ekranie powitalnym. Bez niego te wywołania nic nie robią.
+    function setLoadingProgressPercent() { }
 
-    function stopLoadingScreen() {
-        ensureWelcomeLoadingOverlayController().stop();
-    }
-
-    function setLoadingProgressPercent(percent, { force = false } = {}) {
-        ensureWelcomeLoadingOverlayController().setProgressPercent(percent, { force });
-    }
-
-    function setLoadingStatusText(text) {
-        ensureWelcomeLoadingOverlayController().setStatusText(text);
-    }
+    function setLoadingStatusText() { }
 
     function showLoadingError(message) {
-        ensureWelcomeLoadingOverlayController().showError(message);
-    }
-
-    function prepareManualContinue() {
-        ensureWelcomeLoadingOverlayController().prepareManualContinue();
+        setStatusText(message);
     }
 
     /**
      * Obsługuje błąd ładowania danych.
      */
-    function handleLoadError(error, showProgress) {
-        dom.statusIndicator.textContent = 'Błąd ładowania.';
-        if (showProgress) showLoadingError('Błąd ładowania danych.');
+    function handleLoadError(error) {
+        setStatusText('Błąd ładowania danych.');
         logAction('load', { message: error?.message ? String(error.message) : 'Błąd ładowania' }, 'ERROR');
     }
 
     /**
      * Kończy proces ładowania danych.
      */
-    function finalizeLoad(loadStart, showProgress) {
+    function finalizeLoad(loadStart) {
         session.isLoading = false;
-        if (showProgress) {
-            setLoadingStatusText(session.loadErrors.length > 0 ? `Gotowe (błędy: ${session.loadErrors.length}).` : 'Gotowe.');
-            setLoadingProgressPercent(100);
-        }
         logAction('load', { ms: Math.round(performance.now() - loadStart), errors: session.loadErrors.length });
     }
 
@@ -266,10 +149,12 @@ export function createWelcomeBindings(deps) {
     }
 
     /**
-     * Przechodzi do widoku głównego aplikacji.
+     * Odtwarza widok z adresu (np. #search, podgląd trasy) po wczytaniu danych.
      */
     function continueToApp() {
-        ensureLoadingApplication().continueToApp();
+        deps.navigation.ensureNavigationService().restoreLocation();
+        // Automatyczny focus tylko na desktopie, aby zapobiec wyskakiwaniu klawiatury na mobilce
+        if (session.isSearchEnabled && !isMobileViewport() && deps.navigation.getCurrentViewKey() === 'search') dom.searchInput.focus();
     }
 
     /**
@@ -286,23 +171,5 @@ export function createWelcomeBindings(deps) {
         }
     }
 
-    function ensureLoadingApplication() {
-        if (loadingApplication) return loadingApplication;
-        loadingApplication = createLoadingApplication({
-            stopLoadingScreen,
-            replaceHome: () => deps.navigation.ensureNavigationService().restoreLocation(),
-            getDomReadyTs: () => DOM_READY_TS,
-            now: () => performance.now(),
-            setTimeout: (fn, ms) => window.setTimeout(fn, ms),
-            requestAnimationFrame: (fn) => window.requestAnimationFrame(fn),
-            showAppShell: () => { if (dom.appShell) { dom.appShell.classList.remove('app-shell-hidden'); dom.appShell.setAttribute('aria-hidden', 'false'); } },
-            focusSearchIfEnabled: () => {
-                // Automatyczny focus tylko na desktopie, aby zapobiec wyskakiwaniu klawiatury na mobilce
-                if (session.isSearchEnabled && !isMobileViewport() && deps.navigation.getCurrentViewKey() === 'search') dom.searchInput.focus();
-            }
-        });
-        return loadingApplication;
-    }
-
-    return { isLoadingVisualFinishAllowed, ensureWelcomeLoadingOverlayController, forceWelcomeSequenceDone, shouldSkipWelcomeScreen, setupLoadingContinueHandlers, ensureWelcomeProgressRenderer, ensureLogoRenderer, startLoadingScreen, setLoadingProgressPercent, setLoadingStatusText, showLoadingError, prepareManualContinue, handleLoadError, finalizeLoad, setUploadStatusText, continueToApp, isMobileViewport };
+    return { ensureLogoRenderer, setLoadingProgressPercent, setLoadingStatusText, showLoadingError, handleLoadError, finalizeLoad, setUploadStatusText, continueToApp, isMobileViewport };
 }
