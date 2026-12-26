@@ -9,7 +9,7 @@ export const stableBuild = '48092446123b495d0275';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
 // Everything accepted by 26.12.2026 is in v2/ itself; Beta adds the location catalog, still in preparation, and the changes accepted since.
-export const betaPatches = ['location-catalog', 'dash-address', 'sync-rate-limit', 'sync-tabs', 'visit-cards', 'address-query', 'route-return', 'calm-colours'];
+export const betaPatches = ['location-catalog', 'dash-address', 'sync-rate-limit', 'sync-tabs', 'visit-cards', 'address-query', 'route-return', 'calm-colours', 'pickup-answers'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
