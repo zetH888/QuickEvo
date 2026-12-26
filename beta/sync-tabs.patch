@@ -1,0 +1,244 @@
+diff --git a/v2/js/app/drive-unified-sync-application.js b/v2/js/app/drive-unified-sync-application.js
+index 428567c..f8267f7 100644
+--- a/v2/js/app/drive-unified-sync-application.js
++++ b/v2/js/app/drive-unified-sync-application.js
+@@ -406,7 +406,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             let processed = 0;
+             let indexNeedsRebuild = false;
+ 
+-            const importFiles = () => cfg.runWithConcurrency(list, 4, async (file) => {
++            const importFiles = async () => {
++                // Files saved by another tab since the preview must not stay old in this one.
++                await cfg.loadChangesFromOtherTabs?.();
++                await importList();
++            };
++            const importList = () => cfg.runWithConcurrency(list, 4, async (file) => {
+                 if (signal.aborted) return;
+                 const name = String(file?.name || '').trim();
+                 const id = String(file?.id || '').trim();
+@@ -673,6 +678,9 @@ export function createDriveUnifiedSyncApplication(cfg) {
+ 
+             const { changed, conflicts, uncertain, absent, skippedFiles } = await computeChanges(allFiles, token, signal);
+             signal.throwIfAborted();
++            // The comparison reads the database, so this tab must show what is in it.
++            await cfg.loadChangesFromOtherTabs?.();
++            signal.throwIfAborted();
+ 
+             const { unavailableSources } = allFiles;
+             if (changed.length === 0) {
+diff --git a/v2/js/app/imports.js b/v2/js/app/imports.js
+index 5b76acb..61fb088 100644
+--- a/v2/js/app/imports.js
++++ b/v2/js/app/imports.js
+@@ -8,7 +8,7 @@ import { compareSchedules, contactEntries, registrationEntries, routeEntries, sc
+ import { formatFileName as formatDocumentName } from '../core/formatters/file-name.js';
+ import { getGroupWeekdays, noteWeekdays } from '../features/search/search-results-sort.js';
+ import { fuzzyNormalizeText } from '../core/utils.js';
+-import { docsGetBlob, docsGetRouteSource } from '../storage/docs-db.js';
++import { docsGetBlob, docsGetRouteSource, docsListFiles, docsMarkLoaded } from '../storage/docs-db.js';
+ import { isSearchQuery } from '../core/search-engine.js';
+ /** @import { createDirectoryBindings } from './directory.js' */
+ /** @import { createRoutesBindings } from './routes.js' */
+@@ -53,6 +53,8 @@ export function createImportsBindings(deps) {
+         const loadStart = performance.now();
+ 
+         try {
++            // Taken before the reading: a document that changes meanwhile will count as changed.
++            const records = fullReload && await docsListFiles();
+             await deps.directory.loadScheduleFiles({ fullReload, showProgress });
+             const routeRecords = await deps.routes.getRouteFileRecords();
+             deps.routes.refreshRouteMetaIndex(routeRecords);
+@@ -63,6 +65,7 @@ export function createImportsBindings(deps) {
+             const filesToLoad = fullReload ? spreadsheetFiles : spreadsheetFiles.filter((fileName) => !dataStore.hasLoadedFile(fileName));
+             if (showProgress) deps.boot.updateLoadingProgressStart(filesToLoad.length);
+ 
++            if (records) docsMarkLoaded(records);
+             if (filesToLoad.length > 0) {
+                 await processFilesWithConcurrency(filesToLoad, showProgress);
+                 dom.statusIndicator.textContent = session.loadErrors.length > 0 ? `Dane gotowe (błędy: ${session.loadErrors.length}).` : 'Dane gotowe.';
+diff --git a/v2/js/app/profiles.js b/v2/js/app/profiles.js
+index 71b5d93..6e9600b 100644
+--- a/v2/js/app/profiles.js
++++ b/v2/js/app/profiles.js
+@@ -1,7 +1,7 @@
+ /** @import { getAppDomRefs } from '../core/dom-refs.js' */
+ import { logAction } from '../devtools/log-action.js';
+ import { driveProfile, activateProfile } from '../storage/profile.js';
+-import { docsListFiles } from '../storage/docs-db.js';
++import { docsChangedElsewhere, docsListFiles } from '../storage/docs-db.js';
+ import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME } from '../features/search/search-results-sort.js';
+ import { isSearchQuery } from '../core/search-engine.js';
+ import { buildTodayIsoDate } from './driver-model.js';
+@@ -95,6 +95,42 @@ export function createProfilesBindings(deps) {
+         }
+     }
+ 
++    let otherTabCheck = Promise.resolve();
++
++    /**
++     * Wczytuje dokumenty zapisane w innej karcie. Bez tego ta karta pokazywałaby stare godziny i kierowców,
++     * a synchronizacja porównana z bazą odpowiadałaby „Dane aktualne”. Sprawdzenia idą po kolei.
++     */
++    function loadChangesFromOtherTabs() {
++        return otherTabCheck = otherTabCheck.catch(() => { }).then(async () => {
++            // The first load reads the whole database anyway.
++            if (session.isLoading || !session.loadingProgressDone) return;
++            const { keys, accept } = await docsChangedElsewhere();
++            if (!keys.length) return;
++            for (const key of keys) if (dataStore.hasLoadedFile(key)) deps.search.removeFileData(key);
++            // Files that failed to load are read once more below.
++            session.loadErrors = [];
++            await deps.imports.loadAllFiles({ fullReload: false, showProgress: true });
++            await deps.directory.loadScheduleFiles({ fullReload: true, showProgress: false });
++            deps.directory.ensureDriverRegistrationsService().clearCache();
++            await deps.directory.loadDriverContactsFiles({ fullReload: true });
++            await deps.directory.loadDriverRegistrationsFiles({ fullReload: true });
++            accept();
++            deps.search.setSearchEnabled(allData.length > 0);
++            await refreshAppDataAndActiveViewInPlace();
++            deps.navigation.refreshDashboard();
++            logAction('sync', { phase: 'other_tab', count: keys.length }, 'INFO');
++        });
++    }
++
++    /** Zmiana z innej karty w tle: błąd nie przerywa pracy, następne sprawdzenie spróbuje ponownie. */
++    function checkOtherTabs() {
++        if (document.hidden) return;
++        if (session.isLoading) return void setTimeout(checkOtherTabs, 1000);
++        loadChangesFromOtherTabs().catch(error =>
++            logAction('sync', { phase: 'other_tab_error', message: error?.message }, 'WARN'));
++    }
++
+     const RESULTS_MAX_AGE = 5 * 60_000;
+     let shownDay = buildTodayIsoDate(), refreshedAt = Date.now(), lastInputAt = 0;
+ 
+@@ -115,6 +151,8 @@ export function createProfilesBindings(deps) {
+ 
+     function setupFreshnessListeners() {
+         document.addEventListener('visibilitychange', refreshOutdatedView);
++        document.addEventListener('visibilitychange', checkOtherTabs);
++        window.addEventListener('pageshow', checkOtherTabs);
+         window.addEventListener('pageshow', refreshOutdatedView);
+         window.addEventListener('focus', refreshOutdatedView);
+         for (const type of ['pointerdown', 'keydown', 'scroll']) {
+@@ -190,6 +228,13 @@ export function createProfilesBindings(deps) {
+         deps.navigation.resetToInitialState({ source: 'drive_access' });
+     }
+ 
++    // Another tab saves the state of its synchronisation after its documents.
++    window.addEventListener('storage', event => {
++        if (event.key !== deps.preferences.settingKey('syncAttempt') || !event.newValue || event.newValue.includes('IN_PROGRESS')) return;
++        deps.navigation.refreshDashboard();
++        checkOtherTabs();
++    });
++
+     window.addEventListener('storage', event => {
+         if (event.newValue !== 'denied') return;
+         const kind = ['driver_contacts', 'driver_registrations'].find(source =>
+@@ -197,5 +242,5 @@ export function createProfilesBindings(deps) {
+         if (kind && isDriveSourceHidden(kind)) hideDriveSourceView(kind);
+     });
+ 
+-    return { refreshAppDataAndActiveViewInPlace, setupFreshnessListeners, switchDriveProfile, isDriveSourceHidden, setDriveSourceAccess };
++    return { loadChangesFromOtherTabs, refreshAppDataAndActiveViewInPlace, setupFreshnessListeners, switchDriveProfile, isDriveSourceHidden, setDriveSourceAccess };
+ }
+diff --git a/v2/js/app/sync.js b/v2/js/app/sync.js
+index 13c75cf..96d1f56 100644
+--- a/v2/js/app/sync.js
++++ b/v2/js/app/sync.js
+@@ -92,6 +92,7 @@ export function createSyncBindings(deps) {
+             toTitleCase,
+             maxImportBytes: MAX_IMPORT_BYTES,
+             listDbFiles: () => docsListFiles(),
++            loadChangesFromOtherTabs: deps.profiles.loadChangesFromOtherTabs,
+             deleteDbFiles: (names, options) => docsDeleteFiles(names, options),
+             putDbBlob: (name, blob, meta) => docsPutBlob(name, blob, {
+                 driveModifiedAt: meta?.driveModifiedAt ?? null,
+diff --git a/v2/js/storage/docs-db.js b/v2/js/storage/docs-db.js
+index 28d0736..a03b4d7 100644
+--- a/v2/js/storage/docs-db.js
++++ b/v2/js/storage/docs-db.js
+@@ -6,6 +6,32 @@ const documentsStore = 'documents';
+ const migrationStore = 'migration';
+ const migrationKey = 'legacy-documents-v3';
+ let connection;
++// Which version of each document this tab works with. Another tab may write to the same database.
++let loaded;
++
++const versionsOf = records => new Map(records.map(record => [record.key, Number(record.updatedAt || 0)]));
++
++/** Zapamiętuje dokumenty, z których korzysta ta karta. */
++export function docsMarkLoaded(records, profile = databaseName()) {
++    loaded = { profile, versions: versionsOf(records) };
++}
++
++/** Dokumenty dodane, zmienione lub usunięte w innej karcie od ostatniego wczytania w tej. */
++export async function docsChangedElsewhere() {
++    const profile = databaseName();
++    const records = await docsListFiles();
++    if (loaded?.profile !== profile) return { keys: [], accept() { } };
++    const versions = versionsOf(records), { versions: known } = loaded;
++    const keys = [...new Set([...known.keys(), ...versions.keys()])].filter(key => known.get(key) !== versions.get(key));
++    return { keys, accept() { if (loaded?.profile === profile) docsMarkLoaded(records, profile); } };
++}
++
++/** Własny zapis nie jest zmianą z innej karty. */
++function markOwnChange(profile, saved, removed = []) {
++    if (loaded?.profile !== profile) return;
++    for (const key of removed) loaded.versions.delete(key);
++    if (saved) loaded.versions.set(saved.key, saved.updatedAt);
++}
+ 
+ export const driveDocumentKey = id => 'drive:' + String(id).trim();
+ const legacyDocumentKey = name => 'legacy:' + name;
+@@ -165,8 +191,9 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
+         routeCategory: String(routeCategory ?? '').trim().toUpperCase(),
+         topLevelFolderName: String(topLevelFolderName ?? '').trim()
+     };
++    const profile = databaseName();
+     const db = await openDocsDb();
+-    return transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
++    const saved = await transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
+         const store = tx.objectStore(documentsStore);
+         function save(previous) {
+             try {
+@@ -206,6 +233,8 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
+             }
+         };
+     });
++    markOwnChange(profile, record, adoptedLegacy && adoptedLegacy.key !== key ? [adoptedLegacy.key] : []);
++    return saved;
+ }
+ 
+ function matchesSnapshot(record, expected) {
+@@ -218,8 +247,9 @@ function matchesSnapshot(record, expected) {
+ export async function docsDeleteFiles(keys, { expected } = {}) {
+     const list = [...new Set(keys.filter(Boolean))];
+     if (!list.length) return { deleted: 0 };
++    const profile = databaseName();
+     const db = await openDocsDb();
+-    return transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
++    const outcome = await transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
+         const store = tx.objectStore(documentsStore);
+         if (expected && list.length === 1) {
+             const request = store.get(list[0]);
+@@ -234,10 +264,13 @@ export async function docsDeleteFiles(keys, { expected } = {}) {
+         }
+         result({ deleted: list.length });
+     });
++    markOwnChange(profile, null, list);
++    return outcome;
+ }
+ 
+ export async function docsClearFilesStore() {
+     const signal = profileSignal();
++    const profile = databaseName();
+     const db = await openDocsDb();
+     signal.throwIfAborted();
+     const legacy = await openLegacyDocsDb();
+@@ -249,4 +282,5 @@ export async function docsClearFilesStore() {
+     });
+     signal.throwIfAborted();
+     await transaction(db, documentsStore, 'readwrite', tx => tx.objectStore(documentsStore).clear());
++    docsMarkLoaded([], profile);
+ }
