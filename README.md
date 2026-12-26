@@ -2,20 +2,45 @@
 
 # QuickEvo
 
-**[Otwórz QuickEvo v2](https://zeth888.github.io/QuickEvo/v2/)** · [Wersja klasyczna](https://zeth888.github.io/QuickEvo/) · [Wydanie na serwerze](https://zeth888.github.io/QuickEvo/release.json) · [Historia zmian](CHANGELOG.md)
+**Kto dziś jedzie do tej placówki i o której tam będzie?** Wpisujesz nazwę albo adres, a QuickEvo pokazuje trasę, godzinę i kierowcę. Nie trzeba przeglądać arkuszy jeden po drugim.
 
-QuickEvo pomaga dyspozytorowi sprawdzić, kto jedzie do placówki, o której ma tam być i jakie punkty odwiedza po drodze. Wersja v2 ma status **Stable**. Numer otwartej wersji znajdziesz w Ustawieniach, a skrót commita w Debuggerze.
+Aplikacja powstała dla dyspozytorów. Działa w przeglądarce na telefonie i komputerze, więc niczego nie instalujesz.
 
-## Jak sprawdzić odbiór
+### 👉 [Otwórz QuickEvo](https://zeth888.github.io/QuickEvo/v2/)
 
-1. Wybierz **Synchronizuj**, zaloguj się na konto Google z dostępem do źródeł i zatwierdź zmiany.
-2. Wpisz nazwę placówki lub adres. Wybierz wynik, żeby otworzyć trasę z właściwym dniem i wyróżnionym punktem.
-3. Sprawdź kolejność wizyt, przełącz na **Mapę** lub porównaj listę z mapą w widoku dzielonym.
-4. W **Grafiku** sprawdź obsadę na wybrany dzień. W zakładce **Ludzie** znajdziesz dostępne dla konta kontakty i rejestracje.
+## Pierwsze kroki
 
-Po zmianie arkuszy ponów synchronizację. Aplikacja odczytuje pliki z Dysku Google i przechowuje ich kopie w przeglądarce. Otwarcie mapy korzysta z zewnętrznej usługi. [Dane i ograniczenia dostępu](SECURITY.md).
+Potrzebujesz konta Google, któremu udostępniono pliki z trasami i grafikami. Jeśli go nie masz, poproś o dostęp osobę, która prowadzi te pliki.
 
-## Uruchomienie lokalne
+1. **Pobierz dane.** Naciśnij **Synchronizuj**, zaloguj się na to konto i zatwierdź listę zmian.
+2. **Znajdź placówkę.** Wpisz jej nazwę lub adres i wybierz wynik. Otworzy się trasa z zaznaczonym punktem.
+3. **Sprawdź szczegóły.** Na trasie zobaczysz kolejność wizyt i godziny. **Mapa** pokaże, gdzie są kolejne punkty.
+
+W zakładce **Grafik** sprawdzisz, kto pracuje danego dnia. W zakładce **Ludzie** są telefony kierowców i numery rejestracyjne, jeśli Twoje konto ma do nich dostęp.
+
+## Częste pytania
+
+**Czy mogę coś zepsuć w arkuszach?** Nie. QuickEvo tylko je odczytuje i niczego w nich nie zmienia.
+
+**Ktoś zmienił grafik, a ja widzę stary. Dlaczego?** Aplikacja pokazuje dane z ostatniego pobrania. Naciśnij **Synchronizuj**, żeby pobrać nowe.
+
+**Nie widzę tras albo kontaktów. Co zrobić?** Sprawdź, czy logujesz się na właściwe konto Google. Jeśli tak, poproś o dostęp do brakujących plików.
+
+**Mapa prosi o logowanie. Czy to normalne?** Tak. Użyj tego samego konta Google.
+
+**Czy mogę korzystać ze wspólnego komputera?** Lepiej na własnym urządzeniu. Pobrane dane zostają w przeglądarce i może je zobaczyć każdy, kto z niej korzysta.
+
+---
+
+## Informacje techniczne
+
+Ta część jest dla osób, które rozwijają aplikację lub się nią opiekują.
+
+[Wersja klasyczna](https://zeth888.github.io/QuickEvo/) · [Wydanie na serwerze](https://zeth888.github.io/QuickEvo/release.json) · [Historia zmian](CHANGELOG.md) · [Dane i ograniczenia dostępu](SECURITY.md)
+
+Wersja v2 ma status **Stable**. Numer otwartej wersji znajdziesz w Ustawieniach, a skrót commita w Debuggerze. Aplikacja odczytuje pliki z Dysku Google i przechowuje ich kopie w przeglądarce. Otwarcie mapy korzysta z zewnętrznej usługi.
+
+### Uruchomienie lokalne
 
 Użyj wersji Node.js z `.nvmrc`. Z katalogu repozytorium wykonaj
 
@@ -28,7 +53,7 @@ node scripts/serve-pages.mjs
 
 Otwórz [v2 lokalnie](http://127.0.0.1:8769/QuickEvo/v2/). Testy symulują usługi zewnętrzne. Do pracy z prawdziwymi plikami potrzebujesz właściwej konfiguracji OAuth i dostępu do źródeł.
 
-## Dokumentacja
+### Dokumentacja
 
 | Temat | Przewodnik |
 |---|---|
