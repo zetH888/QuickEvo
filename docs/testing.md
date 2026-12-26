@@ -329,3 +329,11 @@ Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 6
 - Notatki z arkusza nie liczą się w otwartej trasie jako odbiory (`visits` w `route-model.js`). Zostają na liście punktów jako tekst, a na Osi czasu ich nie ma. Wiersz z godziną, półką, dopiskiem „tel.” w godzinie lub „na telefon” w uwagach zawsze jest odbiorem.
 
 Testy: `tests/beta-address-query.test.mjs` i `tests/e2e/beta-address-query.spec.mjs`. Wycofanie: usuń `address-query` z `betaPatches`.
+
+### Spokojniejsze kolory (tylko Beta)
+
+Łatka `beta/calm-colours.patch` zmienia same style. Ciemny motyw to neutralny grafit ze stalowym akcentem, jasny to ciepła biel z ciemną stalą. Kolor ma znaczenie tylko tam, gdzie coś mówi: bursztyn to godzina, czerwień to brak kierowcy lub błąd, zieleń to aktualna rejestracja.
+
+Paleta jest w `variables.css`: bloki `body.dark-theme[class]` i `body.light-theme[class]` trzymają kolory semantyczne, a pozostałe zmienne używają tych samych wartości. Nowy kolor w arkuszu stylów bierz ze zmiennych.
+
+Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.mjs`, `results-list.spec.mjs` i testy rejestracji. Ekrany obejrzane na 390 i 1110 px w obu motywach: wyniki, trasa, Trasy, Ludzie, Grafik, Ustawienia, wybór trasy na mapie. Okno synchronizacji obejrzane tylko w ciemnym motywie, jako „Brak połączenia”. Wycofanie: usuń `calm-colours` z `betaPatches`.
