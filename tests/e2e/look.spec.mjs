@@ -1,4 +1,4 @@
-import { channelName, test, expect } from '../fixtures/channel.mjs';
+import { channelName, test, expect, groupedListOnly, hasVisitCards } from '../fixtures/channel.mjs';
 import { contactsDocument, openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
 // Readability on a phone. Synthetic data only, Monday 14 December 2026, 07:00.
@@ -61,6 +61,7 @@ test('look: closed drivers stand close together and an open one still shows its 
 });
 
 test('look: a given name stands whole beside the surname at any text size of the phone', async ({ browser, baseURL, site }) => {
+    groupedListOnly(site);
     // The phone enlarges the text itself, so em and rem sizes of boxes stay as they were.
     const context = await browser.newContext({ viewport: { width: 430, height: 812 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     try {
@@ -118,17 +119,25 @@ test('look: views share one column and use a wide window', async ({ page, baseUR
     const box = locator => locator.evaluate(el => el.getBoundingClientRect().toJSON());
     const header = await box(page.locator('.header-top'));
     await page.locator('#search-input').fill('Wzorcowa');
-    const rows = page.locator('.trip-toggle');
-    await expect(rows).toHaveCount(5);
+    await expect(page.locator('.trip-card').first()).toBeVisible();
     const list = await box(page.locator('#results-list'));
     expect([Math.round(list.left), Math.round(list.right)]).toEqual([Math.round(header.left), Math.round(header.right)]);
-    // Route, driver and time stand in one line, and drivers start at the same place on every card.
-    const lines = await rows.evaluateAll(all => all.map(row => ['.trip-route', '.trip-driver', '.trip-when'].map(part => {
-        const { left, top, height } = row.querySelector(part).getBoundingClientRect();
-        return { left: Math.round(left), middle: top + height / 2 };
-    })));
-    for (const line of lines) expect(Math.max(...line.map(part => part.middle)) - Math.min(...line.map(part => part.middle))).toBeLessThan(6);
-    expect(new Set(lines.map(line => line[1].left)).size).toBe(1);
+    if (hasVisitCards(site)) {
+        // Visit cards stand in two columns.
+        const tops = await page.locator('.visit-card').evaluateAll(all => all.slice(0, 2).map(card => card.getBoundingClientRect().toJSON()));
+        expect(tops[0].top).toBe(tops[1].top);
+        expect(tops[1].left).toBeGreaterThan(tops[0].right);
+    } else {
+        const rows = page.locator('.trip-toggle');
+        await expect(rows).toHaveCount(5);
+        // Route, driver and time stand in one line, and drivers start at the same place on every card.
+        const lines = await rows.evaluateAll(all => all.map(row => ['.trip-route', '.trip-driver', '.trip-when'].map(part => {
+            const { left, top, height } = row.querySelector(part).getBoundingClientRect();
+            return { left: Math.round(left), middle: top + height / 2 };
+        })));
+        for (const line of lines) expect(Math.max(...line.map(part => part.middle)) - Math.min(...line.map(part => part.middle))).toBeLessThan(6);
+        expect(new Set(lines.map(line => line[1].left)).size).toBe(1);
+    }
 
     await page.locator('#search-input').blur();
     await page.locator('#nav-drivers-button').click();
@@ -156,7 +165,7 @@ test('look: views share one column and use a wide window', async ({ page, baseUR
 test('look: nothing sticks out at phone, tablet and desktop widths', async ({ page, baseURL, site }) => {
     await openResults(page, { baseURL, site });
     await page.locator('#search-input').fill('Wzorcowa');
-    await expect(page.locator('.trip-toggle').first()).toBeVisible();
+    await expect(page.locator('.trip-card').first()).toBeVisible();
     await page.locator('#search-input').blur();
     for (const view of ['search', 'routes', 'drivers']) {
         await page.locator('#nav-' + view + '-button').click();

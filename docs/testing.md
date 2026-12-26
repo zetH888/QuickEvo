@@ -306,3 +306,15 @@ Aplikacja wybiera ostatni wpis rejestracji według daty (do 21.12.2026 łatka Be
 Kolor numeru zależy od liczby dni roboczych od wpisu (`getRegistrationAge` w `driver-model.js`, pn–pt bez świąt ustawowych): 0 zielony, 1 jaśniejsza zieleń, 2–4 szary, 5–9 szary z domieszką bordo, od 10 przygaszone bordo. Wpis jest aktualny do 1 dnia roboczego, więc piątkowy w poniedziałek też. Podpowiedź „Na dzień …” pojawia się dopiero przy nieaktualnym. Każdy widok ma używać `buildDriverRegistrationDisplayModel` i klasy `.qe-plate-age` z `data-age`.
 
 Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, święta) i Playwright „… colours a registration by the age of its entry…” w obu kanałach (pięć stopni, kontrast co najmniej 4,5:1 w obu motywach). Wycofanie: revert promocji, razem z poprzednim `stableBuild`.
+
+### Jedna karta na odbiór (tylko Beta)
+
+Łatka `beta/visit-cards.patch` zmienia listę wyników tak, żeby dyspozytor od razu odpowiedział klientowi na pytanie „za ile kurier?”. Stable zachowuje listę adresów z rozwijanymi trasami.
+
+- Każdy odbiór ma własną kartę: trasa i godzina w nagłówku, pod nimi dzień, kierowca z rejestracją, telefon i miejsce. Nic się nie rozwija. Trasa otwiera podgląd na właściwym wierszu, kierowca otwiera Ludzi, a miejsce Mapy Google.
+- Przy jednym adresie pierwsza karta mówi „Najbliższy odbiór za 50 min”, a kolejne idą według czasu, także na następne dni (`visits` w `search-results-sort.js`). Pod odpowiedzią są poprzedni odbiór, stałe dni i święta bez odbioru (`habits`), na wypadek klienta, który myli dzień. Przy wielu adresach każdy odbiór ma jeden, najbliższy termin.
+- Planowana godzina zostaje na górze przez 60 minut (`VISIT_PAST_MINUTES`) jako „32 min temu”, a pod nią stoi „Następny odbiór”. To godzina z planu, więc karta nie twierdzi, że kurier już był. Trwające okno „na telefon” zostaje dzisiejsze do swojego końca. Po powrocie do karty lista przelicza się, gdy ma więcej niż minutę.
+- Odbiór odbywa się zawsze, więc trasa bez kierowcy w wypełnionym grafiku pokazuje „Brak kierowcy, wymaga reakcji” (`getRouteCrewOnIsoDate`). „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy. Alarmu nie ma, gdy nie wczytano grafiku na ten miesiąc, dzień jest pusty albo grafik w całym miesiącu nie zna trasy: karta mówi wtedy, czego brakuje.
+- Dopiski są pełnymi słowami: „jutro, wtorek”, „środa, 16 grudnia”, „ostatni wpis: 10 grudnia”.
+
+Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach). Testy listy z rozwijanymi trasami działają dalej na Stable, a w Becie pomija je `groupedListOnly` z `tests/fixtures/channel.mjs`. Wycofanie: usuń `visit-cards` z `betaPatches`.

@@ -1,4 +1,4 @@
-import { test, expect } from '../fixtures/channel.mjs';
+import { test, expect, groupedListOnly, hasVisitCards } from '../fixtures/channel.mjs';
 import { openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
 // The dot beside a route in the results tells how complete its sheet is. Synthetic data only.
@@ -12,7 +12,7 @@ const extra = {
     // No header and three loose columns: imported from Drive as a source table, outside the pattern.
     'Trasa 85.xlsx': { raw: true, rows: [['Pełna 2', '08:00', 'Punkt Pełny'], ['Kropkowa 1', '09:00', 'Punkt Kropka'], ['Pełna 3', '11:00', 'Punkt Pełny']] }
 };
-const card = (page, title) => page.locator('.trip-card').filter({ has: page.locator('.trip-route', { hasText: new RegExp('^' + title + '$') }) });
+const card = (page, title) => page.locator('.trip-card').filter({ has: page.locator('.trip-route', { hasText: new RegExp('^' + title + '$') }) }).first();
 const dot = (page, title) => card(page, title).locator('.route-data');
 const levels = [['Trasa 85', 0], ['Trasa 84', 1], ['Trasa 83', 2], ['Trasa 82', 3], ['Trasa 81', 4]];
 async function open(page, { baseURL, site }, width) {
@@ -29,7 +29,8 @@ for (const theme of ['dark', 'light']) {
         await open(page, { baseURL, site }, 1110);
         await page.evaluate(light => { document.body.classList.toggle('light-theme', light); document.body.classList.toggle('dark-theme', !light); }, theme === 'light');
         await search(page, 'Kropkowa 1');
-        await expect(page.locator('.trip-card')).toHaveCount(5);
+        if (hasVisitCards(site)) await page.locator('.trip-show-more').click();
+        else await expect(page.locator('.trip-card')).toHaveCount(5);
         const colours = [];
         for (const [title, level] of levels) {
             await expect(dot(page, title)).toBeVisible();
@@ -54,6 +55,7 @@ for (const theme of ['dark', 'light']) {
 }
 
 test('route data: on a phone the dot is off until switched on in the settings, and the rows keep their size', async ({ page, baseURL, site }) => {
+    groupedListOnly(site);
     await open(page, { baseURL, site }, 375);
     await search(page, 'Kropkowa 1');
     await expect(page.locator('.trip-card')).toHaveCount(5);
