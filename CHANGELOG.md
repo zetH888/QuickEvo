@@ -1,6 +1,6 @@
 # Historia zmian
 
-## 2.39.0 · Stable · data publikacji po zgodzie właściciela
+## 2.39.0 · Stable · 26 grudnia 2026
 
 Stable dostaje wszystko, co było sprawdzane w Becie od 17 grudnia 2026, poza bazą lokalizacji, która zostaje w Becie.
 
