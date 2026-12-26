@@ -330,6 +330,16 @@ Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 6
 
 Testy: `tests/beta-address-query.test.mjs` i `tests/e2e/beta-address-query.spec.mjs`. Wycofanie: usuń `address-query` z `betaPatches`.
 
+### Dzień, powrót i godziny w otwartej trasie (tylko Beta)
+
+Łatka `beta/route-return.patch`, nakładana po `address-query`.
+
+- Zakładka dnia oznacza najbliższy kurs w ten dzień (`routeDays`). W środę „Pn” to najbliższy poniedziałek, więc kierowca i data nad trasą są z tego kursu. Kursy w dni powszednie pomijają święta. Data wybrana w Grafiku zostaje, także miniona.
+- Wstecz wraca do wybranego dnia, do Osi czasu i do miejsca na stronie. Dzień i widok zapisuje wpis historii (`routeDay`, `routeTab`), a przewinięcie pamięć karty, tak jak na innych ekranach. Trasa otwarta od nowa zaczyna od dziś i od góry. Po północy obowiązuje znów kalendarz.
+- Godziny bez minut są godzinami już przy odczycie arkusza (`hoursWithoutMinutes`): „8-10” to 08:00–10:00, „po 14” to po 14:00. „14-8” i „rano” zostają bez zmian, jako odbiór na telefon.
+
+Testy: `tests/beta-route-return.test.mjs` i `tests/e2e/beta-route-return.spec.mjs`. Wycofanie: usuń `route-return` z `betaPatches`.
+
 ### Spokojniejsze kolory (tylko Beta)
 
 Łatka `beta/calm-colours.patch` zmienia same style. Ciemny motyw to neutralny grafit ze stalowym akcentem, jasny to ciepła biel z ciemną stalą. Kolor ma znaczenie tylko tam, gdzie coś mówi: bursztyn to godzina, czerwień to brak kierowcy lub błąd, zieleń to aktualna rejestracja.
