@@ -35,6 +35,13 @@ test('an address after a dash is read together with the town from the name', () 
         ['Alfa - Polna 4, 05-120 Legionowo', 'Legionowo, Polna 4'],
         ['Alfa, Legionowo - Polna 4', 'Legionowo, Polna 4'],
         ['Alfa - Chotomów 5', 'Chotomów 5'],
+        ['Alfa Zatory - Polna 4', 'Zatory, Polna 4'],
+        ['Alfa - Winnica ul. Polna 4', 'Winnica, ul. Polna 4'],
+        ['Alfa - Michałów Reginów, ul. Polna 4', 'Michałów-Reginów, ul. Polna 4'],
+        // The town before the street, the facility after the dash.
+        ['Wyszków ul. Polna 4 - Punkt', 'Wyszków, ul. Polna 4'],
+        ['Sokołów Podlaski ul. Polna 4  - Max - Med.', 'Sokołów Podlaski, ul. Polna 4'],
+        ['Ursus ul. Polna 4 - CMP', 'Warszawa, ul. Polna 4'],
         ['Punkt Mokotów - Polna 4', 'Warszawa, Polna 4']
     ]) assert.deepEqual(read(facility), [address, ''], facility);
 });
@@ -45,6 +52,7 @@ test('a missing town or an ambiguous address is marked, never guessed in silence
     // A village with a house number has no street, so Warsaw is not added.
     assert.deepEqual(read('GAMMA - Testowin 101'), ['Testowin 101', 'unclear']);
     assert.deepEqual(read('Zdrowie 24 - Polna 7'), ['Warszawa, Polna 7', 'unclear']);
+    assert.equal(read('Alfa - ul. Polna 4, ul. Lipowa 5')[1], 'unclear');
 });
 
 test('other text after a dash is no address, and the spellings read so far stay the same', () => {

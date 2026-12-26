@@ -21,10 +21,10 @@ index eac1b06..45f7670 100644
          // The routes that are on the list already stand on the same card.
          const listed = new Set(placeCards(listEntries()).map(({ key }) => key));
 diff --git a/v2/js/core/formatters/visit-address.js b/v2/js/core/formatters/visit-address.js
-index e91e4c1..572481b 100644
+index e91e4c1..b786123 100644
 --- a/v2/js/core/formatters/visit-address.js
 +++ b/v2/js/core/formatters/visit-address.js
-@@ -1,6 +1,17 @@
+@@ -1,6 +1,18 @@
  import { getLabLabel } from '../lab-rules.js';
  import { formatCellValue, fuzzyNormalizeText } from '../utils.js';
  
@@ -37,12 +37,13 @@ index e91e4c1..572481b 100644
 +    'Stare Babice', 'Sulejówek', 'Tłuszcz', 'Warka', 'Warszawa', 'Wołomin', 'Wyszków', 'Ząbki', 'Zielonka', 'Żyrardów',
 +    'Celestynów', 'Chotomów', 'Czosnów', 'Józefosław', 'Kampinos', 'Klembów', 'Kołbiel', 'Komorów', 'Kozienice', 'Leoncin', 'Lesznowola',
 +    'Łajski', 'Łochów', 'Łowicz', 'Maków Mazowiecki', 'Mysiadło', 'Nasielsk', 'Nieporęt', 'Nowa Iwiczna', 'Nowy Dwór', 'Pomiechówek',
-+    'Prażmów', 'Przasnysz', 'Sokołów Podlaski', 'Tarczyn', 'Teresin', 'Węgrów', 'Wiązowna', 'Wieliszew', 'Zakroczym', 'Zegrze'];
++    'Prażmów', 'Przasnysz', 'Sokołów Podlaski', 'Tarczyn', 'Teresin', 'Węgrów', 'Wiązowna', 'Wieliszew', 'Zakroczym', 'Zegrze',
++    'Brańszczyk', 'Długosiodło', 'Gzy', 'Krasne', 'Michałów-Reginów', 'Obryte', 'Pokrzywnica', 'Rząśnik', 'Somianka', 'Świercze', 'Winnica', 'Zabrodzie', 'Zatory'];
 +
  // Display only. The original worksheet text remains available in the details.
  export function displayVisit(visit) {
      if (visit.address || !visit.facility.includes(',')) return visit;
-@@ -30,12 +41,114 @@ export function displayVisit(visit) {
+@@ -30,12 +42,114 @@ export function displayVisit(visit) {
  function building(value) {
      const street = value.trim().replace(/^ul\.\s*/iu, 'ul. ')
          .replace(/\s*(?:\/\s*)?(?:lok\.?\s*U?|\/\s*U)\d+$/iu, '').trim();
@@ -116,7 +117,7 @@ index e91e4c1..572481b 100644
 +    const marked = found.filter(({ street }) => /^(?:ul|al|pl|os)\.?\s/iu.test(street));
 +    const hit = (marked.length ? marked : found).at(-1);
 +    if (!hit) return null;
-+    const other = !marked.length && (found.length > 1 || Boolean(streetPiece(pieces[0].text)));
++    const other = marked.length > 1 || (!marked.length && (found.length > 1 || Boolean(streetPiece(pieces[0].text))));
 +    // The town next to the street counts first, then the one in the name of the facility.
 +    const near = [pieces[hit.i + 1], pieces[hit.i - 1]].map(piece => {
 +        const first = piece?.text.match(TOWN_FIRST);
@@ -159,7 +160,20 @@ index e91e4c1..572481b 100644
      const parts = line.split(',').map(p => p.trim());
      if (parts.length > 1) {
          const second = parts[1].split(/\s+[-–—]\s*/u);
-@@ -70,7 +183,8 @@ export function mapAddress(visit) {
+@@ -51,7 +165,11 @@ export function inlineAddress(facility) {
+     }
+     const [left, right] = line.split(/\s+[-–—]\s*|(?<=Synevo)-/iu);
+     const marked = left.match(/(?:^|\s)(ul\.\s*.+)$/iu);
+-    if (marked) return building(marked[1]);
++    if (marked) {
++        // „Wyszków ul. Polna 4 - Punkt”: the town stands right before the street.
++        const street = building(marked[1]), town = street && left.slice(0, marked.index).trim().match(TOWN_LAST);
++        return town ? townName(town[1]) + ', ' + street : street;
++    }
+     if (right && building(left)) return building(left);
+     if (right && /^(?:CMP|PP\s+Synevo)$/iu.test(left)) return building(right);
+     if (/^CMP\s+/iu.test(left)) return building(left.replace(/^CMP\s+(?:Wola\s+)?/iu, ''));
+@@ -70,7 +188,8 @@ export function mapAddress(visit) {
      const address = visit.address || inlineAddress(visit.facility);
      if (!address || !building(address)) return address;
      if (/^(?:Warszawa|Piaseczno|Wołomin|Ząbki|Pruszków|Łomianki|Legionowo|Otwock|Marki|Zielonka|Józefów)\s+/iu.test(address)) return address;
