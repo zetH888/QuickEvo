@@ -319,6 +319,19 @@ Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, świ�
 
 Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach). Testy listy z rozwijanymi trasami działają dalej na Stable, a w Becie pomija je `groupedListOnly` z `tests/fixtures/channel.mjs`. Wycofanie: usuń `visit-cards` z `betaPatches`.
 
+### Odpowiedzi dla klienta na telefonie (tylko Beta)
+
+Łatka `beta/pickup-answers.patch` uzupełnia karty odbiorów po testach rozmowy z klientem.
+
+- „Poprzedni odbiór” podaje też trasę, kierowcę i numer, bo to o niego pyta klient, u którego kuriera nie było.
+- Wybrany dzień jest cały. Odbiory po planowanej godzinie stoją na końcu z opisem „Według planu: dziś, 2 godz. temu”. „Dziś” zostaje w filtrze także po ostatnim odbiorze, a wybrany dzień jest zawsze widoczny na pasku.
+- Do trzech adresów w wynikach każdy ma własną odpowiedź: „Najbliższy odbiór, Lipowa 3, za 40 min” (`roleOf`, `ANSWERED_PLACES`). Przy większej liczbie czas stoi przy dniu na karcie.
+- Dwóch kierowców trasy ma nagłówek „W grafiku dwóch kierowców” i osobne numery. Kierowca bez numeru ma napis „Brak numeru telefonu”.
+- „4/Z” po wyszukaniu nazwiska to „Trasa 4” i „potem wolne”.
+- Trasa, której kierowca ma „Z” przez cały miesiąc, jest rozpoznawana po grafiku poprzedniego miesiąca i też wymaga reakcji.
+
+Testy: `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-answers` z `betaPatches` i cofnij zmiany w tym pliku testów.
+
 ### Numer budynku, „ul.”, dzień kierowcy i notatki (tylko Beta)
 
 Łatka `beta/address-query.patch`, nakładana po `visit-cards`.
@@ -339,3 +352,11 @@ Testy: `tests/beta-address-query.test.mjs` i `tests/e2e/beta-address-query.spec.
 - Godziny bez minut są godzinami już przy odczycie arkusza (`hoursWithoutMinutes`): „8-10” to 08:00–10:00, „po 14” to po 14:00. „14-8” i „rano” zostają bez zmian, jako odbiór na telefon.
 
 Testy: `tests/beta-route-return.test.mjs` i `tests/e2e/beta-route-return.spec.mjs`. Wycofanie: usuń `route-return` z `betaPatches`.
+
+### Spokojniejsze kolory (tylko Beta)
+
+Łatka `beta/calm-colours.patch` zmienia same style. Ciemny motyw to neutralny grafit ze stalowym akcentem, jasny to ciepła biel z ciemną stalą. Kolor ma znaczenie tylko tam, gdzie coś mówi: bursztyn to godzina, czerwień to brak kierowcy lub błąd, zieleń to aktualna rejestracja.
+
+Paleta jest w `variables.css`: bloki `body.dark-theme[class]` i `body.light-theme[class]` trzymają kolory semantyczne, a pozostałe zmienne używają tych samych wartości. Nowy kolor w arkuszu stylów bierz ze zmiennych.
+
+Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.mjs`, `results-list.spec.mjs` i testy rejestracji. Ekrany obejrzane na 390 i 1110 px w obu motywach: wyniki, trasa, Trasy, Ludzie, Grafik, Ustawienia, wybór trasy na mapie. Okno synchronizacji obejrzane tylko w ciemnym motywie, jako „Brak połączenia”. Wycofanie: usuń `calm-colours` z `betaPatches`.

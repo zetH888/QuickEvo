@@ -1,0 +1,296 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 4b0551f..f45c588 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -889,11 +889,15 @@ a.visit-place .trip-person-icon { color: var(--primary-color); }
+ .visit-habits dt { color: var(--secondary-text); }
+ .visit-habits dt::after { content: ":"; }
+ .visit-habits dd { margin: 0; font-weight: 600; }
++.visit-previous, .visit-previous > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
++.visit-previous button { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--primary-color); font: 600 1rem/1.25 system-ui; text-align: left; text-decoration: underline 1px color-mix(in srgb, var(--primary-color) 45%, transparent); text-underline-offset: 4px; overflow-wrap: anywhere; cursor: pointer; }
++.visit-previous .trip-driver-link { color: var(--text-color); }
++.visit-no-phone, .visit-drivers { color: var(--secondary-text); font-weight: 400; }
+ .visit-driver .trip-plate { display: flex; flex-direction: column; align-items: flex-end; }
+ @media (min-width: 700px) {
+     .visit-card .trip-calls { justify-content: flex-start; }
+     .trip-list:has(.visit-card) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+-    .visit-card.has-role, .trip-list > :not(.visit-card) { grid-column: 1 / -1; }
++    .visit-card.has-role:not(.is-named), .trip-list > :not(.visit-card) { grid-column: 1 / -1; }
+ }
+ .trip-section { display: grid; gap: 6px; min-width: 0; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--primary-color) 24%, transparent); }
+ .trip-stops { display: grid; gap: 6px; min-width: 0; }
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index 690c0db..e4371e1 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -431,17 +431,6 @@ export function createResultsBindings(deps) {
+         return destination ? mapsLink([{ address: destination }]) : '';
+     }
+ 
+-    /**
+-     * Miejsce odbioru w odpowiedzi dla klienta: „past” miał być przed chwilą, „nearest” albo „next” jest pierwszy przed nami.
+-     * Lista wielu miejsc albo wybranego dnia nie ma jednej odpowiedzi.
+-     */
+-    function roleOf(visit) {
+-        if (!view.model.single || view.day) return '';
+-        const visits = view.model.visits('');
+-        if (visit.offset < 0) return 'past';
+-        return visit !== visits.find(({ offset }) => offset >= 0) ? '' : visits[0].offset < 0 ? 'next' : 'nearest';
+-    }
+-
+     function createEntryElement(entry) {
+         const renderer = ensureResultsRenderer();
+         if (entry.kind === 'driver') return renderer.createDriverCard(entry.driver, view.highlight);
+@@ -451,7 +440,7 @@ export function createResultsBindings(deps) {
+             return holder;
+         }
+         const { visit } = entry, { model } = view;
+-        return renderer.createVisitCard({ ...visit, crew: model.crewOn(visit.route, visit.isoDate) }, view.highlight, { role: roleOf(visit), mapUrl: mapUrlOf(visit.place) });
++        return renderer.createVisitCard({ ...visit, crew: model.crewOn(visit.route, visit.isoDate) }, view.highlight, { role: view.day ? '' : model.roleOf(visit), named: !model.single, mapUrl: mapUrlOf(visit.place) });
+     }
+ 
+     /** Jeden adres zaczyna od kilku odbiorów, bo jego lista ciągnie się tygodniami. */
+@@ -491,9 +480,12 @@ export function createResultsBindings(deps) {
+         const { days } = view.model;
+         dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day) : null, entries.length ? list : null].filter(Boolean));
+         appendMoreButton(list, entries.length - end);
++        const bar = dom.resultsList.querySelector('.day-filter'), chosen = bar?.querySelector('[aria-pressed="true"]');
++        // A later day would sit outside a narrow screen, because the bar is drawn anew.
++        if (chosen) bar.scrollLeft += chosen.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - chosen.offsetWidth) / 2;
+         const habits = view.day ? null : view.model.habits();
+         // Right below the answer: a client who mixes up the days asks about it next.
+-        if (habits) [...list.querySelectorAll('.visit-card.has-role')].at(-1)?.after(ensureResultsRenderer().createHabits(habits));
++        if (habits) [...list.querySelectorAll('.visit-card.has-role')].at(-1)?.after(ensureResultsRenderer().createHabits({ ...habits, previous: habits.previous && { ...habits.previous, crew: view.model.crewOn(habits.previous.route, habits.previous.isoDate) } }));
+         dom.resultsInfo.setAttribute('role', 'status');
+         dom.resultsInfo.textContent = describeCount(entries);
+         if (focusedCard) findTripCard(focusedCard)?.querySelector('.trip-open')?.focus({ preventScroll: true });
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index dd06541..2f98b65 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -17,6 +17,8 @@ export const SEARCH_RESULTS_SORT_MODE_TIME = 'time';
+ export const SEARCH_RESULTS_TIME_GRACE_MINUTES = 30;
+ // The list of pickups keeps a planned hour for this long after it has passed. Then it becomes the previous pickup.
+ export const VISIT_PAST_MINUTES = 60;
++// With a few places in the results each one gets its own answer. More answers would only hide the list.
++const ANSWERED_PLACES = 3;
+ const DAY_MINUTES = 24 * 60;
+ const WEEK_MINUTES = 7 * DAY_MINUTES;
+ // The last minute of the day: a visit without a time sorts after every timed visit of its day.
+@@ -633,7 +635,7 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+     // The hour is only planned. The driver may be late, so a pickup of the last hour still counts.
+     const isAhead = ({ offset, pickup }) => offset >= (pickup.kind === 'time' ? -VISIT_PAST_MINUTES : 0);
+     const placed = [...shown].filter(item => index.get(item));
+-    const single = new Set(placed.map(item => index.get(item).key)).size === 1;
++    const places = new Set(placed.map(item => index.get(item).key)), single = places.size === 1;
+ 
+     /** Wizyta wiersza w danym dniu kalendarza. */
+     function visitOn(item, { ahead, isoDate }) {
+@@ -666,7 +668,7 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+     /**
+      * Odbiory po kolei, po jednym wpisie na wizytę. Najpierw trafienia w adres, potem według czasu.
+      * Przy jednym adresie są też kolejne tygodnie, a przy wielu każdy odbiór ma tylko najbliższy termin
+-     * i termin sprzed niecałej godziny.
++     * i termin sprzed niecałej godziny. Wybrany dzień jest cały: odbiory po planowanej godzinie stoją na końcu.
+      */
+     const visits = once(chosen => {
+         const dates = calendar.filter(({ ahead, isoDate }) => chosen ? isoDate === chosen : ahead >= 0);
+@@ -676,22 +678,41 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+             for (const date of dates) {
+                 if (!weekdays.includes(date.runs)) continue;
+                 const visit = visitOn(item, date);
+-                if (!isAhead(visit)) continue;
++                if (!chosen && !isAhead(visit)) continue;
+                 found.push([item, visit]);
+                 if (!single && visit.offset >= 0) break;
+             }
+         }
+-        const list = mergeVisits(found).sort((a, b) => b.hit - a.hit || a.offset - b.offset);
++        const list = mergeVisits(found).sort((a, b) => b.hit - a.hit || isAhead(b) - isAhead(a) || a.offset - b.offset);
+         // A vague window („po 09:30”) is a worse answer than an hour on the same day.
+-        const next = single ? list.findIndex(({ offset }) => offset >= 0) : -1;
+-        const lead = next < 0 ? -1 : list.findIndex(({ ahead, offset, pickup }) => offset >= 0 && ahead === list[next].ahead && (pickup.kind === 'time' || !isVagueWindow(pickup.window)));
+-        if (lead > next) list.splice(next, 0, ...list.splice(lead, 1));
++        for (const key of places.size <= ANSWERED_PLACES ? places : []) {
++            const next = list.findIndex(({ place, offset }) => place.key === key && offset >= 0);
++            const lead = next < 0 ? -1 : list.findIndex(({ place, ahead, offset, pickup }) => place.key === key && offset >= 0 && ahead === list[next].ahead && (pickup.kind === 'time' || !isVagueWindow(pickup.window)));
++            if (lead > next) list.splice(next, 0, ...list.splice(lead, 1));
++        }
+         return list;
+     });
+ 
++    /**
++     * Miejsce odbioru w odpowiedzi dla klienta: „past” miał być przed chwilą, „nearest” albo „next” jest pierwszy przed nami.
++     * Przy kilku adresach każdy ma swoją odpowiedź, a przy wielu nie ma jej żaden.
++     */
++    const roles = once(() => {
++        const found = new Map();
++        for (const key of places.size <= ANSWERED_PLACES ? places : []) {
++            const own = visits('').filter(({ place }) => place.key === key), past = own.filter(({ offset }) => offset < 0);
++            for (const visit of past) found.set(visit, 'past');
++            const next = own.find(({ offset }) => offset >= 0);
++            if (next) found.set(next, past.length ? 'next' : 'nearest');
++        }
++        return found;
++    });
++
+     // Today and the same weekday next week count only when a next pickup falls there. The days between follow the timetable.
+     const next = visits('').find(({ offset }) => offset >= 0);
+     const dates = new Set(visits('').filter(visit => !single || visit.ahead === 0 || visit === next).map(({ ahead }) => ahead));
++    // Today stays in the filter also after its last pickup, for a client who has not seen the driver.
++    if (placed.some(item => weekdaysOfItem(item).includes(timetableDay(now)))) dates.add(0);
+     const days = Array.from({ length: HOLIDAY_DAYS_AHEAD + 1 }, (_, ahead) => {
+         const { day, date } = describeVisitAt(ahead * DAY_MINUTES, now);
+         return { isoDate: isoAfter(ahead), day, runs: dates.has(ahead) || (ahead > 0 && ahead < 7 && running.has(timetableDay(date))) };
+@@ -701,12 +722,12 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+     const habits = once(() => {
+         const [next] = visits('');
+         if (!single || !next) return null;
+-        const past = placed.flatMap(item => calendar.filter(({ ahead, runs }) => ahead <= 0 && weekdaysOfItem(item).includes(runs)).map(date => visitOn(item, date)).filter(visit => !isAhead(visit)));
++        const past = placed.flatMap(item => calendar.filter(({ ahead, runs }) => ahead <= 0 && weekdaysOfItem(item).includes(runs)).map(date => [item, visitOn(item, date)]).filter(([, visit]) => !isAhead(visit)));
+         const usual = new Set(placed.flatMap(weekdaysOfItem)), served = new Set(placed.flatMap(item => calendar.filter(({ runs }) => weekdaysOfItem(item).includes(runs)).map(({ isoDate }) => isoDate)));
+         return {
+             weekdays: [...usual].sort(),
+             // A pickup of the last hour leads the list itself. The one before it would only confuse.
+-            previous: next.offset < 0 ? null : past.sort((a, b) => b.offset - a.offset)[0] ?? null,
++            previous: next.offset < 0 ? null : mergeVisits(past).sort((a, b) => b.offset - a.offset)[0] ?? null,
+             holidays: calendar.filter(({ ahead, isoDate, weekday, runs }) => ahead >= 0 && ahead <= next.ahead && runs !== weekday && usual.has(weekday) && !served.has(isoDate)).map(({ isoDate }) => isoDate)
+         };
+     });
+@@ -737,6 +758,7 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+     return {
+         get nearest() { return nearest(); },
+         days, forDay, single, visits, habits,
++        roleOf: visit => roles().get(visit) ?? '',
+         /** Kierowcy z rejestracją na dzień odbioru, a bez nich powód. */
+         crewOn(route, isoDate) {
+             // A broken schedule must not stop the list, and it is no reason for an alarm.
+diff --git a/v2/js/services/schedule-service.js b/v2/js/services/schedule-service.js
+index 0d1080a..c21b353 100644
+--- a/v2/js/services/schedule-service.js
++++ b/v2/js/services/schedule-service.js
+@@ -530,7 +530,8 @@ export function createScheduleService(cfg = {}) {
+ 
+     /**
+      * Obsada trasy w dniu odbioru. Odbiór odbywa się zawsze, więc brak kierowcy to sprawa do załatwienia,
+-     * ale tylko wtedy, gdy grafik na ten dzień jest wypełniony i w ogóle zna tę trasę.
++     * ale tylko wtedy, gdy grafik na ten dzień jest wypełniony i zna tę trasę z tego albo poprzedniego miesiąca
++     * (kierowca nieobecny cały miesiąc znika razem z numerem trasy).
+      * „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy.
+      *
+      * @param {string} routeCode
+@@ -540,11 +541,13 @@ export function createScheduleService(cfg = {}) {
+      */
+     function getRouteCrewOnIsoDate(routeCode, isoDate) {
+         const parsed = parseIsoDateStrict(isoDate);
+-        const cache = parsed && routeCode ? getMonthCache(parsed.year, parsed.month) : null;
++        const cache = parsed && getMonthCache(parsed.year, parsed.month);
+         if (!cache) return { status: 'not-loaded', names: [] };
+         const byRoute = cache.byIsoDate.get(parsed.iso);
+         const code = normalizeScheduleRouteCodeForLookup(routeCode);
+-        if (!byRoute?.size || !ensureMonthDerivedIndex(cache).routesSorted.some(route => normalizeScheduleRouteCodeForLookup(route) === code)) return { status: 'unknown', names: [] };
++        const before = parsed.month > 1 ? getMonthCache(parsed.year, parsed.month - 1) : getMonthCache(parsed.year - 1, 12);
++        const isKnown = [cache, before].some(month => month && ensureMonthDerivedIndex(month).routesSorted.some(route => normalizeScheduleRouteCodeForLookup(route) === code));
++        if (!code || !byRoute?.size || !isKnown) return { status: 'unknown', names: [] };
+         const names = getDriverNamesForRouteOnIsoDate(routeCode, isoDate) ?? [];
+         return { status: names.length ? 'assigned' : 'missing', names };
+     }
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index 21554f8..105931f 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -212,44 +212,59 @@ export function createResultsRenderer(cfg) {
+         const day = nearDay(ahead) ?? inDays[weekdayOf(isoDate)] + (ahead > 6 ? ', ' + longDate(isoDate) : '');
+         return day + (pickup.kind === 'time' ? ' o\u00a0' + pickup.time : pickup.kind === 'phone' ? ' na\u00a0telefon' : '');
+     }
++    /** Dzień odbioru, a dziś także czas od teraz: „Odbiór: dziś, za 40 min”, „Według planu: dziś, 2 godz. temu”. */
++    function dayText(visit) {
++        const timed = visit.ahead === 0 && visit.pickup.kind === 'time';
++        return (timed && visit.offset < 0 ? 'Według planu: ' : 'Odbiór: ') + fullDay(visit) + (timed ? ', ' + leadText(visit) : '');
++    }
+     const ROLE_LABELS = { nearest: 'Najbliższy odbiór', next: 'Następny odbiór', past: 'Według planu odbiór miał być' };
+     const pinIcon = '<svg class="trip-person-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+     const alertIcon = '<svg class="trip-person-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.5 20h19L12 4Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>';
+ 
+-    /** Kierowca z rejestracją. Odbiór odbywa się zawsze, więc brak kierowcy w wypełnionym grafiku to pilna sprawa. */
++    /** Kierowca z rejestracją i numerem, a przy zastępstwie każdy osobno. Odbiór odbywa się zawsze, więc brak kierowcy w wypełnionym grafiku to pilna sprawa. */
+     function crewHtml({ status, drivers }, isoDate) {
+-        if (drivers.length) return drivers.map(driver => '<div class="visit-driver">' + driverLink(driver.name, '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + ' ' + plate(driver) + '</div>').join(' ');
++        if (drivers.length) return (drivers.length > 1 ? '<div class="visit-drivers">W grafiku ' + ({ 2: 'dwóch', 3: 'trzech' }[drivers.length] ?? drivers.length) + ' kierowców:</div> ' : '') + drivers.map(driver => '<div class="visit-driver">' + driverLink(driver.name, '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + ' ' + plate(driver) + '</div>' + callsHtml(driver)).join(' ');
+         if (status !== 'missing') return '<div class="visit-driver is-unknown"><span>' +
+             (status === 'not-loaded' ? 'Nie wczytano grafiku na ' + monthNamesFull[Number(isoDate.slice(5, 7)) - 1] : 'Nie ma jeszcze grafiku tej trasy na ten dzień') + '</span></div>';
+         return '<div class="visit-alert">' + alertIcon + '<strong>Brak kierowcy, wymaga reakcji</strong></div>';
+     }
+ 
++    /** Numery do dzwonienia. Brak numeru jest nazwany, żeby nikt nie szukał przycisku. */
++    function callsHtml(driver) {
++        const phones = phonesOf([driver]);
++        return ' <div class="trip-calls">' + (phones.map(phone => callLink(phone, '<span>' + escapeHtml(phone.number) + '</span>')).join(' ') || '<span class="visit-no-phone">Brak numeru telefonu</span>') + '</div>';
++    }
++
+     /**
+      * Karta jednego odbioru: trasa i godzina, dzień, kierowca z rejestracją, telefon i miejsce. Nic nie trzeba rozwijać.
+      * role: miejsce w odpowiedzi „za ile będzie kurier?”, zob. ROLE_LABELS. Bez niej karta podaje sam dzień i godzinę.
++     * named: odpowiedź z adresem, gdy wyniki mają kilka miejsc.
+      */
+-    function createVisitCard(visit, query, { role = '', mapUrl = '' } = {}) {
++    function createVisitCard(visit, query, { role = '', named = false, mapUrl = '' } = {}) {
+         const { route, place, pickup, crew, facilities, shelves } = visit;
+         const element = document.createElement('article');
+-        element.className = 'trip-card visit-card' + (role ? ' has-role is-' + role : '');
++        element.className = 'trip-card visit-card' + (role ? ' has-role is-' + role + (named ? ' is-named' : '') : '');
+         element.dataset.cardKey = visit.key;
+         const { tag, html } = pickupTime(pickup);
+         const names = facilities.filter(name => normalize(name) !== normalize(place.label));
+         const where = pinIcon + '<span><strong class="trip-address">' + highlightText(place.label + townText(place.city), query) + '</strong>' +
+             (names.length ? ' <span class="trip-facilities">' + facilityText(names, query, 2) + '</span>' : '') + '</span>';
+-        const phones = phonesOf(crew.drivers), data = cfg.getRouteData(visit.sources.map(({ fileName }) => fileName));
++        const data = cfg.getRouteData(visit.sources.map(({ fileName }) => fileName));
+         setElementHtml(element,
+-            (role ? '<p class="visit-lead"><span>' + ROLE_LABELS[role] + '</span> <strong>' + escapeHtml(leadText(visit)) + '</strong></p>' : '') +
++            (role ? '<p class="visit-lead"><span>' + ROLE_LABELS[role] + (named ? ', ' + escapeHtml(place.label + townText(place.city)) : '') + '</span> <strong>' + escapeHtml(leadText(visit)) + '</strong></p>' : '') +
+             (role === 'past' ? '<p class="visit-note">Kurier może być jeszcze w drodze.</p>' : '') +
+             '<div class="visit-head"><h3><button type="button" class="trip-open trip-route" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(visit.sources, visit.isoDate) + '>' + escapeHtml(route.title) + '</button>' +
+             dataDot(data) + '</h3> <span class="trip-when">' + tag + html + '</span></div> ' +
+-            '<div class="visit-day"><span>Odbiór: ' + escapeHtml(fullDay(visit)) + '</span>' + (shelves.length ? ' <span class="trip-shelf">' + shelfLabel([...shelves].sort((a, b) => a - b)) + '</span>' : '') + '</div> ' +
++            '<div class="visit-day"><span>' + escapeHtml(role ? 'Odbiór: ' + fullDay(visit) : dayText(visit)) + '</span>' + (shelves.length ? ' <span class="trip-shelf">' + shelfLabel([...shelves].sort((a, b) => a - b)) + '</span>' : '') + '</div> ' +
+             crewHtml(crew, visit.isoDate) +
+-            (phones.length ? ' <div class="trip-calls">' + phones.map(phone => callLink(phone, '<span>' + (crew.drivers.length > 1 ? escapeHtml(splitName(phone.name).surname) + ' ' : '') + escapeHtml(phone.number) + '</span>')).join(' ') + '</div>' : '') +
+             ' ' + (mapUrl ? '<a class="visit-place trip-navigate" href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener noreferrer" title="Nawiguj">' + spoken('Nawiguj: ') + where + '</a>' : '<div class="visit-place">' + where + '</div>') + dataNote(data));
+         return element;
+     }
+ 
++    /** Trasa i kierowca poprzedniego odbioru: do kogo zadzwonić, gdy klient mówi, że kuriera nie było. */
++    const previousCrew = ({ route, crew, sources, isoDate }) => '<div class="visit-previous"><button type="button" class="trip-open" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(sources, isoDate) + '>' + escapeHtml(route.title) + '</button> ' +
++        (crew.drivers.length ? crew.drivers.map(driver => '<div>' + driverLink(driver.name, '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + callsHtml(driver) + '</div>').join(' ') : crew.status === 'missing' ? '<span>w grafiku nie było kierowcy</span>' : '') + '</div>';
++
+     /** Pod odpowiedzią: poprzedni odbiór, stałe dni i święta bez odbioru, dla klienta, który myli dzień. */
+     function createHabits({ weekdays, previous, holidays }) {
+         const element = document.createElement('dl');
+@@ -257,11 +272,11 @@ export function createResultsRenderer(cfg) {
+         const listOf = parts => parts.length > 1 ? parts.slice(0, -1).join(', ') + ' i ' + parts.at(-1) : parts[0];
+         const usual = weekdays.length === 7 ? 'codziennie' : weekdays.join() === '0,1,2,3,4' ? 'od poniedziałku do piątku' : listOf(weekdays.map(day => onDays[day]));
+         const rows = [
+-            previous && ['Poprzedni odbiór', fullDay(previous) + ', ' + pickupTime(previous.pickup).text + ' (według\u00a0planu)'],
++            previous && ['Poprzedni odbiór', fullDay(previous) + ', ' + pickupTime(previous.pickup).text + ' (według\u00a0planu)', previousCrew(previous)],
+             ['Stałe dni odbioru', usual],
+             holidays.length && ['Święta bez odbioru', listOf(holidays.map(isoDate => dayNamesFull[weekdayOf(isoDate)] + ', ' + longDate(isoDate)))]
+         ].filter(Boolean);
+-        setElementHtml(element, rows.map(([name, value]) => '<div><dt>' + name + '</dt> <dd>' + escapeHtml(value) + '</dd></div>').join(' '));
++        setElementHtml(element, rows.map(([name, value, more = '']) => '<div><dt>' + name + '</dt> <dd>' + escapeHtml(value) + more + '</dd></div>').join(' '));
+         return element;
+     }
+ 
+@@ -269,9 +284,11 @@ export function createResultsRenderer(cfg) {
+     function createDriverCard({ name, tokens, isoDate, ...registration }, query) {
+         const element = document.createElement('article');
+         element.className = 'trip-card driver-card';
++        // „4/Z” is the morning route 4 and time off after it, not a day off.
++        const worked = tokens.some(({ kind }) => kind === 'route');
+         const today = tokens.map(({ kind, code, meaning, isAvailable }) => kind === 'route' && isAvailable
+             ? '<button type="button" class="trip-other driver-route" data-route-code="' + escapeHtml(code) + '" data-iso-date="' + isoDate + '">Trasa ' + escapeHtml(code) + '</button>'
+-            : '<span class="driver-code">' + escapeHtml(kind === 'route' ? 'Trasa ' + code : meaning ? code + ' · ' + meaning : code) + '</span>').join('');
++            : '<span class="driver-code">' + escapeHtml(kind === 'route' ? 'Trasa ' + code : worked && code === 'Z' ? 'potem wolne' : meaning ? code + ' · ' + meaning : code) + '</span>').join('');
+         setElementHtml(element, '<div class="trip-person"><button type="button" class="trip-driver-link" data-driver-name="' + escapeHtml(name) + '" aria-label="Otwórz kierowcę ' + escapeHtml(fullName(name)) + '">' +
+             highlightText(fullName(name), query) + '</button>' + callLinks({ name }) + plate(registration) + '</div><div class="driver-today"><span>dziś</span>' + (today || '<span class="driver-code">brak trasy w grafiku</span>') + '</div>');
+         return element;
