@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { test, expect } from '../fixtures/channel.mjs';
+import { test, expect, groupedListOnly } from '../fixtures/channel.mjs';
 import { openResults } from '../fixtures/results-list.mjs';
 
 // Fixes from the audit of 24.12.2026 on synthetic data.
@@ -40,6 +40,7 @@ test('audit: a route file named after a month adds no month to the schedule', as
 });
 
 test('audit: every route name takes one width, so the dot, the shelf and the driver stand in columns', async ({ page, baseURL, site }) => {
+    groupedListOnly(site);
     await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
         route('Trasa 2.xlsx', [3, '10:00', 'Równa 1', 'Punkt Alfa']), route('Trasa S-3.xlsx', ['', '10:10', 'Równa 2', 'Punkt Beta']),
         route('Trasa 118.xlsx', [12, '10:20', 'Równa 3', 'Punkt Gamma']), route('Wieczorna Dalekowzorcowa-Przykładowa.xlsx', [5, '10:30', 'Równa 4', 'Punkt Delta'])
@@ -161,6 +162,7 @@ const openRoutes = async (page, { baseURL, site }, size) => {
 };
 
 test('open route: one at a time, framed, and a second tap closes it', async ({ page, baseURL, site }) => {
+    groupedListOnly(site);
     await openRoutes(page, { baseURL, site });
     const expanded = page.locator('.trip-toggle[aria-expanded="true"]');
     for (const title of ['Trasa 10', 'Trasa 16', 'Trasa 10']) {
@@ -180,6 +182,7 @@ test('open route: one at a time, framed, and a second tap closes it', async ({ p
 });
 
 test('open route: equal days are one line, and any difference keeps them apart', async ({ page, baseURL, site }) => {
+    groupedListOnly(site);
     await openRoutes(page, { baseURL, site });
     const headings = page.locator('.trip-details:not([inert]) h4'), hours = page.locator('.trip-details:not([inert]) .trip-pickup-time');
     await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
@@ -207,6 +210,7 @@ test('open route: equal days are one line, and any difference keeps them apart',
 });
 
 for (const reducedMotion of ['no-preference', 'reduce']) test('open route: the tapped row stays on the screen when a route above closes, motion: ' + reducedMotion, async ({ page, baseURL, site }) => {
+    groupedListOnly(site);
     await page.emulateMedia({ reducedMotion });
     await openRoutes(page, { baseURL, site }, { width: 375, height: 560 });
     const upper = page.locator('.trip-card').nth(1), lower = page.locator('.trip-card').nth(2);
@@ -252,6 +256,7 @@ for (const width of [1110, 390]) test('audit: the stops show a range of hours an
 });
 
 test('open route: the details add only what the row does not say, and days, labels and hours stand in columns', async ({ page, baseURL, site }) => {
+    groupedListOnly(site);
     const pickup = (from, to, ...at) => [[1, from, 'Inna 1', 'Punkt Inny'], ...at, [2, to, 'Inna 2', 'Punkt Inny']];
     const phone = facility => ['', '-', 'Kolumnowa 5', facility];
     await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
@@ -461,6 +466,7 @@ test('schedule: the lists work from the keyboard and the month button says the m
 });
 
 test('search: a pickup with days in the notes shows only on those days', async ({ page, baseURL, site }) => {
+    groupedListOnly(site);
     const plan = file('Trasa 1.xlsx', { Plan: [[...header, 'UWAGI'], [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''],
         [2, '09:00', 'Testowo, Polna 2', 'Punkt Beta', 'Odbiór: wtorek, czwartek'], [3, '10:00', 'Testowo, Polna 3', 'Punkt Gamma', 'Odbiory: środa']] });
     await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [plan] });

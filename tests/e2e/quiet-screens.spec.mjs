@@ -1,4 +1,4 @@
-import { test, expect } from '../fixtures/channel.mjs';
+import { test, expect, hasVisitCards } from '../fixtures/channel.mjs';
 import { openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
 // Screens around the results: settings, schedule bar, source table, points of the map and screens without data. Synthetic data only.
@@ -186,9 +186,15 @@ for (const [width, theme] of [[1110, 'dark'], [390, 'dark'], [320, 'light']]) te
     await page.locator('#search-input').fill('Testowska');
     await check(page.locator('.driver-card .trip-driver-link'), 'Testowska Anna');
     await page.locator('#search-input').fill('Dniowa 1');
-    // The only route of a search opens by itself.
-    await expect(page.locator('.trip-details:not([inert]) .trip-person > .trip-driver-link').first()).toBeVisible();
-    await check(page.locator('.trip-details:not([inert]) .trip-driver-link').filter({ hasText: 'Trzeci' }), 'Trzeci Kierowca');
+    if (hasVisitCards(site)) {
+        // The driver of a visit card is not in the foreground, so the button has no frame. The icon, name and arrow stay.
+        await check(page.locator('.visit-driver .trip-driver-link').filter({ hasText: 'Trzeci' }).first(), 'Trzeci Kierowca');
+        expect(looks.pop()).toMatchObject({ underline: 'none', height: true, icons: 'auto,16px' });
+    } else {
+        // The only route of a search opens by itself.
+        await expect(page.locator('.trip-details:not([inert]) .trip-person > .trip-driver-link').first()).toBeVisible();
+        await check(page.locator('.trip-details:not([inert]) .trip-driver-link').filter({ hasText: 'Trzeci' }), 'Trzeci Kierowca');
+    }
     await page.locator('#search-input').fill('Trasa 11');
     await expect(page.locator('.route-card--compact .result-driver-badge')).toHaveCount(2);
     await page.locator('#results-list .group-link', { hasText: 'Trasa 11' }).first().click();
