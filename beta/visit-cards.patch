@@ -1,5 +1,5 @@
 diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
-index dc2995f..bd9f0ea 100644
+index dc2995f..4b0551f 100644
 --- a/v2/css/styles/results.css
 +++ b/v2/css/styles/results.css
 @@ -857,6 +857,44 @@ button.result-driver-badge {
@@ -22,7 +22,7 @@ index dc2995f..bd9f0ea 100644
 +.visit-head .trip-phone { font-size: 1rem; }
 +.visit-day > span:first-child { color: var(--secondary-text); }
 +.visit-driver .trip-driver-link { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; margin: -4px 0; padding: 0; border: 0; background: none; color: var(--text-color); font: 600 1rem/1.25 system-ui; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-+.visit-driver .trip-driver-link::after { content: ""; flex: none; width: 16px; height: 16px; background: var(--secondary-text); -webkit-mask: var(--driver-mark) center/contain no-repeat; mask: var(--driver-mark) center/contain no-repeat; }
++.visit-driver .trip-driver-link::before, .visit-driver .trip-driver-link::after { content: ""; flex: none; width: 16px; height: 16px; background: var(--secondary-text); -webkit-mask: var(--driver-mark) center/contain no-repeat; mask: var(--driver-mark) center/contain no-repeat; }
 +.visit-driver.is-unknown { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; color: var(--secondary-text); }
 +/* No driver on a day that the schedule covers: the one thing on the card that somebody has to act on now. */
 +.visit-alert { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1.5px solid var(--state-error); border-radius: 10px; background: color-mix(in srgb, var(--state-error) 14%, transparent); }
@@ -391,7 +391,7 @@ index 45f7670..690c0db 100644
                  return;
              }
 diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
-index 5a2513e..ff60684 100644
+index 5a2513e..dd06541 100644
 --- a/v2/js/features/search/search-results-sort.js
 +++ b/v2/js/features/search/search-results-sort.js
 @@ -15,6 +15,8 @@ export const SEARCH_RESULTS_SORT_MODE_ALPHANUM = 'alphanum';
@@ -403,24 +403,26 @@ index 5a2513e..ff60684 100644
  const DAY_MINUTES = 24 * 60;
  const WEEK_MINUTES = 7 * DAY_MINUTES;
  // The last minute of the day: a visit without a time sorts after every timed visit of its day.
-@@ -133,6 +135,16 @@ export function getGroupWeekdays(group) {
+@@ -133,6 +135,18 @@ export function getGroupWeekdays(group) {
      return days.size ? [...days] : null;
  }
  
 +/**
-+ * Minuta odbioru bez godziny, liczona od teraz. Trwające okno zostaje dzisiejsze aż do swojego końca:
-+ * wąskie liczy się jako „teraz”, a szerokie dopiero po odbiorach z godziną. Otwarte („po 08:00”) nie ma końca.
++ * Minuta odbioru bez godziny, liczona od teraz. Rozpoczęte okno zostaje dzisiejsze: wąskie liczy się jako „teraz”
++ * i kończy się o swojej godzinie, szerokie stoi za odbiorami z godziną, a otwarte („po 09:30”) trwa do końca dnia.
 + */
 +function untimedMinutes(window, nowMinutes = null) {
 +    const start = window?.after != null ? window.after + 0.5 : window?.before != null ? window.before - 0.5 : UNTIMED_VISIT_MINUTES;
-+    if (nowMinutes == null || window?.after == null || window.before == null || nowMinutes <= start || nowMinutes > window.before) return start;
++    if (nowMinutes == null || window?.after == null || nowMinutes <= start) return start;
++    if (window.before == null) return UNTIMED_VISIT_MINUTES;
++    if (nowMinutes > window.before) return start;
 +    return isVagueWindow(window) ? window.before : nowMinutes;
 +}
 +
  /**
   * Minuty do najbliższej wizyty. Wiersz z dniem tygodnia albo dniami w uwagach wypada w te dni. Wiersz bez dnia wypada
   * w najbliższy dzień kursowania trasy (z kategorii), a gdy go nie znamy — codziennie.
-@@ -158,10 +170,13 @@ function computeItemOffsetMinutes(item, now, routeWeekdays = null, window = null
+@@ -158,10 +172,13 @@ function computeItemOffsetMinutes(item, now, routeWeekdays = null, window = null
      const { time, weekdays } = rowTiming(item);
      // A visit without a time (on call) sits between its neighbours on the route: just after the visit before it,
      // else just before the next one. With neither it counts for its whole day, after the timed visits, until midnight.
@@ -435,7 +437,7 @@ index 5a2513e..ff60684 100644
      if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES, grace);
      const calendar = holidayCalendar(now);
      if (calendar) return computeCalendarOffset(mins, nowMinutes, days, calendar, grace);
-@@ -539,7 +554,7 @@ export function warmSearchTexts(allData, index) {
+@@ -539,7 +556,7 @@ export function warmSearchTexts(allData, index) {
   * @param {{ query: string, index: any, now?: Date, getCategories?: (fileName: string) => string[] } & Record<string, any>} opts
   *   pozostałe pola jak w buildAddressCards
   */
@@ -444,14 +446,27 @@ index 5a2513e..ff60684 100644
      const { index } = opts;
      const once = read => {
          const seen = new Map();
-@@ -607,6 +622,91 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
-         return { isoDate: isoAfter(ahead), day, runs: dates.has(ahead) || (ahead > 0 && ahead < 7 && running.has(timetableDay(date))) };
-     }).filter(({ runs }) => runs).map(({ isoDate, day }) => ({ isoDate, day }));
+@@ -592,22 +609,109 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+         for (const card of cards) card.addressHit = addressHits.get(card.addressKey) ?? 0;
+         return cards.sort((a, b) => b.addressHit - a.addressHit || a.offset - b.offset);
+     };
+-    const dates = new Set();
+-    const nearest = order(build(byRoute(shown), now, dates));
++    // Read only by the grouped cards. The list of visits below does not wait for them.
++    const nearest = once(() => order(build(byRoute(shown))));
  
-+    // Four weeks ahead cover two holiday Fridays in a row. The week behind gives the previous planned pickup.
-+    const calendar = Array.from({ length: HOLIDAY_DAYS_AHEAD + 8 }, (_, i) => {
-+        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - 7);
-+        return { ahead: i - 7, isoDate: isoDay(date), weekday: (date.getDay() + 6) % 7, runs: timetableDay(date) };
+-    // Today and the same weekday next week count only when a next pickup falls there. The days between follow the timetable.
+     const isoAfter = days => isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+     const running = new Set();
+     for (const item of shown) {
+         if (running.size === 7) break;
+         if (index.get(item)) for (const day of itemWeekdays(item, weekdaysOf(String(item.fileName))) ?? [0, 1, 2, 3, 4, 5, 6]) running.add(day);
+     }
++
++    // Four weeks each way cover two holiday Fridays in a row, before the next pickup and after the previous one.
++    const calendar = Array.from({ length: 2 * HOLIDAY_DAYS_AHEAD + 1 }, (_, i) => {
++        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - HOLIDAY_DAYS_AHEAD);
++        return { ahead: i - HOLIDAY_DAYS_AHEAD, isoDate: isoDay(date), weekday: (date.getDay() + 6) % 7, runs: timetableDay(date) };
 +    });
 +    const nowMinutes = now.getHours() * 60 + now.getMinutes();
 +    const routeOf = once(fileName => {
@@ -483,7 +498,7 @@ index 5a2513e..ff60684 100644
 +        for (const [item, visit] of found) {
 +            const { route, place, isoDate, pickup } = visit;
 +            const key = [route.key, place.key, isoDate, pickup.kind, pickup.time, pickup.window?.after, pickup.window?.before].join('\n');
-+            if (!visits.has(key)) visits.set(key, { ...visit, key, facilities: [], shelves: [], sources: [] });
++            if (!visits.has(key)) visits.set(key, Object.assign(visit, { key, hit: addressHits.get(place.key) ?? 0, facilities: [], shelves: [], sources: [] }));
 +            const { facilities, shelves, sources } = visits.get(key), shelf = readShelf(item);
 +            if (place.facility && !facilities.some(name => addressKey(name) === addressKey(place.facility))) facilities.push(place.facility);
 +            if (shelf != null && !shelves.includes(shelf)) shelves.push(shelf);
@@ -510,15 +525,23 @@ index 5a2513e..ff60684 100644
 +                if (!single && visit.offset >= 0) break;
 +            }
 +        }
-+        const hit = ({ place }) => addressHits.get(place.key) ?? 0;
-+        const list = mergeVisits(found).sort((a, b) => hit(b) - hit(a) || a.offset - b.offset);
++        const list = mergeVisits(found).sort((a, b) => b.hit - a.hit || a.offset - b.offset);
 +        // A vague window („po 09:30”) is a worse answer than an hour on the same day.
 +        const next = single ? list.findIndex(({ offset }) => offset >= 0) : -1;
 +        const lead = next < 0 ? -1 : list.findIndex(({ ahead, offset, pickup }) => offset >= 0 && ahead === list[next].ahead && (pickup.kind === 'time' || !isVagueWindow(pickup.window)));
 +        if (lead > next) list.splice(next, 0, ...list.splice(lead, 1));
-+        return list.map(visit => ({ ...visit, hit: hit(visit) }));
++        return list;
 +    });
 +
++    // Today and the same weekday next week count only when a next pickup falls there. The days between follow the timetable.
++    const next = visits('').find(({ offset }) => offset >= 0);
++    const dates = new Set(visits('').filter(visit => !single || visit.ahead === 0 || visit === next).map(({ ahead }) => ahead));
+     const days = Array.from({ length: HOLIDAY_DAYS_AHEAD + 1 }, (_, ahead) => {
+         const { day, date } = describeVisitAt(ahead * DAY_MINUTES, now);
+         return { isoDate: isoAfter(ahead), day, runs: dates.has(ahead) || (ahead > 0 && ahead < 7 && running.has(timetableDay(date))) };
+     }).filter(({ runs }) => runs).map(({ isoDate, day }) => ({ isoDate, day }));
+ 
+-    const nearestByKey = once(() => new Map(nearest.map(card => [card.key, card])));
 +    /** Stałe dni, poprzedni odbiór według planu i święta bez odbioru. Null, gdy wyniki mają więcej niż jeden adres. */
 +    const habits = once(() => {
 +        const [next] = visits('');
@@ -533,15 +556,26 @@ index 5a2513e..ff60684 100644
 +        };
 +    });
 +
-     const nearestByKey = once(() => new Map(nearest.map(card => [card.key, card])));
++    const nearestByKey = once(() => new Map(nearest().map(card => [card.key, card])));
      const sourceKeys = day => day.pickups.flatMap(({ sources }) => sources.map(({ fileName, rowIndex }) => fileName + '\n' + rowIndex));
      const forDay = once(isoDate => {
-@@ -631,7 +731,15 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+         const label = days.find(day => day.isoDate === isoDate)?.day;
+@@ -622,7 +726,7 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+                 .filter(({ isoDate: date, pickups }) => date !== isoDate && pickups.length);
+             return [{ ...card, address: card.address, offset: day.pickups[day.lead].offset, days: [{ ...day, day: label }, ...rest] }];
+         });
+-        if (isoDate === isoAfter(0)) return pickDay(nearest);
++        if (isoDate === isoAfter(0)) return pickDay(nearest());
+         const [year, month, date] = isoDate.split('-').map(Number);
+         const weekday = timetableDay(new Date(year, month - 1, date));
+         const items = [...shown].filter(item => (itemWeekdays(item, weekdaysOf(String(item.fileName))) ?? [weekday]).includes(weekday));
+@@ -631,7 +735,16 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
      });
  
      return {
 -        nearest, days, forDay,
-+        nearest, days, forDay, single, visits, habits,
++        get nearest() { return nearest(); },
++        days, forDay, single, visits, habits,
 +        /** Kierowcy z rejestracją na dzień odbioru, a bez nich powód. */
 +        crewOn(route, isoDate) {
 +            // A broken schedule must not stop the list, and it is no reason for an alarm.
@@ -594,7 +628,7 @@ index b9af9c9..0d1080a 100644
          getMonthScheduleTable,
          clearCache
 diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
-index 848daa4..4cab5f2 100644
+index 848daa4..21554f8 100644
 --- a/v2/js/ui/results/results-renderer.js
 +++ b/v2/js/ui/results/results-renderer.js
 @@ -34,9 +34,9 @@ export function createResultsRenderer(cfg) {
@@ -662,10 +696,12 @@ index 848daa4..4cab5f2 100644
      }
      function facilityText(facilities, query, limit = facilities.length) {
          const rest = facilities.length - limit;
-@@ -194,25 +170,6 @@ export function createResultsRenderer(cfg) {
+@@ -192,26 +168,6 @@ export function createResultsRenderer(cfg) {
+     }
+     const townText = city => city ? ', ' + city : '';
  
-     const personIcon = '<svg class="trip-person-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
- 
+-    const personIcon = '<svg class="trip-person-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
+-
 -    /** Placówki z najbliższych dni wszystkich tras pod adresem. „CMT” znika, gdy obok jest „CMT Testowa”. */
 -    function placeFacilities(cards) {
 -        const words = name => normalize(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -684,11 +720,10 @@ index 848daa4..4cab5f2 100644
 -            (day.drivers.length ? day.drivers.map(driver => '<span class="trip-driver">' + personIcon + driverName(driver.name) + ' ' + plate(driver) + '</span>').join(' ')
 -                : '<span class="trip-driver is-missing">' + personIcon + '<span>Brak kierowcy w grafiku</span></span>');
 -    }
--
+ 
      /** Wiersz do otwarcia i pozostałe wiersze tego samego pliku. Przy wariantach trasy wygrywa plik nazwany od dnia odbioru. */
      function pickupTarget(sources, isoDate) {
-         const [year, month, date] = isoDate.split('-').map(Number);
-@@ -223,29 +180,6 @@ export function createResultsRenderer(cfg) {
+@@ -223,29 +179,6 @@ export function createResultsRenderer(cfg) {
              (also.length ? ' data-also-rows="' + also.join(' ') + '"' : '');
      }
  
@@ -718,7 +753,7 @@ index 848daa4..4cab5f2 100644
      const driverLink = (name, label) => '<button type="button" class="trip-driver-link" data-driver-name="' + escapeHtml(name) +
          '" aria-label="Otwórz kierowcę ' + escapeHtml(fullName(name)) + '">' + label + '</button>';
      const callIcon = '<svg class="trip-call-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3.5l-4.5-1.7-2 2a14 14 0 0 1-6.3-6.3l2-2z"/></svg>';
-@@ -259,126 +193,78 @@ export function createResultsRenderer(cfg) {
+@@ -259,126 +192,78 @@ export function createResultsRenderer(cfg) {
          const links = phones.map(phone => callLink(phone, phones.length > 1 ? '<span>' + escapeHtml(phone.number) + '</span>' : '')).join(' ');
          return phones.length > 1 ? '<span class="trip-numbers">' + links + '</span>' : links;
      }
@@ -804,8 +839,8 @@ index 848daa4..4cab5f2 100644
 -            calls + '<div class="trip-foot">' + (notes ? '<div class="trip-notes">' + notes + '</div>' : '') + actions + '</div>';
 +    /** Kierowca z rejestracją. Odbiór odbywa się zawsze, więc brak kierowcy w wypełnionym grafiku to pilna sprawa. */
 +    function crewHtml({ status, drivers }, isoDate) {
-+        if (drivers.length) return drivers.map(driver => '<div class="visit-driver">' + driverLink(driver.name, personIcon + '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + ' ' + plate(driver) + '</div>').join(' ');
-+        if (status !== 'missing') return '<div class="visit-driver is-unknown">' + personIcon + '<span>' +
++        if (drivers.length) return drivers.map(driver => '<div class="visit-driver">' + driverLink(driver.name, '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + ' ' + plate(driver) + '</div>').join(' ');
++        if (status !== 'missing') return '<div class="visit-driver is-unknown"><span>' +
 +            (status === 'not-loaded' ? 'Nie wczytano grafiku na ' + monthNamesFull[Number(isoDate.slice(5, 7)) - 1] : 'Nie ma jeszcze grafiku tej trasy na ten dzień') + '</span></div>';
 +        return '<div class="visit-alert">' + alertIcon + '<strong>Brak kierowcy, wymaga reakcji</strong></div>';
      }
@@ -908,7 +943,7 @@ index 848daa4..4cab5f2 100644
  
      /** Kierowca znaleziony po nazwisku, z dzisiejszą trasą z grafiku i rejestracją. */
      function createDriverCard({ name, tokens, isoDate, ...registration }, query) {
-@@ -392,15 +278,21 @@ export function createResultsRenderer(cfg) {
+@@ -392,15 +277,21 @@ export function createResultsRenderer(cfg) {
          return element;
      }
  

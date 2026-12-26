@@ -103,6 +103,22 @@ test('visits: a pickup on call stays for today until its window closes', async (
     await expect(lead(page)).toHaveText(['Najbliższy odbiór jutro na telefon']);
 });
 
+test('visits: a pickup on call after the last hour of the route stays for the rest of the day', async ({ page, baseURL, site }) => {
+    const extra = { 'Trasa 90.xlsx': [['', '09:30', 'Ostatnia 1', 'Punkt Alfa'], ['', '-', 'Ostatnia 2', 'Punkt Beta']] };
+    await open(page, { baseURL, site }, { now: at(14, '12:00'), documents: resultDocuments(extra) });
+    await search(page, 'Ostatnia 2');
+    await expect(lead(page)).toHaveText(['Najbliższy odbiór dziś na telefon']);
+    await expect(hours(page).first()).toHaveText('na telefon po 09:30');
+});
+
+test('visits: the previous pickup is found behind two holidays in a row', async ({ page, baseURL, site }) => {
+    const extra = { 'Trasa 90.xlsx': [['', '10:00', 'Piątkowa 1', 'Punkt Alfa', 'Odbiór: piątek']] };
+    await open(page, { baseURL, site }, { now: new Date('2027-01-02T09:00:00'), documents: resultDocuments(extra) });
+    await search(page, 'Piątkowa 1');
+    await expect(lead(page)).toHaveText(['Najbliższy odbiór w piątek o 10:00']);
+    await expect(habits(page).first()).toHaveText('Poprzedni odbiór piątek, 18 grudnia, 10:00 (według planu)');
+});
+
 test('visits: a route without a driver asks for a reaction, a missing schedule does not', async ({ page, baseURL, site }) => {
     const extra = Object.fromEntries([91, 92, 93, 94].map(n => ['Trasa ' + n + '.xlsx', [['', '09:0' + (n - 90), 'Obsadowa ' + n, 'Punkt Tau']]]));
     const extraSchedule = [row('Poranny Olaf', () => '91/Z'), row('Dzienny Igor', day => day === 14 ? '' : '92'), row('Chorowity Leon', day => day === 14 ? 'Z' : '93')];

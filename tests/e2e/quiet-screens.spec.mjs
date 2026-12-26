@@ -189,7 +189,7 @@ for (const [width, theme] of [[1110, 'dark'], [390, 'dark'], [320, 'light']]) te
     if (hasVisitCards(site)) {
         // The driver of a visit card is not in the foreground, so the button has no frame. The icon, name and arrow stay.
         await check(page.locator('.visit-driver .trip-driver-link').filter({ hasText: 'Trzeci' }).first(), 'Trzeci Kierowca');
-        expect(looks.pop()).toMatchObject({ underline: 'none', height: true, icons: 'auto,16px' });
+        expect(looks.pop()).toMatchObject({ underline: 'none', height: true, icons: '16px,16px' });
     } else {
         // The only route of a search opens by itself.
         await expect(page.locator('.trip-details:not([inert]) .trip-person > .trip-driver-link').first()).toBeVisible();
