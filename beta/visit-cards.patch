@@ -77,11 +77,11 @@ index 5894eef..d09d926 100644
 +    return { ensureScheduleService, ensureDriverContactsService, ensureDriverRegistrationsService, parseScheduleFileNameYearMonth, scheduleMonthOf, isScheduleFileName, invalidateScheduleFile, loadScheduleFiles, invalidateDriverContactsFile, loadDriverContactsFiles, invalidateDriverRegistrationsFile, loadDriverRegistrationsFiles, getDriverRegistrationInfoForNameOnIsoDate, getDriverContactForName, getDriverContactsByRole, getDriverForRouteOnDate, getDriverForRouteOnIsoDate, getRouteCrewOnIsoDate, getDriverSurname, resolveDriverRegistrationsReferenceIsoDate, buildDriverTodayScheduleIndex };
  }
 diff --git a/v2/js/app/profiles.js b/v2/js/app/profiles.js
-index 71b5d93..f9c547e 100644
+index 6e9600b..0424ea1 100644
 --- a/v2/js/app/profiles.js
 +++ b/v2/js/app/profiles.js
-@@ -95,7 +95,8 @@ export function createProfilesBindings(deps) {
-         }
+@@ -131,7 +131,8 @@ export function createProfilesBindings(deps) {
+             logAction('sync', { phase: 'other_tab_error', message: error?.message }, 'WARN'));
      }
  
 -    const RESULTS_MAX_AGE = 5 * 60_000;

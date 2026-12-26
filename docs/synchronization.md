@@ -25,3 +25,10 @@ Data ostatniej próby i data ostatniej udanej synchronizacji mają różne znacz
 - Zamknięte lub zablokowane okno Google kończy logowanie od razu. „Ponów logowanie” otwiera nowe okno.
 - Zerwane pobieranie pliku jest ponawiane najwyżej dwa razy.
 - Folder grafików przyjmuje pliki `.xls` i Arkusze Google, które Dysk eksportuje do `.xlsx`.
+
+## Dwie karty i chwilowy limit Google (Beta)
+
+- Łatka `sync-tabs`. Karta pamięta wersje dokumentów, z których korzysta. Gdy inna karta tego samego profilu zakończy synchronizację, wczytuje zmienione pliki sama, bez odświeżania strony. Sprawdza to też po powrocie na ekran, przed oknem „Dane aktualne” i tuż przed zapisem. Wpisane wyszukiwanie zostaje. Otwarta mapa trasy odświeża się dopiero po ponownym otwarciu trasy.
+- Łatka `sync-rate-limit`. Dysk zgłasza przekroczony limit zapytań także kodem 403. Taka odpowiedź (`userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded`, `downloadQuotaExceeded`) jest ponawiana najwyżej dwa razy i liczona jak 429, więc kontakty i rejestracje zostają. Każde inne 403, 404, plik w koszu i brak prawa pobierania nadal je ukrywają.
+
+Testy: `tests/beta-sync-safety.test.mjs` i `tests/e2e/beta-sync-safety.spec.mjs`. Wycofanie: usunięcie nazwy łatki z `betaPatches` w `scripts/build-beta.mjs`. Dane zostają bez zmian.
