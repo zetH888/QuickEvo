@@ -72,11 +72,9 @@ try {
         const start = Date.now();
         await page.goto(origin + '/v2/', { waitUntil: 'domcontentloaded' });
         const domContentLoadedMs = Date.now() - start;
-        const ready = page.locator('#loading-continue-button:not([disabled])');
-        await ready.waitFor({ timeout: 25000 });
+        // v2 has no welcome screen: the app is ready once the first load has reported its result.
+        await page.waitForFunction(() => document.getElementById('status-indicator')?.textContent !== 'Ładowanie...', null, { timeout: 25000 });
         const readyMs = Date.now() - start;
-        await ready.click();
-        await page.locator('#app-shell:not(.app-shell-hidden)').waitFor();
         const search = page.locator('#search-input');
         await search.fill('Placówka Testowa Alfa');
         await page.getByText('Placówka Testowa Alfa', { exact: true }).first().waitFor({ timeout: 5000 });

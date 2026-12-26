@@ -25,7 +25,6 @@ try {
             catch (err) { if (attempt >= 20) throw err; await new Promise(resolve=>setTimeout(resolve,100)); }
         }
         await page.evaluate(async () => {
-            localStorage.setItem('qe.mobile.v2:qe_skip_welcome', 'true');
             const { docsPutBlob } = await import(new URL('v2/js/storage/docs-db.js', location.href).href);
             for (let i=1; i<=78; i++) {
                 const rows = Array.from({length:32}, (_, j) =>
