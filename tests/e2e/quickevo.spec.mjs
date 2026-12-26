@@ -1847,11 +1847,10 @@ async function mockMaps(page) {
     return state;
 }
 
-async function openMap(page, drive, site) {
+async function openMap(page, drive, site, rows = [['08:00', 'Punkt Alfa', 'Testowo, Polna 1'], ['09:00', 'Punkt Beta', 'Testowo, Polna 2']]) {
     const x = require('xlsx');
     const book = x.utils.book_new();
-    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([['GODZ', 'PLACÓWKA', 'ADRES'],
-        ['08:00', 'Punkt Alfa', 'Testowo, Polna 1'], ['09:00', 'Punkt Beta', 'Testowo, Polna 2']]), 'Plan');
+    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([['GODZ', 'PLACÓWKA', 'ADRES'], ...rows]), 'Plan');
     drive.renamedRoute = 'Trasa 16 (CMP).xlsx';
     drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
         body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
@@ -1880,6 +1879,36 @@ test('v2 loads the map with the Google account and no extra click', async ({ pag
     const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
     expect(stored).not.toContain(drive.credential);
     expect(stored).not.toContain('beta@example.test');
+});
+
+test('Beta map: a point without an address is found by the name of the facility and confirmed by hand', { tag: '@beta' }, async ({ page, site }) => {
+    const drive = await mockDrive(page);
+    await mockMaps(page);
+    const asked = [];
+    await page.route('https://quickevo-maps.zrth888.workers.dev/v2/address', route => {
+        const { address } = route.request().postDataJSON();
+        asked.push(address);
+        const place = (label, city, street, house, confidence, lat) => ({ label, city, street, house, confidence, point: [lat, 21] });
+        const candidates = address.startsWith('szpital') ? [place('Szpital Wzorcowy, Leśna 2', 'Wyszków', 'Leśna', '2', 1, 52.5),
+            place('Szpital Wzorcowy, Polna 61', 'Wieliszew', 'Polna', '61', 1, 52.4)]
+            : [place('Próbna 3, Nadarzyn', 'Nadarzyn', 'Próbna', '3', 1, 52.1)];
+        return route.fulfill({ headers, json: { candidates } });
+    });
+    await openMap(page, drive, site, [['08:00', 'Punkt Nadarzyn Próbna 3 REJESTRACJA', ''],
+        ['09:00', 'Szpital Wzorcowy Wieliszew (kod 1234)', ''], ['10:00', 'Dr. Anna Testowa', '']]);
+    await expect(page.locator('.full-map .qe-map-number')).toHaveCount(1);
+    await page.locator('.full-summary').click();
+    const points = page.locator('.full-map .qe-map-list > div');
+    await expect(points.nth(0)).toContainText('Nadarzyn, Próbna 3');
+    await expect(points.nth(1)).toContainText('Wybierz lokalizację');
+    await expect(points.nth(2)).toContainText('Uzupełnij adres w pliku');
+    // Neither the code nor the name of a person leaves the device.
+    expect(asked).toEqual(['nadarzyn, próbna 3', 'szpital wzorcowy wieliszew']);
+    await points.nth(1).locator('summary').click();
+    await expect(points.nth(1).getByRole('button', { name: /Leśna/ })).toHaveCount(0);
+    await points.nth(1).getByRole('button', { name: 'Szpital Wzorcowy, Polna 61' }).click();
+    await expect(page.locator('.full-map .qe-map-number')).toHaveCount(2);
+    await expect(points.nth(1)).not.toContainText('Brak adresu');
 });
 
 test('v2 asks for one click when Google cannot sign in quietly, then loads the open map', async ({ page, site }) => {

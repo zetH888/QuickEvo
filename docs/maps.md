@@ -18,6 +18,18 @@ Lista punktów i dymek na mapie oznaczają to, czego plik nie mówi. „Brak mie
 
 Ten sam odczyt mają wyszukiwarka, podpowiedzi i link do Map Google. Geokodowanie i Worker bez zmian. Testy: `tests/beta-dash-address.test.mjs` i `tests/e2e/beta-dash-address.spec.mjs`. Wycofanie: usuń `dash-address` z `betaPatches`.
 
+## Szukanie z reszty wiersza i po nazwie placówki (Beta)
+
+Łatka `name-lookup` działa tylko na mapie, w dymku i w linku do Map Google. Wyszukiwarka czyta adresy jak dotąd.
+
+1. Bez myślnika mapa bierze ulicę stojącą po miejscowości, po „ul.” albo na początku wiersza: „Placówka Nadarzyn Próbna 3 REJESTRACJA”. Gdy nie wiadomo, gdzie kończy się nazwa, a zaczyna ulica, punkt ma dopisek „Adres niepewny, sprawdź zapis w pliku”.
+2. Skrócona nazwa ulicy pasuje do pełnej, jeśli zgadza się miejscowość i numer, a taka ulica jest jedna. Przy kilku budynkach decyduje nazwa placówki w opisie wyniku.
+3. Gdy adresu nadal brak, mapa pyta raz o nazwę placówki z miejscowością. Bez miejscowości przyjmuje Warszawę. Pokazuje tylko wyniki z tej miejscowości, a użytkownik wybiera właściwy. Wybór zostaje zapamiętany na urządzeniu.
+
+Do geokodowania trafia wtedy nazwa placówki, takiej jak szpital, przychodnia lub centrum medyczne. Nie trafiają notatki, kody, telefony, treść nawiasów ani nazwy z „dr”, „gabinet”, „praktyka” lub popularnym imieniem. Każde takie zapytanie zużywa jeden kredyt z dziennego limitu, a wynik zostaje w pamięci przez 30 dni. Ogólna nazwa („Centrum Medyczne”) często nic nie znajduje, wtedy adres trzeba dopisać w arkuszu.
+
+Testy: `tests/beta-name-lookup.test.mjs` i „Beta map: a point without an address…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usuń `name-lookup` z `betaPatches`.
+
 ## Trasy w v2
 
 Dla trasy z podziałem na dni mapa korzysta z wybranego wariantu. W razie braku miejscowości aplikacja przyjmuje Warszawę. Powrót do laboratorium początkowego zamyka kółko. Przejazd Dzika → Wilanów → Dzika to jedno kółko. Odcinki przed i po kółkach można sprawdzić w widoku całej trasy.

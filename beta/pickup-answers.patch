@@ -20,7 +20,7 @@ index 4b0551f..f45c588 100644
  .trip-section { display: grid; gap: 6px; min-width: 0; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--primary-color) 24%, transparent); }
  .trip-stops { display: grid; gap: 6px; min-width: 0; }
 diff --git a/v2/js/app/results.js b/v2/js/app/results.js
-index 690c0db..e4371e1 100644
+index 690c0db..7470cf3 100644
 --- a/v2/js/app/results.js
 +++ b/v2/js/app/results.js
 @@ -431,17 +431,6 @@ export function createResultsBindings(deps) {
@@ -54,8 +54,8 @@ index 690c0db..e4371e1 100644
          const { days } = view.model;
          dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day) : null, entries.length ? list : null].filter(Boolean));
          appendMoreButton(list, entries.length - end);
-+        const bar = dom.resultsList.querySelector('.day-filter'), chosen = bar?.querySelector('[aria-pressed="true"]');
-+        // A later day would sit outside a narrow screen, because the bar is drawn anew.
++        const bar = view.day ? dom.resultsList.querySelector('.day-filter') : null, chosen = bar?.querySelector('[aria-pressed="true"]');
++        // A later day would sit outside a narrow screen, because the bar is drawn anew. Without a chosen day, measuring would only slow the list down.
 +        if (chosen) bar.scrollLeft += chosen.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - chosen.offsetWidth) / 2;
          const habits = view.day ? null : view.model.habits();
          // Right below the answer: a client who mixes up the days asks about it next.
