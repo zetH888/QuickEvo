@@ -378,7 +378,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
         const before = cfg.getAllDataLength();
         cfg.onSyncAttempt?.('IN_PROGRESS');
         cfg.showModal('Synchronizacja', cfg.buildConnectingModalHtml?.('Zapisuję w aplikacji...', 3) ?? 'Importowanie zatwierdzonych plików…', [
-           
+
             { label: 'Anuluj', onClick: () => cancel.abort() }
         ]);
 

@@ -1,4 +1,4 @@
-import { getLabLabel } from '../search-engine.js';
+import { getLabLabel } from '../lab-rules.js';
 import { formatCellValue, fuzzyNormalizeText } from '../utils.js';
 
 // Display only. The original worksheet text remains available in the details.
