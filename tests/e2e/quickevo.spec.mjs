@@ -1,4 +1,4 @@
-import { channelName, test, expect } from '../fixtures/channel.mjs';
+import { channelName, test, expect, groupedListOnly, hasVisitCards } from '../fixtures/channel.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -103,12 +103,12 @@ async function enterApp(page) {
     await expect(page.locator('#app-shell')).toBeVisible();
 }
 
-/** Opens the route of a result: its card first, then „Otwórz trasę”. */
+/** Opens the route of a result: its card first, if it folds, then „Otwórz trasę”. */
 async function openResult(page, card = page.locator('.trip-card').first()) {
     // Results drawn again right after the import start closed.
     await expect(async () => {
         const toggle = card.locator('.trip-toggle');
-        if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click({ timeout: 1000 });
+        if (await toggle.count() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click({ timeout: 1000 });
         await card.locator('.trip-open').click({ timeout: 1000 });
     }).toPass({ timeout: 15_000 });
 }
@@ -680,6 +680,7 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
 });
 
 test('v2 groups search results by route and leads places and stops with the address', async ({ page, site }) => {
+    groupedListOnly(site);
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -741,6 +742,7 @@ test('v2 groups search results by route and leads places and stops with the addr
 });
 
 test('v2 shortens visit labels and merges repeated visits of one day', async ({ page, site }) => {
+    groupedListOnly(site);
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -780,6 +782,7 @@ test('v2 shortens visit labels and merges repeated visits of one day', async ({ 
 });
 
 test('v2 lists places with their next pickups across routes and days', async ({ page, site }) => {
+    groupedListOnly(site);
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -815,6 +818,7 @@ test('v2 lists places with their next pickups across routes and days', async ({ 
 });
 
 test('v2 keeps notes out of the results, drops reversed hours and merges route variants', async ({ page, site }) => {
+    groupedListOnly(site);
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 320, height: 800 });
     const drive = await mockDrive(page);
@@ -887,20 +891,21 @@ test('v2 search finds routes by code as compact cards, joins words of a row and 
     await expect(page.locator('#status-indicator')).toHaveText('Wpisz minimum 3 znaki, aby wyszukać...');
     await expect(cards).toHaveCount(0);
 
-    // Words from the address and the facility of one row, in any order, list the stops.
+    // Words from the address and the facility of one row, in any order, list the stops. One address starts with four visit cards.
+    const found = hasVisitCards(site) ? 4 : 12;
     await input.fill('dodatkowa inna1');
-    await expect(trips).toHaveCount(12);
+    await expect(trips).toHaveCount(found);
     await expect(compact).toHaveCount(0);
     await expect(page.locator('#results-list .highlight').first()).toBeVisible();
 
     // A typo in a long word finds the place and offers the corrected query.
     await input.fill('Placówka Dodatkowo');
     await expect(suggestion).toHaveText('placowka dodatkowa');
-    await expect(trips).toHaveCount(12);
+    await expect(trips).toHaveCount(found);
     await suggestion.click();
     await expect(input).toHaveValue('placowka dodatkowa');
     await expect(suggestion).toHaveCount(0);
-    await expect(trips).toHaveCount(12);
+    await expect(trips).toHaveCount(found);
     await input.fill('zzzxq');
     await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
     await expect(suggestion).toHaveCount(0);
@@ -940,12 +945,12 @@ test('v2 Back returns to the same place in results and routes, and a new screen 
     await input.fill('Testowo');
     await page.locator('.trip-show-more').click();
     const card = page.locator('#results-list .trip-card').nth(24);
-    await card.locator('.trip-toggle').click();
+    if (!hasVisitCards(site)) await card.locator('.trip-toggle').click();
     const row = card.locator('.trip-open');
     await expect(row).toBeAttached();
     await input.blur();
     // The place on the screen counts once the details have unfolded.
-    await expect.poll(() => card.locator('.trip-details').evaluate(el => el.getAnimations().length)).toBe(0);
+    if (!hasVisitCards(site)) await expect.poll(() => card.locator('.trip-details').evaluate(el => el.getAnimations().length)).toBe(0);
     await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
     const rowTop = await top(row);
     for (const goBack of [() => back.click(), () => page.goBack()]) {
@@ -1418,7 +1423,7 @@ test('v2 removes a file deleted from the Drive in the same window, or keeps it',
     await approve.click();
     await expect(page.locator('.sync-card')).toContainText('pliki usunięte z Dysku zostały w aplikacji', { timeout: 20000 });
     await input.fill('Testowa Alfa');
-    await expect(page.locator('.address-card')).toHaveCount(1);
+    await expect(page.locator('.trip-card').first()).toBeVisible();
 
     await sync.click();
     await expect(approve).toHaveText('Usuń 1 plik');
@@ -1426,7 +1431,7 @@ test('v2 removes a file deleted from the Drive in the same window, or keeps it',
     await expect(approve).toBeDisabled();
     await remove.check();
     await approve.click();
-    await expect(page.locator('.address-card')).toHaveCount(0);
+    await expect(page.locator('.trip-card')).toHaveCount(0);
     await expect(modal).toBeHidden();
 });
 
@@ -1589,7 +1594,7 @@ test('v2 keeps missing map controls separate from the empty message', async ({ p
     await page.getByRole('button', { name: approval }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 15000 });
     await page.locator('#search-input').fill('Testowa Alfa');
-    await page.locator('.result-row').first().click();
+    await page.locator('.result-row, .visit-card .trip-open').first().click();
     await page.locator('.qe-map-tabs select').selectOption('split');
     await expect(page.locator('.map-empty')).toBeVisible();
     await expect(page.locator('.map-retry')).toBeHidden();
@@ -1946,7 +1951,7 @@ test('v2 redraws an open route after a sync', async ({ page, site }) => {
     const drive = await mockDrive(page);
     await importDrive(page, site);
     await page.locator('#search-input').fill('Testowa Alfa');
-    await page.locator('.trip-open').click();
+    await page.locator('.trip-open').first().click();
     const preview = page.locator('#file-preview-view');
     await expect(preview).toContainText('Bartosz Fikcyjny');
     await page.getByRole('button', { name: 'Oś czasu', exact: true }).click();
@@ -1976,10 +1981,10 @@ test('v2 removes a route that left the Drive folder only when asked', async ({ p
     await modal.getByRole('button', { name: 'OK' }).click();
     const input = page.locator('#search-input');
     await input.fill('Testowa Alfa');
-    await expect(page.locator('.address-card')).toHaveCount(1);
+    await expect(page.locator('.trip-card').first()).toBeVisible();
     await sync.click();
     await modal.getByRole('button', { name: 'Usuń z aplikacji (1)' }).click();
-    await expect(page.locator('.address-card')).toHaveCount(0);
+    await expect(page.locator('.trip-card')).toHaveCount(0);
     await expect(modal).toBeHidden();
     await sync.click();
     await expect(modal.getByRole('button', { name: /Usuń z aplikacji/ })).toHaveCount(0);
