@@ -15,40 +15,6 @@
     min-width: 0;
 }
 
-.route-category-badge {
-    --route-cat-color: var(--primary-color);
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 10px;
-    border-radius: 999px;
-    font-weight: 900;
-    font-size: 0.78rem;
-    letter-spacing: 0.35px;
-    text-transform: uppercase;
-    border: 1px solid var(--route-cat-color);
-    color: var(--route-cat-color);
-    background: var(--state-hover);
-    white-space: nowrap;
-}
-
-.route-category-badge[data-route-category="STANDARD"] {
-    --route-cat-color: var(--secondary-text);
-    background: transparent;
-    border-color: var(--border-color);
-}
-
-.route-category-badge[data-route-category="WIECZOREK"] {
-    --route-cat-color: var(--primary-color);
-}
-
-.route-category-badge[data-route-category="SOBOTA"] {
-    --route-cat-color: var(--state-warning);
-}
-
-.route-category-badge[data-route-category="NIEDZIELA"] {
-    --route-cat-color: var(--state-success);
-}
-
 .preview-meta {
     margin-top: 12px;
     padding: 10px 12px;

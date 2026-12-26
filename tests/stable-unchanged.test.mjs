@@ -7,10 +7,10 @@ import { firstDifference, sharedChanges, stableFiles } from '../scripts/stable-u
 
 test('only Beta files, documents and Beta tests allow a shorter run', () => {
     assert.deepEqual(sharedChanges(['beta/motion.patch', 'scripts/build-beta.mjs', 'docs/testing.md', 'CHANGELOG.md',
-        'tests/beta-audit.test.mjs', 'tests/e2e/audit.spec.mjs']), []);
+        'tests/audit.test.mjs', 'tests/e2e/beta-next.spec.mjs']), []);
     const shared = ['v2/js/app/welcome.js', 'js/entry/app.js', 'css/style.css', 'index.html', 'assets/hero.png', 'package-lock.json', '.nvmrc',
         '.github/workflows/quickevo.yml', 'playwright.config.mjs', 'scripts/build-pages.mjs', 'scripts/v2-release.mjs', 'scripts/serve-pages.mjs',
-        'scripts/stable-unchanged.mjs', 'tests/e2e/quickevo.spec.mjs', 'tests/e2e/bug-fixes.spec.mjs', 'tests/e2e/new.spec.mjs',
+        'scripts/stable-unchanged.mjs', 'scripts/service-worker.js', 'tests/e2e/audit.spec.mjs', 'tests/e2e/quickevo.spec.mjs', 'tests/e2e/bug-fixes.spec.mjs', 'tests/e2e/new.spec.mjs',
         'tests/fixtures/results-list.mjs', 'tests/maps.html', 'worker/maps.mjs'];
     assert.deepEqual(sharedChanges(shared), shared);
 });

@@ -8,6 +8,7 @@ import { createNavigationApplication } from './navigation-application.js';
 import { createNavigationService } from '../services/navigation-service.js';
 import { buildTodayIsoDate } from './driver-model.js';
 import { clearElement } from './display.js';
+import { isSearchQuery } from '../core/search-engine.js';
 /** @import { createPreviewBindings } from './preview.js' */
 /** @import { createSearchBindings } from './search.js' */
 /** @import { createResultsBindings } from './results.js' */
@@ -46,10 +47,6 @@ export function createNavigationBindings(deps) {
     let navigationApplication = null;
 
     let currentViewEnteredFrom = '';
-
-    let currentActiveNavKey = null;
-
-    let isNavResizeListenerAdded = false;
 
     function prefersReducedMotion() {
         return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -97,7 +94,7 @@ export function createNavigationBindings(deps) {
             const currentQuery = String(dom.searchInput?.value || '').trim();
             goHome();
             ensureNavigationService().replaceHome({
-                search: currentQuery.length >= 3,
+                search: isSearchQuery(currentQuery),
                 query: currentQuery
             });
             return;
@@ -175,7 +172,7 @@ export function createNavigationBindings(deps) {
             clearSearchUi: () => {
                 refreshDashboard();
                 deps.search.clearResults();
-                dom.statusIndicator.textContent = 'Dane gotowe.';
+                // refreshDashboard ustawia licznik aktywnego profilu.
                 dom.statusIndicator.classList.remove('status--hint');
             },
             restoreSearchScroll: ({ state, source } = {}) => {
@@ -191,9 +188,42 @@ export function createNavigationBindings(deps) {
                 try { if (dom.resultsList) dom.resultsList.scrollTo({ top: 0, left: 0, behavior: 'auto' }); } catch { try { if (dom.resultsList) dom.resultsList.scrollTop = 0; } catch { } }
                 try { window.scrollTo({ top: 0, left: 0, behavior: 'auto' }); } catch { try { window.scrollTo(0, 0); } catch { } }
             },
+            restoreScroll: restoreWindowScroll,
             logClientEvent: deps.diagnostics.logClientEvent
         });
         return navigationApplication;
+    }
+
+    let scrollRestoreToken = 0;
+
+    /**
+     * Po Back czeka, aż docelowy ekran będzie widoczny i dość wysoki, i wraca do zapamiętanej pozycji.
+     * Wyniki wyszukiwania po powrocie z podglądu przywraca results.js względem klikniętego wiersza.
+     *
+     * @param {{ state: any, y: (number|null), done: () => void }} ctx
+     * @returns {boolean} true, gdy `done` zostanie wywołane później
+     */
+    function restoreWindowScroll({ state, y, done }) {
+        const token = ++scrollRestoreToken;
+        const view = state?.view === 'home' ? 'home' : String(state?.view || '');
+        const anchored = view === 'home' && Boolean(session.pendingResultsScrollRestore);
+        const target = Number.isFinite(y) && !anchored ? y : null;
+        let attempts = 0;
+        const step = () => {
+            if (token !== scrollRestoreToken) return;
+            const shown = dom.appShell.dataset.view === view;
+            const room = document.documentElement.scrollHeight - window.innerHeight;
+            attempts++;
+            if (shown && (target == null || room >= target - 1 || attempts > 60)) {
+                if (target != null) window.scrollTo({ top: target, behavior: 'instant' });
+                done();
+                return;
+            }
+            if (attempts > 120) { done(); return; }
+            window.requestAnimationFrame(step);
+        };
+        window.requestAnimationFrame(step);
+        return true;
     }
 
     function ensureNavigationService() {
@@ -209,52 +239,25 @@ export function createNavigationBindings(deps) {
             { key: 'drivers', el: dom.navDriversButton },
             { key: 'schedule', el: dom.navScheduleButton }
         ];
-        for (const it of items) {
-            if (!it.el) continue;
-            try { it.el.classList.remove('is-active'); } catch { }
-            try { it.el.removeAttribute('aria-current'); } catch { }
-        }
         const key = String(activeKey || '').trim();
-        currentActiveNavKey = key || null;
-        const nav = document.querySelector('.primary-nav');
-        if (!key) {
-            if (nav) {
-                nav.style.setProperty('--nav-active-opacity', '0');
-            }
-            return;
+        const target = items.find(item => item.key === key)?.el;
+        const previous = items.find(item => item.el?.classList.contains('is-active'))?.el;
+        for (const { el } of items) {
+            el?.classList.toggle('is-active', el === target);
+            if (el !== target) el?.removeAttribute('aria-current');
         }
-        const target = items.find(i => i.key === key);
-        if (!target?.el) {
-            if (nav) {
-                nav.style.setProperty('--nav-active-opacity', '0');
-            }
-            return;
-        }
-        try { target.el.classList.add('is-active'); } catch { }
-        try { target.el.setAttribute('aria-current', 'page'); } catch { }
+        target?.setAttribute('aria-current', 'page');
+        if (target && previous && previous !== target) slideNavMark(previous, target);
+    }
 
-        if (nav) {
-            const offsetLeft = target.el.offsetLeft;
-            const offsetWidth = target.el.offsetWidth;
-            nav.style.setProperty('--nav-active-left', `${offsetLeft}px`);
-            nav.style.setProperty('--nav-active-width', `${offsetWidth}px`);
-            nav.style.setProperty('--nav-active-opacity', '1');
-        }
-
-        // Dodanie jednorazowego nasłuchiwania na zmianę rozmiaru okna
-        if (!isNavResizeListenerAdded) {
-            isNavResizeListenerAdded = true;
-            window.addEventListener('resize', () => {
-                if (currentActiveNavKey) {
-                    const activeEl = items.find(i => i.key === currentActiveNavKey)?.el;
-                    const navContainer = document.querySelector('.primary-nav');
-                    if (activeEl && navContainer) {
-                        navContainer.style.setProperty('--nav-active-left', `${activeEl.offsetLeft}px`);
-                        navContainer.style.setProperty('--nav-active-width', `${activeEl.offsetWidth}px`);
-                    }
-                }
-            }, { passive: true });
-        }
+    /** The mark behind the active tab arrives from the tab that was active before. */
+    function slideNavMark(from, to) {
+        const start = from.getBoundingClientRect(), end = to.getBoundingClientRect();
+        if (!start.width || !end.width || prefersReducedMotion()) return;
+        to.animate([
+            { transform: `translateX(${start.left - end.left}px) scaleX(${start.width / end.width})` },
+            { transform: 'none' }
+        ], { pseudoElement: '::before', duration: 220, easing: 'cubic-bezier(.2, .7, .3, 1)' });
     }
 
     /**
@@ -282,6 +285,7 @@ export function createNavigationBindings(deps) {
         }
 
         currentViewEnteredFrom = prev;
+        if (next !== prev) ensureNavigationService().saveScroll();
         if (next !== prev && next !== 'preview') window.scrollTo({ top:0, behavior:'instant' });
         session.currentVisibleView = next || prev || 'home';
         dom.appShell.dataset.view = session.currentVisibleView;
@@ -326,13 +330,13 @@ export function createNavigationBindings(deps) {
             today: () => openScheduleView({ source:'today', ym:buildTodayIsoDate().slice(0,7), selectedIsoDate:buildTodayIsoDate() }),
             hasSchedule: async () => {
                 const month = buildTodayIsoDate().slice(0, 7);
-                return (await docsListFiles()).some(f => deps.directory.parseScheduleFileNameYearMonth(f.name)?.key === month);
+                return (await docsListFiles()).some(f => deps.directory.scheduleMonthOf(f)?.key === month);
             },
             search: () => {
                 session.primaryNavTransitionToken++;
                 goHome();
                 const query = dom.searchInput.value.trim();
-                ensureNavigationService().replaceHome({ search:query.length >= 3, query });
+                ensureNavigationService().replaceHome({ search:isSearchQuery(query), query });
                 window.scrollTo({ top:0, behavior:'instant' });
                 if (session.isSearchEnabled) dom.searchInput.focus({ preventScroll:true });
             }
@@ -439,7 +443,7 @@ export function createNavigationBindings(deps) {
         for (const f of list) {
             const name = String(f?.name ?? '').trim();
             if (!name) continue;
-            const meta = deps.directory.parseScheduleFileNameYearMonth(name);
+            const meta = deps.directory.scheduleMonthOf(f);
             if (!meta?.key) continue;
             const existing = monthEntriesMap.get(meta.key);
             const candidate = {

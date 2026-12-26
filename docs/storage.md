@@ -22,4 +22,10 @@ Dokumenty są lokalnymi kopiami. Mogą zniknąć przy usunięciu danych strony l
 
 Przy blokadzie bazy zamknij pozostałe karty QuickEvo i otwórz stronę ponownie. Zweryfikuj konto i dostęp do źródła. Nie zaczynaj od czyszczenia bazy. Potwierdzone czyszczenie w Debuggerze usuwa pliki obu lokalnych magazynów v2 oraz mapy wybranego profilu. Synchronizacja może odtworzyć dostępne dokumenty z Drive, lecz nie lokalne wybory punktów.
 
+## Ustawienia w localStorage
+
+Klucze zaczynają się od `qe.mobile.v2:` (Beta `qe.mobile.beta:`). Wspólne dla urządzenia: `profile`, `theme` (`dark`, `light`, od 2.39.0 także `system`) i `routeDataMobile` (kropka danych tras na telefonie). Osobne dla profilu: ulubione, ostatnie trasy, daty synchronizacji i `mapsAccount`, numer konta Google jako podpowiedź przy logowaniu do map. Wydanie 2.39.0 nie zmienia baz ani dotychczasowych kluczy.
+
+Pliki strony trzyma osobno Service Worker w Cache Storage (`qe-stable-shell-*`, `qe-beta-shell-*`). Nie ma tam danych z Dysku.
+
 [Procedura powrotu do działającego wydania](deployment.md)

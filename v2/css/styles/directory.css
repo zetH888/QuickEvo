@@ -31,8 +31,9 @@
 #results-list .results-category-body,#results-list .results-category-body-inner,#results-list .results-category { margin:0; padding:0; gap:6px }
 #results-list .result-group-header { padding:0 10px; background:var(--highlight-color) }
 #results-list .result-place { padding:6px 10px }
-#results-list .result-place .place-name { font-size:.89rem }
-#results-list .result-place .place-address { font-size:.81rem }
+#results-list .result-place .place-address { font-size:.89rem }
+#results-list .result-place .place-name { font-size:.81rem }
+#results-list .result-place .place-name:only-child { font-size:.89rem }
 #results-list .result-row { padding-inline:7px; font-variant-numeric:tabular-nums }
 #results-info { margin:6px 0; font-size:.84rem }
 #app-shell footer { margin-top:18px; font-size:.8rem }
@@ -42,21 +43,51 @@
 #drivers-view .qe-driver-section__letter { width:25px; height:28px; opacity:1; border-radius:8px; font-size:.85rem; color:var(--primary-color) }
 #drivers-view .qe-driver-section__grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(268px,100%),1fr)); gap:5px }
 #drivers-view .qe-driver-tile { width:100% }
-#drivers-view .qe-driver-tile__main { display:flex; align-items:stretch; border-radius:11px; border:1px solid var(--border-color); background:var(--card-bg) }
+#drivers-view .qe-driver-tile__main { display:flex; align-items:stretch }
 #drivers-view .qe-driver-tile__trigger { min-width:0; min-height:46px; padding:6px 10px; align-items:center; background:none; box-shadow:none; border:none; transform:none; flex:1 }
 #drivers-view .qe-driver-tile__trigger::after,#drivers-view .qe-driver-tile__trigger::before { display:none }
 #drivers-view .qe-driver-tile__title { display:flex; max-width:100%; gap:2px 5px; flex-wrap:wrap; font-size:.9rem }
 #drivers-view .qe-driver-tile__line { width:auto; white-space:normal; overflow-wrap:anywhere; font-size:inherit }
 #drivers-view .qe-driver-tile__line--given { color:var(--secondary-text); font-weight:500 }
 #drivers-view .qe-driver-tile__route-badges { position:static; display:flex; gap:2px; width:auto; transform:none; align-items:center }
-#drivers-view .qe-driver-tile__route-badge { position:static; min-width:44px; max-width:none; width:auto; height:var(--qe-touch); transform:none; border:none; border-radius:9px }
-#drivers-view .qe-driver-tile.is-open .qe-driver-tile__main { border-color:var(--primary-color) }
-#drivers-view .qe-driver-tile__action { min-width:44px; min-height:var(--qe-touch) }
+/* The row and its details are one card with the frame of an open route. A closed panel takes no room below its driver. */
+#drivers-view .qe-driver-tile { gap:0 }
+#drivers-view .qe-driver-tile__card { display:grid; grid-template:auto 0fr/minmax(0,1fr); border-radius:11px; border:1px solid var(--border-color); background:var(--card-bg) }
+#drivers-view .qe-driver-tile.is-open .qe-driver-tile__card { grid-template-rows:auto 1fr; border-color:var(--primary-color); background:color-mix(in srgb,var(--primary-color) 9%,var(--card-bg)); box-shadow:inset 4px 0 0 var(--primary-color) }
+#drivers-view .qe-driver-tile__panel { visibility:hidden }
+#drivers-view .qe-driver-tile.is-open .qe-driver-tile__panel { visibility:visible }
+@media(prefers-reduced-motion:no-preference) {
+    #drivers-view .qe-driver-tile__card { transition:grid-template-rows .18s ease-out }
+    #drivers-view .qe-driver-tile__panel { transition:visibility .18s }
+}
+#drivers-view .qe-driver-tile__body { display:grid; gap:6px; padding:4px 8px 9px 10px; font-size:.9375rem }
+#drivers-view .qe-driver-tile__phone { display:flex; gap:6px }
+#drivers-view .qe-driver-tile__action { display:flex; align-items:center; justify-content:center; gap:8px; box-sizing:border-box; min-width:44px; min-height:var(--qe-touch); padding:4px 10px; border:1px solid color-mix(in srgb,var(--primary-color) 40%,transparent); border-radius:12px; background:none; color:var(--primary-color); font:650 1rem system-ui; text-decoration:none; cursor:pointer }
+#drivers-view .qe-driver-tile__call { flex:1; min-width:0; justify-content:flex-start; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+#drivers-view .qe-driver-tile__copy { flex:none; padding:0 }
+@media(hover:hover) { #drivers-view .qe-driver-tile__action:hover { background:var(--highlight-color) } }
+#drivers-view .qe-driver-tile__action svg { flex:none; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+#drivers-view .qe-driver-tile__vehicle { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; margin:0; color:var(--secondary-text) }
+#drivers-view .qe-driver-tile__vehicle small { font-size:.8125rem }
+#drivers-view .qe-driver-tile__missing { margin:0; color:var(--secondary-text) }
+#drivers-view .qe-driver-tile__route-badge { font-size:15px; position:static; min-width:44px; max-width:none; width:auto; height:var(--qe-touch); transform:none; border:none; border-radius:9px }
 #schedule-view { gap:7px; --day-col-width:clamp(54px,6vw,92px); --driver-col-width:clamp(92px,18vw,200px); --schedule-sticky-bg:var(--card-bg) }
 #schedule-view .schedule-toolbar { padding:5px; gap:4px; background:var(--card-bg) }
 #schedule-view .schedule-table-container { border-radius:var(--qe-radius); box-shadow:none; background:var(--card-bg); border:1px solid var(--border-color) }
 #schedule-view .schedule-day-nav,#schedule-view .schedule-filter-control { border-radius:10px; background:var(--bg-color) }
 #schedule-view .schedule-filter-input { font-size:16px }
+#schedule-view .schedule-filter-menu { background:var(--card-bg) }
+/* The message stays on the screen, although the empty table is as wide as the month. */
+#schedule-view .schedule-empty-state :is(strong,span) { position:sticky; left:12px; width:min(560px,100vw - 60px); box-sizing:border-box; white-space:normal }
+#schedule-view .schedule-empty-state { text-align:left; padding-left:12px }
+@media(min-width:541px) { #schedule-view .schedule-table td.schedule-cell { padding-inline:4px } }
+@media(min-width:769px) {
+    /* Two routes of one day share its column, so they do not cover the days beside it. */
+    #schedule-view .schedule-cell-inner .route-badge { font-size:.875rem }
+    #schedule-view .schedule-cell-inner:not([data-badge-count="1"]) .route-badge { flex:1 1 0; width:auto; min-width:0; max-width:42px; padding:0; font-size:.8125rem }
+    #schedule-view .schedule-cell-inner:is([data-badge-count="3"],[data-badge-count="4"]) { flex-wrap:wrap!important }
+    #schedule-view .schedule-cell-inner:is([data-badge-count="3"],[data-badge-count="4"]) .route-badge { flex-basis:calc(50% - 2px); height:24px }
+}
 #schedule-view .schedule-table .driver-cell { color:var(--text-color); font-weight:600 }
 #schedule-view .schedule-table thead th:not(.is-weekend,.is-selected-day) { background:var(--schedule-panel-strong); color:var(--text-color) }
 #schedule-view .schedule-table th.schedule-day-header.is-selected-day { background:var(--primary-color); color:var(--bg-color) }
@@ -100,7 +131,8 @@
 .qe-map-list button small { grid-column:2; font-size:.79rem }
 .qe-map-list .is-lab small { color:var(--state-success,var(--primary-color)) }
 .qe-map-list .is-missing { border-left:3px solid var(--state-warning) }
-.qe-map-list .map-address-options summary { display:list-item; color:var(--secondary-text); font-size:.82rem }
+.qe-map-list .map-address-options summary { justify-content:flex-start; margin:0 0 0 58px; width:auto; border:0; background:none; padding:0 8px; color:var(--secondary-text); font-size:.82rem }
+.qe-map-list .map-address-options:not([open]) { margin-block:-8px }
 .qe-map-list .map-address-options[open] > :is(button,a) { width:100%; margin-top:4px }
 .qe-map-panel .qe-map-stage { padding:4px 8px; font-size:.85rem }
 .qe-map-panel .qe-map-stage-links a { color:var(--primary-color); padding:0 8px }
@@ -148,51 +180,174 @@
 .route-times details[open] summary::before { content:'Zwiń'; font-size:.8rem }
 .route-times details[open] summary { font-size:0; line-height:1 }
 #results-list .place-card .result-place { position:static; height:auto; min-height:0; margin:0; display:block }
+#results-list .place-card .result-group:first-child { border-top:0 }
+#results-list .place-card .result-place { border-top:1px solid var(--border-color) }
 @media (min-width:600px) {
     #results-list .place-card .result-group { grid-template-columns:minmax(190px, 38%) 1fr }
     .route-label { display:flex; align-items:center; gap:10px }
     #results-list .route-label .group-link { width:auto; flex-shrink:0; max-width:60% }
 }
 
-/* Route preview: keep source rows as map anchors, draw one continuous itinerary. */
-#file-preview-view .stop-list #table-body tr {
-    position:relative; margin:0; border:0; border-radius:0; background:transparent;
+/* One card per route, places below with their visit times on the right. */
+#results-list .route-card .result-group { grid-template-columns:minmax(0,1fr) }
+#results-list .route-card .result-place {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 10px;
 }
-#file-preview-view .stop-list #table-body tr:not(.highlighted-row,.map-active) { box-shadow:none }
+/* The address takes the first line. The name and the visit labels share the second. */
+#results-list .route-card .place-text { display:contents }
+#results-list .route-card .place-text > :first-child { grid-column:1 / -1 }
+#results-list .route-card .place-text > .place-name:not(:first-child) { grid-column:1; min-width:0 }
+#results-list .route-card .route-times { grid-column:2; max-width:min(62vw, 340px); justify-content:flex-end }
+#results-list .route-card .route-times .visit-chips { flex-wrap:wrap }
+#results-list .route-card .result-row { display:inline-flex; align-items:center; gap:4px; min-height:30px; white-space:nowrap }
+#results-list .route-card .result-phone { display:block; flex:none }
+
+/* The open route speaks the language of the results: one card, hours amber, shelf on grey, the phone label, fixed columns.
+   The source rows stay in the table as anchors for search, split view and map. */
+#preview-container { --trip-time:var(--state-warning); --trip-tint:color-mix(in srgb, var(--text-color) 5%, transparent) }
+#file-preview-view .stop-list {
+    margin:4px 0 12px; border:1px solid var(--border-color); border-radius:14px; background:var(--card-bg); box-shadow:none;
+    container-type:inline-size;
+}
+.stop-list #preview-table, .stop-list #table-body { display:block; min-width:0; border:0 }
+.stop-list #preview-table thead, .stop-list #table-body td:not(.stop-card),
+.stop-list #table-body .stop-card::after { display:none }
+.stop-overview {
+    display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 16px; margin:0; padding:8px 12px;
+    background:var(--trip-tint); border-radius:13px 13px 0 0; color:var(--secondary-text); font-size:.9375rem;
+}
+.stop-overview strong { color:var(--trip-time); font-variant-numeric:tabular-nums }
+.stop-list #table-body tr {
+    --ink:var(--primary-color); --rail:27px;
+    display:block; position:relative; margin:0; border:0; border-top:1px solid var(--border-color); background:none;
+}
+.stop-list #table-body tr.highlight-lab { --ink:var(--state-success); background:color-mix(in srgb, var(--ink) 6%, transparent) }
+body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
+/* The chosen stop has the frame of an open route in the results. */
 #file-preview-view .stop-list #table-body tr:is(.highlighted-row,.map-active) {
-    background:var(--highlight-color); border-radius:14px; box-shadow:inset 0 0 0 1px var(--primary-color);
+    border-radius:13px; background:color-mix(in srgb, var(--primary-color) 9%, var(--card-bg));
+    box-shadow:inset 0 0 0 1.5px var(--primary-color), inset 6px 0 0 var(--primary-color);
 }
+/* One line joins the numbers into a route. */
 .stop-list #table-body tr:has(.stop-clock)::before {
-    content:""; position:absolute; inset:0 auto 0 18px; width:2px;
-    background:var(--border-color); pointer-events:none;
+    content:""; position:absolute; inset:-1px auto 0 var(--rail); width:2px; margin-left:-1px; background:var(--border-color); pointer-events:none;
 }
-.stop-list #table-body tr:first-child::before { top:25px }
-.stop-list #table-body tr:last-child::before { bottom:auto; height:25px }
-.stop-list .stop-card summary {
-    position:relative; display:grid; grid-template-columns:38px auto minmax(0,1fr) 12px;
-    gap:2px 6px; padding:4px 0; min-height:56px; align-content:center;
+.stop-list #table-body tr:first-child::before { top:26px }
+.stop-list #table-body tr:last-child::before { bottom:auto; height:26px }
+.stop-list #table-body td.stop-card {
+    display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:start; padding:0 4px 0 0; border:0; background:none; box-shadow:none;
+    white-space:normal; overflow-wrap:anywhere; color:var(--text-color); font-weight:400; line-height:1.3; text-align:left; animation:none;
 }
-.stop-list .stop-clock, .stop-list .stop-copy { display:contents }
-.stop-list .stop-clock small {
-    grid-area:1 / 1 / 3 / 2; justify-self:center; justify-content:center;
-    position:relative; width:28px; height:28px; border-radius:50%;
-    color:var(--ink); background:var(--card-bg); border:1px solid var(--ink);
-    font-size:.75rem; font-variant-numeric:tabular-nums;
+.stop-list #table-body td.stop-info { display:block; padding:10px 12px 10px 52px; color:var(--secondary-text); white-space:pre-line }
+.stop-face {
+    display:grid; grid-template:auto auto 1fr / 30px 4.1rem minmax(0,1fr); gap:1px 10px;
+    min-height:52px; padding:7px 0 7px 12px; box-sizing:border-box;
 }
-.stop-list .highlight-lab .stop-clock small { background:var(--ink); color:var(--bg-color) }
-.stop-list .stop-clock small::before { display:none }
-.stop-list .stop-clock :is(strong,svg) { grid-area:1 / 2; font-size:.9rem; color:var(--primary-color) }
-.stop-list .stop-copy strong { grid-area:1 / 3; line-height:1.25; font-size:.89rem }
-.stop-list .stop-copy span { grid-area:2 / 2 / 3 / 4; font-size:.81rem }
-.stop-list .stop-copy small { grid-area:3 / 2 / 4 / 4; border:0; padding:0; color:var(--state-warning) }
-.stop-list .stop-card summary::after { grid-area:1 / 4 / 3 / 5 }
-.stop-list .on-call .stop-card summary { min-height:var(--qe-touch); padding-block:4px }
-.stop-list .on-call .stop-clock small { width:22px; height:22px; border-style:dashed; font-size:.68rem; background:var(--card-bg); color:var(--secondary-text) }
-.stop-list .on-call .stop-copy :is(strong,span) { font-size:.78rem }
-.stop-list .stop-card dl { margin-left:44px }
-body.light-theme .stop-list .stop-copy small { color:#924300 }
-.stop-list .stop-clock strong { max-width:clamp(54px,20cqi,110px); overflow-wrap:anywhere }
-.stop-list .stop-card summary { row-gap:1px }
+.stop-clock { display:contents }
+/* Beside the hour with its shelf, so a long address does not push them apart. */
+.stop-copy { grid-area:1 / 3 / 4 / 4; align-self:start; display:grid; min-width:0 }
+.stop-clock small {
+    grid-area:1 / 1 / 3 / 2; place-self:center; position:relative; display:grid; place-items:center; width:28px; height:28px; box-sizing:border-box;
+    border:1px solid var(--ink); border-radius:50%; background:var(--card-bg); color:var(--ink); font-size:.75rem; font-weight:650; font-variant-numeric:tabular-nums;
+}
+.highlight-lab .stop-clock small { background:var(--ink); color:var(--bg-color) }
+.on-call .stop-clock small { width:10px; height:10px; border-color:var(--secondary-text) }
+.stop-clock strong {
+    grid-area:1 / 2; width:min-content; color:var(--trip-time); font-size:1.0625rem; line-height:1.25; font-variant-numeric:tabular-nums; overflow-wrap:break-word;
+}
+.stop-clock .trip-phone { grid-area:2 / 2; place-self:start; color:var(--trip-time) }
+.stop-clock .trip-phone:first-child { grid-row:1 }
+.stop-card .trip-shelf { grid-area:2 / 2; place-self:start; padding:0 6px; font-size:.8125rem; white-space:nowrap }
+.on-call .trip-shelf { grid-row:3 }
+.on-call:not(:has(.stop-clock strong)) .trip-shelf { grid-row:2 }
+.stop-copy strong { font-size:1rem; font-weight:650 }
+.stop-copy .lab-name { color:var(--ink) }
+.stop-copy span { color:var(--secondary-text); font-size:.9375rem }
+.stop-copy small { justify-self:start; margin-top:3px; padding-left:8px; border-left:2px solid var(--trip-time); font-size:.875rem; white-space:pre-line }
+.stop-copy .stop-extra { padding:0; border:0; color:var(--secondary-text) }
+.stop-card .stop-pin {
+    display:grid; place-items:center; width:44px; height:44px; margin:4px 0 0; padding:0; border:0; border-radius:12px;
+    background:none; color:var(--primary-color); cursor:pointer;
+}
+.stop-pin svg { width:19px; height:19px }
+.stop-card .stop-pin:hover { background:var(--highlight-color) }
+.stop-card .stop-pin:focus-visible { outline:var(--qe-focus); outline-offset:-3px; border-radius:12px }
+/* No pickup on this day: quieter, still readable, and the note that says why keeps its colour. */
+.stop-list #table-body tr.is-off { --ink:var(--secondary-text); --trip-time:var(--secondary-text) }
+.is-off .stop-copy strong { color:var(--secondary-text); font-weight:500 }
+.is-off .stop-clock strong { font-weight:500 }
+.is-off .stop-clock small { border-style:dashed }
+/* Under the pin and beside the note, so the address and the facility keep their width and place. */
+.stop-off {
+    position:absolute; inset:auto 8px 8px auto; padding:0 7px; border:1px solid var(--border-color); border-radius:8px;
+    color:var(--secondary-text); font-size:.8125rem; line-height:1.5; white-space:nowrap;
+}
+.is-off .stop-copy > :last-child { padding-right:3.4rem }
+@container (max-width:679px) {
+    .stop-clock .trip-phone { font-size:0 }
+    /* An hour and one line of text stand in the middle of the row. */
+    .stop-face:not(:has(.trip-shelf, .trip-phone, .stop-copy > :nth-child(2))) { grid-template-rows:minmax(0,1fr) }
+    .stop-face:not(:has(.trip-shelf, .trip-phone, .stop-copy > :nth-child(2))) :is(.stop-copy, .stop-clock > *) { grid-row:1; align-self:center }
+    .stop-clock .trip-phone::before { content:attr(data-short); content:attr(data-short) / ""; font-size:.8125rem }
+}
+@container (min-width:680px) {
+    .stop-face { grid-template:auto auto / 30px 6.6rem 5rem minmax(0,1.2fr) minmax(0,1fr); align-content:center; gap:3px 14px; min-height:46px }
+    .stop-clock strong { grid-row:1 / 3; align-self:center; width:auto; white-space:nowrap }
+    /* The label stands for the hour, or under the hour of a pickup on call. */
+    .stop-clock .trip-phone { margin-left:-6px }
+    .stop-clock .trip-phone:first-child { grid-row:1 / 3; align-self:center }
+    .stop-clock strong:has(+ .trip-phone) { grid-row:1 }
+    .stop-list .stop-card .trip-shelf { grid-area:1 / 3 / 3 / 4; align-self:center }
+    .stop-copy { display:contents }
+    .stop-copy strong { grid-area:1 / 4 / 3 / 5; align-self:center }
+    .stop-copy span { grid-area:1 / 5 / 3 / 6; align-self:center }
+    .stop-copy small { grid-area:3 / 4 / 4 / 6 }
+    .stop-copy .stop-extra { grid-row:4 }
+    .stop-card .stop-pin { margin-top:1px }
+    .stop-off { inset:11px 52px auto auto }
+    .is-off .stop-copy > :last-child { padding-right:0 }
+    .is-off .stop-copy span { padding-right:6.4rem }
+}
+
+/* The driver and the plate look as in the results. */
+@container (max-width:310px) { .stop-face { column-gap:7px } }
+#preview-filename .trip-plate { margin-left:0 }
+@media(min-width:700px) {
+    .qe-map-tabs .route-days { flex:0 1 auto; margin-left:auto }
+    .qe-map-tabs .route-days button { min-width:52px; padding-inline:12px }
+}
+.route-timeline time { display:grid; align-content:start; justify-items:start; gap:3px; width:min-content; min-width:0; color:var(--trip-time); font-size:1rem; line-height:1.25; overflow-wrap:break-word }
+.route-timeline .trip-phone { margin-left:-6px; font-size:.75rem; white-space:nowrap }
+/* The timeline has the columns, the numbers and the labs of the route view. */
+.route-timeline { --ink:var(--primary-color); max-width:none }
+.route-timeline .is-lab { --ink:var(--state-success) }
+body.light-theme .route-timeline .is-lab { --ink:#087448 }
+.route-timeline summary { display:grid; grid-template-columns:4.6rem minmax(0,1fr) 14px; gap:10px; padding:11px 14px 11px 12px }
+.route-timeline summary::after, .route-timeline details[open] summary::after {
+    content:""; width:7px; height:7px; margin:5px 0 0 3px; border:solid var(--secondary-text); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.route-timeline details[open] summary::after { transform:translateY(4px) rotate(225deg) }
+.route-timeline .is-lab details { background:color-mix(in srgb, var(--ink) 6%, var(--card-bg)) }
+.route-timeline .is-lab strong { color:var(--ink) }
+.route-timeline details[aria-current] { box-shadow:inset 0 0 0 .5px var(--primary-color), inset 5px 0 0 var(--primary-color) }
+.route-timeline .visit-number { left:-37px; top:7px; width:28px; height:28px; box-sizing:border-box; border-color:var(--ink); color:var(--ink); font-size:.75rem; font-weight:650; font-variant-numeric:tabular-nums }
+.route-timeline .is-lab .visit-number { background:var(--ink); color:var(--bg-color) }
+.route-timeline .visit-note { padding-left:8px; border-left:2px solid var(--trip-time); color:var(--text-color) }
+.route-timeline dl { grid-template-columns:4.6rem minmax(0,1fr); gap:6px 10px; margin:0 12px 4px; padding-top:10px; border-top:1px solid var(--border-color) }
+.route-timeline dt { font-size:.78rem; line-height:1.4 }
+.route-timeline .visit-tools { margin:10px 12px 12px }
+.route-timeline .visit-tools button { white-space:nowrap }
+@media(min-width:700px) {
+    .route-timeline summary { grid-template-columns:6.6rem minmax(0,1fr) 14px }
+    .route-timeline dl { grid-template-columns:6.6rem minmax(0,1fr) }
+    .route-timeline time { white-space:nowrap }
+    .route-timeline .visit-tools { margin-left:calc(6.6rem + 22px) }
+}
+@media(prefers-reduced-motion:no-preference) { .route-timeline summary::after { transition:transform .18s ease-out } }
+/* The link of a point without a place stands beside it, so it does not take a line of the list. */
+.qe-map-panel .qe-map-list > .has-check { grid-template-columns:minmax(0,1fr) 44px }
+.qe-map-panel .qe-map-list > .has-check > a { justify-self:stretch; justify-content:center; margin:0; padding:0; font-size:1rem }
+.qe-map-status small { display:block; margin-top:2px; color:var(--secondary-text); font-size:.8rem; font-weight:400 }
 
 #qe-update {
     position:fixed; z-index:10000; left:50%; transform:translateX(-50%);
@@ -210,3 +365,331 @@ body.light-theme .stop-list .stop-copy small { color:#924300 }
         animation-delay:0s!important; animation-iteration-count:1!important; scroll-behavior:auto!important;
     }
 }
+
+/* R2 • przełącznik i wspólne komponenty */
+#settings .theme-switch-container {
+    display:flex; gap:4px; min-width:0; padding:4px; margin:0 0 14px;
+    background:var(--bg-color); border:1px solid var(--border-color); border-radius:16px;
+}
+#settings legend { color:var(--secondary-text); font-size:.82rem; padding:0 6px }
+#settings .theme-switch-container label { flex:1 0 auto; position:relative }
+#settings .theme-switch-container input {
+    position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer;
+}
+#settings .theme-switch-container span:not([hidden]) {
+    display:grid; place-items:center; min-height:var(--qe-touch); border-radius:var(--qe-radius);
+    font:600 .82rem system-ui; padding:0 4px;
+}
+#settings input:checked + span {
+    background:var(--primary-color); color:var(--qe-on-primary, var(--bg-color));
+}
+#settings input:focus-visible + span,
+body[class] :is(button, input, select, summary, a, [tabindex]):focus-visible {
+    outline:2px solid var(--primary-color) !important; outline-offset:2px;
+}
+body[class] :is(.v2-dialog, .modal-card, .qe-map-panel .map-empty) {
+    background:var(--card-bg); color:var(--text-color); border:1px solid var(--border-color);
+    border-radius:18px; box-shadow:var(--shadow);
+}
+body[class] :is(#search-input, .directory-filter input, .point-filter input) {
+    color:var(--text-color); border-color:var(--qe-control); background-color:var(--card-bg);
+}
+body[class] :is(#search-input, .directory-filter input, .point-filter input)::placeholder {
+    color:var(--secondary-text); opacity:1;
+}
+body[class] #settings-sync {
+    background:var(--primary-color); color:var(--qe-on-primary); border-radius:var(--qe-radius);
+}
+/* The mark of the active tab lies behind all the tabs, so that it can slide under them. */
+.primary-nav { isolation:isolate }
+.header-top .primary-nav-button { position:relative; transition:color .22s }
+.header-top .primary-nav .primary-nav-button.is-active { background:none }
+.primary-nav-button.is-active::before {
+    content:""; position:absolute; z-index:-1; inset:0; transform-origin:0 0; border-radius:var(--qe-radius); background:var(--highlight-color);
+}
+body[class] .header-top .primary-nav-button.is-active { color:var(--qe-on-primary) }
+body[class] .primary-nav-button.is-active::before { background:var(--primary-color) }
+body[class] #schedule-view {
+    --schedule-selection-header-bg:var(--primary-color);
+    --schedule-selection-border:var(--primary-color);
+}
+body[class] #schedule-view .schedule-day-header.is-selected-day {
+    color:var(--qe-on-primary); --schedule-muted:var(--qe-on-primary);
+}
+body[class] #schedule-view .is-selected-day .schedule-day-header-btn:focus-visible {
+    outline-color:var(--qe-on-primary) !important; outline-offset:-3px;
+}
+body[class] .qe-cell-changes del {
+    color:var(--state-error); background:var(--qe-negative);
+}
+body[class] .qe-cell-changes ins {
+    color:var(--state-success); background:var(--qe-positive); box-shadow:none;
+}
+
+/* One layout for every view apart from the schedule. */
+#search-view { max-width:none }
+#app-shell footer { display:none }
+#route-picker .directory-filter { background:inherit }
+:where(#routes-view,#drivers-view) button { font-family:inherit }
+.routes-sections:has(> :is(.routes-section--left,.routes-section--right) .status) { grid-template-columns:minmax(0,1fr) }
+
+@media(min-width:700px) {
+    /* A route is one line, and the columns line up from card to card. */
+    .trip-toggle { --trip-route-width:7.5rem; grid-template-columns:var(--trip-route-width) 5.5rem minmax(0,1fr) auto; gap:4px 16px; align-items:center }
+    .trip-line { display:contents }
+    .trip-route { grid-area:1/1 }
+    .trip-line .trip-shelf { grid-area:1/2; justify-self:start }
+    .trip-toggle .trip-driver { grid-column:3 }
+    .trip-when { grid-area:1/4; margin-left:12px }
+    /* Fixed places, so that days, labels and hours each stand in their own column. */
+    .trip-slot { grid-template-columns:var(--trip-lead-width,5.6rem) 7rem; gap:0 12px }
+    .trip-lead { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px }
+    .trip-lead .trip-phone { grid-column:2 }
+    .trip-times { text-align:left }
+    /* The details use the columns of the row above them: the days under the route, the places under the driver. */
+    .trip-section { grid-template-columns:14rem minmax(0,1fr); gap:6px 16px; align-items:start }
+    .trip-section:has(.trip-hours) h4 { display:flex; align-items:center; gap:.35em; min-height:44px }
+    .trip-section.is-others { grid-template-columns:minmax(0,1fr) }
+    .trip-actions { flex:0 1 auto; margin-left:auto }
+}
+@media(min-width:900px) { .trip-list { --trip-lead-width:9.6rem } }
+#picker-items { grid-template-columns:repeat(auto-fill,minmax(130px,1fr)) }
+#picker-items > :not(.route-card) { grid-column:1/-1 }
+
+@media(min-width:600px) {
+    #route-picker { width:min(900px,92vw) }
+    #picker-items { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)) }
+
+    /* Drivers follow one another. The letter stands beside the first one that is visible. */
+    #drivers-view .qe-driver-sections { grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:6px 8px; align-items:start }
+    #drivers-view .qe-driver-sections > :not(.qe-driver-section) { grid-column:1/-1 }
+    #drivers-view :is(.qe-driver-section,.qe-driver-section__grid) { display:contents }
+    #drivers-view .qe-driver-section__header { display:none }
+    #drivers-view .qe-driver-tile[data-letter] { position:relative; box-sizing:border-box; padding-left:30px }
+    #drivers-view .qe-driver-tile[data-letter]:nth-child(1 of :not(.filtered-out))::before {
+        content:attr(data-letter); position:absolute; left:0; top:10px; width:25px; line-height:28px; text-align:center;
+        border-radius:8px; background:var(--highlight-color); color:var(--primary-color); font-size:.85rem; font-weight:700
+    }
+}
+/* The open list of points takes the right side, so the rest of the map screen keeps to the left. */
+@media(min-width:900px) and (min-height:481px) {
+    .full-map .qe-map-panel:has(.map-sheet.is-open) :is(.map-empty,.map-login,.visit-rail,.map-notice:not(:empty)) { left:calc((100% - 440px)/2) }
+}
+
+/* Settings and the lists of routes: one kind of window, at the bottom of a phone as the window of the synchronisation. */
+.dialog-heading h2 { font-size:1.2rem; line-height:1.3 }
+.dialog-heading h2 small { display:block; margin-top:2px; color:var(--secondary-text); font-size:.9rem; font-weight:400 }
+.dialog-heading h2 small::first-letter { text-transform:uppercase }
+.dialog-heading { margin:-4px -8px 12px 0 }
+.dialog-heading .v2-icon svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round }
+#settings .theme-switch-container { margin:0 0 6px; padding:0 4px 4px; border-radius:14px }
+#settings legend { padding:0 0 6px; margin-left:-4px; font-size:.86rem; font-weight:600 }
+#settings .theme-switch-container { border:0; padding:0; background:none }
+#settings .theme-switch-container legend { margin:0 }
+#settings .theme-switch-container label { flex:1 1 0 }
+#settings .theme-switch-container span:not([hidden]) { border:1px solid var(--border-color); font-size:.9rem }
+#settings .theme-switch-container input:checked + span { border-color:var(--primary-color) }
+#settings .settings-check { justify-content:space-between; gap:16px; margin:0; padding:6px 0; font-size:.95rem }
+.settings-check input {
+    appearance:none; position:relative; flex:none; box-sizing:border-box; width:46px; height:28px; margin:0; border:1px solid var(--qe-control,var(--border-color));
+    border-radius:14px; background:var(--bg-color); cursor:pointer; transition:background-color .18s;
+}
+.settings-check input::before {
+    content:""; position:absolute; left:3px; top:3px; width:20px; height:20px; border-radius:50%; background:var(--secondary-text); transition:transform .18s;
+}
+.settings-check input:checked { border-color:var(--primary-color); background:var(--primary-color) }
+.settings-check input:checked::before { background:var(--qe-on-primary,var(--bg-color)); transform:translateX(18px) }
+.settings-group { padding:12px 0 16px; border-top:1px solid var(--border-color) }
+.settings-group h3 { margin:0; font-size:.95rem; font-weight:600 }
+.settings-group .v2-caption { margin:2px 0 10px }
+#settings #settings-sync { justify-content:center; text-align:center }
+.settings-more { border:1px solid var(--border-color); border-radius:14px }
+.settings-more details { padding:0 14px }
+#settings-debugger, .settings-more details + details { border-top:1px solid var(--border-color) }
+.settings-more details[open] { padding-bottom:12px }
+#settings .settings-more summary { display:flex; align-items:center; justify-content:space-between; min-height:48px; padding:0; font-size:.95rem; cursor:pointer }
+.settings-more summary::-webkit-details-marker { display:none }
+.settings-more summary::after {
+    content:""; flex:none; width:7px; height:7px; margin:-4px 4px 0 0; border:solid var(--secondary-text); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.settings-more details[open] > summary::after { margin-top:4px; transform:rotate(225deg) }
+.settings-more .v2-caption { margin:0 }
+#settings > .v2-caption { margin:14px 0 0; font-size:.8rem }
+.choice-list { display:grid; gap:6px }
+.v2-dialog .choice-list button {
+    display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:50px; padding:6px 14px; border:1px solid var(--border-color);
+    border-radius:12px; color:var(--primary-color); font-weight:650;
+}
+.v2-dialog .choice-list button:disabled { color:var(--secondary-text); cursor:default }
+.choice-list small { font-weight:400 }
+@media(max-width:600px) {
+    .v2-dialog { width:100%; max-width:100%; max-height:88dvh; margin:auto 0 0; padding-bottom:calc(18px + env(safe-area-inset-bottom)) }
+    body[class] .v2-dialog { border-width:1px 0 0; border-radius:20px 20px 0 0 }
+}
+@media(max-width:600px) and (prefers-reduced-motion:no-preference) {
+    .v2-dialog[open] { animation:sync-rise .24s ease-out }
+}
+
+/* Schedule: the day, the month and both filters in one bar. „Wyczyść” comes with something to clear. */
+/* The numbers in the narrow cells keep their own font, a wider one cuts „S-3”. */
+#schedule-view :is(button:not(.route-badge),input) { font-family:inherit }
+#schedule-view .schedule-filter-label { display:none }
+#schedule-view #schedule-month-trigger-label { font-size:.95rem; font-weight:650; text-transform:lowercase }
+#schedule-view #schedule-month-trigger-label::first-letter { text-transform:uppercase }
+#schedule-view .schedule-filter-option--month .schedule-filter-option-text { display:inline-block; text-transform:lowercase }
+#schedule-view .schedule-filter-option--month .schedule-filter-option-text::first-letter { text-transform:uppercase }
+#schedule-view .schedule-filter-option-text { font-size:.95rem; font-weight:600 }
+#schedule-view .schedule-filter-option { min-height:var(--qe-touch); background:none }
+#schedule-view .schedule-filter-menu { padding:6px; border-radius:14px }
+/* A list is as wide as the names need. The one on the right opens to the left. */
+@media(max-width:768px) {
+    #schedule-view .schedule-filter-field .schedule-filter-menu { left:0!important; right:auto; width:max-content!important; min-width:100%; max-width:min(320px,86vw); box-sizing:border-box }
+    #schedule-view #schedule-filters .schedule-filter-field:last-child .schedule-filter-menu { left:auto!important; right:0 }
+}
+#schedule-view .schedule-filter-list:not(.schedule-filter-list--sections) { gap:2px }
+#schedule-view .schedule-day-btn { font-weight:650; font-size:.88rem }
+#schedule-view .schedule-day-btn--today { box-shadow:none }
+#schedule-view #schedule-clear-filters { font-size:.9rem; font-weight:600; color:var(--primary-color); background:none; box-shadow:none }
+#schedule-view:not(:has(.schedule-filter-input:not(:placeholder-shown),.is-selected-driver)) #schedule-clear-filters { display:none }
+@media not all and (orientation:landscape) and (max-height:500px) {
+    #schedule-view .schedule-toolbar { flex-flow:row wrap; align-items:center; gap:6px; padding:6px }
+    #schedule-view :is(.schedule-toolbar-top-row,#schedule-filters) { display:contents!important }
+    #schedule-view .schedule-day-nav { order:1 }
+    #schedule-view #schedule-filters .schedule-filter-field { order:2; flex:1 1 0!important; width:auto!important; min-width:0!important; max-width:none!important }
+    #schedule-view #schedule-clear-filters { order:3 }
+}
+@media(max-width:768px) and (min-height:501px), (max-width:768px) and (orientation:portrait) {
+    /* The month beside the days, the filters below. 146px: the days with their gap. */
+    #schedule-view #schedule-filters .schedule-filter-field--month { flex-basis:calc(100% - 146px)!important }
+    #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { flex-basis:30%!important }
+}
+@media(max-width:345px) and (orientation:portrait) { #schedule-view #schedule-filters .schedule-filter-field--month { flex-basis:100%!important } }
+@media(max-width:540px) and (min-height:501px) { #schedule-view .schedule-table-container { max-height:calc(100dvh - 277px) } }
+
+#schedule-view .schedule-table-container { width:100%; margin-inline:0; box-sizing:border-box }
+
+#schedule-view .schedule-filter-badges { gap:6px }
+#schedule-view .schedule-filter-option--route { padding:0; min-width:var(--qe-touch); justify-content:center }
+#schedule-view .schedule-filter-menu .route-badge { flex:1 0 auto; width:auto; min-width:var(--qe-touch); max-width:none; height:40px; padding:0 6px; box-sizing:border-box; font-size:.92rem }
+#schedule-view .schedule-filter-section-title { padding:4px 2px 0; font-size:.82rem; font-weight:600; letter-spacing:0; text-transform:none }
+#schedule-view #schedule-fold { min-height:var(--qe-touch); margin:0; padding:0 14px; border:1px solid var(--border-color); border-radius:10px; background:none; color:var(--primary-color); font-size:.9rem }
+
+@media(max-width:345px) { #schedule-view .schedule-filter-input { padding-left:8px } #schedule-view .schedule-filter-input::placeholder { font-size:.85rem } }
+
+/* A screen without data: one card in place of every control that has nothing to work on. */
+#app-shell .is-empty > :not(.empty-start) { display:none }
+.empty-start { box-sizing:border-box; width:100%; margin-top:12px }
+.empty-start h2 { margin:0; font-size:1.12rem }
+#picker-items .empty-start { grid-column:1/-1; max-width:none; margin:0; padding:0; border:0 }
+#picker-items .empty-start h2 { font-size:1rem }
+.empty-start button {
+    width:100%; min-height:48px; border:0; border-radius:12px; background:var(--primary-color); color:var(--qe-on-primary,var(--bg-color));
+    font:650 1rem system-ui; text-align:center; cursor:pointer;
+}
+#app-shell .empty-start button { background:var(--primary-color); color:var(--qe-on-primary,var(--bg-color)) }
+.empty-note { margin:4px 0; padding:14px; border:1px solid var(--border-color); border-radius:14px; background:var(--card-bg); color:var(--secondary-text); font-size:.95rem; line-height:1.45 }
+.empty-note[hidden] { display:none }
+.v2-dialog .empty-note { background:none }
+
+/* Start: today's drivers are a row of the list, not one more frame in the colour of a chosen tab. */
+#route-dashboard .today-link button { min-height:52px; padding:8px 16px; border-color:var(--border-color); border-radius:14px; background:var(--card-bg); font-weight:650 }
+#route-dashboard .today-link button::after {
+    content:""; width:7px; height:7px; border:solid var(--secondary-text); border-width:2px 2px 0 0; transform:rotate(45deg);
+}
+#route-dashboard .home-summary { border-bottom:0; padding-bottom:0 }
+#route-dashboard section:not(.empty-start) h2 { min-height:44px; margin:10px 0 0 }
+
+/* The other sheets of a file: a quiet header instead of a filled one, and pages only where there are more than one. */
+#preview-meta { padding:0; border:0; background:none; line-height:1.45 }
+#file-preview-view .table-container:not(.stop-list) { margin-top:8px; border-radius:14px; background:var(--card-bg); box-shadow:none }
+#file-preview-view .table-container:not(.stop-list) :is(table,th,td) { border-left:0; border-right:0 }
+#file-preview-view .table-container:not(.stop-list) table { border-top:0 }
+body[class] .table-container:not(.stop-list) #preview-table th { background:var(--trip-tint); color:var(--secondary-text); font-size:.82rem; font-weight:600 }
+body[class] .table-container:not(.stop-list) #preview-table td { background:none }
+.table-container:not(.stop-list) #preview-table tr:last-child td { border-bottom:0 }
+.source-tabs { align-items:center }
+.source-tabs [role=status] { margin:0 auto 0 6px; color:var(--secondary-text); font-size:.9rem; font-variant-numeric:tabular-nums }
+.source-tabs button svg { display:block; width:20px; height:20px; margin:auto; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.source-tabs button:disabled { opacity:.4; cursor:default }
+.source-tabs button[hidden] { display:none }
+.source-tabs.source-tabs select { padding-left:12px; display:block; flex:0 1 auto; max-width:60%; min-width:7rem; text-align:left }
+.source-tabs button { flex:none }
+/* One arrow for every list of choices. */
+#preview-container .qe-map-tabs select {
+    appearance:none; padding-right:30px; background-position:right 11px center; background-repeat:no-repeat; background-size:12px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E");
+}
+
+/* Points of the map in the columns of the open route: number, hour, address with the facility below. */
+.qe-map-panel .map-sheet { background:var(--card-bg) }
+.full-map .qe-map-panel .sheet-handle { align-items:center; padding:10px 4px; background:var(--card-bg); color:var(--text-color); font-size:1.05rem }
+.sheet-handle::after, .full-map .full-summary::after, .qe-map-panel summary::after, .qe-map-panel details[open] > summary::after {
+    content:""; flex:none; width:7px; height:7px; margin:-4px 4px 0 10px; border:solid var(--secondary-text); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.full-map .full-summary { display:inline-flex; align-items:center }
+.full-map .full-summary:not([aria-expanded=true])::after, .qe-map-panel details[open] > summary::after { margin-top:4px; transform:rotate(225deg) }
+.map-sheet .qe-map-toolbar { flex-direction:column; align-items:stretch }
+.map-sheet .qe-map-toolbar [role=status] { flex:none; order:-1; padding:2px 4px 10px; font-weight:400; font-size:.92rem; line-height:1.45 }
+.qe-map-panel .map-sheet .qe-map-filters summary { width:100%; justify-content:space-between }
+.map-sheet .qe-map-tools { margin:0 0 10px }
+.map-sheet .qe-map-tools button { flex:1; justify-content:center; color:var(--primary-color); font-weight:600 }
+.qe-map-panel .qe-map-list { border:1px solid var(--border-color); border-radius:14px }
+.qe-map-panel .qe-map-list > div { gap:0; margin:0 }
+.qe-map-panel .qe-map-list > div:not([hidden]) ~ div { border-top:1px solid var(--border-color) }
+.qe-map-panel .map-sheet .qe-map-list > div > button:first-child {
+    grid-template-columns:28px 3.4rem minmax(0,1fr); align-items:start; gap:0 10px; min-height:52px; padding:8px 10px; border:0; border-radius:0; background:none; color:var(--text-color); font-size:.95rem;
+}
+.qe-map-panel .map-sheet .qe-map-list > div > button:first-child[aria-current=true] { background:var(--highlight-color); box-shadow:inset 4px 0 0 var(--primary-color) }
+.qe-map-list > div > button strong { grid-area:1/2/span 3/auto; border:0; color:var(--state-warning); font-variant-numeric:tabular-nums; overflow-wrap:break-word; min-width:0 }
+.qe-map-list > div > button > span { grid-area:1/3; font-weight:650 }
+.qe-map-list > div > button small { grid-column:3; font-size:.88rem }
+.qe-map-list .point-issue { color:var(--state-warning) }
+.qe-map-list :is(button > span > b,.point-lab) {
+    position:absolute; left:10px; top:9px; display:grid; place-items:center; width:28px; height:28px; box-sizing:border-box; border:1px solid var(--primary-color); border-radius:50%;
+    color:var(--primary-color); font-size:.75rem; font-variant-numeric:tabular-nums; font-weight:650;
+}
+.qe-map-list > div > button { position:relative }
+.qe-map-list .point-lab { border-color:var(--state-success) }
+.qe-map-list .point-lab .qe-flask { margin:0 }
+.qe-map-list .is-lab > span { color:var(--state-success) }
+body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+.qe-map-list button > span > i { position:absolute; opacity:0; pointer-events:none }
+.qe-map-list .is-missing { border-left:0 }
+.qe-map-panel .qe-map-list > .has-check > a { align-self:start; border-radius:12px }
+.qe-map-list .map-address-options:not([open]) { margin-block:-8px 0 }
+.qe-map-list .map-address-options summary { margin-left:88px }
+.qe-map-list .map-address-options[open] { padding:0 10px 10px }
+
+/* The matched driver: the person of the result rows. A name that opens the driver is a button with an arrow, the same in every view. */
+:is(.trip-person > .trip-driver-link, .result-driver > .result-driver-badge) { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; box-sizing:border-box; color:var(--text-color); font:600 .9375rem/1.25 system-ui; letter-spacing:0; text-align:left; white-space:normal; overflow-wrap:anywhere }
+:is(.trip-person > .trip-driver-link, #app-shell .result-driver > button.result-driver-badge) { min-width:var(--qe-touch); min-height:var(--qe-touch); padding:4px 10px 4px 12px; border:1px solid var(--border-color); border-radius:12px; background:var(--card-bg); box-shadow:none; transform:none; cursor:pointer }
+.result-driver > span.result-driver-badge { padding:0; background:none; font-weight:500 }
+:is(.trip-person > .trip-driver-link, .result-driver > .result-driver-badge)::before,
+:is(.trip-person > .trip-driver-link, .result-driver > button.result-driver-badge)::after { content:""; flex:none; width:16px; height:16px; background:var(--secondary-text); -webkit-mask:var(--driver-mark) center/contain no-repeat; mask:var(--driver-mark) center/contain no-repeat }
+:is(.trip-driver-link, .result-driver-badge)::before { --driver-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4 4-6 8-6s8 2 8 6'/%3E%3C/svg%3E") }
+:is(.trip-driver-link, .result-driver-badge)::after { --driver-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") }
+:is(.trip-person > .trip-driver-link, #app-shell .result-driver > button.result-driver-badge):is(:hover,:focus-visible) { border-color:var(--primary-color); background:color-mix(in srgb,var(--primary-color) 10%,var(--card-bg)) }
+.driver-card .trip-person > .trip-driver-link { font-size:1.0625rem; font-weight:700 }
+#preview-filename, #preview-filename .result-driver { justify-content:flex-start; gap:6px 10px }
+.driver-card { padding-block:10px }
+.driver-card .trip-person { justify-content:flex-start; gap:6px 10px }
+.driver-card .driver-today { margin-top:8px }
+@media(min-width:700px) { .route-label:has(> .result-driver) { align-items:center } .route-label .result-driver { margin:0 } }
+
+/* The category of a route: a quiet tinted label in the colour that its tile and its number in the schedule have. It stands by the name of the route, under it where the bar is short. */
+.route-category-badge { --category:var(--secondary-text); --category-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Cpath d='M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/%3E%3C/svg%3E"); display:inline-flex; flex:none; align-items:center; gap:5px; padding:3px 9px 3px 7px; border-radius:8px; background:color-mix(in srgb,var(--category) 16%,transparent); color:color-mix(in srgb,var(--category) 82%,var(--text-color)); font:600 .8125rem/1.25 system-ui; white-space:nowrap }
+.route-category-badge::before { content:""; flex:none; width:14px; height:14px; background:currentColor; -webkit-mask:var(--category-mark) center/contain no-repeat; mask:var(--category-mark) center/contain no-repeat }
+.route-category-badge[data-route-category=WIECZOREK] { --category:var(--primary-color); --category-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z'/%3E%3C/svg%3E") }
+.route-category-badge:is([data-route-category=SOBOTA],[data-route-category=NIEDZIELA]) { --category:var(--state-warning); --category-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M3 10h18M8 2.5v4M16 2.5v4'/%3E%3C/svg%3E") }
+.route-category-badge[data-route-category=NIEDZIELA] { --category:var(--state-success) }
+.route-name { display:flex; align-items:center; gap:10px; min-width:0 }
+.route-name #route-title { min-width:0 }
+#route-category { display:flex; gap:4px }
+#route-category:empty { display:none }
+@media(max-width:980px) {
+    .route-name { flex-direction:column; align-items:flex-start; gap:2px }
+    .route-name #route-title { max-width:100%; line-height:1.25 }
+    #route-category .route-category-badge { padding:1px 7px 1px 5px; border-radius:6px; font-size:.75rem }
+    #route-category .route-category-badge::before { width:12px; height:12px }
+}
+#preview-filename:has(> .preview-filename-title.qe-spoken:only-child) { margin:0 }

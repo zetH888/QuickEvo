@@ -11,6 +11,7 @@ import { BOOT_WATCHDOG_MS } from '../config/constants.js';
 /** @import { createImportsBindings } from './imports.js' */
 /** @import { createSyncBindings } from './sync.js' */
 /** @import { createPreviewBindings } from './preview.js' */
+/** @import { createProfilesBindings } from './profiles.js' */
 
 /**
  * @param {object} deps
@@ -25,6 +26,7 @@ import { BOOT_WATCHDOG_MS } from '../config/constants.js';
  * @param {ReturnType<typeof createImportsBindings>} deps.imports
  * @param {ReturnType<typeof createSyncBindings>} deps.sync
  * @param {ReturnType<typeof createPreviewBindings>} deps.preview
+ * @param {ReturnType<typeof createProfilesBindings>} deps.profiles
  */
 export function createBootBindings(deps) {
     const { session, dom, allData } = deps;
@@ -61,6 +63,7 @@ export function createBootBindings(deps) {
     async function init() {
         ensureFetchPolyfill();
         deps.preferences.setupTheme();
+        deps.preferences.setupRouteDataToggle();
         deps.navigation.setupMobileShell();
         setupEventListeners();
         deps.results.setupResultsListLayoutObservers();
@@ -144,6 +147,7 @@ export function createBootBindings(deps) {
         deps.search.setupSearchListeners();
         deps.sync.setupSyncListeners();
         deps.navigation.setupNavigationListeners();
+        deps.profiles.setupFreshnessListeners();
         setupGlobalErrorListeners();
 
         document.addEventListener('qe:preview-ready', () => deps.preview.highlightLabsInPreviewTable(), { passive: true });

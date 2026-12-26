@@ -78,7 +78,7 @@
 .count{font-weight:700; font-size:0.82rem; color:var(--secondary-text); line-height:1}
 
 .actions{display:flex; flex-wrap:wrap; gap:6px}
-.btn{appearance:none; border:1px solid var(--border-color); background:var(--state-hover); color:var(--text-color); border-radius:10px; padding:6px 10px; min-height:44px; cursor:pointer; font-weight:800; line-height:1; display:inline-flex; align-items:center; gap:6px; transition:background 140ms ease, border-color 140ms ease, transform 120ms ease}
+.btn{appearance:none; font-family:inherit; font-size:.85rem; border:1px solid var(--border-color); background:transparent; color:var(--text-color); border-radius:12px; padding:6px 12px; min-height:44px; cursor:pointer; font-weight:600; line-height:1; display:inline-flex; align-items:center; gap:6px; transition:background 140ms ease, border-color 140ms ease, transform 120ms ease}
 .btn:hover{background:var(--state-active)}
 .btn:active{transform:translateY(1px)}
 .btn:focus-visible{outline:2px solid var(--primary-color); outline-offset:2px}

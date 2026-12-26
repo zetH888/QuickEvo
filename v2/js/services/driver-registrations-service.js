@@ -199,7 +199,8 @@ export function createDriverRegistrationsService(cfg = {}) {
      */
     function normalizeRegistrationValue(value) {
         const raw = String(value ?? '').replace(/\s+/g, ' ').trim();
-        if (!raw) return '';
+        // A dash marks a day without a car. It must not hide the last real plate.
+        if (!/[\p{L}\d]/u.test(raw)) return '';
         return raw.replace(/\.0+$/g, '').toUpperCase();
     }
 

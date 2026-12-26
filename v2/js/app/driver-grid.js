@@ -15,6 +15,24 @@ import { clearElement } from './display.js';
 export function createDriverGridBindings(deps) {
     const { driverGridInteractionControllers, session } = deps;
 
+    const CONTACT_ICONS = {
+        phone: 'M6.5 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3.5l-4.5-1.7-2 2a14 14 0 0 1-6.3-6.3l2-2z',
+        copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+        done: 'm5 13 4.5 4.5L19 7',
+        error: 'M12 6v8m0 3.5v.5'
+    };
+
+    /** @param {keyof typeof CONTACT_ICONS} name */
+    function createContactIcon(name) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', CONTACT_ICONS[name]);
+        svg.appendChild(path);
+        return svg;
+    }
+
     /**
      * Wyznacza docelową szerokość kafelka dla całego zestawu kierowców
      * na podstawie najdłuższego wiersza nazwy.
@@ -37,17 +55,6 @@ export function createDriverGridBindings(deps) {
 
         const clampedChars = Math.max(18, Math.min(longestLineChars + 6, 38));
         return `max(16rem, calc(${clampedChars}ch + 2.75rem))`;
-    }
-
-    /**
-     * Zwraca krótką etykietę roli do badge w panelu szczegółów.
-     *
-     * @param {string} roleCategory
-     * @returns {string}
-     */
-    function getDriverRoleBadgeLabel(roleCategory) {
-        const title = deps.people.getDriverRoleSectionTitle(roleCategory, 1);
-        return String(title ?? '').trim();
     }
 
     function buildDriverBadgesHtml(driverNames, { interactive = false } = {}) {
@@ -264,10 +271,9 @@ export function createDriverGridBindings(deps) {
                 const registrationInfo = normalizeDriverTileRegistrationInfo(item?.registrationInfo ?? item?.registration);
                 const registration = String(registrationInfo?.registration ?? '').trim();
                 const hasContact = Boolean(item?.hasContact) && phones.length > 0;
-                const roleNote = String(item?.roleNote ?? '').trim();
                 const roleCategory = String(item?.roleCategory ?? '').trim();
                 const shouldShowRegistration = !roleCategory;
-                const todayScheduleTokens = normalizeDriverTileScheduleTokens(item?.todayScheduleTokens).slice(0, 2);
+                const todayScheduleTokens = normalizeDriverTileScheduleTokens(item?.todayScheduleTokens);
 
                 const tile = document.createElement('div');
                 tile.className = 'qe-driver-tile';
@@ -384,104 +390,77 @@ export function createDriverGridBindings(deps) {
                 trigger.setAttribute('aria-controls', panel.id);
                 setPanelInteractivity(panel, false);
 
-                if (roleCategory && roleNote) {
-                    const roleBadge = document.createElement('div');
-                    roleBadge.className = 'qe-driver-tile__role-wrap';
-                    const roleBadgeLabel = document.createElement('span');
-                    roleBadgeLabel.className = 'qe-driver-tile__role-badge';
-                    roleBadgeLabel.textContent = getDriverRoleBadgeLabel(roleCategory) || roleNote.split(/\s+/)[0] || roleNote;
-                    roleBadge.appendChild(roleBadgeLabel);
-                    panel.appendChild(roleBadge);
+                const body = document.createElement('div');
+                body.className = 'qe-driver-tile__body';
+                panel.appendChild(body);
+
+                for (const phone of hasContact ? phones : []) {
+                    const phoneRow = document.createElement('div');
+                    phoneRow.className = 'qe-driver-tile__phone';
+
+                    const callAction = document.createElement('a');
+                    callAction.className = 'qe-driver-tile__action qe-driver-tile__call';
+                    callAction.href = phone.phoneHref || '#';
+                    callAction.setAttribute('aria-label', `Zadzwoń do kierowcy ${label}: ${phone.phoneDisplay}`);
+                    callAction.title = 'Zadzwoń';
+                    const phoneNumber = document.createElement('span');
+                    phoneNumber.textContent = phone.phoneDisplay;
+                    callAction.append(createContactIcon('phone'), phoneNumber);
+
+                    const copyAction = document.createElement('button');
+                    copyAction.type = 'button';
+                    copyAction.className = 'qe-driver-tile__action qe-driver-tile__copy';
+                    const copyLabel = `Kopiuj numer telefonu kierowcy ${label}: ${phone.phoneDisplay}`;
+                    const showCopyState = (icon, title, ariaLabel) => {
+                        copyAction.replaceChildren(createContactIcon(icon));
+                        copyAction.title = title;
+                        copyAction.setAttribute('aria-label', ariaLabel);
+                    };
+                    showCopyState('copy', 'Kopiuj', copyLabel);
+                    let copyStateTimer = 0;
+                    copyAction.addEventListener('click', async (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        const copied = await copyTextToClipboard(normalizePhoneForClipboard(phone.phoneDisplay));
+                        const result = copied ? 'Skopiowano' : 'Błąd kopiowania';
+                        showCopyState(copied ? 'done' : 'error', result, result);
+                        window.clearTimeout(copyStateTimer);
+                        copyStateTimer = window.setTimeout(() => showCopyState('copy', 'Kopiuj', copyLabel), 1400);
+                    }, { signal });
+
+                    phoneRow.append(callAction, copyAction);
+                    body.appendChild(phoneRow);
+                }
+                if (!hasContact) {
+                    const emptyPhone = document.createElement('p');
+                    emptyPhone.className = 'qe-driver-tile__missing';
+                    emptyPhone.textContent = 'Brak numeru telefonu';
+                    body.appendChild(emptyPhone);
                 }
 
-                const phoneRow = document.createElement('div');
-                phoneRow.className = 'qe-driver-tile__row';
-                const phoneLabel = document.createElement('span');
-                phoneLabel.className = 'qe-driver-tile__row-label';
-                phoneLabel.textContent = phones.length > 1 ? 'Telefony' : 'Telefon';
-                phoneRow.appendChild(phoneLabel);
-
-                const phoneList = document.createElement('div');
-                phoneList.className = 'qe-driver-tile__phone-list';
-                if (hasContact) {
-                    for (const phone of phones) {
-                        const phoneEntry = document.createElement('div');
-                        phoneEntry.className = 'qe-driver-tile__phone-entry';
-
-                        const phoneValue = document.createElement('span');
-                        phoneValue.className = 'qe-driver-tile__row-value';
-                        phoneValue.textContent = phone.phoneDisplay;
-                        phoneEntry.appendChild(phoneValue);
-
-                        const phoneActions = document.createElement('div');
-                        phoneActions.className = 'qe-driver-tile__actions qe-driver-tile__actions--inline';
-
-                        const callAction = document.createElement('a');
-                        callAction.className = 'qe-driver-tile__action qe-driver-tile__action--primary qe-driver-tile__action--icon';
-                        callAction.href = phone.phoneHref || '#';
-                        callAction.textContent = '☎';
-                        callAction.setAttribute('aria-label', `Zadzwoń do kierowcy ${label}: ${phone.phoneDisplay}`);
-                        callAction.title = 'Zadzwoń';
-
-                        const copyAction = document.createElement('button');
-                        copyAction.type = 'button';
-                        copyAction.className = 'qe-driver-tile__action qe-driver-tile__action--icon';
-                        copyAction.textContent = '⧉';
-                        copyAction.setAttribute('aria-label', `Kopiuj numer telefonu kierowcy ${label}: ${phone.phoneDisplay}`);
-                        copyAction.title = 'Kopiuj';
-                        copyAction.addEventListener('click', async (event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            const copiedPhone = normalizePhoneForClipboard(phone.phoneDisplay);
-                            const copied = await copyTextToClipboard(copiedPhone);
-                            const previousLabel = copyAction.textContent;
-                            const previousTitle = copyAction.title;
-                            copyAction.textContent = copied ? '✓' : '!';
-                            copyAction.title = copied ? 'Skopiowano' : 'Błąd kopiowania';
-                            window.setTimeout(() => {
-                                copyAction.textContent = previousLabel;
-                                copyAction.title = previousTitle;
-                            }, 1400);
-                        }, { signal });
-
-                        phoneActions.appendChild(callAction);
-                        phoneActions.appendChild(copyAction);
-                        phoneEntry.appendChild(phoneActions);
-                        phoneList.appendChild(phoneEntry);
-                    }
-                } else {
-                    const emptyPhone = document.createElement('span');
-                    emptyPhone.className = 'qe-driver-tile__row-value is-muted';
-                    emptyPhone.textContent = 'Brak kontaktu';
-                    phoneList.appendChild(emptyPhone);
-                }
-                phoneRow.appendChild(phoneList);
-
-                panel.appendChild(phoneRow);
                 if (shouldShowRegistration) {
-                    const registrationRow = document.createElement('div');
-                    registrationRow.className = 'qe-driver-tile__row';
-                    const registrationLabel = document.createElement('span');
-                    registrationLabel.className = 'qe-driver-tile__row-label';
-                    registrationLabel.textContent = 'Pojazd';
-                    const registrationValue = document.createElement('span');
-                    registrationValue.className = 'qe-driver-tile__row-value qe-driver-tile__plate';
-                    if (registrationInfo.ariaLabel) {
-                        registrationValue.setAttribute('aria-label', registrationInfo.ariaLabel);
+                    const vehicle = document.createElement('p');
+                    vehicle.className = 'qe-driver-tile__vehicle';
+                    if (registration) {
+                        const plate = document.createElement('span');
+                        plate.className = 'trip-plate-number qe-plate-age';
+                        if (registrationInfo.age !== null) plate.dataset.age = registrationInfo.age;
+                        plate.textContent = registration;
+                        // Data wpisu stoi obok numeru, bo podpowiedzi pod myszą nie widać na telefonie.
+                        const [, month, day] = registrationInfo.tooltipTone === 'stale' ? registrationInfo.sourceIsoDate.split('-') : [];
+                        const source = document.createElement('small');
+                        // Czytnik ekranu nie widzi koloru numeru, więc słyszy, czy wpis jest aktualny.
+                        const status = document.createElement('span');
+                        status.className = 'qe-spoken';
+                        status.textContent = day ? ', starsza, ' : registrationInfo.tooltipTone === 'current' ? ', aktualna' : '';
+                        source.append(status, day ? `z ${day}.${month}` : '');
+                        vehicle.append('Pojazd', plate, source);
+                        if (registrationInfo.tooltipText) vehicle.title = registrationInfo.tooltipText;
+                    } else {
+                        vehicle.classList.add('qe-driver-tile__missing');
+                        vehicle.textContent = 'Brak rejestracji';
                     }
-                    const registrationText = document.createElement('span');
-                    registrationText.className = 'qe-driver-tile__plate-text qe-plate-age';
-                    if (registrationInfo.age !== null) registrationText.dataset.age = registrationInfo.age;
-                    registrationText.textContent = registration || '-';
-                    registrationValue.appendChild(registrationText);
-                    if (registration && registrationInfo.tooltipText) {
-                        registrationValue.tabIndex = 0;
-                        registrationValue.classList.add('has-tooltip', `is-${registrationInfo.tooltipTone || 'current'}`);
-                        registrationValue.dataset.tooltip = registrationInfo.tooltipText;
-                    }
-                    registrationRow.appendChild(registrationLabel);
-                    registrationRow.appendChild(registrationValue);
-                    panel.appendChild(registrationRow);
+                    body.appendChild(vehicle);
                 }
 
                 trigger.addEventListener('click', (event) => {
@@ -524,8 +503,11 @@ export function createDriverGridBindings(deps) {
 
                 tileMain.appendChild(trigger);
                 if (todayScheduleBadgesEl instanceof HTMLElement) tileMain.appendChild(todayScheduleBadgesEl);
-                tile.appendChild(tileMain);
-                tile.appendChild(panel);
+                /* Wspólna ramka wiersza i szczegółów, tak jak przy otwartej trasie w wynikach. */
+                const card = document.createElement('div');
+                card.className = 'qe-driver-tile__card';
+                card.append(tileMain, panel);
+                tile.appendChild(card);
                 gridEl.appendChild(tile);
                 tileCounter += 1;
             }
@@ -567,6 +549,8 @@ export function createDriverGridBindings(deps) {
                 const sectionGrid = appendTilesToGrid(document.createElement('div'), sectionItems);
                 if (!sectionGrid) continue;
                 sectionGrid.className = 'qe-tile-grid qe-driver-section__grid';
+                // Na szerokim ekranie litera stoi przy pierwszym widocznym kafelku, nie w osobnym wierszu.
+                for (const tile of sectionGrid.children) tile.dataset.letter = sectionLetter;
 
                 section.appendChild(sectionHeader);
                 section.appendChild(sectionGrid);

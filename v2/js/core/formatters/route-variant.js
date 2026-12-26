@@ -1,4 +1,5 @@
 import { extractRouteCodeFromFileName } from '../data-store.js';
+import { serviceDay } from '../route-days.js';
 
 const weekdays = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
 const names = [
@@ -30,7 +31,7 @@ export function routeVariant(fileName, model, date = new Date()) {
     return {
         code, title: code ? 'Trasa ' + code : base, fileName,
         label: label || tail || base,
-        today: days.includes(date.getDay())
+        today: days.includes(serviceDay(date))
     };
 }
 

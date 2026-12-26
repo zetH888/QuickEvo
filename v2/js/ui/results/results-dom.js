@@ -1,6 +1,31 @@
+/** Karta w miejscu danych, których jeszcze nie ma: czego brakuje i przycisk, który to wczyta. */
+export function renderEmptyStart(parent, title, text, onSync = () => document.getElementById('import-google-drive-button')?.click()) {
+    const card = document.createElement('section');
+    card.className = 'empty-start';
+    for (const [tag, content] of [['h2', title], ['p', text], ['button', 'Synchronizuj z Dyskiem']]) {
+        const el = document.createElement(tag);
+        el.textContent = content;
+        card.append(el);
+    }
+    card.lastChild.type = 'button';
+    card.lastChild.addEventListener('click', onSync);
+    parent.append(card);
+    return card;
+}
+
 export function updateResultsCountInfoDom(resultsInfoEl, { matchedCount = 0, loadedFileCount = 0 } = {}) {
     if (!resultsInfoEl) return;
     const a = Number.isFinite(matchedCount) ? matchedCount : 0;
     const b = Number.isFinite(loadedFileCount) ? loadedFileCount : 0;
     resultsInfoEl.innerHTML = `Trasy: ${a} / ${b}`;
+}
+
+const CATEGORY_NAMES = { STANDARD: 'Standard', WIECZOREK: 'Wieczorek', SOBOTA: 'Sobota', NIEDZIELA: 'Niedziela' };
+/** Etykieta kategorii trasy. Ikonę i kolor daje CSS według `data-route-category`. */
+export function createCategoryBadge(category) {
+    const badge = document.createElement('span');
+    badge.className = 'route-category-badge';
+    badge.dataset.routeCategory = category;
+    badge.textContent = CATEGORY_NAMES[category] ?? category;
+    return badge;
 }

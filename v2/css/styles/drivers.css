@@ -379,8 +379,7 @@ body.light-theme .qe-driver-tile--with-route-badges .qe-driver-tile__trigger::af
     position: relative;
 }
 
-.qe-driver-tile--flash .qe-driver-tile__trigger,
-.qe-driver-tile--flash .qe-driver-tile__panel {
+.qe-driver-tile--flash .qe-driver-tile__card {
     animation: qeDriverTileFlash 1.45s ease;
 }
 
@@ -559,102 +558,11 @@ button.qe-driver-tile__route-badge:focus-visible {
     font-weight: 800;
 }
 
-.qe-driver-tile__role-wrap {
-    display: flex;
-    justify-content: center;
-}
-
-.qe-driver-tile__role-badge {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 0 9px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--primary-color) 30%, var(--border-color));
-    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
-    color: color-mix(in srgb, var(--text-color) 88%, var(--primary-color));
-    font-size: 0.72rem;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-}
-
 .qe-driver-tile__panel {
-    /* Na desktopie panel pozostaje w normalnym flow,
-       aby sekcja mogła zwiększyć wysokość i nie ucinała szczegółów. */
-    position: static;
-    z-index: auto;
-    display: grid;
-    gap: 10px;
-    justify-items: center;
-    padding: 0 12px;
-    margin-top: 8px;
-    border-radius: 14px;
-    border: 0 solid color-mix(in srgb, var(--primary-color) 30%, var(--border-color));
-    background: color-mix(in srgb, var(--card-bg) 92%, rgba(12, 18, 26, 0.88));
-    box-shadow: none;
-    opacity: 0;
-    transform: translateY(-6px) scale(0.985);
-    transform-origin: top center;
-    pointer-events: none;
-    overflow: hidden;
-    max-height: 0;
-    transition: opacity 0.22s ease, transform 0.22s ease, border-width 0.22s ease, max-height 0.26s ease, padding 0.22s ease;
-    backdrop-filter: blur(10px);
-}
-
-.qe-driver-tile.is-open .qe-driver-tile__panel {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    pointer-events: auto;
-    max-height: 360px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-    border-width: 1px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
-}
-
-.qe-driver-tile__row {
-    display: grid;
-    gap: 8px;
-    justify-items: center;
-}
-
-.qe-driver-tile__row-label {
-    color: var(--secondary-text);
-    font-size: 0.73rem;
-    font-weight: 800;
-    letter-spacing: 0.18px;
-    text-transform: uppercase;
-    text-align: center;
-}
-
-.qe-driver-tile__row-value {
-    font-size: 0.96rem;
-    font-weight: 800;
-    color: var(--text-color);
-    line-height: 1.25;
-    text-align: center;
-}
-
-.qe-driver-tile__row-value.is-muted {
-    color: var(--secondary-text);
-}
-
-.qe-driver-tile__plate {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     position: relative;
-    width: fit-content;
-    min-height: 32px;
-    padding: 0 10px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--primary-color) 28%, var(--border-color));
-    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
 }
 
 /* Wiek wpisu rejestracji (getRegistrationAge): od zieleni, przez szarość, do przygaszonego bordo. */
@@ -679,134 +587,6 @@ body.light-theme {
 .qe-plate-age[data-age="2"] { color: var(--qe-plate-age-2); }
 .qe-plate-age[data-age="3"] { color: var(--qe-plate-age-3); }
 .qe-plate-age[data-age="4"] { color: var(--qe-plate-age-4); }
-
-.qe-driver-tile__plate.has-tooltip {
-    outline: none;
-}
-
-.qe-driver-tile__plate.has-tooltip::before,
-.qe-driver-tile__plate.has-tooltip::after {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 140ms ease, transform 140ms ease;
-}
-
-.qe-driver-tile__plate.has-tooltip:hover,
-.qe-driver-tile__plate.has-tooltip:focus-visible {
-    border-color: color-mix(in srgb, var(--primary-color) 55%, var(--border-color));
-    background: color-mix(in srgb, var(--primary-color) 16%, var(--state-hover));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 22%, transparent);
-}
-
-.qe-driver-tile__plate-text {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.qe-driver-tile__plate.has-tooltip::before {
-    content: attr(data-tooltip);
-    position: absolute;
-    z-index: 35;
-    left: 50%;
-    bottom: calc(100% + 10px);
-    transform: translate(-50%, 4px);
-    min-width: max-content;
-    max-width: min(240px, 80vw);
-    padding: 7px 10px;
-    border-radius: 10px;
-    border: 1px solid transparent;
-    background: color-mix(in srgb, var(--card-bg) 90%, rgba(12, 16, 24, 0.95));
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
-    font-size: 0.78rem;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-    line-height: 1.25;
-    text-transform: none;
-    white-space: nowrap;
-}
-
-.qe-driver-tile__plate.has-tooltip.is-current::before {
-    color: #53d88d;
-    border-color: color-mix(in srgb, #53d88d 40%, transparent);
-}
-
-.qe-driver-tile__plate.has-tooltip.is-stale::before {
-    color: #ffb454;
-    border-color: color-mix(in srgb, #ffb454 42%, transparent);
-}
-
-.qe-driver-tile__plate.has-tooltip:hover::before,
-.qe-driver-tile__plate.has-tooltip:focus-visible::before {
-    opacity: 1;
-}
-
-.qe-driver-tile__plate.has-tooltip:hover::before,
-.qe-driver-tile__plate.has-tooltip:focus-visible::before {
-    transform: translate(-50%, 0);
-}
-
-.qe-driver-tile__actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-}
-
-.qe-driver-tile__actions--inline {
-    grid-template-columns: repeat(2, auto);
-    justify-content: center;
-}
-
-.qe-driver-tile__phone-list {
-    display: grid;
-    gap: 10px;
-    justify-items: center;
-}
-
-.qe-driver-tile__phone-entry {
-    display: grid;
-    gap: 8px;
-    justify-items: center;
-    padding: 10px;
-    border-radius: 12px;
-    border: 1px solid color-mix(in srgb, var(--primary-color) 16%, var(--border-color));
-    background: color-mix(in srgb, var(--primary-color) 6%, transparent);
-}
-
-.qe-driver-tile__action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 38px;
-    padding: 0 12px;
-    border-radius: 10px;
-    border: 1px solid var(--border-color);
-    background: var(--state-hover);
-    color: var(--text-color);
-    font-weight: 800;
-    text-decoration: none;
-    transition: transform 0.1s ease, border-color 0.2s ease, background 0.2s ease;
-    cursor: pointer;
-}
-
-.qe-driver-tile__action--icon {
-    min-width: 40px;
-    width: 40px;
-    padding: 0;
-    font-size: 1.05rem;
-    line-height: 1;
-}
-
-.qe-driver-tile__action:hover:not(:disabled),
-.qe-driver-tile__action:focus-visible:not(:disabled) {
-    border-color: color-mix(in srgb, var(--primary-color) 55%, var(--border-color));
-    background: color-mix(in srgb, var(--primary-color) 16%, var(--state-hover));
-}
-
-.qe-driver-tile__action:active:not(:disabled) {
-    transform: translateY(1px);
-}
 
 .qe-driver-tile:hover .qe-driver-tile__route-badges,
 .qe-driver-tile:focus-within .qe-driver-tile__route-badges {
@@ -847,16 +627,6 @@ body.light-theme {
     box-shadow: var(--shadow);
 }
 
-.qe-driver-tile__action:disabled {
-    opacity: 0.56;
-    cursor: not-allowed;
-}
-
-.qe-driver-tile__action--primary {
-    border-color: color-mix(in srgb, var(--primary-color) 55%, var(--border-color));
-    background: color-mix(in srgb, var(--primary-color) 18%, transparent);
-}
-
 @media (max-width: 860px) {
     .routes-sections {
         grid-template-columns: 1fr;
@@ -880,30 +650,6 @@ body.light-theme {
 
     .qe-driver-group__toggle-label {
         font-size: 1rem;
-    }
-
-    .qe-driver-tile__panel {
-        position: static;
-        margin-top: 8px;
-        opacity: 1;
-        transform: none;
-        pointer-events: none;
-        max-height: 0;
-        overflow: hidden;
-        padding-top: 0;
-        padding-bottom: 0;
-        border-width: 0;
-        box-shadow: none;
-        transition: max-height 0.22s ease, padding 0.22s ease, border-width 0.22s ease, opacity 0.18s ease;
-    }
-
-    .qe-driver-tile.is-open .qe-driver-tile__panel {
-        pointer-events: auto;
-        max-height: 520px;
-        padding-top: 12px;
-        padding-bottom: 12px;
-        border-width: 1px;
-        box-shadow: var(--shadow);
     }
 
     .qe-driver-tile__trigger {

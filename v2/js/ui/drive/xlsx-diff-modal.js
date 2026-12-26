@@ -1,32 +1,4 @@
-import { renderScheduleChanges } from '../../core/schedule-changes.js';
-/**
- * Renderuje stan ładowania podglądu różnic XLSX.
- *
- * @returns {string}
- */
 let xlsxDiffViewInstanceId = 0;
-
-function renderXlsxDiffLoading() {
-    return `<div class="qe-xlsx-diff">
-        <div class="qe-xlsx-diff-loading">
-            <div class="qe-spinner" aria-hidden="true"></div>
-            <div class="qe-xlsx-diff-loading-text">Analizuję różnice XLSX...</div>
-        </div>
-    </div>`;
-}
-
-/**
- * Renderuje komunikat błędu podglądu różnic XLSX.
- *
- * @returns {string}
- */
-function renderXlsxDiffError() {
-    return `<div class="qe-xlsx-diff">
-        <div class="qe-xlsx-diff-message qe-xlsx-diff-message--error">
-            Nie udało się wygenerować podglądu różnic. Nadal możesz nadpisać plik z głównego okna synchronizacji.
-        </div>
-    </div>`;
-}
 
 /**
  * Renderuje podgląd różnic komórek dla prostego diffu XLSX.
@@ -57,7 +29,7 @@ export function renderXlsxDiff(diff, options = {}) {
     const summary = buildVisibleSummary(preparedChanges);
     const hasChanges = preparedChanges.length > 0;
     const infoMessage = String(diff?.message || '').trim()
-        || 'Timestamp pliku zmienił się na Google Drive, ale nie wykryto zmian w zawartości arkusza.';
+        || 'Data pliku na Dysku się zmieniła, ale zawartość arkusza jest taka sama.';
     const message = changes.length > 0 && !hasChanges
         ? 'Nie wykryto istotnych zmian po ujednoliceniu pustych wartości i spacji.'
         : infoMessage;
@@ -69,6 +41,16 @@ export function renderXlsxDiff(diff, options = {}) {
         <div class="qe-xlsx-diff-stat qe-xlsx-diff-stat--modified"><span>Zmienione</span><strong>${escapeHtml(summary.cellsModified ?? 0)}</strong></div>
     </div>`;
 
+    if (options.inline) {
+        if (!hasChanges) return `<p>${escapeHtml(message)}</p>`;
+        const counts = `<p>Dodane ${summary.cellsAdded} · Usunięte ${summary.cellsRemoved} · Zmienione ${summary.cellsModified}</p>`;
+        return counts + groupedChanges.map(group => `<section class="qe-cell-changes"><b>${escapeHtml(group.label)}</b>
+            ${group.items.map(item => `<div>
+                <strong>${escapeHtml([item.address, item.columnHeader, formatChangeTypeLabel(item.type)].filter(Boolean).join(' · '))}</strong>
+                ${item.type !== 'added' ? `<del>${escapeHtml(item.oldFormatted.fullText)}</del>` : ''}
+                ${item.type !== 'removed' ? `<ins>${escapeHtml(item.newFormatted.fullText)}</ins>` : ''}
+            </div>`).join('')}</section>`).join('');
+    }
     if (!hasChanges) {
         return `<div class="qe-xlsx-diff">
             <div class="qe-xlsx-diff-topbar">
@@ -100,63 +82,6 @@ export function renderXlsxDiff(diff, options = {}) {
             </div>
         </div>
     </div>`;
-}
-
-/**
- * Tworzy prosty kontroler prezentacji drugiego modala XLSX diff.
- *
- * @param {{
- *   modalController?: { showSecondary?: Function, updateSecondary?: Function, hideSecondary?: Function } | null,
- *   formatFileName?: ((name: string) => string) | null,
- *   escapeHtml?: ((value: unknown) => string) | null,
- *   onClose?: (() => void) | null
- * }} cfg
- * @returns {{ openLoading: (fileName: string) => void, showDiff: (fileName: string, diff: any) => void, showError: (fileName: string) => void, close: () => void }}
- */
-export function createXlsxDiffModalController(cfg = {}) {
-    const modalController = cfg?.modalController || null;
-    const formatFileName = typeof cfg?.formatFileName === 'function' ? cfg.formatFileName : ((name) => String(name || ''));
-    const escapeHtml = typeof cfg?.escapeHtml === 'function' ? cfg.escapeHtml : null;
-    const onClose = typeof cfg?.onClose === 'function' ? cfg.onClose : null;
-
-    /**
-     * Zwraca tytuł drugiego modala.
-     *
-     * @param {string} fileName
-     * @returns {string}
-     */
-    const buildTitle = (fileName) => String(formatFileName(String(fileName || '').trim()) || fileName || 'Podgląd różnic');
-
-    return {
-        openLoading(fileName) {
-            modalController?.showSecondary?.({
-                title: buildTitle(fileName),
-                content: renderXlsxDiffLoading(),
-                className: 'qe-xlsx-diff-modal',
-                closeLabel: 'Zamknij podgląd różnic',
-                onClose
-            });
-        },
-        showDiff(fileName, diff) {
-            modalController?.updateSecondary?.({
-                title: buildTitle(fileName),
-                content: diff?.scheduleReport
-                    ? renderScheduleChanges([diff.scheduleReport], escapeHtml)
-                    : renderXlsxDiff(diff, { escapeHtml }),
-                className: 'qe-xlsx-diff-modal'
-            });
-        },
-        showError(fileName) {
-            modalController?.updateSecondary?.({
-                title: buildTitle(fileName),
-                content: renderXlsxDiffError(),
-                className: 'qe-xlsx-diff-modal'
-            });
-        },
-        close() {
-            modalController?.hideSecondary?.();
-        }
-    };
 }
 
 /**
@@ -339,6 +264,7 @@ function formatCellValue(value, context = {}) {
         raw,
         normalized,
         displayText: preview.text,
+        fullText: previewSource,
         isEmpty: !normalized
     };
 }

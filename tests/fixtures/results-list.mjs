@@ -1,4 +1,4 @@
-// Synthetic routes, schedule and plates for the Beta results list. No real street, person or plate is used.
+// Synthetic routes, schedule and plates for the results list. No real street, person or plate is used.
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 
@@ -94,13 +94,13 @@ export const manyRoutes = Object.fromEntries(Array.from({ length: 75 }, (_, i) =
     [j + 1, String(6 + (j >> 1)).padStart(2, '0') + ':' + (j % 2 ? '30' : '00'), 'Warszawa, Masowa' + String.fromCharCode(97 + j) + ' ' + (i + 1), 'Punkt Masowy ' + (j + 1)])]));
 
 /**
- * Otwiera Betę z danymi syntetycznymi. Ruch poza stronę testową jest blokowany.
+ * Otwiera wybrany kanał z danymi syntetycznymi. Ruch poza stronę testową jest blokowany.
  *
  * @param {import('@playwright/test').Page} page
- * @param {{ baseURL: string, documents?: ReturnType<typeof resultDocuments>, now?: Date }} opts
+ * @param {{ baseURL: string, site: string, documents?: ReturnType<typeof resultDocuments>, now?: Date }} opts
  */
-export async function openResultsBeta(page, { baseURL, documents = resultDocuments(), now = monday, channel = 'v2/beta/' }) {
-    const url = new URL(channel, baseURL).href;
+export async function openResults(page, { baseURL, documents = resultDocuments(), site, now = monday }) {
+    const url = new URL(site, baseURL).href;
     if (now) await page.clock.setFixedTime(now);
     await page.context().route('**/*', route => {
         const target = route.request().url();

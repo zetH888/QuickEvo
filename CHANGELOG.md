@@ -1,5 +1,22 @@
 # Historia zmian
 
+## 2.39.0 · Stable · 26 grudnia 2026
+
+Stable dostaje wszystko, co było sprawdzane w Becie od 17 grudnia 2026, poza bazą lokalizacji, która zostaje w Becie.
+
+### Dla dyspozytora
+
+- Wyniki to jedna lista adresów z najbliższym odbiorem, trasą, półką, kierowcą i rejestracją. Szukanie zna kody tras, kilka słów w dowolnej kolejności i jedną literówkę. Święta liczą się jak niedziela.
+- Otwarta trasa, Oś czasu, Ludzie i Grafik mają jeden wygląd. Do kierowcy można zadzwonić, a do punktu nawigować jednym stuknięciem.
+- Podgląd synchronizacji mówi, co się zmienia i którego dnia. Plik usunięty z Dysku można usunąć w tym samym oknie.
+- Mapy wymagają zalogowania kontem Google.
+- Po pierwszym otwarciu aplikacja uruchamia się także bez internetu.
+- Nowe logo oraz motyw Systemowy obok Ciemnego i Jasnego.
+
+### Dane i zgodność
+
+- Bazy, profile, ulubione, motyw i ręczne punkty mapy zostają. Nie trzeba synchronizować od nowa. [Powrót do 2.38.0](docs/deployment.md) też ich nie usuwa.
+
 ## 2.38.0 · Stable · 16 grudnia 2026
 
 Pierwsze wydanie v2 po rewitalizacji. Lista zbiera zmiany etapów 0–6. Numer nawiązuje do oznaczenia 2.37.55 w poprzednim README. Od tego wydania źródłem numeru i kanału jest `package.json`.

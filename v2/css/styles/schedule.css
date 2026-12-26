@@ -121,14 +121,14 @@
 
 #schedule-view .schedule-day-btn--today {
     background: var(--schedule-accent);
-    color: #ffffff;
+    color: var(--bg-color);
     padding-inline: 14px;
     box-shadow: 0 2px 8px rgba(0, 136, 255, 0.3);
 }
 
 #schedule-view .schedule-day-btn--today:hover:not(:disabled) {
     filter: brightness(1.1);
-    color: #ffffff;
+    color: var(--bg-color);
 }
 
 #schedule-view #schedule-clear-filters {
@@ -1384,34 +1384,39 @@ body.light-theme #schedule-view .schedule-day-weekday {
         flex-direction: row;
         align-items: center;
         justify-content: center;
-        gap: 2px;
+        gap: 1px;
         width: 100%;
         min-width: 0;
         overflow: hidden;
     }
 
+    /* Od trzech tras: po dwie w wierszu, żeby numer pozostał czytelny. */
+    #schedule-view .schedule-cell-inner:is([data-badge-count="3"], [data-badge-count="4"]) {
+        flex-wrap: wrap !important;
+    }
+
     #schedule-view .schedule-cell-inner .route-badge {
         flex: 1 1 0;
         min-width: 0;
-        max-width: 30px;
+        max-width: 40px;
         width: 100%;
-        height: 20px;
-        font-size: 9px;
+        height: 28px;
+        font-size: 14px;
         padding: 0 2px;
         box-sizing: border-box;
     }
 
     /* Reaktywne dostosowanie czcionki i paddingu w komórce przy 2 lub 3+ badge'ach tras */
-    #schedule-view .schedule-cell-inner[data-badge-count="2"] .route-badge {
-        font-size: 8.5px;
-        padding: 0 1px;
+    #schedule-view .schedule-cell-inner:is([data-badge-count="2"], [data-badge-count="3"], [data-badge-count="4"]) .route-badge {
+        flex: 0 0 22px;
+        width: 22px;
+        font-size: 12.5px;
+        padding: 0;
+        letter-spacing: -0.3px;
     }
 
-    #schedule-view .schedule-cell-inner[data-badge-count="3"] .route-badge,
-    #schedule-view .schedule-cell-inner[data-badge-count="4"] .route-badge {
-        font-size: 8px;
-        padding: 0 1px;
-        letter-spacing: -0.3px;
+    #schedule-view .schedule-cell-inner:is([data-badge-count="3"], [data-badge-count="4"]) .route-badge {
+        height: 22px;
     }
 
     #schedule-view .schedule-filter-menu .route-badge {
@@ -1454,4 +1459,20 @@ body.light-theme #schedule-view .schedule-day-weekday {
     #schedule-view .schedule-table td {
         padding: 5px 4px;
     }
+}
+#drivers-view .qe-driver-group__toggle { min-height: 44px; }
+#schedule-fold { display: none; }
+@media (orientation: landscape) and (max-height: 500px) {
+    #schedule-view { gap: 4px; }
+    #schedule-view .schedule-toolbar { padding: 3px; gap: 4px; }
+    #schedule-view .schedule-toolbar-top-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 4px;
+    }
+    #schedule-fold { display: block; min-height: 36px; }
+    .schedule-toolbar:has(input.schedule-filter-input:not(:placeholder-shown)) #schedule-fold::after { content: " •"; color: var(--primary-color); }
+    #schedule-view .schedule-toolbar:has(#schedule-fold[aria-expanded=false]) #schedule-filters { display: none; }
+    #schedule-view .schedule-table :is(td, th) { padding-block: 2px; }
+    #schedule-view .schedule-filter-list { max-height: 30dvh; }
 }

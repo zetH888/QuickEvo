@@ -122,13 +122,14 @@ const QuickEvoTests = {
             const alphaLabels = alphaSorted.map(g => formatRouteNameForResults(g.fileName)).join(',');
             this.assert(alphaLabels === 'TRASA 2,TRASA 11,TRASA A,TRASA B', 'Sortowanie alfanumeryczne: najpierw liczby, potem litery (naturalnie)');
 
-            const now = new Date(2026, 4, 21, 13, 30, 0, 0);
+            // A pickup counts as current for 30 minutes after its hour, so the past ones are older than that. A pickup on call lasts until the end of the day.
+            const now = new Date(2026, 4, 21, 14, 5, 0, 0);
             const makeCompleteItem = (time) => ({ isComplete: true, headerMap: { GODZ: 0 }, cells: [time], displayText: `${time} | X | Y` });
 
             const groupsTime = [
                 { fileName: 'TRASA 4.xlsx', items: [makeCompleteItem('08:00'), makeCompleteItem('13:29')] },
                 { fileName: 'TRASA 3.xlsx', items: [makeCompleteItem('13:25')] },
-                { fileName: 'TRASA 1.xlsx', items: [makeCompleteItem('13:45')] },
+                { fileName: 'TRASA 1.xlsx', items: [makeCompleteItem('14:20')] },
                 { fileName: 'TRASA 2.xlsx', items: [makeCompleteItem('13:15')] },
                 { fileName: 'TRASA 9.xlsx', items: [makeCompleteItem('-')] }
             ];
@@ -139,8 +140,8 @@ const QuickEvoTests = {
                 formatRouteNameForResults
             });
             const timeLabels = timeSorted.map(g => formatRouteNameForResults(g.fileName)).join(',');
-            this.assert(timeLabels === 'TRASA 1,TRASA 4,TRASA 2,TRASA 3,TRASA 9', 'Sortowanie godzinowe: najwcześniejsza następna godzina (z uwzględnieniem następnego dnia)');
-            this.assert(timeSorted[1]?.items?.[0]?.cells?.[0] === '08:00', 'Sortowanie godzinowe: sortuje wiersze w grupie (najwcześniejsza następna godzina na górze)');
+            this.assert(timeLabels === 'TRASA 1,TRASA 9,TRASA 4,TRASA 2,TRASA 3', 'Sortowanie godzinowe: najwcześniejsza następna godzina (z uwzględnieniem następnego dnia)');
+            this.assert(timeSorted[2]?.items?.[0]?.cells?.[0] === '08:00', 'Sortowanie godzinowe: sortuje wiersze w grupie (najwcześniejsza następna godzina na górze)');
 
             const tieNow = new Date(2026, 4, 21, 13, 35, 0, 0);
             const tieGroups = [
@@ -737,7 +738,7 @@ const QuickEvoTests = {
                 newSource: oldBuffer
             });
             this.assert(unchanged?.hasChanges === false, 'Diff nie zgłasza zmian, gdy zawartość arkusza jest identyczna');
-            this.assert(String(unchanged?.message || '').includes('Timestamp pliku zmienił się na Google Drive'), 'Diff zwraca komunikat o zmianie timestampu bez zmian w treści');
+            this.assert(String(unchanged?.message || '').includes('zawartość arkusza jest taka sama'), 'Diff zwraca komunikat o zmianie timestampu bez zmian w treści');
         } catch (e) {
             this.assert(false, "Nie udało się przetestować prostego diffu XLSX");
             console.error(e);
@@ -754,7 +755,6 @@ const QuickEvoTests = {
             const ctrl = modalMod.createDriveChangesModalController({
                 modalOverlay: document.createElement('div'),
                 modalContent: document.createElement('div'),
-                prefersReducedMotion: () => true,
                 formatFileName: (name) => String(name || '')
             });
 
@@ -764,8 +764,8 @@ const QuickEvoTests = {
                 { name: 'TRASA 3.xlsx', changeReason: 'Plik usunięty z Google Drive', qeAction: 'delete_local', isDeletedOnDrive: true }
             ]);
 
-            this.assert((html.match(/data-preview-index=/g) || []).length === 1, 'Podgląd renderuje się tylko dla istniejącego zmodyfikowanego pliku');
-            this.assert(html.includes('data-preview-index="0"'), 'Podgląd dostaje identyfikator pozycji do późniejszego otwarcia podglądu');
+            this.assert((html.match(/<li>/g) || []).length === 1 && html.includes('TRASA 3.xlsx'), 'Przed porównaniem okno wymienia tylko pliki do usunięcia');
+            this.assert(html.includes('type="checkbox" checked'), 'Usunięcie z aplikacji można odznaczyć');
         } catch (e) {
             this.assert(false, "Nie udało się przetestować podglądu w modalu zmian");
             console.error(e);
@@ -878,8 +878,7 @@ const QuickEvoTests = {
                 escapeHtml: (s) => String(s ?? ''),
                 buildConnectingModalHtml: (stage) => String(stage ?? ''),
                 buildNoChangesModalHtml: () => 'NO_CHANGES',
-                buildDeletionConfirmationModalHtml: (files) => `DELETE_CONFIRM:${files.map(f => String(f?.name || '')).join(',')}`,
-                buildChangesModalHtml: ctx.driveChangesModal.createDriveChangesModalController().buildChangesModalHtml,
+                buildChangesModalHtml: ctx.driveChangesModal.createDriveChangesModalController({ formatFileName: name => name }).buildChangesModalHtml,
                 showModal: (title, content, actions) => { modals.push({ title, content, actions }); },
                 hideModal: () => { },
                 setLoadingStatusText: () => { },
@@ -906,23 +905,14 @@ const QuickEvoTests = {
             await app.start({ source: 'toolbar' });
             const changesModal = modals[modals.length - 1];
             const modal = new DOMParser().parseFromString(changesModal.content, 'text/html');
+            const removedNames = [...modal.querySelectorAll('.sync-removed li')].map(el => el.textContent);
             for (const name of ['TRASA 2.xlsx','WARSZAWA MAJ 2026.xlsx']) {
-                const row = [...modal.querySelectorAll('.qe-drive-change')].find(el => el.querySelector('.qe-drive-change-name span')?.textContent === name);
-                this.assert(row?.querySelector('.qe-drive-chip--deleted')?.textContent === 'Plik usunięty z Google Drive' &&
-                    row?.querySelector('.qe-drive-v--next')?.textContent === 'Wymaga usunięcia lokalnie', 'Modal zmian wskazuje lokalne usunięcie ' + name);
+                this.assert(removedNames.includes(name), 'Modal zmian wskazuje lokalne usunięcie ' + name);
             }
 
-            const openDeleteConfirm = changesModal?.actions?.[0]?.onClick;
-            this.assert(typeof openDeleteConfirm === 'function', "Główna akcja w modalu zmian jest dostępna");
-            if (typeof openDeleteConfirm === 'function') openDeleteConfirm();
-
-            const deleteConfirmModal = modals[modals.length - 1];
-            this.assert(String(deleteConfirmModal?.title || '') === 'Potwierdź lokalne usunięcie', "Przed usunięciem lokalnym pojawia się osobny modal potwierdzenia");
-            this.assert(String(deleteConfirmModal?.content || '').includes('DELETE_CONFIRM:TRASA 2.xlsx,WARSZAWA MAJ 2026.xlsx'), "Modal potwierdzenia zawiera listę plików do lokalnego usunięcia");
-
-            const confirmDelete = deleteConfirmModal?.actions?.[0]?.onClick;
-            this.assert(typeof confirmDelete === 'function', "Akcja potwierdzenia lokalnego usunięcia jest dostępna");
-            if (typeof confirmDelete === 'function') await confirmDelete();
+            const apply = changesModal?.actions?.[0]?.onClick;
+            this.assert(typeof apply === 'function', "Główna akcja w modalu zmian jest dostępna");
+            if (typeof apply === 'function') await apply();
 
             this.assert(deletedBatches.length === 2, "Usunięcia z IndexedDB wykonują się osobno dla każdego brakującego pliku");
             this.assert(deletedBatches[0]?.[0] === 'drive:r-2' && deletedBatches[1]?.[0] === 'drive:s-1', "Usuwane są dokładnie pliki brakujące na Google Drive");

@@ -87,7 +87,12 @@ function loadScriptOnce(src, id) {
         el.async = true;
         el.defer = true;
         el.onload = () => resolve();
-        el.onerror = () => reject(new Error(`Nie udało się załadować skryptu: ${src}`));
+        el.onerror = () => {
+            // Without this, one offline attempt blocks signing in until the page is reloaded.
+            scriptPromises.delete(src);
+            el.remove();
+            reject(new Error(`Nie udało się załadować skryptu: ${src}`));
+        };
         document.head.appendChild(el);
     });
     scriptPromises.set(src, p);
@@ -104,6 +109,86 @@ async function ensureGisLoaded() {
     if (!globalThis.google?.accounts?.oauth2) throw new Error('GIS: brak google.accounts.oauth2');
 }
 
+// One Google ID token serves maps and the location catalog. It is a separate credential from
+// the Drive access token, lives for about an hour and is kept in memory only.
+// GIS remembers a single configuration per page, so every sign-in goes through acceptIdentity.
+let identity, quietAttempt, finishQuietAttempt;
+const identityListeners = new Set();
+
+function acceptIdentity({ credential }) {
+    let claims;
+    try {
+        claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(
+            atob(credential.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))));
+    } catch { return; }
+    // Count from now, because the phone's clock may differ from Google's.
+    const lifetime = claims.exp - (claims.iat ?? Date.now() / 1000);
+    identity = { token: credential, email: claims.email?.toLowerCase() || '', sub: claims.sub,
+        until: Date.now() + (lifetime - 60) * 1000 };
+    finishQuietAttempt?.();
+    quietAttempt = undefined;
+    for (const listener of [...identityListeners]) listener(identity);
+}
+
+export const currentIdentity = () => identity?.until > Date.now() ? identity : undefined;
+
+export function forgetIdentity(token = identity?.token) {
+    if (identity?.token === token) identity = undefined;
+}
+
+export function onIdentity(listener, signal) {
+    if (signal?.aborted) return;
+    identityListeners.add(listener);
+    signal?.addEventListener('abort', () => identityListeners.delete(listener), { once: true });
+}
+
+async function identityApi(hint) {
+    await ensureGisLoaded();
+    const api = globalThis.google.accounts.id;
+    api.initialize({ client_id: CLIENT_ID, callback: acceptIdentity, auto_select: true, ...hint && { login_hint: hint } });
+    return api;
+}
+
+async function signInQuietly(hint) {
+    // Without FedCM the prompt is part of the page, where an open map dialog would cover it.
+    if (!('IdentityCredential' in globalThis)) return;
+    const api = await identityApi(hint);
+    await new Promise(resolve => {
+        // The browser may keep its own prompt open for longer. A late answer reaches the listeners.
+        const timer = setTimeout(resolve, 6000);
+        finishQuietAttempt = () => { clearTimeout(timer); resolve(); };
+        api.prompt(moment => {
+            if (moment.isSkippedMoment() ||
+                moment.isDismissedMoment() && moment.getDismissedReason() !== 'credential_returned') finishQuietAttempt();
+        });
+    });
+}
+
+/**
+ * Zwraca ID token konta Google. Gdy go brakuje, raz próbuje zalogować bez kliknięcia.
+ * Brak wyniku oznacza, że trzeba pokazać przycisk logowania.
+ *
+ * @param {string} [hint] adres lub numer konta
+ * @returns {Promise<string|undefined>}
+ */
+export async function identityToken(hint) {
+    if (!currentIdentity()) {
+        quietAttempt ??= signInQuietly(hint).catch(error => {
+            quietAttempt = undefined;
+            throw error;
+        });
+        await quietAttempt;
+    }
+    return currentIdentity()?.token;
+}
+
+export async function showIdentityButton(parent, hint, signal) {
+    const api = await identityApi(hint);
+    if (signal?.aborted) return;
+    parent.replaceChildren();
+    api.renderButton(parent, { type: 'standard', text: 'continue_with', size: 'large', locale: 'pl' });
+}
+
 /**
  * Tworzy (lub zwraca istniejący) tokenClient GIS.
  *
@@ -111,11 +196,14 @@ async function ensureGisLoaded() {
  */
 function getTokenClient() {
     if (tokenClient) return tokenClient;
-    tokenClient = globalThis.google.accounts.oauth2.initTokenClient({
+    // Each client keeps its own handler: a window left over from a cancelled login must not end the next one.
+    const client = globalThis.google.accounts.oauth2.initTokenClient({
         client_id: CLIENT_ID,
         scope: DRIVE_SCOPE,
-        callback: () => { }
+        callback: () => { },
+        error_callback: error => client.onPopupError?.(error)
     });
+    tokenClient = client;
     return tokenClient;
 }
 
@@ -123,9 +211,11 @@ function getTokenClient() {
  * Wywołuje GIS i żąda access token. W przypadku braku tokenu zwraca błąd.
  *
  * @param {string} prompt
+ * @param {AbortSignal} [signal] anulowanie zwalnia logowanie, więc następna próba otwiera nowe okno
  * @returns {Promise<string>}
  */
-function requestAccessToken(prompt) {
+function requestAccessToken(prompt, signal) {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     if (tokenRequestPromise) return tokenRequestPromise;
 
     const timeoutMs = 30_000;
@@ -136,19 +226,30 @@ function requestAccessToken(prompt) {
         const settleOnce = (fn, value) => {
             if (settled) return;
             settled = true;
+            signal?.removeEventListener('abort', abort);
             try { fn(value); } finally { tokenRequestPromise = null; }
         };
+        const abandon = error => {
+            window.clearTimeout(timer);
+            tokenClient = null;
+            settleOnce(reject, error);
+        };
+        const abort = () => abandon(signal.reason);
+        signal?.addEventListener('abort', abort, { once: true });
 
         const timer = window.setTimeout(() => {
             const err = new Error('Przekroczono limit czasu oczekiwania na autoryzację Google');
             err.code = 'timeout';
+            tokenClient = null;
             settleOnce(reject, err);
         }, timeoutMs);
 
         ensureGisLoaded()
             .then(() => {
+                if (settled) return;
                 const client = getTokenClient();
                 client.callback = (resp) => {
+                    if (settled) return;
                     try { window.clearTimeout(timer); } catch { }
                     const token = resp?.access_token ? String(resp.access_token) : '';
                     if (!token) {
@@ -163,6 +264,13 @@ function requestAccessToken(prompt) {
                     const expiresIn = Number(resp?.expires_in || 0);
                     accessTokenExpiresAt = Date.now() + Math.max(0, expiresIn - 60) * 1000;
                     settleOnce(resolve, token);
+                };
+                client.onPopupError = error => {
+                    if (settled) return;
+                    const err = new Error(String(error?.message || 'Okno logowania Google nie zwróciło odpowiedzi'));
+                    err.code = String(error?.type || 'popup_error');
+                    // The window closes itself after a successful sign-in too. Let that answer arrive first.
+                    window.setTimeout(() => { if (!settled) abandon(err); }, 500);
                 };
                 client.requestAccessToken({ prompt: requestedPrompt });
             })
@@ -180,11 +288,13 @@ function requestAccessToken(prompt) {
  *
  * @returns {Promise<string>}
  */
-export async function getAccessToken() {
+export async function getAccessToken({ signal } = {}) {
     try {
-        return await requestAccessToken('select_account');
-    } catch {
-        return await requestAccessToken('consent');
+        return await requestAccessToken('select_account', signal);
+    } catch (error) {
+        // A closed window and a refusal are the person's decision. Ask again only when they choose to.
+        if (signal?.aborted || ['timeout', 'popup_closed', 'popup_failed_to_open', 'access_denied'].includes(error?.code)) throw error;
+        return await requestAccessToken('consent', signal);
     }
 }
 
@@ -211,6 +321,10 @@ function parseDriveModifiedAt(isoString) {
     const ts = Date.parse(raw);
     return Number.isFinite(ts) ? ts : null;
 }
+
+const GOOGLE_SHEET_TYPE = 'application/vnd.google-apps.spreadsheet';
+/** Arkusze Google z folderu grafików. Nie mają pliku do pobrania, więc Dysk eksportuje je do .xlsx. */
+const googleSheets = new Set();
 
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
 
@@ -278,7 +392,26 @@ export async function downloadFileArrayBuffer(fileId, token, { signal, maxBytes 
         return cached;
     }
 
-    const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`;
+    let ab;
+    for (let attempt = 0; ; attempt++) {
+        try {
+            ab = await downloadOnce(safeId, token, { signal, maxBytes });
+            break;
+        } catch (error) {
+            signal?.throwIfAborted();
+            // The connection may drop after the headers, while the file is still arriving.
+            if (attempt >= 2 || !error?.interrupted) throw error;
+            await waitForRetry(250 * 2 ** attempt, signal);
+        }
+    }
+    signal?.throwIfAborted();
+    cache.set(safeId, ab);
+    return ab;
+}
+
+async function downloadOnce(safeId, token, { signal, maxBytes }) {
+    const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}` + (googleSheets.has(safeId)
+        ? '/export?mimeType=application%2Fvnd.openxmlformats-officedocument.spreadsheetml.sheet' : '?alt=media');
     const res = await fetchDrive(url, {
         method: 'GET',
         headers: { Authorization: `Bearer ${token}` },
@@ -297,12 +430,16 @@ export async function downloadFileArrayBuffer(fileId, token, { signal, maxBytes 
         await res.body?.cancel();
         throw new Error('Plik przekracza limit 5MB');
     }
-    const ab = Number.isFinite(maxBytes) && res.body
-        ? await readBoundedFile(res.body, maxBytes)
-        : await res.arrayBuffer();
+    let ab;
+    try {
+        ab = Number.isFinite(maxBytes) && res.body
+            ? await readBoundedFile(res.body, maxBytes)
+            : await res.arrayBuffer();
+    } catch (error) {
+        if (error instanceof TypeError || error?.name === 'TimeoutError') error.interrupted = true;
+        throw error;
+    }
     if (ab.byteLength > maxBytes) throw new Error('Plik przekracza limit 5MB');
-    signal?.throwIfAborted();
-    cache.set(safeId, ab);
     return ab;
 }
 
@@ -418,7 +555,7 @@ async function readFolderPage(response, seenTokens) {
  * @param {{ signal?: AbortSignal }} [opts]
  * @returns {Promise<Array<{id:string,name:string,mimeType:string,driveModifiedAt:(number|null),topLevelFolderName:string}>>}
  */
-export async function crawlFolder(folderId, token, { signal } = {}) {
+export async function crawlFolder(folderId, token, { signal, onProgress } = {}) {
     const files = [];
     const rootFolderId = String(folderId || '').trim();
     const queue = rootFolderId ? [{ id: rootFolderId, topLevelFolderName: '' }] : [];
@@ -466,6 +603,7 @@ export async function crawlFolder(folderId, token, { signal } = {}) {
                     topLevelFolderName: currentTopLevelFolderName
                 });
             }
+            onProgress?.(files.length);
 
             pageToken = next;
             if (!pageToken) break;
@@ -508,9 +646,13 @@ export async function listFolderFilesShallow(folderId, token, { signal } = {}) {
         const { files: list, next } = await readFolderPage(res, seenTokens);
         for (const file of list) {
             if (file?.mimeType === 'application/vnd.google-apps.folder') continue;
-            const name = String(file?.name || '').trim();
             const id = String(file?.id || '').trim();
+            let name = String(file?.name || '').trim();
             if (!name || !id) continue;
+            if (file.mimeType === GOOGLE_SHEET_TYPE) {
+                googleSheets.add(id);
+                if (!/\.xlsx$/i.test(name)) name += '.xlsx';
+            }
             files.push({
                 id,
                 name,

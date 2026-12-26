@@ -1,4 +1,4 @@
-import { normalizeDriverDisplayName } from '../core/utils.js';
+import { hyphenatedSurname, normalizeDriverDisplayName } from '../core/utils.js';
 
 function scheduleMonthKey(year, month) {
     const y = Number(year);
@@ -87,7 +87,8 @@ export function createScheduleService(cfg = {}) {
             .replace(/\s+/g, '')
             .replace(/[–—]/g, '-')
             .trim()
-            .toUpperCase();
+            .toUpperCase()
+            .replace(/^([SN])(\d+)$/, '$1-$2');
     }
 
     function getMonthCache(year, month) {
@@ -146,7 +147,7 @@ export function createScheduleService(cfg = {}) {
 
     function parseScheduleFileNameYearMonthStrictXlsx(fileName) {
         const name = String(fileName || '').trim();
-        if (!name || !/\.xlsx$/i.test(name)) return null;
+        if (!name || !/\.xlsx?$/i.test(name)) return null;
         return parseScheduleFileNameYearMonth(name);
     }
 
@@ -248,7 +249,7 @@ export function createScheduleService(cfg = {}) {
         };
     }
 
-    function extractScheduleCellCandidates(cellValue) {
+    function extractScheduleCellCandidates(cellValue, routeCatalog = new Map()) {
         const raw = cellValue === null || cellValue === undefined ? '' : String(cellValue);
         const cleaned = normalizeScheduleRouteCode(raw)
             .replace(/[–—]/g, '-')
@@ -267,7 +268,10 @@ export function createScheduleService(cfg = {}) {
                 .replace(/\s+/g, ' ')
                 .replace(/\s*-\s*/g, '-');
 
-            const matches = compact.match(
+            // „38A” is one route only when such a file exists. Otherwise it stays route 38 and code A.
+            const matches = compact.match(/\d+[A-ZĄĆĘŁŃÓŚŹŻ]+/gu)?.some(code => routeCatalog.has(code)) ? compact.match(
+                /\*[A-ZĄĆĘŁŃÓŚŹŻ]+|[A-ZĄĆĘŁŃÓŚŹŻ]+\d+|[A-ZĄĆĘŁŃÓŚŹŻ]+-\d+|\d+[A-ZĄĆĘŁŃÓŚŹŻ]+|[A-ZĄĆĘŁŃÓŚŹŻ]+|\d+/gu
+            ) : compact.match(
                 /\*[A-ZĄĆĘŁŃÓŚŹŻ]+|[A-ZĄĆĘŁŃÓŚŹŻ]+\d+|[A-ZĄĆĘŁŃÓŚŹŻ]+-\d+|[A-ZĄĆĘŁŃÓŚŹŻ]+|\d+/gu
             ) || [];
 
@@ -284,7 +288,7 @@ export function createScheduleService(cfg = {}) {
         const sets = tokenSets && typeof tokenSets === 'object'
             ? tokenSets
             : buildScheduleTokenSets(new Map());
-        const parts = extractScheduleCellCandidates(cellValue);
+        const parts = extractScheduleCellCandidates(cellValue, sets.routeCatalog);
 
         const out = [];
         const seen = new Set();
@@ -361,6 +365,10 @@ export function createScheduleService(cfg = {}) {
         }
     }
 
+    // Display names drop the hyphen and serve as keys. The hyphenated surname is kept only for display.
+    const surnames = new Map();
+    const getDriverSurname = driverName => surnames.get(driverName) || '';
+
     async function prepareScheduleWorkbook(workbook, fileName) {
         const meta = parseScheduleFileNameYearMonth(fileName);
         if (!meta) throw new Error('Nieprawidłowa nazwa pliku grafiku');
@@ -385,6 +393,8 @@ export function createScheduleService(cfg = {}) {
             const row = Array.isArray(matrix[rowIndex]) ? matrix[rowIndex] : [];
             const driverName = normalizeDriverDisplayName(row[headerInfo.driverColIdx]);
             if (!driverName) continue;
+            const surname = hyphenatedSurname(row[headerInfo.driverColIdx]);
+            if (surname) surnames.set(driverName, surname);
 
             const driverRow = { driverName, byIsoDate: new Map() };
 
@@ -647,6 +657,7 @@ export function createScheduleService(cfg = {}) {
         listDayRoutes,
         listDayAssignments,
         getDriverNamesForRouteOnIsoDate,
+        getDriverSurname,
         getMonthScheduleTable,
         clearCache
     });

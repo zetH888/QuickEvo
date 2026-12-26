@@ -85,7 +85,7 @@ input:checked + .slider:before {
 
 .search-input-wrap--with-sort #search-input,
 .search-input-wrap--with-sort .qe-ghost {
-    padding-right: 132px;
+    padding-right: 8.5rem;
 }
 
 .search-sort-switch {
@@ -115,6 +115,51 @@ input:checked + .slider:before {
 
 .search-sort-switch input:focus-visible + .slider {
     box-shadow: 0 0 0 3px var(--state-hover);
+}
+
+/* Two labelled segments instead of a bare switch: the active mode is the highlighted one. */
+.search-sort-segments {
+    gap: 0;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.35));
+    cursor: pointer;
+    min-height: 36px;
+    box-sizing: border-box;
+}
+
+.search-sort-segments .search-sort-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.search-sort-segment {
+    padding: 0.3rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--secondary-text);
+    user-select: none;
+    pointer-events: none;
+    transition: background-color var(--qe-motion, 0.15s), color var(--qe-motion, 0.15s);
+}
+
+.search-sort-input:not(:checked) ~ .search-sort-segment--az,
+.search-sort-input:checked ~ .search-sort-segment--time {
+    background: var(--primary-color, #67cbff);
+    color: var(--bg-color, #0b1220);
+}
+
+.search-sort-input:focus-visible ~ .search-sort-segment {
+    outline: var(--qe-focus, 2px solid currentColor);
+    outline-offset: 1px;
 }
 
 .qe-ghost {
@@ -233,7 +278,7 @@ input:checked + .slider:before {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     border: 0;
-    border-radius: 8px;
+    border-radius: 13px;
     background: transparent;
     color: var(--text-color);
     outline: none;

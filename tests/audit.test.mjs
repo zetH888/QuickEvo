@@ -1,21 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
-import { betaPatches } from '../scripts/build-beta.mjs';
 
-// Fixes from the audit of 24.12.2026 (beta/audit-*.patch). Apply the stack to a copy of v2/ and import the result.
-const dir = await mkdtemp(join(tmpdir(), 'qe-beta-audit-'));
-test.after(() => rm(dir, { recursive: true, force: true }));
-for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await copyFile(path, join(dir, path));
-}
-execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
-const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
+const load = path => import(new URL('../v2/js/' + path, import.meta.url).href);
 const { parseVisitWeekday, parseNoteWeekdays, sortSearchResultGroups } = await load('features/search/search-results-sort.js');
 const { createDriverContactsService } = await load('services/driver-contacts-service.js');
 const { visits, mapVisits, filterVisits, visitTime } = await load('features/maps/route-model.js');

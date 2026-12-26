@@ -1,20 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
-import { betaPatches } from '../scripts/build-beta.mjs';
 
-const dir = await mkdtemp(join(tmpdir(), 'qe-sync-preview-'));
-test.after(() => rm(dir, { recursive: true, force: true }));
-for (const path of execFileSync('git', ['ls-files', 'v2/js'], { encoding: 'utf8' }).trim().split('\n')) {
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await copyFile(path, join(dir, path));
-}
-execFileSync('git', ['apply', '--whitespace=nowarn', '--exclude=v2/css/*', '--exclude=v2/index.html', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
-const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
+const load = path => import(new URL('../v2/js/' + path, import.meta.url).href);
 const { contactEntries, countPl, registrationEntries, routeEntries, scheduleEntries } = await load('core/schedule-changes.js');
 const { nextServiceIsoDate } = await load('core/route-days.js');
 

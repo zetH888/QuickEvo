@@ -1,5 +1,5 @@
 import { buildBeta, stableBuild } from './build-beta.mjs';
-import { buildV2, release } from './v2-release.mjs';
+import { buildV2, release, writeServiceWorker } from './v2-release.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -23,6 +23,7 @@ const v2Build = await buildV2(output, publicFiles, sha);
 if (v2Build !== stableBuild) {
     throw Error(`Stable build changed to ${v2Build} (pinned ${stableBuild}). Explicit promotion approval required.`);
 }
+await writeServiceWorker(join(output, 'v2'), v2Build, 'stable');
 await buildBeta(output, publicFiles, sha, dirty);
 await writeFile(join(output, '.nojekyll'), '');
 await writeFile(join(output, 'release.json'), JSON.stringify({ sha, dirty, v2Build, ...release }) + '\n');

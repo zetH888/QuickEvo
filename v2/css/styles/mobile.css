@@ -32,6 +32,7 @@ body.light-theme #preview-table th { color:white }
 .route-timeline time { color:var(--primary-color); font-weight:650; font-variant-numeric:tabular-nums; min-width:var(--qe-touch) }
 .route-timeline small { display:block; font-size:.84rem; color:var(--secondary-text); margin-top:4px }
 .visit-number { position:absolute; left:-38px; width:30px; height:30px; display:grid; place-items:center; background:var(--bg-color); border-radius:50%; border:1px solid var(--border-color); font-size:.8rem }
+.visit-number svg { width:14px; height:14px; color:var(--secondary-text) }
 .route-timeline dl { display:grid; grid-template-columns:1fr 2fr; gap:6px; margin:4px 12px; font-size:.86rem; overflow-wrap:anywhere }
 .route-timeline dt { color:var(--secondary-text) }
 .route-timeline dd { margin:0; white-space:pre-line }
@@ -126,8 +127,9 @@ body.light-theme #preview-table th { color:white }
 .result-place { padding:12px 14px }
 .result-place + .result-place { border-top:1px solid var(--border-color) }
 .result-place :is(.place-name,.place-address) { display:block; font-size:.95rem; line-height:1.4; overflow-wrap:anywhere }
-.result-place .place-name { font-weight:600 }
-.result-place .place-address { color:var(--secondary-text); font-size:.87rem; margin-top:1px }
+.result-place .place-address { font-weight:600 }
+.result-place .place-name:not(:only-child) { color:var(--secondary-text); font-size:.87rem; margin-top:1px }
+.result-place .place-name:only-child { font-weight:600 }
 .visit-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px }
 #results-list .result-row {
     display:inline-flex; align-items:center; justify-content:center; width:auto; min-width:var(--qe-touch); min-height:var(--qe-touch);
@@ -186,9 +188,19 @@ body.light-theme #preview-table th { color:white }
 #search-view .search-sort-switch .switch { height:44px; width:50px; transform:none }
 #search-view .search-sort-switch .slider { top:10px; bottom:10px; transition-duration:var(--qe-motion) }
 #search-sort-toggle:focus-visible+.slider { outline:var(--qe-focus); outline-offset:2px }
-#search-view .qe-ghost-hint { min-height:var(--qe-touch); min-width:var(--qe-touch) }
+/* „Wyczyść” at the edge of a filled field, the next suggestion beside it, the text clear of both. */
+#search-view .search-clear {
+    position:absolute; right:2px; top:50%; transform:translateY(-50%); z-index:6; display:grid; place-items:center;
+    width:var(--qe-touch); height:var(--qe-touch); padding:0; border:0; border-radius:12px; background:none; color:var(--secondary-text); cursor:pointer
+}
+#search-view .search-clear svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round }
+#search-view .search-clear:focus-visible { outline:var(--qe-focus); outline-offset:-3px }
+#search-view #search-input:is(:placeholder-shown,:disabled) ~ .search-clear { display:none }
+#search-view .qe-ghost-hint { right:46px; min-height:var(--qe-touch); min-width:var(--qe-touch) }
 #search-view .search-sort-switch { right:10px }
-#search-view :is(#search-input,.qe-ghost) { padding-right:135px }
+#search-view :is(#search-input,.qe-ghost) { padding-right:3.5rem }
+#search-view .search-input-wrap:has(.qe-ghost-hint.is-visible) :is(#search-input,.qe-ghost) { padding-right:96px }
+#search-view .search-sort-segments { min-height:var(--qe-touch,44px) }
 #app-shell .qe-tile { transition-duration:var(--qe-motion) }
 #app-shell .result-driver-badge:is(button,[role=button]) { min-height:var(--qe-touch); min-width:var(--qe-touch) }
 #schedule-view .schedule-toolbar { box-shadow:none; border-radius:14px }
@@ -205,7 +217,9 @@ body.light-theme #preview-table th { color:white }
     #schedule-view .schedule-toolbar { padding:7px }
     #schedule-view .schedule-toolbar-top-row { gap:3px }
     #schedule-view .schedule-day-nav { padding:1px; gap:0 }
-    #schedule-view #schedule-clear-filters,#schedule-view .schedule-back-btn { padding-inline:5px; font-size:.8rem; min-width:var(--qe-touch); width:auto }
+    /* The bottom navigation leads back; without this button „Wyczyść” no longer covers the next-day arrow. */
+    #schedule-view .schedule-back-btn { display:none }
+    #schedule-view #schedule-clear-filters { padding-inline:10px; font-size:.8rem; min-width:var(--qe-touch); width:auto }
     #schedule-view .schedule-toolbar-bottom-row { display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px!important }
     #schedule-view .schedule-toolbar-bottom-row .schedule-filter-field { width:100%!important; max-width:100%!important }
     #schedule-view .schedule-filter-field--month { grid-column:1/-1 }
@@ -220,97 +234,24 @@ body.light-theme #preview-table th { color:white }
 }
 
 
-/* Route stops keep the original tr anchors for search, split view and map. */
-#file-preview-view .stop-list {
-    margin:1px 0 12px; border:0; background:none; box-shadow:none; border-radius:0;
-}
-.stop-list #preview-table, .stop-list #table-body { display:block; min-width:0; border:0 }
-.stop-list #preview-table thead, .stop-list #table-body td:not(.stop-card),
-.stop-list #table-body .stop-card::after, .stop-card summary::-webkit-details-marker { display:none }
-.stop-list #table-body tr {
-    display:block; border:1px solid var(--border-color); margin:0 0 4px; border-radius:11px;
-    background:var(--card-bg); --ink:var(--primary-color);
-}
-.stop-list #table-body tr.highlight-lab {
-    --ink:var(--state-success);
-    border-color:color-mix(in srgb,var(--ink) 36%,var(--border-color));
-    background:color-mix(in srgb,var(--ink) 4%,var(--card-bg));
-}
-body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
-.stop-list #table-body .highlight-lab:has(+.highlight-lab) {
-    border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:0; border-bottom:0;
-}
-.stop-list #table-body .highlight-lab + .highlight-lab {
-    border-top-left-radius:0; border-top-right-radius:0; border-top-color:var(--border-color);
-}
-.stop-list #table-body tr:is(.highlighted-row,.map-active) {
-    background:var(--highlight-color); box-shadow:inset 4px 0 var(--primary-color),inset 0 0 0 1px var(--primary-color);
-}
-.stop-list #table-body td.stop-card {
-    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;
-    white-space:normal; overflow-wrap:anywhere; color:var(--text-color); background:none; border:0;
-    padding:0; line-height:1.2; font-weight:400; box-shadow:none; text-align:left; animation:none;
-}
-.stop-list #table-body td.stop-info { display:block; padding:12px; color:var(--secondary-text); white-space:pre-line }
-.stop-card summary {
-    display:grid; grid-template-columns:61px minmax(0,1fr) 10px; gap:7px; align-items:center;
-    padding:5px 0 5px 5px; list-style:none; cursor:pointer; min-height:52px; box-sizing:border-box;
-}
-.stop-card summary::after {
-    content:""; width:6px; height:6px; border:solid var(--secondary-text); border-width:0 1.6px 1.6px 0;
-    transform:rotate(45deg); margin-top:-3px;
-}
-.stop-card [open] summary::after { transform:rotate(225deg); margin-top:4px }
-.stop-clock {
-    display:grid; gap:1px; justify-items:center; font-variant-numeric:tabular-nums;
-    color:var(--primary-color); border-right:1px solid var(--border-color); padding-right:5px;
-}
-.stop-clock strong { font-size:1.1rem; letter-spacing:-.03em }
-.stop-clock small { display:flex; align-items:center; gap:5px; font-size:.72rem; color:var(--secondary-text); font-weight:650 }
-.stop-clock small::before {
-    content:""; width:7px; height:7px; border:2px solid var(--ink); border-radius:50%; box-sizing:border-box;
-}
-.highlight-lab .stop-clock small::before { border-radius:1px; transform:rotate(45deg); background:var(--ink) }
-.stop-copy { display:flex; flex-wrap:wrap; gap:2px 6px; font-size:.84rem; color:var(--secondary-text) }
-.stop-copy strong { flex-basis:100%; font-size:.93rem; color:var(--text-color); letter-spacing:-.01em }
-.highlight-lab .stop-copy strong { color:var(--ink); letter-spacing:.025em; font-size:.88rem }
-.stop-copy small { color:var(--text-color); font-size:.8rem; white-space:pre-line; padding-left:5px; border-left:2px solid var(--state-warning) }
-.stop-card button.stop-pin {
-    align-self:start; margin:4px 0 0; width:44px; height:44px; border-radius:13px; padding:0;
-    display:grid; place-items:center; background:none; color:var(--primary-color); border:none; cursor:pointer;
-}
-.stop-pin svg { width:19px; height:19px }
-.stop-card button.stop-pin:hover { background:var(--highlight-color) }
-.stop-card :is(summary,button):focus-visible { outline:var(--qe-focus); outline-offset:-3px; border-radius:12px }
-.stop-card dl {
-    display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:8px;
-    border-top:1px solid var(--border-color); margin:0 12px 0 14px; padding:12px 0; font-size:.84rem;
-}
-.stop-card:has(.stop-pin) dl { margin-right:-36px }
-.stop-card dt { color:var(--secondary-text) }
-.stop-card dd { margin:0; white-space:pre-line }
-.stop-list { container-type:inline-size }
-.stop-copy > * { min-width:0; max-width:100% }
-.stop-list #table-body tr.on-call:not(.highlighted-row,.map-active) { background:var(--grid-row) }
-.on-call .stop-card summary { min-height:var(--qe-touch); padding-block:3px }
-.on-call .stop-clock { display:flex; align-items:center; justify-content:center; gap:5px; color:var(--secondary-text) }
-.on-call .stop-clock small::before { display:none }
-.on-call .stop-copy { font-size:.8rem; gap:1px 5px }
-.on-call .stop-copy strong { font-size:.82rem; font-weight:600 }
-.on-call .stop-pin { margin:0 }
-.on-call .stop-pin svg { width:16px; height:16px }
-.stop-card details:not([open]) + .stop-pin { align-self:center; margin:0 }
-
-@container (min-width:680px) {
-    .stop-card summary { min-height:48px; grid-template-columns:112px minmax(0,1fr) 20px; gap:18px }
-    .stop-clock { display:flex; align-items:center; justify-content:space-evenly; flex-direction:row-reverse }
-    .stop-copy { display:grid; grid-template-columns:1fr 1.25fr 1fr; gap:16px; align-items:center }
-    .stop-card dl { margin-left:136px; grid-template-columns:170px minmax(0,1fr) }
-}
-
 .qe-map-tabs:has(.route-days) { flex-wrap:wrap }
 .qe-map-tabs .route-days { display:flex; flex:0 0 100%; gap:var(--qe-gap-sm); min-width:0 }
 .qe-map-tabs .route-days button {
     display:flex; align-items:center; justify-content:center; flex:1 1 0;
     padding:4px 0; min-width:0; min-height:var(--qe-touch); font-size:.88rem;
 }
+
+/* R1b: the panel owns scrolling on full screen. */
+#picker-items .no-map summary { cursor:pointer; padding:12px 4px; color:var(--primary-color) }
+#picker-items .no-map .route-card { width:100%; margin-bottom:6px }
+#picker-items .map-reason { color:var(--state-warning) }
+.full-map .map-sheet.is-open .qe-map-stops[open] .qe-map-list { max-height:none; overflow:visible }
+.qe-map-frame:has(.map-empty:not([hidden])) :is(.map-retry,.map-fit,.map-names,.leaflet-control-zoom) { display:none }
+.qe-map-frame .map-empty button { margin:2px; min-height:44px }
+[data-map-mode=split] .qe-map-frame:has(.map-empty:not([hidden])) :is(.map-notice,.visit-rail) { display:none }
+[data-map-mode=split] .qe-map-frame .map-empty { width:96%; padding:8px; max-height:calc(100% - 32px); overflow:auto; top:46% }
+
+/* Maps need a Google account. The card keeps cached pins and the controls around it reachable. */
+.qe-map-panel .map-login { position:absolute; z-index:2; top:50%; left:50%; transform:translate(-50%,-50%); width:min(300px,82%); text-align:center; background:var(--bg-color); color:var(--text-color); border:1px solid var(--border-color); border-radius:16px; padding:14px; box-sizing:border-box; box-shadow:0 6px 30px #0003 }
+.map-login p { font-size:.9rem; line-height:1.4; margin:0 0 10px }
+.map-login > div { display:flex; justify-content:center; min-height:44px; color-scheme:light }

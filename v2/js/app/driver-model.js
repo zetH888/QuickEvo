@@ -1,5 +1,6 @@
 import * as utils from '../core/utils.js';
 import { fuzzyNormalizeText } from '../core/utils.js';
+import { isHoliday } from '../core/route-days.js';
 
 export function normalizeDriverDisplayName(value) {
     return utils.normalizeDriverDisplayName(value);
@@ -324,20 +325,7 @@ function formatDriverRegistrationTooltipDate(isoDate) {
  * @returns {boolean}
  */
 function isWorkingDay(date) {
-    if (date.getUTCDay() % 6 === 0) return false;
-    if (['1-1', '1-6', '5-1', '5-3', '8-15', '11-1', '11-11', '12-24', '12-25', '12-26']
-        .includes(`${date.getUTCMonth() + 1}-${date.getUTCDate()}`)) return false;
-    // Niedziela wielkanocna (algorytm Meeusa). Ruchome święta w dni powszednie: poniedziałek i Boże Ciało.
-    const year = date.getUTCFullYear();
-    const a = year % 19;
-    const b = Math.floor(year / 100);
-    const c = year % 100;
-    const d = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
-    const e = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - d - (c % 4)) % 7;
-    const f = d + e - 7 * Math.floor((a + 11 * d + 22 * e) / 451) + 114;
-    const easter = Date.UTC(year, Math.floor(f / 31) - 1, (f % 31) + 1);
-    const daysAfterEaster = (date.getTime() - easter) / 86400000;
-    return daysAfterEaster !== 1 && daysAfterEaster !== 60;
+    return date.getUTCDay() % 6 !== 0 && !isHoliday(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
 }
 
 /**

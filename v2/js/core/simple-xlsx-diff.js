@@ -1,5 +1,5 @@
 import * as XLSX from 'https://esm.sh/xlsx@0.18.5';
-import { readDriveWorkbook } from './excel-processor.js';
+import { readDriveWorkbook, routeSheetNames } from './excel-processor.js';
 import { fuzzyNormalizeText } from './utils.js';
 
 const DIFF_HEADER_ALIASES = {
@@ -139,14 +139,14 @@ export async function buildSimpleXlsxDiff(input) {
         hasChanges,
         message: hasChanges
             ? ''
-            : 'Timestamp pliku zmienił się na Google Drive, ale nie wykryto zmian w zawartości arkusza.',
+            : 'Data pliku na Dysku się zmieniła, ale zawartość arkusza jest taka sama.',
         summary,
         changes
     };
 }
 
 /**
- * Odczytuje pierwszy arkusz i normalizuje go do postaci macierzy 2D.
+ * Odczytuje pierwszy arkusz (albo wszystkie zakładki dni trasy) i normalizuje go do postaci macierzy 2D.
  *
  * @param {unknown} source
  * @param {string} fileName
@@ -158,15 +158,14 @@ async function readFirstSheetMatrix(source, fileName, signal) {
     if (!firstSheetName) {
         throw new Error(`Plik "${fileName || 'bez nazwy'}" nie zawiera arkusza do porównania.`);
     }
-    const sheet = workbook?.Sheets?.[firstSheetName];
-    if (!sheet) {
+    const names = routeSheetNames(workbook);
+    if (!workbook?.Sheets?.[names[0]]) {
         throw new Error(`Nie udało się odczytać pierwszego arkusza pliku "${fileName || 'bez nazwy'}".`);
     }
-    const matrix = XLSX.utils.sheet_to_json(sheet, {
-        header: 1,
-        blankrows: true,
-        defval: ''
-    });
+    const matrix = names.flatMap(name => [
+        ...(names.length > 1 ? [[name]] : []),
+        ...XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, blankrows: true, defval: '' })
+    ]);
     return normalizeMatrix(matrix);
 }
 

@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module';
-import { test, expect } from '@playwright/test';
-import { openResultsBeta } from '../fixtures/results-list.mjs';
+import { test, expect } from '../fixtures/channel.mjs';
+import { openResults } from '../fixtures/results-list.mjs';
 
-// Fixes from the audit of 24.12.2026 (beta/audit-*.patch) on synthetic data.
+// Fixes from the audit of 24.12.2026 on synthetic data.
 const xlsx = createRequire(import.meta.url)('xlsx');
 const days = Array.from({ length: 31 }, (_, i) => i + 1);
 const header = ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA'];
@@ -14,9 +14,9 @@ function file(name, sheets, kind = 'route') {
 const route = (name, ...rows) => file(name, { Plan: [header, ...rows] });
 const schedule = (name, rows) => file(name, { Grafik: [['IMIĘ I NAZWISKO', ...days], ...rows.map(([driver, value]) => [driver, ...days.map(value)])] }, 'schedule');
 
-test('audit: a coordinator written in the other name order keeps the routes of the day', async ({ page, baseURL }) => {
+test('audit: a coordinator written in the other name order keeps the routes of the day', async ({ page, baseURL, site }) => {
     const contacts = file('Kontakty.xlsx', { Kontakty: [['', 'PRACOWNIK', 'NR TELEFONU'], ['', 'Anna Testowska', '500 100 200, 600 300 400', 'koordynator']] }, 'driver_contacts');
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
         route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']), route('Trasa 3.xlsx', [1, '11:00', 'Próbna 2', 'Punkt Beta']), contacts,
         schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '2'], ['Testowska Anna', () => '3']])] });
     await page.locator('#search-input').fill('próbna 1');
@@ -31,16 +31,16 @@ test('audit: a coordinator written in the other name order keeps the routes of t
     await expect(tile.locator('a[href="tel:600300400"]').first()).toBeAttached();
 });
 
-test('audit: a route file named after a month adds no month to the schedule', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [
+test('audit: a route file named after a month adds no month to the schedule', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
         route('Trasa 2 styczeń 2027.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']), schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '2']])] });
     await page.getByRole('button', { name: 'Grafik', exact: true }).click();
     await expect(page.locator('#schedule-view')).toContainText('Testowska');
     await expect(page.locator('#schedule-view select option', { hasText: '2027' })).toHaveCount(0);
 });
 
-test('audit: every route name takes one width, so the dot, the shelf and the driver stand in columns', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [
+test('audit: every route name takes one width, so the dot, the shelf and the driver stand in columns', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
         route('Trasa 2.xlsx', [3, '10:00', 'Równa 1', 'Punkt Alfa']), route('Trasa S-3.xlsx', ['', '10:10', 'Równa 2', 'Punkt Beta']),
         route('Trasa 118.xlsx', [12, '10:20', 'Równa 3', 'Punkt Gamma']), route('Wieczorna Dalekowzorcowa-Przykładowa.xlsx', [5, '10:30', 'Równa 4', 'Punkt Delta'])
     ] });
@@ -77,9 +77,9 @@ const takeMotion = page => page.evaluate(() => window.motion.splice(0));
 const motionDocuments = () => [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']),
     schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '2'], ['Wzorowicz Jan', () => '3']])];
 
-for (const width of [1110, 375]) test('motion: the mark of the active tab slides from the previous tab, ' + width + ' px', async ({ page, baseURL }) => {
+for (const width of [1110, 375]) test('motion: the mark of the active tab slides from the previous tab, ' + width + ' px', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width, height: 800 });
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
     await recordMotion(page);
     const left = id => page.locator(id).evaluate(el => el.getBoundingClientRect().left);
     const distance = await left('#nav-search-button') - await left('#nav-schedule-button');
@@ -95,8 +95,8 @@ for (const width of [1110, 375]) test('motion: the mark of the active tab slides
     expect((await mark('#nav-search-button')).shown).toBe(false);
 });
 
-test('motion: a day chosen with an arrow comes from the side of the arrow, other choices stay still', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
+test('motion: a day chosen with an arrow comes from the side of the arrow, other choices stay still', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
     await page.locator('#nav-schedule-button').click();
     const chosen = page.locator('#schedule-table th.is-selected-day');
     await expect(chosen).toHaveAttribute('data-iso-date', '2026-12-14');
@@ -113,9 +113,9 @@ test('motion: a day chosen with an arrow comes from the side of the arrow, other
     expect(await takeMotion(page)).toEqual([]);
 });
 
-test('motion: the dot of a route grows under the mouse and its description slides out', async ({ page, baseURL }) => {
+test('motion: the dot of a route grows under the mouse and its description slides out', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width: 1110, height: 800 });
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
     await page.locator('#search-input').fill('Próbna');
     const dot = page.locator('.trip-card .route-data').first();
     const size = () => dot.evaluate(el => el.getBoundingClientRect().width);
@@ -128,9 +128,9 @@ test('motion: the dot of a route grows under the mouse and its description slide
     await expect.poll(size).toBe(8);
 });
 
-test('motion: reduced motion switches the tab and the day without any movement', async ({ page, baseURL }) => {
+test('motion: reduced motion switches the tab and the day without any movement', async ({ page, baseURL, site }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: motionDocuments() });
     await recordMotion(page);
     await page.locator('#nav-schedule-button').click();
     await page.locator('#schedule-next-month').click();
@@ -151,17 +151,17 @@ const openRouteDocuments = () => [
     schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '10'], ['Wzorowicz Jan', day => day === 16 ? '' : '16'], ['Próbny Adam', day => day === 16 ? '16' : '']])
 ];
 const tripCard = (page, title) => page.locator('.trip-card').filter({ has: page.locator('.trip-route', { hasText: new RegExp('^' + title + '$') }) });
-const openRoutes = async (page, baseURL, size) => {
+const openRoutes = async (page, { baseURL, site }, size) => {
     if (size) await page.setViewportSize(size);
     // Sunday noon: every pickup is still ahead.
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-13T12:00:00'), documents: openRouteDocuments() });
+    await openResults(page, { baseURL, site, now: new Date('2026-12-13T12:00:00'), documents: openRouteDocuments() });
     await page.locator('#search-input').fill('Zespolona');
     await expect(page.locator('.trip-toggle')).toHaveCount(4);
     await page.locator('#search-input').blur();
 };
 
-test('open route: one at a time, framed, and a second tap closes it', async ({ page, baseURL }) => {
-    await openRoutes(page, baseURL);
+test('open route: one at a time, framed, and a second tap closes it', async ({ page, baseURL, site }) => {
+    await openRoutes(page, { baseURL, site });
     const expanded = page.locator('.trip-toggle[aria-expanded="true"]');
     for (const title of ['Trasa 10', 'Trasa 16', 'Trasa 10']) {
         await tripCard(page, title).locator('.trip-toggle').click();
@@ -179,8 +179,8 @@ test('open route: one at a time, framed, and a second tap closes it', async ({ p
     await expect(page.locator('.trip-list')).not.toHaveClass(/has-open/);
 });
 
-test('open route: equal days are one line, and any difference keeps them apart', async ({ page, baseURL }) => {
-    await openRoutes(page, baseURL);
+test('open route: equal days are one line, and any difference keeps them apart', async ({ page, baseURL, site }) => {
+    await openRoutes(page, { baseURL, site });
     const headings = page.locator('.trip-details:not([inert]) h4'), hours = page.locator('.trip-details:not([inert]) .trip-pickup-time');
     await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
     await expect(headings).toHaveText(['Pn–Pt najbliżej jutro 14.12']);
@@ -206,9 +206,9 @@ test('open route: equal days are one line, and any difference keeps them apart',
     await expect(page.locator('#table-body tr.highlighted-row')).toContainText('08:00');
 });
 
-for (const reducedMotion of ['no-preference', 'reduce']) test('open route: the tapped row stays on the screen when a route above closes, motion: ' + reducedMotion, async ({ page, baseURL }) => {
+for (const reducedMotion of ['no-preference', 'reduce']) test('open route: the tapped row stays on the screen when a route above closes, motion: ' + reducedMotion, async ({ page, baseURL, site }) => {
     await page.emulateMedia({ reducedMotion });
-    await openRoutes(page, baseURL, { width: 375, height: 560 });
+    await openRoutes(page, { baseURL, site }, { width: 375, height: 560 });
     const upper = page.locator('.trip-card').nth(1), lower = page.locator('.trip-card').nth(2);
     await upper.locator('.trip-toggle').click();
     await expect.poll(() => upper.locator('.trip-details').evaluate(el => el.getAnimations().length)).toBe(0);
@@ -233,8 +233,8 @@ for (const reducedMotion of ['no-preference', 'reduce']) test('open route: the t
     }
 });
 
-for (const width of [1110, 390]) test('audit: the stops show a range of hours and the hour of a pickup on call, ' + width + ' px', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [file('Trasa 16.xlsx', { Plan: [[...header, 'UWAGI'],
+for (const width of [1110, 390]) test('audit: the stops show a range of hours and the hour of a pickup on call, ' + width + ' px', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [file('Trasa 16.xlsx', { Plan: [[...header, 'UWAGI'],
         [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [2, '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', ''],
         ['', '10:15', 'Testowo, Polna 3', 'Punkt Gamma', 'na telefon'], ['', '-', 'Testowo, Polna 4', 'Punkt Delta', ''], [3, '12:00', 'Testowo, Polna 5', 'Punkt Epsilon', '']] })] });
     await page.setViewportSize({ width, height: 844 });
@@ -251,10 +251,10 @@ for (const width of [1110, 390]) test('audit: the stops show a range of hours an
     await expect(page.locator('.route-timeline .visit-number svg')).toHaveCount(2);
 });
 
-test('open route: the details add only what the row does not say, and days, labels and hours stand in columns', async ({ page, baseURL }) => {
+test('open route: the details add only what the row does not say, and days, labels and hours stand in columns', async ({ page, baseURL, site }) => {
     const pickup = (from, to, ...at) => [[1, from, 'Inna 1', 'Punkt Inny'], ...at, [2, to, 'Inna 2', 'Punkt Inny']];
     const phone = facility => ['', '-', 'Kolumnowa 5', facility];
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
         route('Trasa 2.xlsx', ...pickup('11:00', '11:40', phone('Punkt Alfa'))), route('Trasa 3.xlsx', [7, '13:15', 'Kolumnowa 5', 'Punkt Alfa']),
         route('Trasa 4.xlsx', ...pickup('09:30', '10:10', phone('Punkt Alfa')), ...pickup('12:20', '13:00', phone('Punkt Beta'))),
         schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '2'], ['Wzorowicz Jan', () => '3/4']])] });
@@ -287,10 +287,10 @@ test('open route: the details add only what the row does not say, and days, labe
     }
 });
 
-for (const [width, theme] of [[1110, 'Ciemny'], [760, 'Jasny'], [390, 'Ciemny'], [320, 'Jasny']]) test('route view: speaks the language of the results, ' + width + ' px', async ({ page, baseURL }) => {
+for (const [width, theme] of [[1110, 'Ciemny'], [760, 'Jasny'], [390, 'Ciemny'], [320, 'Jasny']]) test('route view: speaks the language of the results, ' + width + ' px', async ({ page, baseURL, site }) => {
     const rows = [[...header, 'UWAGI'], [4, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [14, '08:30-10:00', 'Testowo, Aleja Przykładowych Patronów 117a', 'Przychodnia Specjalistyczna Beta', 'wejście od podwórza'],
         ['', '-', 'Testowo, Polna 4', 'Punkt Gamma', 'na telefon'], ['', '11:00', '', 'LAB DZIKA', ''], ['', '12:00', '', 'Punkt Delta, Testowo,Polna 5', '']];
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [file('Trasa 16.xlsx', { Pn: rows, Wt: rows }),
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [file('Trasa 16.xlsx', { Pn: rows, Wt: rows }),
         schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '16']]),
         file('Rejestracje.xlsx', { 'GRUDZIEŃ 2026': [['IMIĘ I NAZWISKO', ...days], ['Testowska Anna', ...days.map(day => day < 3 ? 'XX 00001' : '')]] }, 'driver_registrations')] });
     await page.setViewportSize({ width, height: 900 });
@@ -333,8 +333,8 @@ for (const [width, theme] of [[1110, 'Ciemny'], [760, 'Jasny'], [390, 'Ciemny'],
     await expect(page.locator('.stop-overview')).toHaveCount(1);
 });
 
-test('route view: a cell which no other part of the row shows stands in the row', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, documents: [file('Trasa 17.xlsx', { Plan: [[...header, 'UWAGI', 'KONTAKT'],
+test('route view: a cell which no other part of the row shows stands in the row', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, documents: [file('Trasa 17.xlsx', { Plan: [[...header, 'UWAGI', 'KONTAKT'],
         [4, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', '', 'dzwonek 12'], ['', 'tel. 9:00', 'Testowo, Polna 2', 'Punkt Beta', 'na telefon', ''], ['', '10:00', '', 'Punkt Delta, Testowo,Polna 5', '', '']] })] });
     await page.locator('#search-input').fill('17');
     await page.locator('#results-list .group-link').first().click();
@@ -342,8 +342,8 @@ test('route view: a cell which no other part of the row shows stands in the row'
     await expect(page.locator('.stop-extra')).toHaveText(['KONTAKT: dzwonek 12', 'GODZ: tel. 9:00']);
 });
 
-for (const width of [1110, 390, 320]) test('timeline and points of the map: columns, whole cells of the sheet and no line for a link, ' + width + ' px', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, documents: [file('Trasa 18.xlsx', { Plan: [[...header, 'UWAGI'],
+for (const width of [1110, 390, 320]) test('timeline and points of the map: columns, whole cells of the sheet and no line for a link, ' + width + ' px', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, documents: [file('Trasa 18.xlsx', { Plan: [[...header, 'UWAGI'],
         [4, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [5, '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', 'wejście od podwórza'],
         ['', '-', 'Testowo, Polna 4', 'Punkt Gamma', 'na telefon'], ['', '11:00', '', 'LAB DZIKA', '']] })] });
     await page.setViewportSize({ width, height: 900 });
@@ -376,8 +376,8 @@ for (const width of [1110, 390, 320]) test('timeline and points of the map: colu
     expect(Math.min(link.width, link.height)).toBeGreaterThanOrEqual(43);
 });
 
-for (const width of [1110, 760, 390]) test('schedule: names differ, routes stay in their day and a filter takes two words, ' + width + ' px', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 1.xlsx', [1, '08:00', 'Testowo 1', 'Punkt Alfa']),
+for (const width of [1110, 760, 390]) test('schedule: names differ, routes stay in their day and a filter takes two words, ' + width + ' px', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 1.xlsx', [1, '08:00', 'Testowo 1', 'Punkt Alfa']),
         schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '1/2'], ['Wzorowicz Jan', () => '1/2/3'], ['Wzorowicz Jan Maria', () => '3'], ['Fikcyjna Barbara', () => '1']])] });
     await page.setViewportSize({ width, height: 844 });
     await page.getByRole('button', { name: 'Grafik', exact: true }).click();
@@ -407,8 +407,8 @@ for (const width of [1110, 760, 390]) test('schedule: names differ, routes stay 
     expect(box.x + box.width).toBeLessThanOrEqual(width);
 });
 
-test('search: the hint in the field follows each letter and never lies under the text', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, documents: [route('Trasa 1.xlsx', [1, '08:00', 'Polna 1', 'Punkt Alfa'])] });
+test('search: the hint in the field follows each letter and never lies under the text', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, documents: [route('Trasa 1.xlsx', [1, '08:00', 'Polna 1', 'Punkt Alfa'])] });
     const field = page.locator('#search-input'), hint = page.locator('.qe-ghost');
     await field.click();
     await page.keyboard.type('Pol');
@@ -428,8 +428,8 @@ test('search: the hint in the field follows each letter and never lies under the
     await expect(field).toHaveValue('Polna 1');
 });
 
-test('schedule: the lists work from the keyboard and the month button says the month', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 1.xlsx', [1, '08:00', 'Testowo 1', 'Punkt Alfa']),
+test('schedule: the lists work from the keyboard and the month button says the month', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 1.xlsx', [1, '08:00', 'Testowo 1', 'Punkt Alfa']),
         schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '1'], ['Wzorowicz Jan', () => '1']])] });
     await page.getByRole('button', { name: 'Grafik', exact: true }).click();
     await expect(page.locator('#schedule-month-trigger')).toHaveAccessibleName(/^Miesiąc .*grudzień/i);
@@ -460,10 +460,10 @@ test('schedule: the lists work from the keyboard and the month button says the m
     await expect(menu).toBeHidden();
 });
 
-test('search: a pickup with days in the notes shows only on those days', async ({ page, baseURL }) => {
+test('search: a pickup with days in the notes shows only on those days', async ({ page, baseURL, site }) => {
     const plan = file('Trasa 1.xlsx', { Plan: [[...header, 'UWAGI'], [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''],
         [2, '09:00', 'Testowo, Polna 2', 'Punkt Beta', 'Odbiór: wtorek, czwartek'], [3, '10:00', 'Testowo, Polna 3', 'Punkt Gamma', 'Odbiory: środa']] });
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [plan] });
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [plan] });
     await page.locator('#search-input').fill('polna');
     const cards = page.locator('#results-list .address-card'), day = name => page.locator('.day-filter button', { hasText: name });
     await expect(cards).toHaveCount(3);
@@ -478,12 +478,12 @@ test('search: a pickup with days in the notes shows only on those days', async (
     await expect(page.locator('#results-list')).toContainText('Wt, Cz');
 });
 
-for (const width of [1110, 390, 320]) test('route view: a stop without a pickup today is quiet and says so, ' + width + ' px', async ({ page, baseURL }) => {
+for (const width of [1110, 390, 320]) test('route view: a stop without a pickup today is quiet and says so, ' + width + ' px', async ({ page, baseURL, site }) => {
     const columns = [...header, 'UWAGI'];
     const plan = [columns, [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [2, '09:00', 'Testowo, Polna 2', 'Punkt Beta', 'Odbiory: ŚRODY'],
         [3, '10:00', 'Testowo, Polna 3', 'Punkt Gamma', 'Odbiory: Pn, wt, czw, pt'], [4, '11:00', 'Testowo, Polna 4', 'Punkt Delta', 'Odbiór: wtorek, zamknięte w piątki'], ['', '12:00', '', 'LAB DZIKA', '']];
     // Thursday.
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-17T07:00:00'), documents: [file('Trasa 1.xlsx', { Plan: plan })] });
+    await openResults(page, { baseURL, site, now: new Date('2026-12-17T07:00:00'), documents: [file('Trasa 1.xlsx', { Plan: plan })] });
     await page.setViewportSize({ width, height: 844 });
     const open = async () => {
         await page.locator('#search-input').fill('');

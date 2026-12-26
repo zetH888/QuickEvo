@@ -150,6 +150,19 @@ export function createPredictiveGhostController(cfg) {
         render();
     }
 
+    /** The hint is counted after a pause in typing. Until then it follows each letter or goes away, so it never lies under the text. */
+    function follow(value) {
+        if (!ghostOverlay || ghostOverlay.classList.contains('is-hidden')) return;
+        const suggestion = state.options[state.index] || '';
+        if (value === value.trim() && value.length >= minChars && value.length < suggestion.length && candidateStartsWithQuery(value, suggestion)) {
+            state.raw = state.norm = value;
+            render();
+        } else {
+            state.raw = '';
+            hide();
+        }
+    }
+
     function acceptSuggestion() {
         const query = String(state.norm || '').trim();
         const suggestion = state.options[state.index] || '';
@@ -262,5 +275,5 @@ export function createPredictiveGhostController(cfg) {
     }
     try { window.addEventListener('resize', onViewportResize, { passive: true }); } catch { }
 
-    return { update, onKeydown, onScroll, onBlur, onCompositionStart, onCompositionEnd, hide, reset };
+    return { update, follow, onKeydown, onScroll, onBlur, onCompositionStart, onCompositionEnd, hide, reset };
 }

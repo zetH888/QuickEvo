@@ -178,7 +178,7 @@ test('cancelling while downloading stops the import and leaves the index untouch
     });
 
     await sync.start();
-    const applying = modal.find(action => action.label === 'Nadpisz zmienione').onClick();
+    const applying = modal.find(action => action.label === 'Zapisz zmiany').onClick();
     await downloading;
     modal.find(action => action.label === 'Anuluj').onClick();
     await applying;

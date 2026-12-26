@@ -83,7 +83,8 @@ const boot = createBootBindings({
     get search() { return search; },
     get imports() { return imports; },
     get sync() { return sync; },
-    get preview() { return preview; }
+    get preview() { return preview; },
+    get profiles() { return profiles; }
 });
 
 const welcome = createWelcomeBindings({
@@ -137,7 +138,6 @@ const results = createResultsBindings({
     dataStore,
     dom,
     session,
-    loadedFiles,
     fullFileData,
     routeName,
     formatRouteNameForResults,
@@ -149,7 +149,8 @@ const results = createResultsBindings({
     get directory() { return directory; },
     get driverGrid() { return driverGrid; },
     get search() { return search; },
-    get preview() { return preview; }
+    get preview() { return preview; },
+    get people() { return people; }
 });
 
 const preview = createPreviewBindings({
@@ -157,6 +158,7 @@ const preview = createPreviewBindings({
     fullFileData,
     session,
     formatFileName,
+    routeName,
     extractRouteCodeFromFileName,
     routeFileIndexByCode,
     get routes() { return routes; },
@@ -232,7 +234,8 @@ const profiles = createProfilesBindings({
     get search() { return search; },
     get results() { return results; },
     get preferences() { return preferences; },
-    get imports() { return imports; }
+    get imports() { return imports; },
+    get preview() { return preview; }
 });
 
 const sync = createSyncBindings({

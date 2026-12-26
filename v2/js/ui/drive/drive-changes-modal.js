@@ -1,426 +1,239 @@
+import { countPl, warsawDay } from '../../core/schedule-changes.js';
 import { escapeHtml } from '../../core/utils.js';
 
+const DAY_MS = 86400000;
+const KINDS = [['schedule', 'Grafik'], ['route', 'Trasy'], ['person', 'Ludzie']];
+const LONG_VALUE = 18;
+const FEW_PLATES = 4;
+const FEW_FILES = 8;
+
+const isRemoved = file => Boolean(file?.isDeletedOnDrive) || file?.qeAction === 'delete_local';
+const files = count => countPl(count, 'plik', 'pliki', 'plików');
+const shortDate = iso => iso.slice(8) + '.' + iso.slice(5, 7);
+const weekday = (iso, style = 'long') => new Date(iso + 'T12:00:00Z').toLocaleDateString('pl-PL', { weekday: style, timeZone: 'UTC' });
+
+function formatTimestamp(value) {
+    const time = Number(value);
+    return time > 0 ? new Date(time).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' }) : 'brak danych';
+}
+
+/** Stara i nowa wartość. Krótkie stoją po prawej, długie pod opisem w pełnej szerokości. */
+function renderValues({ from = '', to = '' }) {
+    if (!from && !to) return '<span class="sync-values"><ins class="is-gone">usunięto</ins></span>';
+    const long = Math.max(from.length, to.length) > LONG_VALUE;
+    const tone = !to ? ' class="is-gone"' : /^(urlop|zwolnienie)/.test(to) ? ' class="is-away"' : '';
+    return `<span class="sync-values${long ? ' is-long' : ''}">${from ? `<del>${escapeHtml(from)}</del>` : ''}<ins${tone}>${escapeHtml(to || 'usunięto')}</ins></span>`;
+}
+
+function renderEntry(entry, { showDate = false } = {}) {
+    const range = entry.until && entry.until !== entry.date
+        ? `do ${weekday(entry.until, 'short')} ${shortDate(entry.until)}, ${entry.count} dni` : '';
+    const sub = [showDate && entry.date ? shortDate(entry.date) : '', entry.sub, range].filter(Boolean).join(' · ');
+    return `<li class="sync-entry"><span class="sync-what"><b>${escapeHtml(entry.title)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>${renderValues(entry)}</li>`;
+}
+
+const list = (entries, options) => `<ul class="sync-group">${entries.map(entry => renderEntry(entry, options)).join('')}</ul>`;
+const fold = (key, title, body, open = false) => `<details class="sync-fold" data-key="${key}"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
+
+function renderDay(date, entries, today) {
+    const ahead = Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
+    const name = ahead === 0 ? 'Dziś' : ahead === 1 ? 'Jutro' : weekday(date);
+    const plates = entries.filter(entry => entry.plate);
+    // Registrations come every day for everyone, so many of them must not cover the other changes.
+    const folded = plates.length > FEW_PLATES;
+    const shown = folded ? entries.filter(entry => !entry.plate) : entries;
+    return `<section class="sync-day" data-date="${date}"><h3>${name} <small>${ahead < 2 ? weekday(date, 'short') + ' ' : ''}${shortDate(date)}</small></h3>
+        ${shown.length ? list(shown) : ''}${folded ? fold('plates-' + date, `Rejestracje (${plates.length})`, list(plates)) : ''}</section>`;
+}
+
 /**
- * Tworzy kontroler modalu zmian synchronizacji Google Drive.
- *
- * Kontroler obsługuje podgląd w miejscu oraz:
- * - renderowanie listy zmienionych plikow,
- * - rozwijanie szczegolow pojedynczego kafelka,
- * - obsluge niestandardowego paska przewijania.
+ * Podgląd zmian z Dysku przed zapisem: najpierw dzisiaj, potem kolejne dni, na końcu pliki.
  *
  * @param {{
- *   modalOverlay?: HTMLElement | null,
- *   modalContent?: HTMLElement | null,
- *   prefersReducedMotion?: (() => boolean) | null,
- *   formatFileName?: ((name: string) => string) | null
- * }} [cfg]
- * @returns {{ buildChangesModalHtml: (changed: any[]) => string, init: (opts?: { files?: any[] }) => void, teardown: () => void }}
+ *   modalOverlay?: HTMLElement|null, modalContent?: HTMLElement|null,
+ *   setElementHtml: (el: Element, html: string) => void,
+ *   runWithConcurrency: (items: any[], limit: number, work: (item: any) => Promise<void>) => Promise<void>,
+ *   formatFileName: (name: string) => string
+ * }} cfg
  */
-export function createDriveChangesModalController({ modalOverlay, modalContent, prefersReducedMotion, formatFileName } = {}) {
-    let state = null;
+export function createDriveChangesModalController({ modalOverlay, modalContent, setElementHtml, runWithConcurrency, formatFileName }) {
+    let lifetime = null, lastChanges = null;
+    const nameOf = file => formatFileName(String(file?.name || '').trim());
 
-    /**
-     * Okresla, czy wpis reprezentuje plik zmodyfikowany lokalnie/zdalnie,
-     * dla ktorego mozna pokazac podglad roznic XLSX.
-     *
-     * @param {any} file
-     * @returns {boolean}
-     */
-    function canCompare(file) {
-        const isDeletedOnDrive = Boolean(file?.isDeletedOnDrive) || String(file?.qeAction || '').trim() === 'delete_local';
-        return !isDeletedOnDrive && file?.isNewInDb !== true;
+    function buildChangesModalHtml(changed) {
+        const removed = changed.filter(isRemoved);
+        const removal = removed.length ? `<div class="sync-removed">
+            <strong>${removed.length === 1 ? 'Ten plik usunięto z Dysku' : 'Te pliki usunięto z Dysku'}</strong>
+            <ul>${removed.map(file => `<li>${escapeHtml(nameOf(file))}</li>`).join('')}</ul>
+            <label><input type="checkbox" checked> Usuń także z aplikacji</label></div>` : '';
+        return `<div class="sync-preview" data-qe-drive-changes="1"><p class="sync-status" role="status"></p>${removal}
+            <div class="sync-filter" role="group" aria-label="Pokaż zmiany" hidden></div><div class="sync-changes"></div></div>`;
     }
 
-    /**
-     * Formatuje timestamp Google Drive do postaci czytelnej dla uzytkownika.
-     *
-     * @param {number|string|null|undefined} ts
-     * @returns {string}
-     */
-    function formatDriveTimestamp(ts) {
-        const n = Number(ts);
-        if (!Number.isFinite(n) || n <= 0) return '-';
-        try { return new Date(n).toLocaleString('pl-PL'); } catch { return String(n); }
-    }
-
-    /**
-     * Buduje HTML modalu z lista wykrytych zmian.
-     *
-     * @param {any[]} changed
-     * @returns {string}
-     */
-    function buildDriveChangesModalHtml(changed) {
-        const safeList = Array.isArray(changed) ? changed : [];
-        const removedCount = safeList.filter((f) => Boolean(f?.isDeletedOnDrive) || String(f?.qeAction || '').trim() === 'delete_local').length;
-        const changedCount = safeList.length - removedCount;
-        const summaryText = [
-            changedCount && `Do pobrania <strong>${changedCount}</strong>`,
-            removedCount && `Do usunięcia lokalnie <strong>${removedCount}</strong>`
-        ].filter(Boolean).join(' · ');
-        const questionText = removedCount > 0 ? 'Zastosować wykryte zmiany?' : 'Nadpisać zmienione pliki?';
-
-        const items = safeList.map((f, index) => {
-            const rawName = String(f?.name || '').trim();
-            const name = escapeHtml(formatFileName ? formatFileName(rawName) : rawName);
-            const reason = escapeHtml(String(f?.changeReason || '').trim() || 'Zmieniono');
-            const isDeletedOnDrive = Boolean(f?.isDeletedOnDrive) || String(f?.qeAction || '').trim() === 'delete_local';
-            const chipClass = isDeletedOnDrive ? ' qe-drive-chip--deleted' : '';
-            const preview = canCompare(f)
-                ? `<div class="qe-inline-preview" data-preview-index="${index}" aria-live="polite">⏳ Porównuję wersje…</div>`
-                : '';
-            const prevTs = Number(f?.previousDriveModifiedAt);
-            const nextTs = Number(f?.driveModifiedAt);
-            const prev = Number.isFinite(prevTs) && prevTs > 0 ? escapeHtml(formatDriveTimestamp(prevTs)) : '';
-            const next = Number.isFinite(nextTs) && nextTs > 0 ? escapeHtml(formatDriveTimestamp(nextTs)) : '';
-            const prevRow = prev
-                ? `<div class="qe-drive-kv"><span class="qe-drive-k">Poprzednio</span><span class="qe-drive-v qe-drive-v--prev">${prev}</span></div>`
-                : `<div class="qe-drive-kv is-muted"><span class="qe-drive-k">Poprzednio</span><span class="qe-drive-v qe-drive-v--prev">Brak danych</span></div>`;
-            const nextRow = isDeletedOnDrive
-                ? `<div class="qe-drive-kv is-muted"><span class="qe-drive-k">Na Dysku</span><span class="qe-drive-v qe-drive-v--next">Wymaga usunięcia lokalnie</span></div>`
-                : (next
-                    ? `<div class="qe-drive-kv"><span class="qe-drive-k">Na Dysku</span><span class="qe-drive-v qe-drive-v--next">${next}</span></div>`
-                    : `<div class="qe-drive-kv is-muted"><span class="qe-drive-k">Na Dysku</span><span class="qe-drive-v qe-drive-v--next">Brak danych</span></div>`);
-            const chevron = `<svg class="qe-drive-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
-            return `<li class="qe-drive-change" data-qe-change-index="${index}">
-            <button class="qe-drive-change-toggle" type="button" aria-expanded="false">
-                <div class="qe-drive-change-head">
-                    <div class="qe-drive-change-name">${isDeletedOnDrive ? "🗑️" : f.isNewInDb ? "🆕" : "📂"} <span>${name}</span></div>
-                    <div class="qe-drive-change-right">
-                        <div class="qe-drive-chip${chipClass}">${reason}</div>
-                        ${chevron}
-                    </div>
-                </div>
-            </button>
-            <div class="qe-drive-change-panel" hidden>
-                <div class="qe-drive-change-meta">${prevRow}${nextRow}</div>
-            </div>
-            ${preview}
-        </li>`;
-        }).join('');
-
-        const expandAllIcon = `<svg class="qe-drive-expandall-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.60"/><path d="M7 12l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-        return `<div class="qe-drive-modal" data-qe-drive-changes="1">
-        <div class="qe-drive-summary-row">
-            <div class="qe-drive-summary">${summaryText}</div>
-            <button class="qe-drive-expandall" type="button" aria-pressed="false" aria-label="Rozwin wszystkie kafelki">${expandAllIcon}</button>
-        </div>
-        <div class="qe-drive-scroll-wrap">
-            <div class="qe-drive-scroll" tabindex="0">
-                <ul class="qe-drive-changes">${items}</ul>
-            </div>
-            <div class="qe-drive-scrollbar" aria-hidden="true">
-                <div class="qe-drive-scrollbar-thumb"></div>
-            </div>
-        </div>
-        <div class="qe-drive-question">${questionText}</div>
-    </div>`;
-    }
-
-    /**
-     * Czsci zasoby zwiazane z aktualnie otwartym modalem.
-     *
-     * @returns {void}
-     */
     function teardown() {
-        if (!state) return;
-        try { state.cleanup?.(); } catch { }
-        state = null;
-        try { modalOverlay?.classList.remove('modal-overlay--drive'); } catch { }
+        lifetime?.abort();
+        lifetime = null;
+        modalOverlay?.classList.remove('modal-overlay--drive');
     }
 
     /**
-     * Inicjalizuje interakcje modalu po wstawieniu HTML do DOM.
-     *
-     * @param {{ files?: any[], token?: string, loadPreviews?: Function }} [opts]
-     * @returns {void}
+     * @param {{ files: any[], onRemovalChange?: (checked: boolean) => void,
+     *   describe: (file: any, signal: AbortSignal) => Promise<{ entries: any[], notes: string[] }>,
+     *   renderCells: (file: any, signal: AbortSignal) => Promise<string> }} opts
      */
-    function init({ files, token, loadPreviews } = {}) {
-        const list = Array.isArray(files) ? files : [];
-        if (!modalOverlay || !modalContent) return;
-        const root = modalContent.querySelector('.qe-drive-modal[data-qe-drive-changes="1"]');
-        if (!root) return;
-
+    function init({ files: changed, onRemovalChange, describe, renderCells }) {
+        const root = modalContent?.querySelector('[data-qe-drive-changes]');
+        if (!root || !modalOverlay) return;
         teardown();
+        lastChanges = null;
+        lifetime = new AbortController();
+        const { signal } = lifetime;
         modalOverlay.classList.add('modal-overlay--drive');
 
-        const cleanupFns = [];
-        const scrollEl = root.querySelector('.qe-drive-scroll');
-        const scrollbarEl = root.querySelector('.qe-drive-scrollbar');
-        const scrollbarThumb = root.querySelector('.qe-drive-scrollbar-thumb');
-        if (scrollEl && scrollbarEl && scrollbarThumb) cleanupFns.push(attachOverlayScrollbar(scrollEl, scrollbarEl, scrollbarThumb));
+        const today = warsawDay(new Date());
+        const removed = changed.filter(isRemoved), added = changed.filter(file => file.isNewInDb && !isRemoved(file));
+        const updated = changed.filter(file => !file.isNewInDb && !isRemoved(file));
+        const title = modalOverlay.querySelector('#modal-title'), approve = modalOverlay.querySelector('.modal-btn--primary');
+        const status = root.querySelector('.sync-status'), filter = root.querySelector('.sync-filter'), body = root.querySelector('.sync-changes');
+        const checkbox = root.querySelector('.sync-removed input');
+        const entries = [], notes = [], failed = [];
+        let done = 0, kind = '';
 
-        const expandAllBtn = root.querySelector('.qe-drive-expandall');
-        const items = Array.from(root.querySelectorAll('.qe-drive-change'));
-
-        /**
-         * W stanie zwinietym blokujemy fokus na elementach wewnatrz panelu.
-         * Dzięki temu nawigacja klawiatura nie trafia do ukrytej tresci.
-         */
-        const setPanelInteractivity = (panelEl, enabled) => {
-            if (!panelEl) return;
-            try {
-                if ('inert' in panelEl) panelEl.inert = !enabled;
-            } catch { }
-            const focusables = panelEl.querySelectorAll('button, [href], input, select, textarea, [tabindex]');
-            for (const el of focusables) {
-                if (!(el instanceof HTMLElement)) continue;
-                if (!enabled) {
-                    if (!el.dataset.qePrevTabindex) el.dataset.qePrevTabindex = String(el.getAttribute('tabindex') ?? '');
-                    el.setAttribute('tabindex', '-1');
-                } else {
-                    const prev = el.dataset.qePrevTabindex;
-                    if (prev === '') el.removeAttribute('tabindex');
-                    else if (prev) el.setAttribute('tabindex', prev);
-                    else el.removeAttribute('tabindex');
-                    delete el.dataset.qePrevTabindex;
-                }
-            }
-        };
-
-        const syncPanelHeight = (itemEl, expanded) => {
-            const panel = itemEl?.querySelector?.('.qe-drive-change-panel');
-            if (!panel) return;
-            if (!expanded) {
-                panel.style.setProperty('--qe-drive-panel-max', '0px');
-                return;
-            }
-            panel.style.setProperty('--qe-drive-panel-max', `${panel.scrollHeight}px`);
-        };
-
-        const setExpanded = (itemEl, expanded, { animate = true } = {}) => {
-            const btn = itemEl?.querySelector?.('.qe-drive-change-toggle');
-            const panel = itemEl?.querySelector?.('.qe-drive-change-panel');
-            if (!btn || !panel) return;
-
-            const wasExpanded = itemEl.classList.contains('is-expanded');
-            const heightBefore = (!expanded && wasExpanded) ? panel.scrollHeight : 0;
-            btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-            itemEl.classList.toggle('is-expanded', expanded);
-
-            if (!animate || prefersReducedMotion?.()) {
-                panel.hidden = !expanded;
-                panel.style.removeProperty('--qe-drive-panel-max');
-                setPanelInteractivity(panel, expanded);
-                if (expanded) syncPanelHeight(itemEl, true);
-                return;
-            }
-
-            panel.hidden = false;
-            if (expanded) {
-                setPanelInteractivity(panel, true);
-                panel.style.setProperty('--qe-drive-panel-max', '0px');
-                window.requestAnimationFrame(() => {
-                    syncPanelHeight(itemEl, true);
-                    scrollEl?.dispatchEvent?.(new Event('scroll'));
-                });
-                return;
-            }
-
-            panel.style.setProperty('--qe-drive-panel-max', `${heightBefore}px`);
-            void panel.offsetHeight;
-            const onEnd = (e) => {
-                if (e && e.propertyName !== 'max-height') return;
-                panel.removeEventListener('transitionend', onEnd);
-                if (!itemEl.classList.contains('is-expanded')) panel.hidden = true;
-                setPanelInteractivity(panel, false);
-                scrollEl?.dispatchEvent?.(new Event('scroll'));
-            };
-            panel.addEventListener('transitionend', onEnd);
-            panel.style.setProperty('--qe-drive-panel-max', '0px');
-        };
-
-        const computeExpandedState = () => items.length > 0 && items.every((el) => el.classList.contains('is-expanded'));
-
-        const updateExpandAllUi = () => {
-            if (!expandAllBtn) return;
-            const allExpanded = computeExpandedState();
-            expandAllBtn.setAttribute('aria-pressed', allExpanded ? 'true' : 'false');
-            expandAllBtn.setAttribute('aria-label', allExpanded ? 'Zwin wszystkie kafelki' : 'Rozwin wszystkie kafelki');
-            expandAllBtn.classList.toggle('is-expanded', allExpanded);
-        };
-
-        for (const item of items) {
-            const panel = item.querySelector('.qe-drive-change-panel');
-            setPanelInteractivity(panel, false);
+        for (const file of updated) {
+            // A new name or folder is a change also when the sheet stays the same.
+            if (/^Zmieniono (nazwę|folder)/.test(file.changeReason)) entries.push({
+                kind: file.qeKind === 'schedule' ? 'schedule' : file.qeKind === 'route' ? 'route' : 'person', title: nameOf(file), date: null, count: 1,
+                sub: file.previous.name !== file.name ? 'wcześniej: ' + nameOf(file.previous) : 'folder na Dysku', to: file.previous.name !== file.name ? 'nowa nazwa' : 'zmieniono'
+            });
         }
-        updateExpandAllUi();
 
-        const onExpandAllClick = () => {
-            const next = !computeExpandedState();
-            for (const el of items) setExpanded(el, next, { animate: true });
-            updateExpandAllUi();
-            scrollEl?.dispatchEvent?.(new Event('scroll'));
-        };
-        expandAllBtn?.addEventListener?.('click', onExpandAllClick);
-        if (expandAllBtn) cleanupFns.push(() => expandAllBtn.removeEventListener('click', onExpandAllClick));
+        const total = of => of.reduce((sum, entry) => sum + entry.count, 0);
 
-        const onRootClick = (ev) => {
-            const eventTarget = ev.target instanceof Element ? ev.target : null;
-            const toggle = eventTarget?.closest?.('.qe-drive-change-toggle');
-            if (!toggle) return;
-            const item = toggle.closest('.qe-drive-change');
-            const isExpanded = item?.classList?.contains('is-expanded');
-            setExpanded(item, !isExpanded, { animate: true });
-            updateExpandAllUi();
-            scrollEl?.dispatchEvent?.(new Event('scroll'));
-        };
-        root.addEventListener('click', onRootClick);
-        cleanupFns.push(() => root.removeEventListener('click', onRootClick));
+        function renderHead() {
+            const ready = done === updated.length, changes = total(entries), now = entries.filter(entry => entry.date === today).length;
+            const names = [updated.length && (changes || !ready ? '' : files(updated.length) + ' bez zmian w treści'),
+                added.length && countPl(added.length, 'nowy plik', 'nowe pliki', 'nowych plików'), removed.length && files(removed.length) + ' do usunięcia'].filter(Boolean);
+            const headline = !ready ? 'Zmiany na Dysku' : changes ? countPl(changes, 'zmiana', 'zmiany', 'zmian') + ' na Dysku' : names.shift();
+            title.textContent = headline;
+            const progress = ready ? '' : `Porównuję pliki, ${done} z ${updated.length}`;
+            const text = [progress, now && countPl(now, 'dotyczy', 'dotyczą', 'dotyczy') + ' dzisiaj', ...names].filter(Boolean).join(' · ') || 'Google Drive';
+            if (status.textContent !== text) status.textContent = text;
+        }
 
-        const lifetime = new AbortController();
-        cleanupFns.push(() => lifetime.abort());
-        state = {
-            cleanup: () => {
-                for (const fn of cleanupFns) {
-                    try { fn?.(); } catch { }
-                }
+        function renderAction() {
+            const removing = checkbox?.checked ? removed.length : 0;
+            const saving = added.length + updated.length;
+            approve.textContent = [saving && (updated.length ? 'Zapisz zmiany' : 'Pobierz ' + files(added.length)),
+                removing && (saving ? 'usuń ' : 'Usuń ') + files(removing)].filter(Boolean).join(' i ') || 'Zapisz zmiany';
+            approve.disabled = !saving && !removing;
+        }
+
+        function renderFilter() {
+            const present = KINDS.filter(([key]) => entries.some(entry => entry.kind === key));
+            filter.hidden = present.length < 2;
+            if (filter.hidden) return;
+            const active = filter.contains(document.activeElement) ? document.activeElement.dataset.kind : null;
+            setElementHtml(filter, [['', 'Wszystko'], ...present].map(([key, label]) =>
+                `<button type="button" data-kind="${key}" aria-pressed="${key === kind}">${label}${key ? ' ' + total(entries.filter(entry => entry.kind === key)) : ''}</button>`).join(''));
+            if (active != null) filter.querySelector(`[data-kind="${active}"]`)?.focus({ preventScroll: true });
+        }
+
+        /** Dni i zmiany bez daty, bez list plików. */
+        function renderChanges(shown) {
+            const days = new Map(), past = [], undated = [];
+            for (const entry of shown) {
+                if (!entry.date) undated.push(entry);
+                else if (entry.date < today) past.push(entry);
+                else if (days.has(entry.date)) days.get(entry.date).push(entry);
+                else days.set(entry.date, [entry]);
             }
-        };
-        loadPreviews?.(root, list, token, lifetime.signal);
+            const order = entry => KINDS.findIndex(([key]) => key === entry.kind);
+            const sorted = group => group.sort((a, b) => order(a) - order(b));
+            const parts = [...days.keys()].sort().map(date => renderDay(date, sorted(days.get(date)), today));
+            if (undated.length) parts.push(`<section class="sync-day"><h3>Bez daty</h3>${list(sorted(undated))}</section>`);
+            if (past.length) parts.push(fold('past', `Minione dni (${total(past)})`, list(past.sort((a, b) => b.date.localeCompare(a.date)), { showDate: true }), !parts.length));
+            return parts;
+        }
+
+        function renderBody() {
+            const parts = renderChanges(kind ? entries.filter(entry => entry.kind === kind) : entries);
+            if (!kind || kind === 'schedule') parts.push(...notes.map(note => `<p class="sync-note">${escapeHtml(note)}</p>`));
+            if (!kind) {
+                parts.push(...failed.map(file => `<p class="sync-note is-error">Nie udało się porównać pliku: ${escapeHtml(nameOf(file))}. Zamknij okno i spróbuj ponownie.</p>`));
+                if (added.length) parts.push(fold('new', `Nowe pliki (${added.length})`,
+                    `<ul class="sync-group sync-names">${added.map(file => `<li>${escapeHtml(nameOf(file))}</li>`).join('')}</ul>`, added.length <= FEW_FILES || !updated.length));
+                if (updated.length) parts.push(fold('files', `Zmienione pliki (${updated.length})`, `<div class="sync-group">${updated.map((file, index) =>
+                    fold('file-' + index, `<span class="sync-what"><b>${escapeHtml(nameOf(file))}</b><small>${escapeHtml(file.changeReason || '')}</small></span>`,
+                        `<p class="sync-times">W aplikacji: ${escapeHtml(formatTimestamp(file.previousDriveModifiedAt))}<br>Na Dysku: ${escapeHtml(formatTimestamp(file.driveModifiedAt))}</p>${
+                            file.qeKind === 'schedule' ? '' : `<div class="sync-cells" data-file="${index}">Porównuję komórki…</div>`}`)).join('')}</div>`));
+            }
+            // What the person has opened or closed stays that way while the next files arrive.
+            const state = new Map([...body.querySelectorAll('details[data-key]')].map(fold => [fold.dataset.key, fold.open]));
+            const cells = new Map([...body.querySelectorAll('.sync-cells[data-ready]')].map(slot => [slot.dataset.file, slot]));
+            const focused = body.contains(document.activeElement) ? document.activeElement.closest('details')?.dataset.key : null;
+            setElementHtml(body, parts.join(''));
+            for (const details of body.querySelectorAll('details[data-key]')) {
+                if (state.has(details.dataset.key)) details.open = state.get(details.dataset.key);
+                if (details.dataset.key === focused) details.querySelector('summary').focus({ preventScroll: true });
+            }
+            for (const slot of body.querySelectorAll('.sync-cells')) if (cells.has(slot.dataset.file)) slot.replaceWith(cells.get(slot.dataset.file));
+        }
+
+        function render() {
+            if (signal.aborted) return;
+            renderHead();
+            renderFilter();
+            renderBody();
+            // The card shown after the import repeats this list only when it is complete.
+            lastChanges = entries.length && done === updated.length && !failed.length ? { count: total(entries), html: renderChanges(entries).join('') } : null;
+        }
+
+        checkbox?.addEventListener('change', () => {
+            onRemovalChange?.(checkbox.checked);
+            renderAction();
+        }, { signal });
+        filter.addEventListener('click', event => {
+            const button = event.target.closest('[data-kind]');
+            if (!button) return;
+            kind = button.dataset.kind;
+            renderFilter();
+            renderBody();
+            modalContent.scrollTop = 0;
+        }, { signal });
+        // `toggle` does not bubble.
+        body.addEventListener('toggle', async event => {
+            const slot = event.target.open && event.target.querySelector(':scope > .sync-cells:not([data-ready])');
+            if (!slot) return;
+            slot.dataset.ready = '';
+            let html = 'Nie udało się porównać komórek.';
+            try { html = await renderCells(updated[Number(slot.dataset.file)], signal); } catch { }
+            if (!signal.aborted) setElementHtml(slot, html);
+        }, { signal, capture: true });
+
+        renderAction();
+        render();
+        // The schedule comes first: it holds most of what matters today.
+        const queue = [...updated].sort((a, b) => Number(b.qeKind === 'schedule') - Number(a.qeKind === 'schedule'));
+        return runWithConcurrency(queue, 2, async file => {
+            if (signal.aborted) return;
+            try {
+                const found = await describe(file, signal);
+                entries.push(...found.entries);
+                notes.push(...found.notes);
+            } catch {
+                failed.push(file);
+            }
+            done++;
+            render();
+        });
     }
 
-    /**
-     * Podpina niestandardowy pionowy pasek przewijania do obszaru listy zmian.
-     *
-     * @param {HTMLElement} scrollEl
-     * @param {HTMLElement} trackEl
-     * @param {HTMLElement} thumbEl
-     * @returns {() => void}
-     */
-    function attachOverlayScrollbar(scrollEl, trackEl, thumbEl) {
-        let raf = 0;
-        let hideTimer = 0;
-        let dragging = false;
-        let dragStartY = 0;
-        let dragStartScrollTop = 0;
-
-        const show = () => {
-            trackEl.classList.add('is-visible');
-            if (hideTimer) window.clearTimeout(hideTimer);
-            hideTimer = window.setTimeout(() => trackEl.classList.remove('is-visible'), 1100);
-        };
-
-        const update = () => {
-            raf = 0;
-            const height = scrollEl.clientHeight;
-            const total = scrollEl.scrollHeight;
-            const canScroll = total > height + 1;
-            trackEl.hidden = !canScroll;
-            if (!canScroll) return;
-
-            const ratio = height / total;
-            const thumbMin = 36;
-            const thumbH = Math.max(thumbMin, Math.round(height * ratio));
-            const maxThumbTop = Math.max(1, height - thumbH);
-            const maxScrollTop = Math.max(1, total - height);
-            const thumbTop = Math.round((scrollEl.scrollTop / maxScrollTop) * maxThumbTop);
-
-            thumbEl.style.height = `${thumbH}px`;
-            thumbEl.style.transform = `translateY(${thumbTop}px)`;
-        };
-
-        const schedule = () => {
-            if (raf) return;
-            raf = window.requestAnimationFrame(update);
-        };
-
-        const onScroll = () => {
-            show();
-            schedule();
-        };
-
-        const onPointerDownThumb = (e) => {
-            dragging = true;
-            dragStartY = e.clientY;
-            dragStartScrollTop = scrollEl.scrollTop;
-            thumbEl.setPointerCapture?.(e.pointerId);
-            show();
-            e.preventDefault();
-        };
-
-        const onPointerMove = (e) => {
-            if (!dragging) return;
-            const height = scrollEl.clientHeight;
-            const total = scrollEl.scrollHeight;
-            const ratio = height / total;
-            const thumbMin = 36;
-            const thumbH = Math.max(thumbMin, Math.round(height * ratio));
-            const maxThumbTop = Math.max(1, height - thumbH);
-            const maxScrollTop = Math.max(1, total - height);
-            const deltaY = e.clientY - dragStartY;
-            const scrollDelta = (deltaY / maxThumbTop) * maxScrollTop;
-            scrollEl.scrollTop = dragStartScrollTop + scrollDelta;
-            show();
-            schedule();
-        };
-
-        const onPointerUp = (e) => {
-            if (!dragging) return;
-            dragging = false;
-            try { thumbEl.releasePointerCapture?.(e.pointerId); } catch { }
-            show();
-        };
-
-        const onTrackPointerDown = (e) => {
-            if (e.target === thumbEl) return;
-            const rect = trackEl.getBoundingClientRect();
-            const y = e.clientY - rect.top;
-            const height = scrollEl.clientHeight;
-            const total = scrollEl.scrollHeight;
-            const ratio = height / total;
-            const thumbMin = 36;
-            const thumbH = Math.max(thumbMin, Math.round(height * ratio));
-            const maxThumbTop = Math.max(1, height - thumbH);
-            const maxScrollTop = Math.max(1, total - height);
-            const targetThumbTop = Math.max(0, Math.min(maxThumbTop, y - (thumbH / 2)));
-            scrollEl.scrollTop = (targetThumbTop / maxThumbTop) * maxScrollTop;
-            show();
-            schedule();
-        };
-
-        const ro = new ResizeObserver(() => schedule());
-        ro.observe(scrollEl);
-
-        scrollEl.addEventListener('scroll', onScroll, { passive: true });
-        scrollEl.addEventListener('pointerenter', show, { passive: true });
-        scrollEl.addEventListener('pointermove', show, { passive: true });
-        trackEl.addEventListener('pointerenter', show, { passive: true });
-        trackEl.addEventListener('pointermove', show, { passive: true });
-        thumbEl.addEventListener('pointerdown', onPointerDownThumb);
-        trackEl.addEventListener('pointerdown', onTrackPointerDown);
-
-        const onTrackWheel = (e) => {
-            scrollEl.scrollTop += e.deltaY;
-            show();
-            schedule();
-            e.preventDefault();
-        };
-        trackEl.addEventListener('wheel', onTrackWheel, { passive: false });
-        window.addEventListener('pointermove', onPointerMove);
-        window.addEventListener('pointerup', onPointerUp);
-
-        schedule();
-        return () => {
-            try { if (raf) window.cancelAnimationFrame(raf); } catch { }
-            try { if (hideTimer) window.clearTimeout(hideTimer); } catch { }
-            try { ro.disconnect(); } catch { }
-            try { scrollEl.removeEventListener('scroll', onScroll); } catch { }
-            try { scrollEl.removeEventListener('pointerenter', show); } catch { }
-            try { scrollEl.removeEventListener('pointermove', show); } catch { }
-            try { thumbEl.removeEventListener('pointerdown', onPointerDownThumb); } catch { }
-            try { trackEl.removeEventListener('pointerdown', onTrackPointerDown); } catch { }
-            try { trackEl.removeEventListener('wheel', onTrackWheel); } catch { }
-            try { trackEl.removeEventListener('pointerenter', show); } catch { }
-            try { trackEl.removeEventListener('pointermove', show); } catch { }
-            try { window.removeEventListener('pointermove', onPointerMove); } catch { }
-            try { window.removeEventListener('pointerup', onPointerUp); } catch { }
-        };
+    /** Zmiany z ostatniego podglądu, raz: do karty po zapisie. */
+    function takeChanges() {
+        const changes = lastChanges;
+        lastChanges = null;
+        return changes;
     }
 
-    return {
-        buildChangesModalHtml: buildDriveChangesModalHtml,
-        init,
-        teardown
-    };
+    return { buildChangesModalHtml, init, teardown, takeChanges };
 }

@@ -21,7 +21,9 @@ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-
 .logo,.home-link,.route-heading { min-width:0; color:var(--primary-color) }
 .home-link { min-height:44px }
 .app-header-logo { display:flex; user-select:none }
-.app-header-logo svg { width:clamp(110px,17vw,184px); height:auto; overflow:visible }
+.app-header-logo svg { width:clamp(110px,14vw,150px); height:auto }
+.qe-logo-ink { fill:var(--text-color) }
+.qe-logo-accent { fill:var(--primary-color) }
 .version-mark,.day-match,.variant-count { font-size:.72rem; color:var(--primary-color); background:var(--highlight-color); border-radius:7px; padding:2px 6px; font-weight:650 }
 .route-heading,#route-star,[data-view=preview] .logo { display:none }
 [data-view=preview] :is(.route-heading,#route-star) { display:flex }
@@ -33,6 +35,8 @@ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-
 .header-top button:is(:hover,.is-active),.v2-dialog button:hover,#route-dashboard button:hover { color:var(--primary-color); background:var(--highlight-color) }
 #import-google-drive-button { color:var(--primary-color); font-weight:600; padding:0 9px; font-size:.83rem }
 #import-google-drive-button[aria-busy=true] svg { animation:qe-map-spin 1.2s linear infinite }
+#import-google-drive-button[data-synced] path { color:var(--state-success); stroke-width:2.6; stroke-dasharray:24; animation:qe-sync-done .26s ease-out }
+@keyframes qe-sync-done { from { stroke-dashoffset:24 } }
 .icon { width:18px; height:18px; fill:currentColor }
 .v2-dialog { color:var(--text-color); background:var(--bg-color); border:1px solid var(--border-color); border-radius:18px; padding:18px; width:min(430px,90vw); max-height:80dvh; box-sizing:border-box; overscroll-behavior:contain }
 .v2-dialog::backdrop { background:#040b17ac }
@@ -67,7 +71,7 @@ html:has(dialog[open]) { overflow:hidden }
     header { margin-bottom:14px }
     .header-top { height:56px; gap:3px }
     .header-top .v2-icon { padding:0 }
-    .app-header-logo svg { width:clamp(105px,34vw,148px) }
+    .app-header-logo svg { width:clamp(92px,30vw,124px) }
     .primary-nav {
         position:fixed; z-index:21; inset:auto 0 0; height:var(--nav-height); box-sizing:border-box;
         padding:4px max(6px,var(--safe-right)) calc(4px + var(--safe-bottom)) max(6px,var(--safe-left));
@@ -84,4 +88,24 @@ html:has(dialog[open]) { overflow:hidden }
 }
 @media(prefers-reduced-motion:reduce) {
     *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:0s!important; scroll-behavior:auto!important }
+}
+
+#route-dashboard .home-summary {
+    display:grid; gap:4px; padding:12px 0; border-bottom:1px solid var(--border-color);
+}
+.home-summary time { font-weight:700; font-size:1.04rem }
+.home-summary time::first-letter { text-transform:uppercase }
+.home-summary small { color:var(--secondary-text); font-variant-numeric:tabular-nums }
+.home-summary .home-attempt { color:var(--state-warning) }
+#route-dashboard .today-link:not(:empty) { margin-top:12px }
+#route-dashboard .today-link button { border:1px solid var(--primary-color) }
+#route-dashboard .route-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#route-dashboard .route-cards:not(.expanded) > :nth-child(n+3) { display:none }
+#route-dashboard .route-card { padding:12px; min-width:0 }
+#route-dashboard h2 .home-more { color:var(--primary-color); padding-inline:8px; font-size:.82rem }
+#route-dashboard h2:has(.home-more) { margin-block:6px 0 }
+#route-dashboard .empty-start { margin-top:16px }
+@media(max-width:980px) and (pointer:coarse) {
+    body:has(#search-input:focus) .primary-nav { display:none }
+    #results-list { scroll-padding-bottom:16px }
 }

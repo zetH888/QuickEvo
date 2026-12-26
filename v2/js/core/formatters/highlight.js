@@ -8,7 +8,7 @@
 import { escapeHtml, fuzzyNormalizeText } from '../utils.js';
  
 /**
- * Podświetla szukane zapytanie w tekście.
+ * Podświetla w tekście każde słowo zapytania osobno (bez polskich znaków i wielkości liter).
  *
  * @param {string} text
  * @param {string} query
@@ -16,13 +16,25 @@ import { escapeHtml, fuzzyNormalizeText } from '../utils.js';
  */
 export function highlightText(text, query) {
     if (!query) return text;
-    const normText = fuzzyNormalizeText(text), normQuery = fuzzyNormalizeText(query);
-    if (!normQuery) return text;
-    let result = '', lastIdx = 0, idx = normText.indexOf(normQuery);
-    while (idx !== -1) {
-        result += escapeHtml(text.slice(lastIdx, idx));
-        result += `<span class="highlight">${escapeHtml(text.slice(idx, idx + normQuery.length))}</span>`;
-        lastIdx = idx + normQuery.length; idx = normText.indexOf(normQuery, lastIdx);
+    const source = String(text ?? '');
+    const normText = source.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+    const words = fuzzyNormalizeText(query).split(/[\s,;/\\()[\]{}"'„”]+/)
+        .map(word => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
+    // Diacritics fold to one character each, so positions in the folded text match the original.
+    if (words.length === 0 || normText.length !== source.length) return escapeHtml(source);
+    const marked = new Array(source.length).fill(false);
+    for (const word of words) {
+        for (let idx = normText.indexOf(word); idx !== -1; idx = normText.indexOf(word, idx + 1)) {
+            marked.fill(true, idx, idx + word.length);
+        }
     }
-    result += escapeHtml(text.slice(lastIdx)); return result;
+    let result = '';
+    for (let start = 0; start < source.length;) {
+        let end = start;
+        while (end < source.length && marked[end] === marked[start]) end++;
+        const part = escapeHtml(source.slice(start, end));
+        result += marked[start] ? `<span class="highlight">${part}</span>` : part;
+        start = end;
+    }
+    return result;
 }

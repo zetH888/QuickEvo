@@ -1,0 +1,107 @@
+diff --git a/v2/index.html b/v2/index.html
+index 910e14a..6b3b7a4 100644
+--- a/v2/index.html
++++ b/v2/index.html
+@@ -4,7 +4,7 @@
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+     <base href="./">
+-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://esm.sh https://accounts.google.com https://www.gstatic.com; style-src 'self' https://accounts.google.com 'unsafe-inline'; img-src 'self' https://quickevo-maps.zrth888.workers.dev data: blob: https://*.googleusercontent.com https://*.gstatic.com; connect-src 'self' https://quickevo-maps.zrth888.workers.dev https://esm.sh https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; child-src https://accounts.google.com; worker-src 'self' blob:; font-src 'self' data:;">
++    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://esm.sh https://accounts.google.com https://www.gstatic.com; style-src 'self' https://accounts.google.com 'unsafe-inline'; img-src 'self' https://quickevo-maps.zrth888.workers.dev data: blob: https://*.googleusercontent.com https://*.gstatic.com; connect-src 'self' https://quickevo-locations-beta.zrth888.workers.dev https://quickevo-maps.zrth888.workers.dev https://esm.sh https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; child-src https://accounts.google.com; worker-src 'self' blob:; font-src 'self' data:;">
+     <title>QuickEvo v2 · Trasy</title>
+     <meta name="robots" content="noindex,nofollow">
+     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='-20' y='-20' width='140' height='140'%3E%3Cpath fill='%23fff' d='M-20-20h140v140H-20z'/%3E%3Cpath d='M-3.7 -3.7L64.8 35.2L103.7 103.7L35.2 64.8Z'/%3E%3C/mask%3E%3Crect width='100' height='100' rx='23' fill='%2314223d'/%3E%3Cg transform='translate%2817 17%29 scale%28.66%29'%3E%3Ccircle cx='50' cy='50' r='41' fill='none' stroke='%23fff' stroke-width='18' mask='url%28%23m%29'/%3E%3Cpath d='M3.3 3.3L59.9 40.1L96.7 96.7L40.1 59.9Z' fill='%2338bdf8'/%3E%3C/g%3E%3C/svg%3E">
+diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
+index 99c9987..e562cb6 100644
+--- a/v2/js/ui/route-dashboard.js
++++ b/v2/js/ui/route-dashboard.js
+@@ -2,7 +2,9 @@ import { supportsMap } from '../core/formatters/visit-address.js';
+ import { routeDays } from "../core/route-days.js";
+ import { routeVariant, groupVariants } from '../core/formatters/route-variant.js';
+ 
++import { driveEmail, profileSignal } from '../storage/profile.js';
+ import { renderEmptyStart } from './results/results-dom.js';
++import { currentIdentity, forgetIdentity, onIdentity, showIdentityButton } from '../services/drive-service.js';
+ 
+ const byId = id => document.getElementById(id);
+ function add(parent, tag, text, cls = '') {
+@@ -170,6 +172,7 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
+         }
+     }
+     byId('settings-open').onclick = () => settings.showModal();
++    setupCatalog(byId('settings-more'));
+     byId('settings-sync').onclick = () => { settings.close(); sync(); };
+     byId('nav-search-button').onclick = search;
+     byId('nav-map-button').onclick = () => {
+@@ -213,3 +216,71 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
+     }
+     return { refresh, remember, replaceReference, choose, tiles };
+ }
++
++function setupCatalog(parent) {
++    const section = document.createElement('details');
++    parent.prepend(section);
++    add(section,'summary','Baza lokalizacji · Beta');
++    const status = add(section,'p','', 'v2-caption');
++    status.setAttribute('role','status');
++    const button = add(section,'div');
++    let session;
++    function clear() {
++        session = undefined;
++        button.replaceChildren();
++        status.textContent = '';
++        section.open = false;
++    }
++    async function confirm(account) {
++        const email = driveEmail();
++        const signal = profileSignal();
++        if (!section.open || !email) return;
++        if (account.email !== email) {
++            status.textContent = 'Wybierz to samo konto co na Dysku.';
++            return;
++        }
++        try {
++            const r = await fetch('https://quickevo-locations-beta.zrth888.workers.dev/v1/me',{
++                headers:{Authorization:'Bearer '+account.token},signal,cache:'no-store',redirect:'error'
++            });
++            if (r.status === 403) {
++                status.textContent = 'Konto nie ma dostępu do bazy Bety.';
++                return;
++            }
++            if (r.status === 401) forgetIdentity(account.token);
++            if (!r.ok) throw Error();
++            const me = await r.json();
++            if (signal.aborted || me.email !== driveEmail()) return;
++            session = {email,until:account.until};
++            status.textContent = me.role === 'admin' ? 'Administrator bazy lokalizacji' : 'Dostęp do odczytu';
++            button.replaceChildren();
++            const active = session;
++            setTimeout(()=>{ if (active === session) clear(); },Math.max(0,session.until-Date.now()));
++        } catch {
++            if (!signal.aborted) status.textContent = 'Nie udało się potwierdzić dostępu. Spróbuj ponownie.';
++        }
++    }
++    onIdentity(confirm);
++    section.addEventListener('toggle', async () => {
++        if (!section.open) return;
++        const email = driveEmail();
++        if (!email) {
++            status.textContent = 'Najpierw zsynchronizuj Dysk Google w tej karcie.';
++            return;
++        }
++        if (session?.until > Date.now() && session.email === email) return;
++        const signal = profileSignal();
++        signal.addEventListener('abort',clear,{once:true});
++        button.replaceChildren();
++        // Signing in for maps already confirmed this account.
++        const known = currentIdentity();
++        if (known?.email === email) await confirm(known);
++        if (signal.aborted || session) return;
++        if (!known || known.email !== email) status.textContent = 'Potwierdź konto Google użyte do synchronizacji Dysku.';
++        try {
++            await showIdentityButton(button, email, signal);
++        } catch {
++            if (!signal.aborted) status.textContent = 'Logowanie Google jest niedostępne.';
++        }
++    });
++}

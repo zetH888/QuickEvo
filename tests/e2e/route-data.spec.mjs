@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test';
-import { openResultsBeta, resultDocuments } from '../fixtures/results-list.mjs';
+import { test, expect } from '../fixtures/channel.mjs';
+import { openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
-// The dot beside a route in the Beta results tells how complete its sheet is. Synthetic data only.
+// The dot beside a route in the results tells how complete its sheet is. Synthetic data only.
 const pickups = (count, make) => Array.from({ length: count }, (_, i) => make(i));
 const target = ['', '09:00', 'Kropkowa 1', 'Punkt Kropka'];
 const extra = {
@@ -15,9 +15,9 @@ const extra = {
 const card = (page, title) => page.locator('.trip-card').filter({ has: page.locator('.trip-route', { hasText: new RegExp('^' + title + '$') }) });
 const dot = (page, title) => card(page, title).locator('.route-data');
 const levels = [['Trasa 85', 0], ['Trasa 84', 1], ['Trasa 83', 2], ['Trasa 82', 3], ['Trasa 81', 4]];
-async function open(page, baseURL, width) {
+async function open(page, { baseURL, site }, width) {
     await page.setViewportSize({ width, height: 812 });
-    await openResultsBeta(page, { baseURL, documents: resultDocuments(extra) });
+    await openResults(page, { baseURL, site, documents: resultDocuments(extra) });
 }
 async function search(page, query) {
     await page.locator('#search-input').fill(query);
@@ -25,8 +25,8 @@ async function search(page, query) {
 }
 
 for (const theme of ['dark', 'light']) {
-    test('route data: on a computer the dot goes from red to light green and its hint names the gaps, ' + theme, async ({ page, baseURL }) => {
-        await open(page, baseURL, 1110);
+    test('route data: on a computer the dot goes from red to light green and its hint names the gaps, ' + theme, async ({ page, baseURL, site }) => {
+        await open(page, { baseURL, site }, 1110);
         await page.evaluate(light => { document.body.classList.toggle('light-theme', light); document.body.classList.toggle('dark-theme', !light); }, theme === 'light');
         await search(page, 'Kropkowa 1');
         await expect(page.locator('.trip-card')).toHaveCount(5);
@@ -53,8 +53,8 @@ for (const theme of ['dark', 'light']) {
     });
 }
 
-test('route data: on a phone the dot is off until switched on in the settings, and the rows keep their size', async ({ page, baseURL }) => {
-    await open(page, baseURL, 375);
+test('route data: on a phone the dot is off until switched on in the settings, and the rows keep their size', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site }, 375);
     await search(page, 'Kropkowa 1');
     await expect(page.locator('.trip-card')).toHaveCount(5);
     const heights = () => page.locator('.trip-card').evaluateAll(cards => cards.map(el => el.getBoundingClientRect().height));

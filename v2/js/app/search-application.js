@@ -10,6 +10,8 @@
  * - udostępnienie jednego API do: wyszukiwania, predykcji i przebudowy indeksów.
  */
 
+import { isSearchQuery } from '../core/search-engine.js';
+
 /**
  * Tworzy serwis aplikacyjny odpowiedzialny za wyszukiwanie oraz predykcje.
  *
@@ -51,7 +53,7 @@ export function createSearchApplication(cfg) {
         const signal = cfg.signal;
         if (signal?.aborted) return;
         const trimmedQuery = String(query || '').trim();
-        if (trimmedQuery.length < 3) {
+        if (!isSearchQuery(trimmedQuery)) {
             try { cfg.handleShortQuery?.(); } catch { }
             return;
         }

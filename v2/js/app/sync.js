@@ -2,7 +2,7 @@
 import { logAction } from '../devtools/log-action.js';
 import { databaseName, profileSignal } from '../storage/profile.js';
 import { driveSources as sources } from '../config/drive.js';
-import { renderScheduleChanges } from '../core/schedule-changes.js';
+import { countPl } from '../core/schedule-changes.js';
 import { buildSimpleXlsxDiff } from '../core/simple-xlsx-diff.js';
 import * as driveService from '../services/drive-service.js';
 import { docsDeleteFiles, docsGetBlob, docsListFiles, docsPutBlob } from '../storage/docs-db.js';
@@ -49,6 +49,8 @@ export function createSyncBindings(deps) {
 
     let driveChangesModalController = null;
 
+    let syncSucceeded = false, syncDoneTimer = 0, syncIcon;
+
     /**
      * Konfiguruje listenery synchronizacji z Google Drive.
      */
@@ -57,6 +59,7 @@ export function createSyncBindings(deps) {
             logAction('sync', { phase: 'start', source: 'toolbar' }, 'INFO');
             await handleGoogleDriveSync({ source: 'toolbar' });
         });
+        if (dom.modalOverlay) new MutationObserver(announceSyncDone).observe(dom.modalOverlay, { attributeFilter: ['class'] });
     }
 
     function ensureDriveUnifiedSyncApplication() {
@@ -76,6 +79,8 @@ export function createSyncBindings(deps) {
             },
             onSyncSuccess() {
                 deps.preferences.storageSet('syncAt', String(Date.now()));
+                syncSucceeded = true;
+                queueMicrotask(announceSyncDone);
                 deps.navigation.refreshDashboard();
             },
 
@@ -105,7 +110,6 @@ export function createSyncBindings(deps) {
             invalidateScheduleFile: deps.directory.invalidateScheduleFile,
             invalidateDriverContactsFile: deps.directory.invalidateDriverContactsFile,
             invalidateDriverRegistrationsFile: deps.directory.invalidateDriverRegistrationsFile,
-            renderScheduleReports: reports => reports.length ? renderScheduleChanges(reports, escapeHtml) : '',
             prepareFile: deps.imports.prepareDriveFile,
             async rebuildCommittedIndex() {
                 await deps.imports.loadAllFiles({ fullReload: true, showProgress: true });
@@ -118,8 +122,10 @@ export function createSyncBindings(deps) {
             logAction,
             escapeHtml,
             buildConnectingModalHtml: buildDriveConnectingModalHtml,
+            onFilesListed: count => setStepNote('Pliki tras na Dysku: ' + count),
+            onFileSaved: (saved, total) => setStepNote(saved + ' z ' + countPl(total, 'pliku', 'plików', 'plików')),
+            takeChanges: () => ensureDriveChangesModalController().takeChanges(),
             buildNoChangesModalHtml: buildDriveNoChangesModalHtml,
-            buildDeletionConfirmationModalHtml: buildDriveDeletionConfirmationModalHtml,
             buildChangesModalHtml: (changed) => ensureDriveChangesModalController().buildChangesModalHtml(changed),
             showModal: (title, content, actions) => deps.preview.showModal(title, content, actions),
             hideModal: () => deps.preview.hideModal(),
@@ -142,10 +148,11 @@ export function createSyncBindings(deps) {
                 window.setTimeout(() => dom.uploadProgressContainer?.classList.add('hidden'), 900);
             },
             setButtonsBusy: (busy) => setGoogleDriveSyncButtonsBusy(Boolean(busy)),
-            initChangesModal: (files, token) => ensureDriveChangesModalController().init({
+            initChangesModal: (files, token, onRemovalChange) => ensureDriveChangesModalController().init({
                 files,
-                token,
-                loadPreviews
+                onRemovalChange,
+                describe: (change, signal) => describeChange(change, token, signal),
+                renderCells: async (change, signal) => renderXlsxDiff(await compareCells(change, token, signal), { escapeHtml, inline: true })
             }),
             formatFileName,
             // Bez ekranu powitalnego postęp pokazuje tylko pasek synchronizacji.
@@ -162,6 +169,24 @@ export function createSyncBindings(deps) {
         return driveUnifiedSyncApplication;
     }
 
+    /** The result of a synchronisation is a dialog over the button, so the check mark waits until it closes. */
+    function announceSyncDone() {
+        if (!syncSucceeded || googleDriveSyncBusyLocks || !dom.modalOverlay?.classList.contains('hidden')) return;
+        syncSucceeded = false;
+        showSyncDone(true);
+    }
+
+    /** After a complete synchronisation the icon of the button is a check mark for a moment. */
+    function showSyncDone(done) {
+        const button = dom.googleDriveButton, icon = button?.querySelector('svg path');
+        if (!icon) return;
+        clearTimeout(syncDoneTimer);
+        syncIcon ??= icon.getAttribute('d');
+        icon.setAttribute('d', done ? 'm4.5 12.5 5 5 10-11' : syncIcon);
+        button.toggleAttribute('data-synced', done);
+        if (done) syncDoneTimer = setTimeout(showSyncDone, 1500, false);
+    }
+
     /**
      * Przełącza stan „zajętości” przycisków Google Drive, aby uniknąć uruchamiania wielu synchronizacji równocześnie.
      */
@@ -174,6 +199,7 @@ export function createSyncBindings(deps) {
         const busy = String(effectiveBusy);
         if (dom.googleDriveButton) { dom.googleDriveButton.setAttribute('aria-busy', busy); dom.googleDriveButton.disabled = effectiveBusy; }
         if (dom.syncGDriveButton) { dom.syncGDriveButton.setAttribute('aria-busy', busy); dom.syncGDriveButton.disabled = effectiveBusy; }
+        announceSyncDone();
     }
 
     function ensureDriveChangesModalController() {
@@ -182,116 +208,73 @@ export function createSyncBindings(deps) {
             modalOverlay: dom.modalOverlay,
             modalContent: dom.modalContent,
             setElementHtml,
-            prefersReducedMotion: deps.navigation.prefersReducedMotion,
+            runWithConcurrency,
             formatFileName
         });
         return driveChangesModalController;
     }
 
-    function loadPreviews(root, files, token, lifetime) {
-        const signal = AbortSignal.any([profileSignal(), lifetime].filter(Boolean));
-        const slots = Array.from(root.querySelectorAll('[data-preview-index]'));
-        return runWithConcurrency(slots, 2, async slot => {
-            if (signal.aborted || !slot.isConnected) return;
-            try {
-                const change = files[Number(slot.dataset.previewIndex)];
-                const diff = await resolveDriveXlsxDiff(change, token, signal);
-                if (signal.aborted || !slot.isConnected) return;
-                setElementHtml(slot, diff.scheduleReport
-                    ? renderScheduleChanges([diff.scheduleReport], escapeHtml)
-                    : renderXlsxDiff(diff, { escapeHtml }));
-            } catch {
-                if (!signal.aborted && slot.isConnected) {
-                    slot.textContent = '⚠️ Nie udało się porównać pliku. Możesz anulować i spróbować ponownie.';
-                }
-            }
+    /** Pobiera nową wersję pliku raz na otwarte okno. Przerwane pobieranie nie zostaje w pamięci. */
+    function readRemote(change, token, signal) {
+        change.remoteBlob ??= driveService.downloadFileArrayBuffer(change.id, token, { maxBytes: MAX_IMPORT_BYTES, signal })
+            .then(buffer => new Blob([buffer]))
+            .catch(error => { change.remoteBlob = null; throw error; });
+        return change.remoteBlob;
+    }
+
+    async function readVersions(change, token, signal) {
+        const previous = await docsGetBlob(change.previous?.key);
+        if (!previous) throw new Error('Brak lokalnej wersji pliku');
+        const next = await readRemote(change, token, signal);
+        signal.throwIfAborted();
+        return { previous, next };
+    }
+
+    const previewSignal = lifetime => AbortSignal.any([profileSignal(), lifetime].filter(Boolean));
+
+    /** Co zmienia nowa wersja pliku: wpisy podglądu i uwagi do porównania. */
+    async function describeChange(change, token, lifetime) {
+        const signal = previewSignal(lifetime);
+        const { previous, next } = await readVersions(change, token, signal);
+        let described = { entries: null, notes: [] };
+        try {
+            described = await deps.imports.describeDriveFile(change, next, previous, signal);
+        } catch {
+            signal.throwIfAborted();
+        }
+        if (described.entries?.length || described.notes.length) return { ...described, entries: described.entries ?? [] };
+        // Something else in the sheet, such as a heading. The cells are one tap away in the list of files.
+        const { changes } = await compareCells(change, token, lifetime);
+        const kind = change.qeKind === 'schedule' ? 'schedule' : change.qeKind === 'route' ? 'route' : 'person';
+        return { notes: [], entries: changes.length ? [{ kind, title: formatFileName(change.name), date: null, count: 1,
+            sub: 'inne zmiany w arkuszu, komórki: ' + changes.length, to: 'zmieniono' }] : [] };
+    }
+
+    async function compareCells(change, token, lifetime) {
+        const signal = previewSignal(lifetime);
+        const { previous, next } = await readVersions(change, token, signal);
+        return buildSimpleXlsxDiff({
+            fileName: change.name, oldSource: previous, oldFileName: change.previous.name, newSource: next, signal
         });
     }
 
-    /**
-     * Generuje i cache'uje diff XLSX dla zmodyfikowanego pliku z Google Drive.
-     *
-     * @param {{ id?: string, name?: string, xlsxDiff?: any, xlsxDiffPromise?: Promise<any> }} change
-     * @param {string} token
-     * @returns {Promise<any>}
-     */
-    async function resolveDriveXlsxDiff(change, token, signal) {
-        if (change?.xlsxDiff) return change.xlsxDiff;
-        if (change?.xlsxDiffPromise) return await change.xlsxDiffPromise;
-
-        const fileName = String(change?.name || '').trim();
-        const fileId = String(change?.id || '').trim();
-        const safeToken = String(token || '').trim();
-        if (!fileName) throw new Error('Brak nazwy pliku dla diffu XLSX.');
-        if (!fileId) throw new Error(`Brak identyfikatora Google Drive dla pliku "${fileName}".`);
-        if (!safeToken) throw new Error('Brak tokenu Google Drive dla podgladu diffu.');
-
-        change.xlsxDiffPromise = (async () => {
-            const localBlob = await docsGetBlob(change.previous?.key);
-            if (!localBlob) throw new Error(`Brak lokalnej wersji pliku "${fileName}" w IndexedDB.`);
-
-            const remoteBuffer = await driveService.downloadFileArrayBuffer(fileId, safeToken, {
-                maxBytes: MAX_IMPORT_BYTES, signal
-            });
-            if (change.qeKind === 'schedule') {
-                try {
-                    const { scheduleReport } = await deps.imports.prepareDriveFile(
-                        change, new Blob([remoteBuffer]), 'schedule', signal, localBlob
-                    );
-                    signal?.throwIfAborted();
-                    if (scheduleReport) {
-                        change.xlsxDiff = { scheduleReport };
-                        return change.xlsxDiff;
-                    }
-                } catch {
-                    signal?.throwIfAborted();
-                }
-            }
-            const diff = await buildSimpleXlsxDiff({
-                fileName,
-                oldSource: localBlob,
-                oldFileName: change.previous?.name,
-                newSource: remoteBuffer,
-                signal
-            });
-            change.xlsxDiff = diff;
-            return diff;
-        })().finally(() => {
-            try { delete change.xlsxDiffPromise; } catch { change.xlsxDiffPromise = null; }
-        });
-
-        return await change.xlsxDiffPromise;
+    /** Kroki synchronizacji. Bieżący nosi dokładny opis, zakończone są odhaczone. */
+    function buildDriveConnectingModalHtml(stageText, current = 0) {
+        const steps = ['Połączono z Dyskiem', 'Lista plików sprawdzona', 'Podgląd zmian', 'Zapis w aplikacji'];
+        const waiting = ['Połączenie z Dyskiem', 'Szukanie zmian', 'Podgląd zmian', 'Zapis w aplikacji'];
+        const items = steps.map((done, index) => index < current ? `<li class="is-done"><b>${done}</b></li>`
+            : index > current ? `<li><b>${waiting[index]}</b></li>`
+            : `<li class="is-current" aria-current="step"><b>${escapeHtml(stageText)}</b><small class="sync-step-note" role="status"></small></li>`);
+        return `<ol class="sync-steps">${items.join('')}</ol>`;
     }
 
-    function buildDriveConnectingModalHtml(stageText) {
-        const stage = escapeHtml(String(stageText || '').trim() || 'Łączenie z Google Drive...');
-        return `<div class="qe-drive-connecting"><div class="qe-spinner" aria-hidden="true"></div><div class="qe-drive-connecting-title">${stage}</div><div class="qe-drive-connecting-sub">To może potrwać kilka sekund. Nie zamykaj aplikacji.</div><div class="qe-indeterminate" aria-hidden="true"><div class="qe-indeterminate-bar"></div></div></div>`;
+    function setStepNote(text) {
+        const note = dom.modalContent?.querySelector('.sync-step-note');
+        if (note) note.textContent = text;
     }
 
     function buildDriveNoChangesModalHtml() {
-        return `<div class="qe-drive-modal qe-drive-modal--ok"><div class="qe-drive-summary"><strong>Dane aktualne.</strong> Nie wykryto zmian w folderze Google Drive od ostatniej synchronizacji.</div></div>`;
-    }
-
-    /**
-     * Buduje modal potwierdzający lokalne usunięcie plików,
-     * które nie istnieją już na Google Drive.
-     *
-     * @param {Array<{ name?: string }>} files
-     * @returns {string}
-     */
-    function buildDriveDeletionConfirmationModalHtml(files) {
-        const list = Array.isArray(files) ? files : [];
-        const items = list
-            .map((file) => {
-                const name = String(file?.name || '').trim();
-                if (!name) return '';
-                return `<li class="qe-drive-delete-item">${escapeHtml(formatFileName(name))}</li>`;
-            })
-            .filter(Boolean)
-            .join('');
-
-        const count = items ? list.length : 0;
-        return `<div class="qe-drive-modal qe-drive-modal--warn"><div class="qe-drive-summary"><strong>Potwierdź lokalne usunięcie.</strong> Poniższe pliki nie istnieją już na Google Drive i zostaną skasowane z lokalnej bazy aplikacji:</div><ul class="qe-drive-delete-list">${items}</ul><div class="qe-drive-question">Usunąć lokalnie ${escapeHtml(count)} plik(ów) i kontynuować synchronizację?</div></div>`;
+        return 'Na Dysku nie ma nowych zmian.';
     }
 
     /**

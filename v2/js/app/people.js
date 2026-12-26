@@ -1,4 +1,5 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
+import { renderEmptyStart } from '../ui/results/results-dom.js';
 import { profileSignal } from '../storage/profile.js';
 import * as utils from '../core/utils.js';
 import { docsListFiles } from '../storage/docs-db.js';
@@ -358,6 +359,9 @@ export function createPeopleBindings(deps) {
             return String(a).localeCompare(String(b), 'pl', { sensitivity: 'base' });
         });
         const excludedDriverKeys = new Set();
+        const scheduleNames = new Map(drivers.map(driverName => [utils.buildNormalizedDriverLookupKey(driverName), driverName]));
+        /** Imię i nazwisko jak w grafiku. Kontakty mogą mieć odwrotną kolejność („Jan Kowalski”). */
+        const scheduleNameOf = contact => (contact?.lookupKeys || []).map(key => scheduleNames.get(key)).find(Boolean) || contact?.driverName;
 
         if (roleSectionsContainer) {
             for (const roleConfig of DRIVER_ROLE_SECTION_CONFIG) {
@@ -394,7 +398,7 @@ export function createPeopleBindings(deps) {
                 roleSectionsContainer.appendChild(roleSection);
 
                 const roleTiles = roleContacts.map((contact) => buildDriverTileModel(
-                    contact?.driverName,
+                    scheduleNameOf(contact),
                     contact?.phones,
                     buildDriverRegistrationDisplayModel(
                         deps.directory.getDriverRegistrationInfoForNameOnIsoDate(String(contact?.driverName ?? ''), registrationsReferenceIsoDate),
@@ -402,7 +406,7 @@ export function createPeopleBindings(deps) {
                     ),
                     contact?.roleCategory,
                     contact?.roleNote,
-                    todayScheduleIndex.get(normalizeDriverDisplayName(String(contact?.driverName ?? ''))) || []
+                    todayScheduleIndex.get(normalizeDriverDisplayName(scheduleNameOf(contact))) || []
                 ));
 
                 deps.driverGrid.renderDriverTileGrid(roleGrid, roleTiles, { emptyText: '', groupByLetter: false });
@@ -430,6 +434,11 @@ export function createPeopleBindings(deps) {
             );
         });
         deps.driverGrid.renderDriverTileGrid(dom.driversGrid, tiles, { emptyText: 'Brak kierowców w zaimportowanych plikach grafiku.' });
+        const view = dom.driversView;
+        const isEmpty = !drivers.length && !view?.querySelector('.qe-driver-tile');
+        view?.querySelector('.empty-start')?.remove();
+        view?.classList.toggle('is-empty', isEmpty);
+        if (view && isEmpty) renderEmptyStart(view, 'Nie ma jeszcze kierowców', 'Kierowcy pojawią się po wczytaniu grafiku z Dysku Google.');
 
         const driversViewHeader = dom.driversView?.querySelector('.qe-view-header');
         const driversViewTitle = driversViewHeader?.querySelector('.qe-view-title');

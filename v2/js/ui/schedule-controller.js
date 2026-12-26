@@ -1,3 +1,4 @@
+import { renderEmptyStart } from './results/results-dom.js';
 import { applyScheduleFilters, buildDriverDropdownItems, buildRouteDropdownSections } from '../features/schedule/filters.js';
 /**
  * @module schedule-controller
@@ -10,7 +11,7 @@ import { applyScheduleFilters, buildDriverDropdownItems, buildRouteDropdownSecti
 
 import {
     parseYearMonth, buildIsoDate, normalizeFilterValue, coerceIsoDate,
-    buildDriverId, formatCompactDriverName, formatDayHeaderParts, isCurrentMonthKey
+    buildDriverId, compactDriverNames, formatDayHeaderParts, isCurrentMonthKey
 } from '../features/schedule/calendar.js';
 
 /**
@@ -24,6 +25,10 @@ function isCompactScheduleLayout() {
     } catch {
         return false;
     }
+}
+
+function prefersReducedMotion() {
+    return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 }
 
 /**
@@ -227,10 +232,11 @@ function createScheduleGrid(cfg = {}) {
      * Synchronizuje wartości pól filtrów z aktualnym stanem.
      */
     function syncFilterInputs() {
-        if (driverFilterInput && driverFilterInput.value !== state.driverFilter) {
+        // The state holds trimmed text. A space typed between two words has to stay in the field.
+        if (driverFilterInput && driverFilterInput.value.trim() !== state.driverFilter) {
             driverFilterInput.value = state.driverFilter;
         }
-        if (routeFilterInput && routeFilterInput.value !== state.routeFilter) {
+        if (routeFilterInput && routeFilterInput.value.trim() !== state.routeFilter) {
             routeFilterInput.value = state.routeFilter;
         }
     }
@@ -381,11 +387,6 @@ function createScheduleGrid(cfg = {}) {
             label.className = 'schedule-filter-option-text';
             label.textContent = labelText;
             option.appendChild(label);
-
-            const meta = document.createElement('span');
-            meta.className = 'schedule-filter-option-meta';
-            meta.textContent = key;
-            option.appendChild(meta);
 
             list.appendChild(option);
         }
@@ -803,6 +804,11 @@ function createScheduleGrid(cfg = {}) {
             }
         }
 
+        const screen = tableBody?.closest('#schedule-view');
+        const isEmpty = !state.monthTable && !state.availableMonths.length;
+        screen?.querySelector('.empty-start')?.remove();
+        screen?.classList.toggle('is-empty', isEmpty);
+        if (screen && isEmpty) renderEmptyStart(screen, 'Nie ma jeszcze grafiku', 'Grafik pojawi się po wczytaniu plików z Dysku Google.');
         if (!state.monthTable) {
             renderEmptyState(
                 'Brak danych grafiku dla wybranego miesiąca.',
@@ -821,6 +827,7 @@ function createScheduleGrid(cfg = {}) {
             return;
         }
 
+        const compactNames = isCompactScheduleLayout() ? compactDriverNames(state.monthTable.rows.map(row => row.driverName)) : null;
         const bodyFragment = document.createDocumentFragment();
         for (const row of view.rows) {
             const tr = document.createElement('tr');
@@ -837,7 +844,7 @@ function createScheduleGrid(cfg = {}) {
             driverCell.setAttribute('tabindex', '0');
             driverCell.setAttribute('aria-pressed', row.isSelectedDriver ? 'true' : 'false');
             driverCell.title = row.driverName;
-            driverCell.textContent = isCompactScheduleLayout() ? formatCompactDriverName(row.driverName) : row.driverName;
+            driverCell.textContent = compactNames?.get(row.driverName) || row.driverName;
             tr.appendChild(driverCell);
 
             for (const cell of row.cells) {
@@ -877,9 +884,18 @@ function createScheduleGrid(cfg = {}) {
             headerCell.scrollIntoView({
                 block: 'nearest',
                 inline: 'center',
-                behavior
+                behavior: prefersReducedMotion() ? 'auto' : behavior
             });
         });
+    }
+
+    /** The day chosen with an arrow comes in from the side of that arrow. */
+    function slideSelectedDay(direction) {
+        if (prefersReducedMotion()) return;
+        for (const cell of scheduleView?.querySelectorAll('.is-selected-day') ?? []) {
+            cell.animate([{ transform: `translateX(${direction * 24}px)`, opacity: .35 }, { transform: 'none', opacity: 1 }],
+                { duration: 180, easing: 'ease-out' });
+        }
     }
 
     /**
@@ -900,7 +916,16 @@ function createScheduleGrid(cfg = {}) {
         state.viewModel = applyScheduleFilters(state, getTodayIsoForCurrentSchedule());
         syncSelectionState();
         renderScheduleToolbar();
+        // The table is built anew, so the keyboard goes back to the same driver, day or route.
+        const { action, driverId, isoDate, routeCode } = document.activeElement?.dataset ?? {};
+        const row = document.activeElement?.closest('.schedule-row')?.dataset.driverId;
+        const focused = tableContainer?.contains(document.activeElement) && action;
         renderScheduleGrid();
+        if (focused) {
+            [...tableContainer.querySelectorAll(`[data-action="${action}"]`)].find(({ dataset, parentElement }) =>
+                dataset.driverId === driverId && dataset.isoDate === isoDate && dataset.routeCode === routeCode
+                && parentElement.closest('.schedule-row')?.dataset.driverId === row)?.focus({ preventScroll: true });
+        }
 
         if (shouldPreserveScroll && tableContainer instanceof HTMLElement) {
             window.requestAnimationFrame(() => {
@@ -1205,12 +1230,55 @@ function createScheduleGrid(cfg = {}) {
         }
     }
 
+    function chooseAssignment(cell, routes) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'schedule-choice v2-dialog';
+        dialog.setAttribute('aria-labelledby', 'schedule-choice-heading');
+        const add = (parent, tag, text = '', className = '') => {
+            const el = document.createElement(tag);
+            el.textContent = text;
+            el.className = className;
+            parent.append(el);
+            return el;
+        };
+        const heading = add(dialog, 'form', '', 'dialog-heading');
+        heading.method = 'dialog';
+        const title = add(heading, 'h2', cell.closest('tr').querySelector('[data-driver-name]')?.dataset.driverName ?? 'Wybierz trasę');
+        title.id = 'schedule-choice-heading';
+        const [year, month, day] = cell.dataset.isoDate.split('-').map(Number);
+        add(title, 'small', new Date(year, month - 1, day).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' }));
+        const close = add(heading, 'button', '', 'v2-icon');
+        close.setAttribute('aria-label', 'Zamknij');
+        close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        const list = add(dialog, 'div', '', 'choice-list');
+        for (const route of routes) {
+            const button = add(list, 'button', 'Trasa ' + route.dataset.routeCode);
+            button.type = 'button';
+            button.disabled = route.dataset.routeAvailable === 'false';
+            if (button.disabled) add(button, 'small', 'brak pliku');
+            button.addEventListener('click', () => {
+                dialog.close();
+                route.click();
+            });
+        }
+        dialog.onclose = () => dialog.remove();
+        cell.closest('#schedule-view').append(dialog);
+        dialog.showModal();
+    }
+
+    let press;
+    function moved(event) {
+        return press && (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 9
+            || press.left !== tableContainer.scrollLeft || press.top !== tableContainer.scrollTop);
+    }
+
     /**
      * Obsługuje kliknięcia w nagłówku i treści tabeli.
      *
      * @param {MouseEvent} event
      */
     function handleTableClick(event) {
+        if (event.currentTarget === tableBody && event.detail && (press?.drag || moved(event))) return;
         const target = event?.target;
         if (!(target instanceof Element)) return;
 
@@ -1247,6 +1315,9 @@ function createScheduleGrid(cfg = {}) {
 
         const cell = target.closest('td[data-iso-date]');
         if (cell instanceof HTMLElement) {
+            const routes = cell.querySelectorAll('button[data-action="open-route"]');
+            if (routes.length === 1 && routes[0].dataset.routeAvailable === 'true') return routes[0].click();
+            if (routes.length > 1) return chooseAssignment(cell, routes);
             const isoDate = String(cell.dataset.isoDate || '').trim();
             if (isoDate) setSelectedDay(isoDate, { shouldScroll: true });
         }
@@ -1304,6 +1375,31 @@ function createScheduleGrid(cfg = {}) {
         }
     }
 
+    /** Lista filtra z klawiatury: strzałki chodzą po opcjach, Escape i wyjście Tabem ją zamykają. */
+    function attachDropdownKeys(type) {
+        const { triggerEl, toggleBtn, menuEl, containerEl } = getDropdownParts(type);
+        containerEl?.addEventListener('focusout', event => {
+            if (state.openDropdown === type && event.relatedTarget && !containerEl.contains(event.relatedTarget)) closeFilterDropdowns();
+        });
+        // The options are drawn anew after a choice, so the focus goes to the button of the list.
+        menuEl?.addEventListener('click', () => { if (state.openDropdown !== type) toggleBtn?.focus({ preventScroll: true }); });
+        containerEl?.addEventListener('keydown', event => {
+            if (state.openDropdown !== type) return;
+            const options = [...menuEl.querySelectorAll('.schedule-filter-option')];
+            const at = options.indexOf(document.activeElement);
+            if (event.key === 'Escape' && (at >= 0 || document.activeElement === toggleBtn)) {
+                event.preventDefault();
+                toggleBtn?.focus({ preventScroll: true });
+                closeFilterDropdowns();
+            } else if (event.key === 'ArrowDown' || (event.key === 'ArrowUp' && at >= 0)) {
+                event.preventDefault();
+                event.stopPropagation();
+                const next = event.key === 'ArrowDown' ? Math.min(at + 1, options.length - 1) : at - 1;
+                (options[next] ?? triggerEl)?.focus();
+            }
+        }, { capture: true });
+    }
+
     /**
      * Otwiera dropdown filtra po wejściu w pole lub po kliknięciu toggle.
      *
@@ -1353,9 +1449,21 @@ function createScheduleGrid(cfg = {}) {
      */
     function attach() {
         tableHeaderRow?.addEventListener?.('click', handleTableClick);
+        const fold = document.getElementById('schedule-fold');
+        fold?.addEventListener('click', () => {
+            fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true'));
+        });
+        tableBody?.addEventListener('pointerdown', event => {
+            press = { x: event.clientX, y: event.clientY, left: tableContainer.scrollLeft, top: tableContainer.scrollTop };
+        });
+        tableBody?.addEventListener('pointermove', event => {
+            if (event.buttons && moved(event)) press.drag = true;
+        });
+        tableBody?.addEventListener('pointercancel', () => { if (press) press.drag = true; });
         tableBody?.addEventListener?.('click', handleTableClick);
         tableBody?.addEventListener?.('keydown', handleDriverKeydown);
         syncFullscreenButtonState();
+        ['month', 'driver', 'route'].forEach(attachDropdownKeys);
 
         monthSelect?.addEventListener?.('change', () => {
             const key = String(monthSelect.value || '').trim();
@@ -1456,14 +1564,12 @@ function createScheduleGrid(cfg = {}) {
 
         prevDayBtn?.addEventListener?.('click', () => {
             navigateToPrevDay();
+            slideSelectedDay(-1);
         });
 
         nextDayBtn?.addEventListener?.('click', () => {
             navigateToNextDay();
-        });
-
-        todayBtn?.addEventListener?.('click', () => {
-            goToday();
+            slideSelectedDay(1);
         });
 
         document.addEventListener('pointerdown', (event) => {

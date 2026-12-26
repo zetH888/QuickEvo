@@ -24,8 +24,18 @@ const labDefaults = new Map([
     ['LAB ŁÓDŹ', 'Łódź, ul. Krakusa 28']
 ]);
 
+/** Godzina odbioru do pokazania. „08:30-10:00” i „ok. 9:00” to też godziny, tak jak w wyszukiwarce, a „tel. 9:00” nie. */
+export function visitTime(value) {
+    const text = String(value ?? '').trim();
+    const exact = parseTimeString(text);
+    if (exact) return exact;
+    const first = text.match(/(?<!\d)\d{1,2}\s*[:.]\s*\d{2}(?!\d)/)?.[0];
+    if (!first || !parseTimeString(first.replace(/\s/g, '')) || /tel/i.test(text)) return '';
+    return text.replace(/\s*[-–—]\s*/g, '–');
+}
+
 export function isPickup(v) {
-    return !v.lab && !!parseTimeString(v.time) && !/\bna\s+telefon\b/i.test([v.facility, v.notes].join(' '));
+    return !v.lab && !!visitTime(v.time) && !/\bna\s+telefon\b/i.test([v.facility, v.notes].join(' '));
 }
 
 export function numberOnMap(list) {
@@ -38,7 +48,7 @@ export function numberOnMap(list) {
 export function mapVisits(source) {
     return numberOnMap(source.filter(v => v.lab || isPickup(v)).map(v => {
         const address = v.address || labDefaults.get(v.lab) || '';
-        return { ...v, address, key: normalize(address), time: parseTimeString(v.time) || '' };
+        return { ...v, address, key: normalize(address), time: visitTime(v.time) };
     }));
 }
 
@@ -52,7 +62,7 @@ export function filterVisits(visits, { timed, addressed, kind } = {}) {
     for (const visit of visits) {
         let reason;
         if (timed && !visit.lab && !visit.time) reason = 'Brak godziny';
-        else if (timed && !visit.lab && !parseTimeString(visit.time)) reason = 'Godzina do sprawdzenia (' + visit.time + ')';
+        else if (timed && !visit.lab && !visitTime(visit.time)) reason = 'Godzina do sprawdzenia (' + visit.time + ')';
         else if (addressed && !visit.address) reason = 'Brak adresu';
         else if (kind === 'labs' && !visit.lab) reason = 'Placówka poza filtrem laboratoriów';
         else if (kind === 'other' && visit.lab) reason = 'Laboratorium poza filtrem';

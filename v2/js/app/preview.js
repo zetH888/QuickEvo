@@ -5,7 +5,9 @@ import { createPreviewApplication } from './preview-application.js';
 import { createImportSummaryRenderer, createModalController, createPreviewController, createScheduleController, highlightLabsInPreviewTableDom } from '../ui/ui-components.js';
 import * as qeConstants from '../config/constants.js';
 import { escapeHtml } from '../core/utils.js';
+import { routeVariant } from '../core/formatters/route-variant.js';
 import { setElementHtml, clearElement } from './display.js';
+import { buildDriverRegistrationDisplayModel, buildTodayIsoDate } from './driver-model.js';
 /** @import { createRoutesBindings } from './routes.js' */
 /** @import { createNavigationBindings } from './navigation.js' */
 /** @import { createResultsBindings } from './results.js' */
@@ -22,6 +24,7 @@ import { setElementHtml, clearElement } from './display.js';
  * @param {any} deps.fullFileData
  * @param {any} deps.session
  * @param {any} deps.formatFileName
+ * @param {any} deps.routeName
  * @param {any} deps.extractRouteCodeFromFileName
  * @param {any} deps.routeFileIndexByCode
  * @param {ReturnType<typeof createRoutesBindings>} deps.routes
@@ -35,7 +38,7 @@ import { setElementHtml, clearElement } from './display.js';
  * @param {ReturnType<typeof createPreferencesBindings>} deps.preferences
  */
 export function createPreviewBindings(deps) {
-    const { dom, fullFileData, session, formatFileName, extractRouteCodeFromFileName, routeFileIndexByCode } = deps;
+    const { dom, fullFileData, session, formatFileName, routeName, extractRouteCodeFromFileName, routeFileIndexByCode } = deps;
 
     let previewApplication = null;
 
@@ -76,7 +79,28 @@ export function createPreviewBindings(deps) {
 
         // Jeśli zażądano przewinięcia, wykonaj scroll strony na samą górę.
         if (scrollToTop || !Number.isInteger(highlightRowIndex)) deps.results.scrollDocumentToTop();
-        if (opts.map) document.querySelector('.qe-map-tabs [value=map]')?.click();
+        if (opts.map) {
+            // A map opened from the navigation bar is one step: Back returns to the previous screen.
+            if (!skipPush && history.state?.view === 'preview') history.replaceState({ ...history.state, fullMap: true }, '');
+            document.querySelector('.qe-map-tabs [value=map]')?.click();
+        }
+    }
+
+    /** Rysuje otwartą trasę od nowa z aktualnych danych. Dzień, zakładka i miejsce na stronie zostają. */
+    function refreshFilePreview({ keepDay = true } = {}) {
+        const { fileName, contextIsoDate } = session.lastPreviewState;
+        const pressed = selector => dom.filePreviewView.querySelector(selector + '[aria-pressed="true"]');
+        const mode = pressed('.qe-map-tabs > button')?.value;
+        const day = pressed('.route-days button')?.title;
+        const top = window.scrollY;
+        // An open map would close under the person's finger and leave its history entry behind.
+        if (mode === 'map') return;
+        ensurePreviewApplication().openPreview({ fileName: deps.routes.resolveRouteKey(fileName), rowIndex: null, contextIsoDate, skipPush: true });
+        const press = (selector, matches) => [...dom.filePreviewView.querySelectorAll(selector)]
+            .find(button => matches(button) && button.getAttribute('aria-pressed') !== 'true')?.click();
+        if (keepDay || contextIsoDate) press('.route-days button', button => button.title === day);
+        if (mode && mode !== 'table') press('.qe-map-tabs > button', button => button.value === mode);
+        window.scrollTo({ top, behavior: 'instant' });
     }
 
     function ensurePreviewApplication() {
@@ -140,6 +164,8 @@ export function createPreviewBindings(deps) {
             tableHeader: dom.previewTableHeader,
             tableBody: dom.previewTableBody,
             formatFileName,
+            getRouteTitle: file => routeVariant(routeName(file), fullFileData[file]).title,
+            getPlate: (name, isoDate) => buildDriverRegistrationDisplayModel(deps.directory.getDriverRegistrationInfoForNameOnIsoDate(name, isoDate || buildTodayIsoDate())),
             getRouteCategoriesFromFileName: deps.routes.getRouteCategoriesForFile,
             extractRouteCodeFromFileName,
             getDriverForRouteOnDate: deps.directory.getDriverForRouteOnDate,
@@ -200,6 +226,10 @@ export function createPreviewBindings(deps) {
      */
     function displayImportSummary(summary) {
         setElementHtml(dom.resultsInfo, ensureImportSummaryRenderer().buildHtml(summary));
+        dom.resultsInfo?.querySelector('[data-close-summary]')?.addEventListener('click', () => {
+            clearElement(dom.resultsInfo);
+            dom.googleDriveButton?.focus({ preventScroll: true });
+        });
     }
 
     /**
@@ -219,5 +249,5 @@ export function createPreviewBindings(deps) {
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.dispatchEvent(new CustomEvent('qe:preview-ready', { detail: { fileName: String(fileName || '') } }))));
     }
 
-    return { showFilePreview, ensurePreviewApplication, showModal, hideModal, ensureModalController, ensureScheduleController, displayImportSummary, highlightLabsInPreviewTable };
+    return { showFilePreview, refreshFilePreview, ensurePreviewApplication, showModal, hideModal, ensureModalController, ensureScheduleController, displayImportSummary, highlightLabsInPreviewTable };
 }

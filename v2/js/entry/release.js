@@ -28,6 +28,8 @@
         } catch { /* Local data remains usable offline. */ }
         finally { pending = false; }
     }
+    // Keeps the app opening without a network. scripts/v2-release.mjs writes sw.js next to index.html.
+    navigator.serviceWorker?.register('sw.js').catch(() => {});
     window.addEventListener('pageshow', () => check());
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
     window.addEventListener('qe:module-error', () => check(true));

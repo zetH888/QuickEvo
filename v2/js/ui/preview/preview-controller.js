@@ -1,6 +1,8 @@
 import { routeDays } from '../../core/route-days.js';
 import { attachViews } from './route-views.js';
+import { getGroupWeekdays } from '../../features/search/search-results-sort.js';
 import { fuzzyNormalizeText } from '../../core/utils.js';
+import { createCategoryBadge } from '../results/results-dom.js';
 
 export function createPreviewController(cfg) {
     const searchView = cfg?.searchView || null;
@@ -92,21 +94,19 @@ export function createPreviewController(cfg) {
     function renderFileName(fileName, opts = {}) {
         if (!previewFileName) return;
         previewFileName.replaceChildren();
+        document.getElementById('route-category')?.replaceChildren();
 
         const title = document.createElement('span');
         title.className = 'preview-filename-title';
         title.textContent = formatFileName(fileName);
+        // The top bar already shows the same name.
+        title.classList.toggle('qe-spoken', cfg.getRouteTitle?.(fileName) === title.textContent);
         previewFileName.appendChild(title);
 
         const categories = getRouteCategoriesFromFileName(fileName);
         const uniqueCats = Array.from(new Set((Array.isArray(categories) ? categories : []).map(c => String(c || '').trim()).filter(Boolean)));
-        for (const cat of uniqueCats) {
-            const badge = document.createElement('span');
-            badge.className = 'route-category-badge';
-            badge.dataset.routeCategory = cat;
-            badge.textContent = cat;
-            previewFileName.appendChild(badge);
-        }
+        // The category stands by the name of the route in the top bar, so it takes no row of its own.
+        (document.getElementById('route-category') ?? previewFileName).append(...uniqueCats.map(createCategoryBadge));
 
         const routeCode = extractRouteCodeFromFileName(fileName);
         const contextIsoDate = coerceIsoDate(opts?.contextIsoDate);
@@ -122,6 +122,23 @@ export function createPreviewController(cfg) {
             driverEl.setAttribute('aria-label', contextIsoDate ? `Kierowcy z grafiku dla dnia ${contextIsoDate}` : 'Kierowcy z grafiku');
             if (contextIsoDate) driverEl.title = `Grafik: ${contextIsoDate}`;
             driverEl.innerHTML = driverBadgesHtml;
+            for (const badge of driverEl.querySelectorAll('.result-driver-badge')) {
+                const { registration, sourceIsoDate, tooltipTone, age } = cfg.getPlate?.(badge.textContent, contextIsoDate) ?? {};
+                if (!registration) continue;
+                const plate = document.createElement('span');
+                plate.className = 'trip-plate';
+                const number = document.createElement('span');
+                number.className = 'trip-plate-number' + (age == null ? '' : ' qe-plate-age');
+                if (age != null) number.dataset.age = String(age);
+                number.textContent = registration;
+                plate.append(number);
+                if (tooltipTone === 'stale') {
+                    const since = document.createElement('small');
+                    since.textContent = 'z ' + Number(sourceIsoDate.slice(8)) + '.' + sourceIsoDate.slice(5, 7);
+                    plate.append(' ', since);
+                }
+                badge.after(plate);
+            }
             previewFileName.appendChild(driverEl);
         }
     }
@@ -146,6 +163,7 @@ export function createPreviewController(cfg) {
 
         for (const rowObj of rows) {
             const tr = document.createElement('tr');
+            if (Number.isInteger(rowObj?.originalRowIndex)) tr.dataset.sourceRow = String(rowObj.originalRowIndex);
             if (rowObj?.originalRowIndex === highlightRowIndex) {
                 highlightedRowEl = tr;
             }
@@ -173,11 +191,10 @@ export function createPreviewController(cfg) {
 
     function showSourceTable(model, targetRow) {
         const controls = document.createElement('section');
-        controls.className = 'qe-map-tabs';
+        controls.className = 'qe-map-tabs source-tabs';
         sourceControls = controls;
         const select = document.createElement('select');
         select.setAttribute('aria-label', 'Zakładka arkusza');
-        select.style.display = 'inline-block';
         for (const [index, sheet] of model.sourceSheets.entries()) {
             select.add(new Option(sheet.name, String(index)));
         }
@@ -186,11 +203,14 @@ export function createPreviewController(cfg) {
         const previous = document.createElement('button');
         const next = document.createElement('button');
         previous.type = next.type = 'button';
-        previous.textContent = 'Poprzednie wiersze';
-        next.textContent = 'Następne wiersze';
+        for (const [button, label, path] of [[previous, 'Poprzednie wiersze', 'm15 5-7 7 7 7'], [next, 'Następne wiersze', 'm9 5 7 7-7 7']]) {
+            button.title = label;
+            button.setAttribute('aria-label', label);
+            button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>';
+        }
         const status = document.createElement('span');
         status.setAttribute('role', 'status');
-        controls.append(select, previous, next, status);
+        controls.append(select, status, previous, next);
         tableBody.closest('.table-container').before(controls);
         const pageSize = 100;
         let offset = target ? Math.floor(model.sourceSheets[target.sheetIndex].rows.indexOf(target) / pageSize) * pageSize : 0;
@@ -199,6 +219,7 @@ export function createPreviewController(cfg) {
             const end = Math.min(offset + pageSize, sheet.rows.length);
             previous.disabled = offset === 0;
             next.disabled = end >= sheet.rows.length;
+            previous.hidden = next.hidden = sheet.rows.length <= pageSize;
             status.textContent = sheet.rows.length ? `${offset + 1}–${end} z ${sheet.rows.length}` : 'Pusta zakładka';
             const headers = ['Wiersz', ...sheet.headers];
             const rows = sheet.rows.slice(offset, end).map(row => ({
@@ -225,7 +246,7 @@ export function createPreviewController(cfg) {
                 back.onclick = () => {
                     disposeMap?.();
                     disposeMap = null;
-                    controls.replaceChildren(select, previous, next, status, button);
+                    controls.replaceChildren(select, status, previous, next, button);
                     updateMeta(['Tabela źródłowa']);
                     render();
                 };
@@ -280,7 +301,8 @@ export function createPreviewController(cfg) {
             updateMeta(['Tabela źródłowa']);
             return showSourceTable(tableModel, highlightRowIndex);
         }
-        updateMeta(tableModel?.metaLines);
+        const { metaLines = [], skippedSheets } = tableModel ?? {};
+        updateMeta(skippedSheets ? [...metaLines, 'Niewczytane zakładki z adresami: ' + skippedSheets.join(', ')] : metaLines);
 
         clearElement(tableHeader);
         clearElement(tableBody);
@@ -292,6 +314,7 @@ export function createPreviewController(cfg) {
             if (model?.headerMap && tableBody?.rows?.length && filePreviewView) {
                 disposeMap = attachViews(filePreviewView, tableBody, model, active ? highlightRowIndex : null, {
                     days: week?.days, day, mode, getRouteModels: cfg.getRouteModels,
+                    service: { weekdays: getGroupWeekdays({ categories: getRouteCategoriesFromFileName(fileName) }), isoDate: coerceIsoDate(contextIsoDate) },
                     onDayChange(next, currentMode) {
                         disposeMap?.();
                         clearElement(tableBody);

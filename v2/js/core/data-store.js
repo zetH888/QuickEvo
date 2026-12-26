@@ -332,7 +332,7 @@ export function createDataStore(cfg = {}) {
  */
 export function extractRouteCodeFromFileName(fileName) {
     const raw = String(fileName ?? '');
-    const match = raw.match(/\btrasa\b\s*([A-Za-zĄĆĘŁŃÓŚŹŻ0-9]+(?:\s*[-–]\s*\d+)?)\b/i);
+    const match = raw.match(/(?<![\p{L}\d])trasa(?![\p{L}\d])\s*([A-Za-zĄĆĘŁŃÓŚŹŻ0-9]+(?:\s*[-–]\s*\d+(?!\d|\.\d))?)(?![\p{L}\d])/iu);
     if (!match) return '';
 
     const codeRaw = match[1] || '';
@@ -357,7 +357,9 @@ export function normalizeRouteCodeForLookup(value) {
         .replace(/[–—]/g, '-')
         .replace(/\s*-\s*/g, '-')
         .replace(/\s+/g, '')
-        .toUpperCase();
+        .toUpperCase()
+        // „S1” i „S-1” to ta sama trasa.
+        .replace(/^([SN])(\d+)$/, '$1-$2');
 }
 
 /**
