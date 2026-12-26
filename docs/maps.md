@@ -8,6 +8,14 @@ Jeśli w trasie brakuje adresu laboratorium, mapa używa odpowiednio ul. Dzikiej
 
 Przy wyszukiwaniu „CMP Wilanów” wskazuje Warszawę, „Konstancin Jeziorna” odpowiada miejscowości Konstancin-Jeziorna, a „Konstancin Jeziorna (Bielawa)” wskazuje Bielawę 05-520. Przy znanym kodzie pocztowym mapa odrzuca propozycje bez zgodnego kodu. Ręczne przypisania mają pierwszeństwo. W przypadku wielu obiektów mapa może ponowić zapytanie z ulicą przed miastem i porównuje oba zestawy wyników.
 
+## Adres po myślniku w nazwie placówki (Beta)
+
+Łatka `dash-address`. Gdy kolumna adresu jest pusta, Beta czyta adres z zapisu „Placówka Miejscowość - Ulica 4”. Wcześniej ulicę po myślniku rozpoznawała tylko przy „CMP” i „PP Synevo”, więc pozostałe punkty miały na mapie „Brak adresu”. Myślnik może też stać w nazwie placówki lub ulicy: liczy się ostatnia część z ulicą i numerem. Miejscowość pochodzi z tekstu przy ulicy albo z nazwy placówki, jeśli jest na liście `TOWNS` w `visit-address.js`.
+
+Lista punktów i dymek na mapie oznaczają to, czego plik nie mówi. „Brak miejscowości w pliku, przyjęto Warszawę” znaczy, że punkt może leżeć w innym mieście. „Adres niepewny, sprawdź zapis w pliku” dotyczy miejscowości z numerem domu bez ulicy (bez dopisywania Warszawy) oraz dwóch możliwych ulic. Pewny adres powstaje po dopisaniu miejscowości w arkuszu. Kody, telefony, piętra i laboratoria nie są czytane jako adres po myślniku.
+
+Ten sam odczyt mają wyszukiwarka, podpowiedzi i link do Map Google. Geokodowanie i Worker bez zmian. Testy: `tests/beta-dash-address.test.mjs` i `tests/e2e/beta-dash-address.spec.mjs`. Wycofanie: usuń `dash-address` z `betaPatches`.
+
 ## Trasy w v2
 
 Dla trasy z podziałem na dni mapa korzysta z wybranego wariantu. W razie braku miejscowości aplikacja przyjmuje Warszawę. Powrót do laboratorium początkowego zamyka kółko. Przejazd Dzika → Wilanów → Dzika to jedno kółko. Odcinki przed i po kółkach można sprawdzić w widoku całej trasy.

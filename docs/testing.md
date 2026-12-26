@@ -29,7 +29,7 @@ Playwright ma dwa projekty: `beta` i `stable`. Test funkcji bierze z `tests/fixt
 
 ## Opis zmian
 
-Od wydania 2.39.0 wszystkie opisane niżej zmiany są w źródłach `v2/`, więc mają je Stable i Beta. Nazwy łatek (`beta/<nazwa>.patch`) są historią: pliki znajdziesz w commicie `3adb285`. Pojedynczą zmianę wycofuje osobny commit w `v2/` z nowym `stableBuild`, a całe wydanie [revert promocji](deployment.md). W Becie została tylko łatka `location-catalog`.
+Od wydania 2.39.0 wszystkie opisane niżej zmiany są w źródłach `v2/`, więc mają je Stable i Beta. Nazwy łatek (`beta/<nazwa>.patch`) są historią: pliki znajdziesz w commicie `3adb285`. Pojedynczą zmianę wycofuje osobny commit w `v2/` z nowym `stableBuild`, a całe wydanie [revert promocji](deployment.md). W Becie są łatki `location-catalog` i [`dash-address`](maps.md).
 
 ### R1c — Grafik i Ludzie
 
