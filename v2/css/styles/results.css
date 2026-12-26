@@ -75,67 +75,28 @@
 }
 
 .qe-import-chip {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--border-color);
-    background: var(--highlight-color);
+    min-width: 0;
+    max-width: 100%;
+    font-size: .85rem;
     color: var(--text-color);
-    cursor: default;
-    font-weight: 900;
-    letter-spacing: 0.12px;
-    font-size: 0.82rem;
-    line-height: 1.2;
-    max-width: 100%;
-    overflow: visible;
 }
-
 .qe-import-chip-label {
-    display: inline-block;
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    cursor: pointer;
+    padding: 12px;
+    min-height: 44px;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    border-radius: 14px;
+    font-weight: 700;
+    background: var(--highlight-color);
 }
-
-.qe-import-chip:hover {
-    background: var(--state-hover);
-    border-color: var(--primary-color);
-    transform: translateY(-1px);
-}
-
-.qe-import-chip:active {
-    background: var(--state-active);
-    transform: translateY(0);
-}
-
+.qe-import-chip[open] { flex: 1 0 100%; }
 .qe-import-chip-tooltip {
-    position: absolute;
-    z-index: 60;
-    top: calc(100% + 10px);
-    left: 0;
-    min-width: 260px;
-    max-width: 360px;
-    padding: 10px 12px;
-    border-radius: 12px;
-    border: 1px solid var(--border-color);
-    background: var(--card-gradient);
-    box-shadow: 0 18px 32px rgba(0, 0, 0, 0.25);
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-2px);
-    transition: opacity 140ms ease, transform 140ms ease;
+    padding: 10px;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--border-color);
 }
-
-.qe-import-chip:hover .qe-import-chip-tooltip,
-.qe-import-chip:focus-visible .qe-import-chip-tooltip {
-    opacity: 1;
-    transform: translateY(0);
-}
-
+.qe-import-chip-tooltip .qe-drive-kv { flex-wrap: wrap; }
 .qe-import-chip-tooltip-title {
     font-weight: 900;
     margin-bottom: 8px;
@@ -623,4 +584,376 @@ button.result-driver-badge {
         overflow-wrap: anywhere;
         word-break: break-word;
     }
+}
+
+.search-suggestion {
+    margin: 0 0 10px;
+}
+
+.search-suggestion-button {
+    font: inherit;
+    font-weight: 700;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 4px 2px;
+    min-height: 32px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.route-card--compact .route-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.route-card--compact .route-stops {
+    color: var(--secondary-text);
+    font-size: .86rem;
+}
+
+#results-list .route-card--compact .route-open {
+    width: auto;
+    flex-shrink: 0;
+    padding: 0 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+
+/* Tryb „Godz.”: jedna lista od najbliższego odbioru, bez sekcji kategorii. */
+.results-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 2px 2px;
+}
+
+.route-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 4px;
+    font-size: 0.82rem;
+    color: var(--secondary-text);
+}
+
+.route-next strong {
+    color: var(--primary-color);
+    font-weight: 700;
+}
+
+/* Karta „jedna trasa pod jednym adresem”. */
+.qe-spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+#results-list { gap: 8px; }
+.trip-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+
+/* The days scroll sideways inside the bar, so the page itself never does. */
+.day-filter {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px;
+}
+.day-filter::-webkit-scrollbar { display: none; }
+.day-filter button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--card-bg);
+    color: var(--text-color);
+    font: 600 .9rem system-ui;
+    cursor: pointer;
+}
+.day-filter button[aria-pressed="true"] { background: var(--highlight-color); border-color: var(--primary-color); color: var(--primary-color); }
+
+.address-card, .driver-card {
+    min-width: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    background: var(--card-bg);
+    color: var(--text-color);
+    overflow: hidden;
+}
+/* Each kind of data keeps one look: address bold, route blue, hour amber, shelf on grey, plate in a frame. */
+.address-head { padding: 7px 12px 6px; background: var(--trip-tint); }
+.trip-list { --trip-tint: color-mix(in srgb, var(--text-color) 5%, transparent); --trip-time: var(--state-warning); }
+.trip-address { margin: 0; font-size: 1.0625rem; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
+.trip-facilities { margin: 0; color: var(--secondary-text); font-size: .9375rem; line-height: 1.3; overflow-wrap: anywhere; }
+.trip-more { white-space: nowrap; font-weight: 600; }
+.trip-list .highlight {
+    padding: 0;
+    background: none;
+    color: inherit;
+    font-weight: inherit;
+    text-decoration: underline 2px var(--primary-color);
+    text-underline-offset: 3px;
+}
+.trip-card { min-width: 0; }
+/* The page keeps its place by itself when a route above closes, see toggleTripCard. */
+.trip-list { overflow-anchor: none; }
+/* One route is open at a time. Its frame holds the row and the details together, and the other rows step back.
+   Every faded colour is a mix with the secondary text colour, so it stays as readable as that text. */
+.trip-card.is-open {
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--primary-color) 9%, var(--card-bg));
+    box-shadow: inset 0 0 0 1.5px var(--primary-color), inset 6px 0 0 var(--primary-color);
+}
+.trip-route, .trip-when, .trip-surname, .trip-given { transition: color .22s; }
+.has-open .trip-card:not(.is-open) .trip-route { color: color-mix(in srgb, var(--primary-color) 40%, var(--secondary-text)); }
+.has-open .trip-card:not(.is-open) .trip-when { color: color-mix(in srgb, var(--trip-time) 40%, var(--secondary-text)); }
+.has-open .trip-card:not(.is-open) :is(.trip-surname, .trip-given) { color: var(--secondary-text); }
+.address-card .trip-card { border-top: 1px solid var(--border-color); }
+.trip-toggle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    width: 100%;
+    position: relative;
+    min-height: 44px;
+    margin: 0;
+    padding: 6px 22px 7px 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 400 .9375rem/1.3 system-ui;
+    text-align: left;
+    cursor: pointer;
+}
+.trip-toggle::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    width: 6px;
+    height: 6px;
+    margin-top: -5px;
+    border: solid var(--secondary-text);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    transition: transform .22s;
+}
+.trip-toggle[aria-expanded="true"]::after { border-color: var(--primary-color); transform: translateY(3px) rotate(225deg); }
+.trip-toggle:focus-visible { outline-offset: -3px !important; border-radius: 14px; }
+/* Source order is the reading order. Only the shelf moves next to the route. Hours that do not fit take the next line. */
+.trip-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+/* One width for the name with its dot, so that the dot and the shelf stand in columns. A long name wraps inside. */
+.trip-route { display: flex; flex: none; align-items: center; justify-content: space-between; box-sizing: border-box; width: var(--trip-route-width, 7.1rem); max-width: 100%; overflow-wrap: anywhere; font-size: 1.1875rem; line-height: 1.2; font-weight: 700; color: var(--primary-color); }
+.trip-route.is-long { font-size: .9375rem; }
+.trip-route .route-data { flex: none; }
+.trip-line .trip-shelf { order: 1; }
+.trip-when { order: 2; display: grid; gap: 3px; min-width: 0; margin-left: auto; color: var(--trip-time); font-size: 1.0625rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+/* Every line has the same places: the day with the phone label, then the hours. */
+.trip-slot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
+.trip-lead { display: flex; flex-direction: column; align-items: flex-end; font-size: .875rem; line-height: 1.1; }
+.trip-times { text-align: right; }
+.trip-day { font-weight: 600; white-space: nowrap; }
+.trip-slot:first-child .trip-hour:first-child, .trip-pickup-time .trip-hour { font-weight: 700; }
+.trip-hour { white-space: nowrap; }
+.trip-phone { padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--trip-time) 14%, transparent); font-size: .8125rem; line-height: 1.35; font-weight: 600; white-space: nowrap; }
+/* The full label stays in the text for a screen reader. */
+@media (max-width: 899px) {
+    :is(.trip-lead, .trip-pickup-time, .trip-other) .trip-phone:not(:only-child:last-child), .trip-lead .trip-phone { padding: 0; background: none; font-size: 0; }
+    :is(.trip-lead, .trip-pickup-time, .trip-other) .trip-phone:not(:only-child:last-child)::before, .trip-lead .trip-phone::before { content: attr(data-short); content: attr(data-short) / ""; font-size: .8125rem; }
+}
+.trip-shelf { flex: none; max-width: 100%; padding: 1px 8px; border-radius: 7px; background: color-mix(in srgb, var(--text-color) 14%, transparent); font-weight: 700; }
+.trip-shelf small { font-size: .75rem; font-weight: 500; color: var(--secondary-text); }
+.trip-driver { display: flex; flex-wrap: wrap; align-items: center; gap: 2px .35em; min-width: 0; }
+.trip-driver.is-missing { color: var(--secondary-text); }
+.trip-person-icon { flex: none; width: 1em; height: 1em; color: var(--secondary-text); }
+.trip-surname { overflow-wrap: anywhere; }
+/* No width of its own. An empty character keeps it one line high at any text size of the phone:
+   a given name that does not fit wraps below the visible line and is hidden. */
+.trip-given { flex: 1 1 0; width: 0; position: relative; overflow: hidden; }
+.trip-given::before, .trip-given-names::before { content: "\200b"; }
+.trip-given-names { position: absolute; inset: 0; display: flex; flex-wrap: wrap; column-gap: .3em; }
+.trip-given-names::before { margin-right: -.3em; }
+.trip-given-names > span { white-space: nowrap; }
+.trip-plate { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trip-plate-number { display: inline-block; padding: 0 6px; border: 1.5px solid currentColor; border-radius: 5px; font-size: .875rem; line-height: 1.4; font-weight: 700; }
+.trip-plate small { margin-left: 4px; color: var(--secondary-text); font-size: .8125rem; font-weight: 500; }
+
+/* A shelf, the phone label and a window still fit beside the route. */
+@media (max-width: 699px) {
+    .trip-list { --trip-route-width: 6.7rem; }
+    .trip-line { column-gap: 6px; }
+    .trip-when { font-size: 1rem; }
+    .trip-slot { column-gap: 6px; }
+}
+@media (max-width: 345px) { .trip-list { --trip-route-width: 6.5rem; } .trip-line { gap: 2px 6px; } }
+.trip-details { display: grid; gap: 12px; box-sizing: border-box; padding: 6px 22px 14px 14px; overflow: hidden; }
+.trip-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.trip-notes { display: grid; gap: 4px; flex: 1 1 14rem; min-width: 0; }
+.trip-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: 1 1 auto; }
+.trip-actions > * {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 4px 10px;
+    border: 1px solid var(--primary-color);
+    border-radius: 12px;
+    background: none;
+    color: var(--primary-color);
+    font: 650 .9375rem system-ui;
+    text-decoration: none;
+    cursor: pointer;
+}
+.trip-actions > :is(.trip-open, .trip-navigate, .trip-driver-link) { flex: 1 1 auto; padding-inline: 14px; }
+@media (max-width: 699px) { .trip-actions > :is(.trip-open, .trip-navigate, .trip-driver-link) { padding-inline: 6px; } }
+.trip-actions .trip-open { background: var(--highlight-color); }
+.trip-call {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    color: var(--primary-color);
+    font: 650 .9375rem system-ui;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+}
+.trip-call-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.trip-calls { display: flex; flex-wrap: wrap; gap: 8px; }
+.trip-calls .trip-call { flex: 1 1 auto; padding: 4px 12px; border: 1px solid var(--primary-color); border-radius: 12px; }
+/* Several numbers of one driver stay together, on a phone below the name and the plate. */
+.trip-numbers { display: flex; flex-wrap: wrap; gap: 0 16px; }
+/* On a phone the icon alone and the short name of the last button keep all four in one row. A screen reader still gets the full name. */
+.trip-actions .trip-call { flex: none; width: 44px; padding: 0; }
+.trip-actions .trip-call span { display: none; }
+@media (max-width: 699px) {
+    .trip-calls { gap: 6px; }
+    .trip-calls .trip-call { gap: 6px; padding-inline: 6px; }
+    .trip-numbers { order: 1; flex-basis: 100%; }
+    /* The row may use the space below the arrow. Fonts of phones differ in width, so four buttons need some to spare. */
+    .trip-foot:has(.trip-actions .trip-call) { margin-right: -10px; }
+    .trip-actions:has(.trip-call) { gap: 6px; }
+    .trip-actions:has(.trip-call) > :is(.trip-open, .trip-navigate, .trip-driver-link) { padding-inline: 3px; }
+    .trip-actions .trip-open { font-size: 0; }
+    .trip-actions .trip-open::before { content: attr(data-short); content: attr(data-short) / ""; font-size: .9375rem; }
+}
+@media (min-width: 700px) {
+    .trip-actions .trip-call { flex: 1 1 auto; width: auto; padding-inline: 14px; }
+    .trip-actions .trip-call span { display: inline; }
+    .trip-calls { justify-content: flex-end; }
+    .trip-calls .trip-call { flex: none; }
+}
+.trip-section { display: grid; gap: 6px; min-width: 0; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--primary-color) 24%, transparent); }
+.trip-stops { display: grid; gap: 6px; min-width: 0; }
+.trip-stop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.trip-stop-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; }
+.trip-hours { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.trip-section h4 { margin: 0; font-size: .9375rem; font-weight: 700; }
+.trip-section h4 small { font-weight: 500; color: var(--secondary-text); }
+.trip-section .trip-person { justify-content: flex-start; }
+.trip-section .is-missing { color: var(--secondary-text); }
+.trip-person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; }
+#results-list .result-row.trip-pickup {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-width: 60px;
+    min-height: 44px;
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: 10px;
+    font: 600 1rem/1.3 system-ui;
+}
+.trip-pickup-time { display: flex; align-items: center; gap: 8px; color: var(--trip-time); font-variant-numeric: tabular-nums; }
+.trip-pickup-place { min-width: 0; overflow-wrap: anywhere; }
+.trip-note { margin: 0; font-size: .875rem; color: var(--secondary-text); }
+.trip-others, .driver-today { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.trip-other {
+    min-height: 44px;
+    max-width: 100%;
+    padding: 4px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: none;
+    color: var(--primary-color);
+    font: 650 .9375rem system-ui;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.trip-other span { color: var(--trip-time); font-weight: 500; }
+.driver-card { padding: 4px 12px 8px; }
+.driver-code { min-width: 0; overflow-wrap: anywhere; }
+.trip-show-more {
+    width: 100%;
+    min-height: 48px;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    background: var(--card-bg);
+    color: var(--primary-color);
+    font: 650 .9375rem system-ui;
+    cursor: pointer;
+}
+
+/* Kompletność danych trasy, od czerwonej (arkusz spoza wzorca) do jasnozielonej (komplet). */
+:root { --route-data-0: #ef4444; --route-data-1: #f97316; --route-data-2: #facc15; --route-data-3: #b0cf2c; --route-data-4: #4ade80; }
+body.light-theme { --route-data-0: #c81e1e; --route-data-1: #d9590b; --route-data-2: #a97f00; --route-data-3: #6f8412; --route-data-4: #16a34a; }
+.trip-route .route-data, #results-list .group-link .route-data {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-left: 6px;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: var(--route-data-0);
+}
+#results-list .route-data[data-level="1"] { background: var(--route-data-1); }
+#results-list .route-data[data-level="2"] { background: var(--route-data-2); }
+#results-list .route-data[data-level="3"] { background: var(--route-data-3); }
+#results-list .route-data[data-level="4"] { background: var(--route-data-4); }
+.route-card .route-data-note { padding: 4px 0 2px; }
+/* A wider target than the dot itself. */
+.route-data { position: relative; transition: transform .16s ease-out; }
+@media (hover: hover) { .route-data:hover { transform: scale(1.6); } }
+.route-data::after { content: ""; position: absolute; inset: -8px; }
+#route-data-hint {
+    position: fixed;
+    z-index: 1000;
+    max-width: min(300px, calc(100vw - 16px));
+    box-sizing: border-box;
+    padding: 7px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--text-color) 8%, var(--bg-color));
+    color: var(--text-color);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .3);
+    font: 500 .8125rem/1.4 system-ui;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    animation: route-data-hint .16s ease-out;
+}
+@keyframes route-data-hint { from { opacity: 0; transform: translateY(var(--hint-from, -6px)); } }
+#route-data-hint[hidden], #results-list .route-data-note { display: none; }
+.settings-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; cursor: pointer; }
+/* On a phone the list is dense, so the dot is there only when switched on, and smaller. */
+@media (max-width: 768px), (hover: none) {
+    body:not(.route-data-mobile) #results-list .route-data { display: none; }
+    #results-list .route-data { width: 6px; height: 6px; margin-left: 5px; opacity: .85; }
+    body.route-data-mobile #results-list .route-data-note { display: block; }
 }

@@ -1,4 +1,4 @@
-// Decides whether CI may leave out the @stable browser tests. It may only when v1, Stable and the tests that
+// Decides whether CI may leave out the browser tests of v1 and Stable. It may only when v1, Stable and the tests that
 // cover them are the same as in the published revision, which passed them. Any doubt means the full run.
 import { execFileSync } from 'node:child_process';
 import { appendFile, mkdtemp, readdir, readFile, rm, symlink } from 'node:fs/promises';
@@ -8,14 +8,14 @@ import { pathToFileURL } from 'node:url';
 
 const published = 'https://zeth888.github.io/QuickEvo/release.json';
 
-// Changes here cannot reach a @stable test, except through the build, which is compared below.
+// Changes here cannot reach a test of Stable, except through the build, which is compared below.
 const betaOnly = [
     /^beta\//,
     /^docs\//,
     /^[^/]+\.md$/,
-    /^scripts\/(?:build-beta\.mjs|beta-service-worker\.js)$/,
+    /^scripts\/build-beta\.mjs$/,
     /^tests\/[^/]+\.test\.mjs$/,
-    /^tests\/e2e\/(?:audit|beta-look|quiet-screens|results-list|route-data)\.spec\.mjs$/
+    /^tests\/e2e\/beta-[^/]+\.spec\.mjs$/
 ];
 
 /** Changed files that call for the full run. */
@@ -68,6 +68,6 @@ async function reasonForFullRun() {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const reason = await reasonForFullRun().catch(error => 'the comparison failed: ' + error.message);
-    console.log(reason ? 'Full run, ' + reason : 'v1 and Stable are the same as published. Leaving out the @stable browser tests.');
+    console.log(reason ? 'Full run, ' + reason : 'v1 and Stable are the same as published. Leaving out their browser tests.');
     if (!reason && process.env.GITHUB_ENV) await appendFile(process.env.GITHUB_ENV, 'QUICKEVO_SKIP_STABLE=1\n');
 }

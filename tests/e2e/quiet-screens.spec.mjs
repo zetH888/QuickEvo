@@ -1,12 +1,12 @@
-import { test, expect } from '@playwright/test';
-import { openResultsBeta, resultDocuments } from '../fixtures/results-list.mjs';
+import { test, expect } from '../fixtures/channel.mjs';
+import { openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
 // Screens around the results: settings, schedule bar, source table, points of the map and screens without data. Synthetic data only.
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-for (const [width, height] of [[1110, 800], [390, 844], [320, 640]]) test('screens: settings are one window with whole rows, ' + width + ' px', async ({ page, baseURL }) => {
+for (const [width, height] of [[1110, 800], [390, 844], [320, 640]]) test('screens: settings are one window with whole rows, ' + width + ' px', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width, height });
-    await openResultsBeta(page, { baseURL });
+    await openResults(page, { baseURL, site });
     await page.locator('#settings-open').click();
     const settings = page.locator('#settings');
     // On a phone the window stands at the bottom, as the window of the synchronisation.
@@ -16,7 +16,7 @@ for (const [width, height] of [[1110, 800], [390, 844], [320, 640]]) test('scree
     await dot.click();
     await expect(dot).toBeChecked();
     await expect(page.locator('body')).toHaveClass(/route-data-mobile/);
-    for (const name of ['Baza lokalizacji · Beta', 'Debugger']) {
+    for (const name of site === 'v2/' ? ['Debugger'] : ['Baza lokalizacji · Beta', 'Debugger']) {
         const row = settings.locator('summary', { hasText: name });
         expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }
@@ -28,9 +28,9 @@ for (const [width, height] of [[1110, 800], [390, 844], [320, 640]]) test('scree
     await expect(settings).toBeHidden();
 });
 
-test('screens: the schedule bar is one line on a computer and two on a phone, and „Wyczyść” comes with a filter', async ({ page, baseURL }) => {
+test('screens: the schedule bar is one line on a computer and two on a phone, and „Wyczyść” comes with a filter', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width: 1110, height: 800 });
-    await openResultsBeta(page, { baseURL });
+    await openResults(page, { baseURL, site });
     await page.locator('#nav-schedule-button').click();
     const bar = page.locator('#schedule-view .schedule-toolbar'), clear = page.locator('#schedule-clear-filters'), driver = page.locator('#schedule-driver-filter');
     const table = page.locator('#schedule-table-container');
@@ -63,9 +63,9 @@ test('screens: the schedule bar is one line on a computer and two on a phone, an
     await expect(clear).toBeHidden();
 });
 
-test('screens: a day with two routes asks which one to open', async ({ page, baseURL }) => {
+test('screens: a day with two routes asks which one to open', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openResultsBeta(page, { baseURL });
+    await openResults(page, { baseURL, site });
     await page.locator('#nav-schedule-button').click();
     const cell = page.locator('#schedule-table td[data-iso-date="2026-12-14"]').filter({ has: page.locator('.route-badge + .route-badge') }).first();
     await cell.click({ position: { x: 2, y: 2 } });
@@ -79,9 +79,9 @@ test('screens: a day with two routes asks which one to open', async ({ page, bas
     await expect(page.locator('#route-title')).toHaveText('Trasa 8');
 });
 
-test('screens: a source table has a quiet header, and pages only when there are more than a hundred rows', async ({ page, baseURL }) => {
+test('screens: a source table has a quiet header, and pages only when there are more than a hundred rows', async ({ page, baseURL, site }) => {
     const rows = count => ({ raw: true, rows: [['Kod', 'Opis'], ...Array.from({ length: count }, (_, i) => ['K' + i, 'Pojemnik testowy ' + i])] });
-    await openResultsBeta(page, { baseURL, documents: resultDocuments({ 'Trasa 90.xlsx': rows(4), 'Trasa 91.xlsx': rows(150) }) });
+    await openResults(page, { baseURL, site, documents: resultDocuments({ 'Trasa 90.xlsx': rows(4), 'Trasa 91.xlsx': rows(150) }) });
     const open = async name => {
         await page.locator('#nav-search-button').click();
         await page.locator('#search-input').fill(name);
@@ -108,9 +108,9 @@ test('screens: a source table has a quiet header, and pages only when there are 
     await expect(next).toBeDisabled();
 });
 
-for (const width of [1110, 390, 320]) test('screens: points of the map stand in the columns of the route, ' + width + ' px', async ({ page, baseURL }) => {
+for (const width of [1110, 390, 320]) test('screens: points of the map stand in the columns of the route, ' + width + ' px', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width, height: 844 });
-    await openResultsBeta(page, { baseURL });
+    await openResults(page, { baseURL, site });
     await page.locator('#search-input').fill('Trasa 2');
     await page.locator('#results-list .group-link').first().click();
     await page.locator('.qe-map-tabs button[value=map]').click();
@@ -129,10 +129,10 @@ for (const width of [1110, 390, 320]) test('screens: points of the map stand in 
     expect(await page.locator('.map-sheet').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test('screens: without data every view offers the synchronisation', async ({ page, baseURL }) => {
+test('screens: without data every view offers the synchronisation', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.context().route('**/*', route => route.request().url().startsWith(new URL(baseURL).origin) ? route.continue() : route.abort());
-    await page.goto(new URL('v2/beta/', baseURL).href);
+    await page.goto(new URL(site, baseURL).href);
     await expect(page.locator('#status-indicator')).toHaveText('Brak wczytanych tras.', { timeout: 25_000 });
     for (const [id, title] of [['routes', 'Nie ma jeszcze tras'], ['drivers', 'Nie ma jeszcze kierowców'], ['schedule', 'Nie ma jeszcze grafiku']]) {
         await page.locator('#nav-' + id + '-button').click();
@@ -146,8 +146,8 @@ test('screens: without data every view offers the synchronisation', async ({ pag
     }
 });
 
-test('screens: a search or a filter without a match says what to type', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL });
+test('screens: a search or a filter without a match says what to type', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site });
     await page.locator('#search-input').fill('qqqqzzz');
     await expect(page.locator('#results-list .empty-note')).toContainText('numer trasy');
     await page.locator('#search-input').fill('Wzorcowa');
@@ -162,12 +162,12 @@ test('screens: a search or a filter without a match says what to type', async ({
     await expect(note).toBeHidden();
 });
 
-for (const [width, theme] of [[1110, 'dark'], [390, 'dark'], [320, 'light']]) test('driver: a matched driver is the same button in every view, not a link, ' + width + ' px', async ({ page, baseURL }) => {
+for (const [width, theme] of [[1110, 'dark'], [390, 'dark'], [320, 'light']]) test('driver: a matched driver is the same button in every view, not a link, ' + width + ' px', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width, height: 800 });
     // Two drivers on route 11 today, and another driver of route 70 on Wednesday, so the days of its open card name them.
     const row = (name, day, code) => [name, ...Array.from({ length: 31 }, (_, i) => i + 1 === day ? code : '')];
     const extraSchedule = [row('Drugi Kierowca', 14, '11/70'), row('Trzeci Kierowca', 16, '70')];
-    await openResultsBeta(page, { baseURL, documents: resultDocuments({}, { extraSchedule }) });
+    await openResults(page, { baseURL, site, documents: resultDocuments({}, { extraSchedule }) });
     await page.locator('input[value=' + theme + ']').evaluate(el => el.click());
     await expect(page.locator('body')).toHaveClass(new RegExp(theme + '-theme'));
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -200,14 +200,14 @@ for (const [width, theme] of [[1110, 'dark'], [390, 'dark'], [320, 'light']]) te
     await expect(page.locator('#nav-drivers-button')).toHaveAttribute('aria-current', 'page');
 });
 
-for (const [width, theme] of [[1110, 'light'], [390, 'dark'], [320, 'light']]) test('category: the label stands by the name of the route and tells the four categories apart, ' + width + ' px', async ({ page, baseURL }) => {
+for (const [width, theme] of [[1110, 'light'], [390, 'dark'], [320, 'light']]) test('category: the label stands by the name of the route and tells the four categories apart, ' + width + ' px', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const rows = [[1, '09:00', 'Etykietowa 1', 'Punkt Testowy']];
     const folders = { 'Trasa 201.xlsx': 'WIECZORKI', 'Trasa 202.xlsx': 'SOBOTY', 'Wieczorna Dalekowzorcowa-Przykładowa Testowa.xlsx': 'NIEDZIELE' };
     const documents = resultDocuments(Object.fromEntries(Object.keys(folders).map(name => [name, rows])))
         .map(file => ({ ...file, folder: folders[file.name] ?? file.folder }));
-    await openResultsBeta(page, { baseURL, documents });
+    await openResults(page, { baseURL, site, documents });
     await page.locator('input[value=' + theme + ']').evaluate(el => el.click());
     const colors = new Set();
     for (const [search, name] of [['Trasa 2', 'Standard'], ['Trasa 201', 'Wieczorek'], ['Trasa 202', 'Sobota'], ['Dalekowzorcowa', 'Niedziela']]) {

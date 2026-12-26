@@ -120,6 +120,18 @@ export function createDriverContactsService(cfg = {}) {
         return String(value ?? '').replace(/\s+/g, ' ').trim();
     }
 
+    const PHONE_SEPARATOR = /[,;/\r\n]+|\s(?:lub|albo|oraz|i)\s/i;
+    const isWholePhone = part => part.replace(/\D/g, '').length >= 9;
+
+    /** Kilka numerów w jednej komórce to osobne numery: razem dałyby jeden, którego nie da się wybrać. */
+    function splitPhones(value) {
+        const raw = String(value ?? '');
+        const parts = raw.split(PHONE_SEPARATOR).map(normalizePhoneDisplay).filter(isWholePhone);
+        if (parts.length > 1) return parts;
+        const pair = normalizePhoneDisplay(raw).match(/^(\d{3}[ -]?\d{3}[ -]?\d{3}) (\d{3}[ -]?\d{3}[ -]?\d{3})$/);
+        return pair ? [pair[1], pair[2]] : [normalizePhoneDisplay(raw)];
+    }
+
     /**
      * Buduje numer do atrybutu `tel:`.
      *
@@ -127,7 +139,10 @@ export function createDriverContactsService(cfg = {}) {
      * @returns {string}
      */
     function buildPhoneHref(phoneDisplay) {
-        const normalized = String(phoneDisplay ?? '')
+        const raw = String(phoneDisplay ?? '');
+        // An extension or a short internal number is not a part of the number.
+        const normalized = (raw.split(PHONE_SEPARATOR).find(isWholePhone) ?? raw)
+            .replace(/\bwew(?:n|\.|\s|\d).*$/i, '')
             .replace(/[^\d+]/g, '')
             .replace(/(?!^)\+/g, '');
         return normalized ? `tel:${normalized}` : '';
@@ -262,24 +277,25 @@ export function createDriverContactsService(cfg = {}) {
         for (let rowIndex = headerRowIndex + 1; rowIndex < matrix.length; rowIndex += 1) {
             const row = Array.isArray(matrix[rowIndex]) ? matrix[rowIndex] : [];
             const driverName = normalizeDriverDisplayName(row[1]);
-            const phoneDisplay = normalizePhoneDisplay(row[2]);
+            const phones = splitPhones(row[2]);
             const roleNote = normalizeRoleNote(row[3]);
 
-            if (!driverName && !phoneDisplay) continue;
             if (!driverName) continue;
 
             const lookupKeys = buildDriverLookupKeys(driverName);
             if (lookupKeys.length === 0) continue;
 
-            contacts.push({
-                driverName,
-                lookupKeys,
-                phoneDisplay,
-                phoneHref: buildPhoneHref(phoneDisplay),
-                sourceFileName: safeFileName,
-                roleCategory: classifyRoleCategory(roleNote),
-                roleNote
-            });
+            for (const phoneDisplay of phones) {
+                contacts.push({
+                    driverName,
+                    lookupKeys,
+                    phoneDisplay,
+                    phoneHref: buildPhoneHref(phoneDisplay),
+                    sourceFileName: safeFileName,
+                    roleCategory: classifyRoleCategory(roleNote),
+                    roleNote
+                });
+            }
         }
 
         return { name: safeFileName, contacts };

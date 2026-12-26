@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test';
-import { contactsDocument, manyRoutes, openResultsBeta, resultDocuments, spellings } from '../fixtures/results-list.mjs';
+import { test, expect } from '../fixtures/channel.mjs';
+import { contactsDocument, manyRoutes, openResults, resultDocuments, spellings } from '../fixtures/results-list.mjs';
 
-// The Beta results list: one card per address, one row per route in it. Synthetic data only, Monday 07:00.
+// The results list: one card per address, one row per route in it. Synthetic data only, Monday 07:00.
 const places = page => page.locator('#results-list .address-card');
 const cards = page => page.locator('#results-list .trip-card');
 const cardOf = (page, title) => cards(page).filter({ has: page.locator('.trip-route', { hasText: new RegExp('^' + title + '$') }) });
@@ -11,13 +11,13 @@ async function search(page, query) {
     await page.locator('#search-input').fill(query);
     await expect(page.locator('#results-info')).not.toHaveText('');
 }
-async function open(page, baseURL, { width = 375, height = 812, ...opts } = {}) {
+async function open(page, { baseURL, site }, { width = 375, height = 812, ...opts } = {}) {
     await page.setViewportSize({ width, height });
-    await openResultsBeta(page, { baseURL, ...opts });
+    await openResults(page, { baseURL, site, ...opts });
 }
 
-test('results: one building in six spellings is one card with every pickup', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: one building in six spellings is one card with every pickup', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Próbna 7');
     await expect(cards(page)).toHaveCount(1);
     await expect(page.locator('#results-info')).toHaveText('1 trasa · 1 adres');
@@ -34,8 +34,8 @@ test('results: one building in six spellings is one card with every pickup', asy
     await expect(cards(page).locator('.trip-pickup')).toHaveCount(0);
 });
 
-test('results: three routes at one building share a card and its address stands there once', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: three routes at one building share a card and its address stands there once', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Wzorcowa 3');
     await expect(page.locator('#results-info')).toHaveText('3 trasy · 1 adres');
     await expect(titles(page)).toHaveText(['Trasa 5', 'Trasa 2', 'Trasa S-3']);
@@ -66,8 +66,8 @@ test('results: three routes at one building share a card and its address stands 
     await expect(cardOf(page, 'Trasa 5').locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('results: other numbers and towns stay apart, a shelf is a number and notes make no card', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: other numbers and towns stay apart, a shelf is a number and notes make no card', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Wzorcowa 112');
     await expect(places(page).locator('.trip-address')).toHaveText(['Wzorcowa 112', 'Wzorcowa 112a']);
     await expect(cards(page).locator('.trip-shelf')).toHaveCount(0);
@@ -89,8 +89,8 @@ test('results: other numbers and towns stay apart, a shelf is a number and notes
     await expect(cards(page)).toHaveCount(0);
 });
 
-test('results: the plate is current, marked as older, or left out', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: the plate is current, marked as older, or left out', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Rejestrowa 8');
     const meta = title => cardOf(page, title).locator('.trip-toggle .trip-driver');
     await expect(meta('Trasa 8').locator('.trip-plate')).toHaveText('rejestracja XX 00002');
@@ -105,8 +105,8 @@ test('results: the plate is current, marked as older, or left out', async ({ pag
     await expect(meta('Trasa 7')).toContainText('Brak kierowcy w grafiku');
 });
 
-test('results: at least four whole cards fit above the bottom bar', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: at least four whole cards fit above the bottom bar', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Listowa');
     await expect(cards(page)).toHaveCount(12);
     const visible = await page.evaluate(() => {
@@ -118,8 +118,8 @@ test('results: at least four whole cards fit above the bottom bar', async ({ pag
 });
 
 for (const width of [320, 375, 430]) {
-    test('results: nothing but the given name is shortened at ' + width + ' px', async ({ page, baseURL }) => {
-        await open(page, baseURL, { width });
+    test('results: nothing but the given name is shortened at ' + width + ' px', async ({ page, baseURL, site }) => {
+        await open(page, { baseURL, site }, { width });
         await search(page, 'Długoszerokościowa');
         const card = places(page);
         await expect(card.locator('.trip-toggle .trip-shelf')).toHaveText('Półka 12, 14, 128');
@@ -140,8 +140,8 @@ for (const width of [320, 375, 430]) {
     });
 }
 
-test('results: a long given name gives way before the plate takes another line', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: a long given name gives way before the plate takes another line', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Imienna 6');
     const card = cards(page).locator('.trip-toggle');
     await expect(card.locator('.trip-surname')).toHaveText('Krótka');
@@ -156,8 +156,8 @@ test('results: a long given name gives way before the plate takes another line',
     expect(given).toBe(true);
 });
 
-test('results: enlarged text cuts nothing', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: enlarged text cuts nothing', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await page.addStyleTag({ content: 'html { font-size: 150% }' });
     for (const [width, query] of [320, 345, 375, 430].flatMap(size => ['Długoszerokościowa', 'Imienna 6', 'Rejestrowa 8', 'Wspólna 4'].map(text => [size, text]))) {
         await page.setViewportSize({ width, height: 812 });
@@ -173,8 +173,8 @@ test('results: enlarged text cuts nothing', async ({ page, baseURL }) => {
     }
 });
 
-test('results: the shelf, hour, driver and plate of every route stand in the same place', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: the shelf, hour, driver and plate of every route stand in the same place', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Rejestrowa 8');
     const left = selector => page.locator('.trip-toggle ' + selector).evaluateAll(list => new Set(list.map(el => Math.round(el.getBoundingClientRect().left))).size);
     const right = selector => page.locator('.trip-toggle ' + selector).evaluateAll(list => new Set(list.map(el => Math.round(el.getBoundingClientRect().right))).size);
@@ -190,8 +190,8 @@ test('results: the shelf, hour, driver and plate of every route stand in the sam
 });
 
 for (const theme of ['Ciemny', 'Jasny']) {
-    test('results: every kind of data is readable in the theme ' + theme, async ({ page, baseURL }) => {
-        await open(page, baseURL);
+    test('results: every kind of data is readable in the theme ' + theme, async ({ page, baseURL, site }) => {
+        await open(page, { baseURL, site });
         await page.evaluate(value => document.querySelector('fieldset input[value="' + value + '"]').click(), theme === 'Jasny' ? 'light' : 'dark');
         for (const query of ['Rejestrowa 8', 'Okienna']) {
             await search(page, query);
@@ -217,8 +217,8 @@ for (const theme of ['Ciemny', 'Jasny']) {
     });
 }
 
-test('results: screen readers get address and facility, then route, hour, shelf, driver and plate', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: screen readers get address and facility, then route, hour, shelf, driver and plate', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Listowa 1');
     const text = await places(page).first().evaluate(el => el.textContent.replace(/\s+/g, ' ').trim());
     expect(text).toBe('Listowa 1 Punkt Testowy 1 Trasa 40 dziś 09:00 Półka 1 Listowy Adam rejestracja XX 00110');
@@ -237,8 +237,8 @@ test('results: screen readers get address and facility, then route, hour, shelf,
     expect(small).toEqual([]);
 });
 
-test('results: the day filter offers days with pickups and shows that day', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: the day filter offers days with pickups and shows that day', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Dniowa');
     const days = page.locator('.day-filter button');
     await expect(days).toHaveText(['Najbliższe', 'Dziś', 'Śr']);
@@ -253,8 +253,8 @@ test('results: the day filter offers days with pickups and shows that day', asyn
     await expect(days.first()).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('results: twenty cards first, and Back from a route keeps the query, day, open card and position', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: twenty cards first, and Back from a route keeps the query, day, open card and position', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await search(page, 'Stronicowa');
     await expect(cards(page)).toHaveCount(20);
     await page.locator('.day-filter button', { hasText: 'Jutro' }).click();
@@ -284,8 +284,8 @@ test('results: twenty cards first, and Back from a route keeps the query, day, o
     }
 });
 
-test('results: a route code stays a compact card and a surname finds the driver', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('results: a route code stays a compact card and a surname finds the driver', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     for (const code of ['11', 's-3']) {
         await search(page, code);
         await expect(page.locator('#results-list .route-card--compact').first()).toContainText('Trasa ' + code.toUpperCase());
@@ -306,10 +306,10 @@ test('results: a route code stays a compact card and a surname finds the driver'
     await expect(page.getByText('XX 00001').filter({ visible: true })).toHaveCount(1);
 });
 
-test('results: a page is about twenty routes and never splits an address', async ({ page, baseURL }) => {
+test('results: a page is about twenty routes and never splits an address', async ({ page, baseURL, site }) => {
     // Three routes visit the same 23 buildings.
     const shared = Object.fromEntries([0, 1, 2].map(i => ['Trasa ' + (80 + i) + '.xlsx', Array.from({ length: 23 }, (_, j) => [j + 1, (8 + i) + ':' + String(j + 10), 'Grupowa ' + (j + 1), 'Punkt Grupowy'])]));
-    await open(page, baseURL, { documents: resultDocuments(shared) });
+    await open(page, { baseURL, site }, { documents: resultDocuments(shared) });
     await search(page, 'Grupowa');
     await expect(page.locator('#results-info')).toHaveText('3 trasy · 23 adresy');
     await expect(places(page)).toHaveCount(7);
@@ -324,9 +324,9 @@ test('results: a page is about twenty routes and never splits an address', async
     await expect(page.locator('.trip-show-more')).toHaveCount(0);
 });
 
-test('results: 1800 pickups in one town show the first twenty cards quickly', { tag: '@native-clock' }, async ({ page, baseURL }) => {
+test('results: 1800 pickups in one town show the first twenty cards quickly', { tag: '@native-clock' }, async ({ page, baseURL, site }) => {
     test.setTimeout(90_000);
-    await open(page, baseURL, { documents: resultDocuments(manyRoutes), now: null });
+    await open(page, { baseURL, site }, { documents: resultDocuments(manyRoutes), now: null });
     const session = await page.context().newCDPSession(page);
     await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     // The time from the end of the typing pause to the cards. The target is 100 ms; a shared runner gets a margin.
@@ -350,10 +350,10 @@ test('results: 1800 pickups in one town show the first twenty cards quickly', { 
     expect(Math.min(...times)).toBeLessThan(250);
 });
 
-test('results: the driver of a route is one tap away and the buttons keep one row on a phone', async ({ page, baseURL }) => {
+test('results: the driver of a route is one tap away and the buttons keep one row on a phone', async ({ page, baseURL, site }) => {
     const contacts = [['', 'PRACOWNIK', 'NR TELEFONU'], ['', 'Próbny Adam', '500 100 200'], ['', 'Testowska Anna', '500 100 201, 600 300 400']];
     await page.setViewportSize({ width: 360, height: 800 });
-    await openResultsBeta(page, { baseURL, documents: [...resultDocuments(), contactsDocument(contacts)] });
+    await openResults(page, { baseURL, site, documents: [...resultDocuments(), contactsDocument(contacts)] });
     await page.locator('#search-input').fill('Rejestrowa 8');
     // The closed rows stay as they were.
     await expect(cards(page)).toHaveCount(3);

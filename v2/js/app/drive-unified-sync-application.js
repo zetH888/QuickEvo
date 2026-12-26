@@ -96,47 +96,6 @@ export function createDriveUnifiedSyncApplication(cfg) {
     }
 
     /**
-     * Filtruje wpisy wymagające lokalnego usunięcia.
-     *
-     * @param {any[]} files
-     * @returns {any[]}
-     */
-    function getLocalDeleteChanges(files) {
-        const list = Array.isArray(files) ? files : [];
-        return list.filter(isLocalDeleteChange);
-    }
-
-    /**
-     * Otwiera modal potwierdzający lokalne usunięcie plików, które zniknęły z Drive.
-     *
-     * @param {any[]} files
-     * @param {string} token
-     * @param {{ source?: string }} opts
-     * @returns {void}
-     */
-    function confirmLocalDeletes(files, token, context = {}) {
-        const removals = getLocalDeleteChanges(files);
-        if (removals.length === 0) {
-            applyFiles(files, token, context);
-            return;
-        }
-
-        const buildHtml = typeof cfg.buildDeletionConfirmationModalHtml === 'function'
-            ? cfg.buildDeletionConfirmationModalHtml
-            : (() => 'Te pliki zostaną usunięte lokalnie.');
-
-        cfg.showModal('Potwierdź lokalne usunięcie', buildHtml(removals), [
-            { label: 'Usuń lokalnie i synchronizuj', class: 'modal-btn--primary', onClick: () => applyFiles(files, token, context) },
-            {
-                label: 'Wróć',
-                onClick: () => {
-                    showChangesModal(files, token, context);
-                }
-            }
-        ]);
-    }
-
-    /**
      * Otwiera główny modal zmian wykrytych podczas synchronizacji Google Drive.
      *
      * @param {any[]} files
@@ -147,31 +106,68 @@ export function createDriveUnifiedSyncApplication(cfg) {
     function showChangesModal(files, token, context = {}) {
         const { unavailableSources = [], conflicts = 0, uncertain = 0, source } = context;
         const list = Array.isArray(files) ? files : [];
-        const hasDeletes = getLocalDeleteChanges(list).length > 0;
-        const primaryLabel = hasDeletes ? 'Zastosuj zmiany' : 'Nadpisz zmienione';
+        let removeDeleted = true;
 
         const notice = [
             unavailableSources.length ? '<p>Nie odczytano wszystkich źródeł. Ich lokalne pliki zostaną zachowane.</p>' : '',
             conflicts ? `<p>Pominięto dokumenty z konfliktem źródła: ${conflicts}.</p>` : '',
             uncertain ? `<p>Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.</p>` : ''
         ].join('');
-        cfg.showModal('Synchronizacja Google Drive', notice + cfg.buildChangesModalHtml(list), [
+        cfg.showModal('Zmiany na Dysku', notice + cfg.buildChangesModalHtml(list), [
             {
-                label: primaryLabel,
+                // The preview names the exact action, also the files to remove, and updates the label.
+                label: 'Zapisz zmiany',
                 class: 'modal-btn--primary',
-                onClick: () => {
-                    if (hasDeletes) {
-                        return confirmLocalDeletes(list, token, context);
-                    }
-                    return applyFiles(list, token, context);
-                }
+                onClick: () => applyFiles(removeDeleted ? list : list.filter(file => !isLocalDeleteChange(file)), token,
+                    { ...context, changes: cfg.takeChanges?.(), kept: !removeDeleted })
             },
-            { label: 'Anuluj', onClick: () => {
+            { label: 'Anuluj', class: 'modal-close', onClick: () => {
                 if (!context.profile?.signal.aborted) cfg.onSyncAttempt?.('CANCELLED');
                 safeCall(() => cfg.logAction?.('sync', { phase: 'cancelled', source: source || 'unknown' }, 'INFO'));
             } }
         ]);
-        try { cfg.initChangesModal?.(list, token); } catch { }
+        try { cfg.initChangesModal?.(list, token, checked => { removeDeleted = checked; }); } catch { }
+    }
+
+    function describeAbsent(absent) {
+        if (!absent?.length) return '';
+        const escape = cfg.escapeHtml ?? (() => '');
+        const format = cfg.formatFileName ?? (name => name);
+        return '<p>Tych plików nie ma już w folderze na Dysku, ale nadal są w aplikacji:</p><ul>' +
+            absent.map(({ name }) => '<li>' + escape(format(name)) + '</li>').join('') + '</ul>';
+    }
+
+    /** Wynik synchronizacji: ikona (ok, warn, error) obok tytułu okna, pod nim zdania i mniejszy dopisek. */
+    function resultHtml(kind, lines, note = '') {
+        return `<div class="sync-result is-${kind}">` + [lines].flat().filter(Boolean).map(line => `<p>${line}</p>`).join('') +
+            (note ? `<small>${note}</small>` : '') + '</div>';
+    }
+
+    function showFailure(error, text, retry) {
+        const actions = [
+            { label: 'Spróbuj ponownie', class: 'modal-btn--primary', onClick: retry },
+            { label: 'Zamknij', onClick: () => {} }
+        ];
+        if (isOffline(error)) {
+            cfg.showModal('Brak połączenia', resultHtml('error', ['Nie udało się połączyć z Dyskiem Google.',
+                'Sprawdź internet i spróbuj ponownie.']), actions);
+            return;
+        }
+        const message = String(error?.message || '');
+        cfg.showModal('Błąd synchronizacji', resultHtml('error', text,
+            message && 'Szczegóły: ' + (cfg.escapeHtml?.(message) ?? message)), actions);
+    }
+
+    /** Przycisk usuwa tylko pliki wymienione nad nim. Bez niego zostają, jak dotąd. */
+    function absentActions(absent, token, context) {
+        if (!absent?.length) return [];
+        const keys = new Set(absent.map(({ name }) => name));
+        return [{
+            label: `Usuń z aplikacji (${absent.length})`,
+            onClick: () => applyFiles(absent, token, { ...context, absent: [],
+                uncertain: Math.max(0, context.uncertain - absent.length),
+                skippedFiles: context.skippedFiles.filter(({ name }) => !keys.has(name)) })
+        }];
     }
 
     async function collectDriveFiles(folderIdRoutes, folderIdSchedule, driverContactsFileId, driverRegistrationsFileId, token, { signal } = {}) {
@@ -201,7 +197,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
         }
 
         const [routes, scheduleAll, driverContacts, driverRegistrations] = await Promise.all([
-            api.crawlFolder(folderIdRoutes, token, { signal }),
+            api.crawlFolder(folderIdRoutes, token, { signal, onProgress: count => cfg.onFilesListed?.(count) }),
             api.listFolderFilesShallow(folderIdSchedule, token, { signal }),
             readMetadata(driverContactsFileId, 'driver_contacts'),
             readMetadata(driverRegistrationsFileId, 'driver_registrations')
@@ -295,6 +291,23 @@ export function createDriveUnifiedSyncApplication(cfg) {
         const missing = records.filter(record => record.driveFileId && !driveIds.has(record.driveFileId) &&
             (record.sourceKind === 'route' || record.sourceKind === 'schedule'));
         let uncertain = 0;
+        // Files that left the Drive folder. They stay here until the person chooses to remove them.
+        const absent = [];
+        // An empty folder more likely means lost access than every file moved away.
+        const listed = { route: routes.length > 0, schedule: scheduleAll.length > 0 };
+        const localDelete = (record, changeReason) => ({
+            name: record.name,
+            key: record.key || driveDocumentKey(record.driveFileId),
+            previous: record,
+            id: '',
+            qeKind: record.sourceKind,
+            qeAction: 'delete_local',
+            isDeletedOnDrive: true,
+            isNewInDb: false,
+            changeReason,
+            previousDriveModifiedAt: Number(record.driveModifiedAt) || null,
+            driveModifiedAt: null
+        });
         if (missing.length) {
             await cfg.runWithConcurrency(missing, 4, async record => {
                 signal.throwIfAborted();
@@ -302,23 +315,17 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     const metadata = await cfg.getApi().getFileMetadata(record.driveFileId, token, { signal });
                     signal.throwIfAborted();
                     if (metadata?.id === record.driveFileId && metadata.trashed === true) {
-                        changed.push({
-                            name: record.name,
-                            key: record.key || driveDocumentKey(record.driveFileId),
-                            previous: record,
-                            id: '',
-                            qeKind: record.sourceKind,
-                            qeAction: 'delete_local',
-                            isDeletedOnDrive: true,
-                            isNewInDb: false,
-                            changeReason: 'Plik usunięty z Google Drive',
-                            previousDriveModifiedAt: Number(record.driveModifiedAt) || null,
-                            driveModifiedAt: null
-                        });
+                        changed.push(localDelete(record, 'Plik usunięty z Google Drive'));
                         return;
+                    }
+                    if (metadata?.id === record.driveFileId && listed[record.sourceKind]) {
+                        absent.push(localDelete(record, 'Pliku nie ma już w folderze na Google Drive'));
                     }
                 } catch (error) {
                     if (signal.aborted) throw error;
+                    if (error?.status === 404 && listed[record.sourceKind]) {
+                        absent.push(localDelete(record, 'Pliku nie ma już na Google Drive'));
+                    }
                 }
                 uncertain += 1;
                 skippedFiles.push({ name: record.name, reason: 'Nie potwierdzono usunięcia na Dysku' });
@@ -335,10 +342,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
             return String(a?.name || '').localeCompare(String(b?.name || ''), 'pl', { sensitivity: 'base' });
         });
 
-        return { changed, conflicts: conflicts.size, uncertain, skippedFiles };
+        return { changed, conflicts: conflicts.size, uncertain, absent, skippedFiles };
     }
 
-    async function applyFiles(files, token, { source, unavailableSources = [], conflicts = 0, uncertain = 0, skippedFiles = [], profile, sessionId } = {}) {
+    async function applyFiles(files, token, { source, unavailableSources = [], conflicts = 0, uncertain = 0, absent = [], skippedFiles = [], changes = null, kept = false, profile, sessionId } = {}) {
         const api = cfg.getApi();
         const list = Array.isArray(files) ? files : [];
         if (!api) throw new Error('Moduł Google Drive jest niedostępny');
@@ -367,11 +374,11 @@ export function createDriveUnifiedSyncApplication(cfg) {
          * - plików nadpisanych (istniały wcześniej),
          * - plików usuniętych lokalnie po wykryciu braku na Google Drive.
          */
-        const scheduleReports = [];
-        const summary = { files: [], newFiles: [], updatedFiles: [], removedFiles: [], rawRouteFiles: [], failedFiles: [], skippedFiles, records: 0, errors: 0, unavailableSources, conflicts, uncertain };
+        const summary = { files: [], newFiles: [], updatedFiles: [], removedFiles: [], rawRouteFiles: [], partialRouteFiles: [], failedFiles: [], skippedFiles, records: 0, errors: 0, unavailableSources, conflicts, uncertain, changes, kept };
         const before = cfg.getAllDataLength();
         cfg.onSyncAttempt?.('IN_PROGRESS');
-        cfg.showModal('Synchronizacja Google Drive', 'Importowanie zatwierdzonych plików…', [
+        cfg.showModal('Synchronizacja', cfg.buildConnectingModalHtml?.('Zapisuję w aplikacji...', 3) ?? 'Importowanie zatwierdzonych plików…', [
+           
             { label: 'Anuluj', onClick: () => cancel.abort() }
         ]);
 
@@ -487,8 +494,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         }
 
                         summary.files.push(name);
-                        if (prepared.scheduleReport) scheduleReports.push(prepared.scheduleReport);
                         if (prepared.rawRoute) summary.rawRouteFiles.push({ name, reason: 'Zaimportowano w trybie tabeli źródłowej' });
+                        if (prepared.skippedSheets) summary.partialRouteFiles.push({ name, reason: prepared.skippedSheets.join(', ') });
                         const nextUpdatedAt = Number.isFinite(Number(file?.driveModifiedAt)) && Number(file.driveModifiedAt) > 0 ? Number(file.driveModifiedAt) : Date.now();
                         const entry = { name, prevUpdatedAt, nextUpdatedAt };
                         if (file.isNewInDb) summary.newFiles.push(entry);
@@ -513,6 +520,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     const nextPercent = list.length > 0 ? (processed / list.length) * 100 : 100;
                     cfg.setLoadingProgress(nextPercent, `${Math.round(nextPercent)}%`);
                     cfg.setUploadProgressValue(Math.round(nextPercent));
+                    cfg.onFileSaved?.(processed, list.length);
                 }
             });
 
@@ -548,16 +556,21 @@ export function createDriveUnifiedSyncApplication(cfg) {
             cfg.setUploadStatusText(`Google Drive: ${message}.`);
             cfg.setLoadingProgress(100, '100%');
             if (profile?.signal.aborted) return;
-            if (summary.status !== 'SUCCESS' || scheduleReports.length) {
+            // The changes were on the screen before the approval, so a complete import does not list them again.
+            if (summary.status !== 'SUCCESS') {
                 const details = [
                     summary.errors ? `Pliki z błędem: ${summary.errors}.` : '',
                     unavailableSources.length ? `Źródła bez odczytu: ${unavailableSources.length}.` : '',
                     conflicts ? `Pominięte konflikty: ${conflicts}.` : '',
                     uncertain ? `Zachowane dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : '',
                     summary.status === 'CANCELLED' ? `Zakończone operacje: ${summary.files.length}.` : ''
-                ].filter(Boolean).join(' ');
-                const report = cfg.renderScheduleReports?.(scheduleReports) || '';
-                cfg.showModal(message, details + report, [{ label: 'OK', class: 'modal-btn--primary', onClick: () => {} }]);
+                ];
+                const failed = summary.status === 'FAILED';
+                cfg.showModal(message, resultHtml(failed ? 'error' : 'warn', details) + describeAbsent(absent), [
+                    ...(failed ? [{ label: 'Spróbuj ponownie', class: 'modal-btn--primary', onClick: () => start({ source }) }] : []),
+                    ...absentActions(absent, token, { source, unavailableSources, conflicts, uncertain, skippedFiles, profile, sessionId }),
+                    failed ? { label: 'Zamknij', onClick: () => {} } : { label: 'OK', class: 'modal-btn--primary', onClick: () => {} }
+                ]);
             }
         } catch (err) {
             if (profile?.signal.aborted) return;
@@ -566,10 +579,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             try { cfg.logAction?.('sync', { phase: 'fatal_error', message: msg }, 'ERROR'); } catch { }
             cfg.setLoadingStatusText('Błąd synchronizacji');
             cfg.setUploadStatusText(`Google Drive: ${msg}`);
-            const safeMsg = typeof cfg.escapeHtml === 'function' ? cfg.escapeHtml(msg) : msg;
-            cfg.showModal('Błąd synchronizacji', `Wystąpił błąd podczas synchronizacji z Google Drive: ${safeMsg}`, [
-                { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
-            ]);
+            showFailure(err, 'Zapis zmian z Dysku został przerwany.', () => start({ source }));
         } finally {
             cfg.setUploadUiVisible(false);
             cfg.setButtonsBusy(false);
@@ -580,7 +590,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
     async function start({ source } = {}) {
         const api = cfg.getApi();
         if (!api) {
-            cfg.showModal('Google Drive', 'Synchronizacja jest niedostępna (brak modułu Google Drive).');
+            cfg.showModal('Google Drive', resultHtml('error', 'Synchronizacja jest niedostępna (brak modułu Google Drive).'));
             return;
         }
 
@@ -591,7 +601,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
 
         if (hasActiveSession()) {
             pendingManualRequest = { source: source || 'unknown', enqueuedAt: nowMs(), retryDelayMs: 50 };
-            cfg.showModal('Google Drive', cfg.buildConnectingModalHtml('Kończę synchronizację… uruchamiam ponownie'), [
+            cfg.showModal('Synchronizacja', cfg.buildConnectingModalHtml('Kończę synchronizację… uruchamiam ponownie', 0), [
                 {
                     label: 'Anuluj',
                     onClick: () => {
@@ -621,16 +631,18 @@ export function createDriveUnifiedSyncApplication(cfg) {
         };
         connectSession = session;
         let profile;
+        let authorizing = true;
 
         try { cfg.logAction?.('sync', { phase:'start', source:source || 'unknown', mode:'manual' }); } catch { }
 
         try {
-            cfg.showModal('Google Drive', cfg.buildConnectingModalHtml('Łączenie z Google Drive...'), [
+            cfg.showModal('Synchronizacja', cfg.buildConnectingModalHtml('Łączenie z Google Drive...', 0), [
                 { label: 'Anuluj', onClick: () => session.cancel() }
             ]);
             cfg.setLoadingStatusText('Łączenie z Google Drive...');
 
-            const token = await api.getAccessToken();
+            const token = await api.getAccessToken({ signal: abortController.signal });
+            authorizing = false;
             if (session.cancelled) return;
             const folderIdRoutes = String(cfg.getFolderIdRoutes() || '').trim();
             const folderIdSchedule = String(cfg.getFolderIdSchedule() || '').trim();
@@ -644,7 +656,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             profile = cfg.getProfile?.();
             const signal = profile ? AbortSignal.any([abortController.signal, profile.signal]) : abortController.signal;
 
-            cfg.showModal('Google Drive', cfg.buildConnectingModalHtml('Przeszukiwanie folderów na Google Drive...'), [
+            cfg.showModal('Synchronizacja', cfg.buildConnectingModalHtml('Szukam zmian...', 1), [
                 { label: 'Anuluj', onClick: () => session.cancel() }
             ]);
             cfg.setLoadingStatusText('Przeszukiwanie folderów...');
@@ -659,7 +671,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             );
             signal.throwIfAborted();
 
-            const { changed, conflicts, uncertain, skippedFiles } = await computeChanges(allFiles, token, signal);
+            const { changed, conflicts, uncertain, absent, skippedFiles } = await computeChanges(allFiles, token, signal);
             signal.throwIfAborted();
 
             const { unavailableSources } = allFiles;
@@ -674,15 +686,19 @@ export function createDriveUnifiedSyncApplication(cfg) {
                 const content = incomplete
                     ? [unavailableSources.length ? 'Nie odczytano wszystkich źródeł. Ich lokalne pliki zostały zachowane.' : '',
                         conflicts ? `Pominięto dokumenty z konfliktem źródła: ${conflicts}.` : '',
-                        uncertain ? `Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : ''].filter(Boolean).join(' ')
+                        uncertain ? `Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : '']
                     : cfg.buildNoChangesModalHtml();
-                cfg.showModal('Google Drive', content, [
+                const checkedAt = 'Sprawdzono o ' + new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+                const context = { source, unavailableSources, conflicts, uncertain, absent, skippedFiles, profile, sessionId };
+                cfg.showModal(incomplete ? 'Niepełna synchronizacja' : 'Dane aktualne',
+                    resultHtml(incomplete ? 'warn' : 'ok', content, checkedAt) + describeAbsent(absent), [
+                    ...absentActions(absent, token, context),
                     { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
                 ]);
                 return;
             }
 
-            showChangesModal(changed, token, { source, unavailableSources, conflicts, uncertain, skippedFiles, profile, sessionId });
+            showChangesModal(changed, token, { source, unavailableSources, conflicts, uncertain, absent, skippedFiles, profile, sessionId });
         } catch (err) {
             if (session.cancelled || err?.name === 'AbortError') {
                 if (profile && !profile.signal.aborted) cfg.onSyncAttempt?.('CANCELLED');
@@ -694,11 +710,30 @@ export function createDriveUnifiedSyncApplication(cfg) {
 
             const msg = err?.message ? String(err.message) : 'Błąd synchronizacji';
             try { cfg.logAction?.('sync', { phase: 'error', message: msg, source: source || 'unknown' }, 'ERROR'); } catch { }
-            const safeMsg = typeof cfg.escapeHtml === 'function' ? cfg.escapeHtml(msg) : msg;
 
-            cfg.showModal('Błąd synchronizacji', `Wystąpił błąd podczas łączenia z Google Drive: ${safeMsg}`, [
-                { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
-            ]);
+            if (authorizing && err?.code === 'timeout') {
+                cfg.setLoadingStatusText('Upłynął czas logowania.');
+                cfg.showModal('Upłynął czas logowania', resultHtml('warn', 'Zamknij poprzednie okno Google i spróbuj ponownie.'), [
+                    { label: 'Ponów logowanie', class: 'modal-btn--primary', onClick: () => start({ source }) },
+                    { label: 'Anuluj', onClick: () => {} }
+                ]);
+                return;
+            }
+            const interrupted = authorizing && {
+                popup_closed: 'Okno logowania Google zostało zamknięte.',
+                popup_failed_to_open: 'Przeglądarka zablokowała okno logowania Google. Zezwól na wyskakujące okna i spróbuj ponownie.',
+                access_denied: 'Nie udzielono dostępu do Dysku Google.'
+            }[err?.code];
+            if (interrupted) {
+                cfg.setLoadingStatusText('Logowanie przerwane.');
+                cfg.showModal('Logowanie przerwane', resultHtml('warn', interrupted), [
+                    { label: 'Ponów logowanie', class: 'modal-btn--primary', onClick: () => start({ source }) },
+                    { label: 'Anuluj', onClick: () => {} }
+                ]);
+                return;
+            }
+            cfg.setLoadingStatusText('Błąd synchronizacji');
+            showFailure(err, 'Nie udało się sprawdzić zmian na Dysku.', () => start({ source }));
         } finally {
             if (connectSession && connectSession.id === sessionId) connectSession = null;
             if (pendingManualRequest) schedulePendingManualRun();
@@ -706,6 +741,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
     }
 
     return Object.freeze({ start });
+}
+
+/** Przeglądarka nie dostała żadnej odpowiedzi: brak sieci, przekroczony czas albo niepobrany skrypt logowania. */
+function isOffline(error) {
+    return globalThis.navigator?.onLine === false || error?.name === 'TimeoutError'
+        || (error instanceof TypeError && /fetch|network|load failed/i.test(error.message))
+        || /^Nie udało się załadować skryptu/.test(error?.message);
 }
 
 function safeCall(fn, fallback) {

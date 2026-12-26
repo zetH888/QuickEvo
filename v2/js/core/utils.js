@@ -148,6 +148,17 @@ export function normalizeDriverDisplayName(value) {
 }
 
 /**
+ * Nazwisko dwuczłonowe z łącznikiem („BRZOZA - LIPSKA Anna” → „Brzoza-Lipska”). Bez łącznika pusty tekst.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function hyphenatedSurname(value) {
+    const match = String(value ?? '').normalize('NFKC').match(/^\P{L}*(\p{L}+(?:\s*[-‐‑–—]\s*\p{L}+)+)/u);
+    return match ? match[1].match(/\p{L}+/gu).map(formatNameToken).join('-') : '';
+}
+
+/**
  * Buduje znormalizowany klucz porównawczy dla nazwy kierowcy.
  *
  * @param {unknown} value

@@ -31,6 +31,7 @@
  * @param {() => boolean} cfg.isHomeState
  * @param {(e: any) => boolean} cfg.shouldIgnoreHomeClick
  * @param {() => void} cfg.onScrollTop
+ * @param {(ctx: { state: any, y: (number|null), done: () => void }) => boolean} [cfg.restoreScroll]
  * @param {(event: string, payload?: any) => void} cfg.logClientEvent
  */
 export function createNavigationApplication(cfg) {
@@ -58,7 +59,8 @@ export function createNavigationApplication(cfg) {
                 return true;
             },
             shouldIgnoreHomeClick: (e) => cfg.shouldIgnoreHomeClick(e),
-            onScrollTop: () => cfg.onScrollTop()
+            onScrollTop: () => cfg.onScrollTop(),
+            onRestoreScroll: (ctx) => cfg.restoreScroll?.(ctx)
         };
     }
 

@@ -1,11 +1,15 @@
-import { routeDays } from '../core/route-days.js';
+import { nextServiceIsoDate, routeDays } from '../core/route-days.js';
 import { searchVisit } from '../core/formatters/visit-address.js';
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
 import * as excelProcessor from '../core/excel-processor.js';
-import { compareSchedules } from '../core/schedule-changes.js';
+import { compareSchedules, contactEntries, registrationEntries, routeEntries, scheduleEntries, warsawDay } from '../core/schedule-changes.js';
+import { formatFileName as formatDocumentName } from '../core/formatters/file-name.js';
+import { getGroupWeekdays, noteWeekdays } from '../features/search/search-results-sort.js';
+import { fuzzyNormalizeText } from '../core/utils.js';
 import { docsGetBlob, docsGetRouteSource } from '../storage/docs-db.js';
+import { isSearchQuery } from '../core/search-engine.js';
 /** @import { createDirectoryBindings } from './directory.js' */
 /** @import { createRoutesBindings } from './routes.js' */
 /** @import { createSearchBindings } from './search.js' */
@@ -35,6 +39,8 @@ import { docsGetBlob, docsGetRouteSource } from '../storage/docs-db.js';
  * @param {ReturnType<typeof createPreviewBindings>} deps.preview
  * @param {ReturnType<typeof createProfilesBindings>} deps.profiles
  */
+const weekdayNames = ['poniedzialek', 'wtorek', 'sroda', 'czwartek', 'piatek', 'sobota', 'niedziela'];
+
 export function createImportsBindings(deps) {
     const { session, dataStore, dom, formatFileName, routeName, fullFileData, routeMetaByKey, loadedFiles, allData } = deps;
 
@@ -65,8 +71,9 @@ export function createImportsBindings(deps) {
             }
 
             deps.predictive.schedulePredictiveIndexRebuild({ reason: 'load_all_files_done' });
+            deps.search.prepareResults();
             const activeQuery = String(dataStore.getLastQuery() || '').trim();
-            if (session.isSearchEnabled && activeQuery.length >= 3) {
+            if (session.isSearchEnabled && isSearchQuery(activeQuery)) {
                 deps.search.performSearch(activeQuery);
             }
         } catch (error) {
@@ -228,6 +235,7 @@ export function createImportsBindings(deps) {
         }
         return {
             rawRoute: Boolean(table.sourceSheets),
+            skippedSheets: table.skippedSheets,
             routeBackup,
             publish() {
                 routeMetaByKey.set(key, { name, category: deps.routes.resolveStoredRouteCategory(file), topLevelFolderName: file.topLevelFolderName });
@@ -235,6 +243,40 @@ export function createImportsBindings(deps) {
                 loadedFiles.add(key);
             }
         };
+    }
+
+    /**
+     * Opisuje różnice między zapisaną a nową wersją pliku z Dysku, bez zapisu.
+     *
+     * @returns {Promise<{ entries: any[]|null, notes: string[] }>} entries null: pliku nie da się opisać słowami
+     */
+    async function describeDriveFile(file, blob, previousBlob, signal) {
+        const today = warsawDay(new Date());
+        const kind = file.qeKind;
+        if (kind === 'schedule') {
+            const { scheduleReport } = await prepareDriveFile(file, blob, kind, signal, previousBlob);
+            return { entries: scheduleEntries(scheduleReport, today), notes: scheduleReport.notes };
+        }
+        const read = (source, name) => excelProcessor.readDriveWorkbook(source, name, { signal, registrations: kind === 'driver_registrations' });
+        const before = await read(previousBlob, file.previous.name), after = await read(blob, file.name);
+        if (kind === 'driver_contacts') {
+            const prepare = deps.directory.ensureDriverContactsService().prepareDriverContactsWorkbook;
+            return { entries: contactEntries(prepare(before, file.name), prepare(after, file.name)), notes: [] };
+        }
+        if (kind === 'driver_registrations') {
+            const prepare = deps.directory.ensureDriverRegistrationsService().prepareDriverRegistrationsWorkbook;
+            return { entries: registrationEntries(prepare(before, file.name), prepare(after, file.name)), notes: [] };
+        }
+        const routeWeekdays = getGroupWeekdays({ categories: [deps.routes.resolveStoredRouteCategory(file)] });
+        const tomorrow = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
+        const dateOf = (row, { headerMap }) => {
+            const own = weekdayNames.indexOf(fuzzyNormalizeText(row.cells[headerMap.DZIEN]));
+            const noted = noteWeekdays(row.cells, headerMap)?.filter(day => !routeWeekdays || routeWeekdays.includes(day));
+            const date = nextServiceIsoDate(own >= 0 ? [own] : noted?.length ? noted : routeWeekdays);
+            return date === today || date === tomorrow ? date : null;
+        };
+        const { buildImportRouteModel } = excelProcessor;
+        return { entries: routeEntries(buildImportRouteModel(before), buildImportRouteModel(after), formatDocumentName(file.name), dateOf), notes: [] };
     }
 
     /**
@@ -257,6 +299,8 @@ export function createImportsBindings(deps) {
         try { deps.search.setSearchEnabled(after > 0); } catch { }
 
         // Automatyczne odświeżenie danych i aktualnego widoku bez przeładowania strony
+        // The schedule may have arrived before the route files it names, such as 38A.
+        if (base.newFiles?.length || base.removedFiles?.length) await deps.directory.loadScheduleFiles({ fullReload: true, showProgress: false });
         await deps.profiles.refreshAppDataAndActiveViewInPlace();
 
         try { deps.predictive.schedulePredictiveIndexRebuild({ reason: 'drive_sync_done' }); } catch { }
@@ -269,5 +313,5 @@ export function createImportsBindings(deps) {
         return await excelProcessor.readWorkbook(source, fileName);
     }
 
-    return { loadAllFiles, getRouteSpreadsheetFiles, prepareDriveFile, finalizeImportedFiles, readWorkbook };
+    return { loadAllFiles, getRouteSpreadsheetFiles, prepareDriveFile, describeDriveFile, finalizeImportedFiles, readWorkbook };
 }

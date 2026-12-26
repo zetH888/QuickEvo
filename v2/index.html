@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <base href="./">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://esm.sh https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://quickevo-maps.zrth888.workers.dev data: blob: https://*.googleusercontent.com https://*.gstatic.com; connect-src 'self' https://quickevo-maps.zrth888.workers.dev https://esm.sh https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; child-src https://accounts.google.com; worker-src 'self' blob:; font-src 'self' data:;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://esm.sh https://accounts.google.com https://www.gstatic.com; style-src 'self' https://accounts.google.com 'unsafe-inline'; img-src 'self' https://quickevo-maps.zrth888.workers.dev data: blob: https://*.googleusercontent.com https://*.gstatic.com; connect-src 'self' https://quickevo-maps.zrth888.workers.dev https://esm.sh https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; child-src https://accounts.google.com; worker-src 'self' blob:; font-src 'self' data:;">
     <title>QuickEvo v2 · Trasy</title>
     <meta name="robots" content="noindex,nofollow">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Cdefs%3E%3CradialGradient%20id%3D%27g%27%20cx%3D%2735%27%20cy%3D%2730%27%20r%3D%2780%27%3E%3Cstop%20offset%3D%270%25%27%20stop-color%3D%27%230066cc%27/%3E%3Cstop%20offset%3D%27100%25%27%20stop-color%3D%27%230066cc%27%20stop-opacity%3D%270.35%27/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2746%27%20fill%3D%27url(%23g)%27/%3E%3Ctext%20x%3D%2750%27%20y%3D%2762%27%20text-anchor%3D%27middle%27%20font-family%3D%27Segoe%20UI%2C%20Arial%2C%20sans-serif%27%20font-size%3D%2742%27%20font-weight%3D%27800%27%20fill%3D%27%23ffffff%27%3EQE%3C/text%3E%3C/svg%3E">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='-20' y='-20' width='140' height='140'%3E%3Cpath fill='%23fff' d='M-20-20h140v140H-20z'/%3E%3Cpath d='M-3.7 -3.7L64.8 35.2L103.7 103.7L35.2 64.8Z'/%3E%3C/mask%3E%3Crect width='100' height='100' rx='23' fill='%2314223d'/%3E%3Cg transform='translate%2817 17%29 scale%28.66%29'%3E%3Ccircle cx='50' cy='50' r='41' fill='none' stroke='%23fff' stroke-width='18' mask='url%28%23m%29'/%3E%3Cpath d='M3.3 3.3L59.9 40.1L96.7 96.7L40.1 59.9Z' fill='%2338bdf8'/%3E%3C/g%3E%3C/svg%3E">
     <!-- Style aplikacji (bez parametrów wersji w URL) -->
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/styles/directory.css">
@@ -18,7 +18,7 @@
 <body class="dark-theme">
     <!-- Modale systemowe -->
     <div id="modal-overlay" class="modal-overlay hidden" aria-hidden="true">
-        <div class="modal-card">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div id="modal-title" class="modal-title"></div>
             <div id="modal-content" class="modal-content"></div>
             <div id="modal-actions" class="modal-actions"></div>
@@ -33,7 +33,7 @@
                 </div>
                 <div class="route-heading">
                     <button id="back-to-search" class="v2-icon" type="button" aria-label="Powrót"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-                    <strong id="route-title"></strong>
+                    <div class="route-name"><strong id="route-title"></strong><span id="route-category"></span></div>
                 </div>
                 <nav class="primary-nav" aria-label="Główna nawigacja">
                     <button id="nav-search-button" class="primary-nav-button is-active" aria-current="page" type="button">
@@ -65,23 +65,30 @@
                 </div>
             </div>
             <dialog id="settings" class="v2-dialog" aria-labelledby="settings-heading">
-                <form method="dialog" class="dialog-heading"><h2 id="settings-heading">Ustawienia</h2><button class="v2-icon" aria-label="Zamknij">×</button></form>
-                <div class="theme-switch-container">
-                    <label class="theme-btn" for="theme-toggle">
-                        <span id="theme-icon" hidden></span>Ciemny motyw
-                        <input type="checkbox" id="theme-toggle" checked>
-                    </label>
+                <form method="dialog" class="dialog-heading"><h2 id="settings-heading">Ustawienia</h2><button class="v2-icon" aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
+                <fieldset class="theme-switch-container">
+                    <legend>Motyw</legend>
+                    <span id="theme-icon" hidden></span>
+                    <label><input id="theme-toggle" name="theme" type="radio" value="dark" checked><span>Ciemny</span></label>
+                    <label><input name="theme" type="radio" value="light"><span>Jasny</span></label>
+                    <label><input name="theme" type="radio" value="system"><span>Systemowy</span></label>
+                </fieldset>
+                <label class="settings-check"><span>Kropka jakości danych tras na telefonie</span><input id="route-data-mobile" type="checkbox" role="switch"></label>
+                <section class="settings-group" aria-labelledby="settings-data">
+                    <h3 id="settings-data">Dane z Dysku Google</h3>
+                    <p id="sync-date" class="v2-caption"></p>
+                    <button id="settings-sync" type="button">Synchronizuj lub zmień konto</button>
+                </section>
+                <div id="settings-more" class="settings-more">
+                    <details id="settings-debugger">
+                        <summary>Debugger</summary>
+                        <div id="qe-debugger"></div>
+                    </details>
                 </div>
-                <button id="settings-sync" type="button">Synchronizuj lub zmień konto</button>
-                <p id="sync-date" class="v2-caption"></p>
-                <details id="settings-debugger">
-                    <summary>Debugger</summary>
-                    <div id="qe-debugger"></div>
-                </details>
                 <p class="v2-caption" data-qe-release>QuickEvo v2<br>Dane tras są zapisywane lokalnie, osobno dla każdego konta.</p>
             </dialog>
             <dialog id="route-picker" class="v2-dialog" aria-labelledby="picker-heading">
-                <form method="dialog" class="dialog-heading"><h2 id="picker-heading">Wybierz trasę</h2><button class="v2-icon" aria-label="Zamknij">×</button></form>
+                <form method="dialog" class="dialog-heading"><h2 id="picker-heading">Wybierz trasę</h2><button class="v2-icon" aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
                 <div id="picker-items"></div>
             </dialog>
 
@@ -92,22 +99,16 @@
         </header>
 
         <main>
+            <h1 class="qe-spoken">QuickEvo</h1>
                 <div id="search-view" class="view-transition">
                 <div class="search-container">
-                    <div class="search-input-wrap search-input-wrap--with-sort" id="search-input-wrap">
+                    <div class="search-input-wrap" id="search-input-wrap">
                         <div id="qe-ghost" class="qe-ghost is-hidden" aria-hidden="true">
                             <span id="qe-ghost-prefix" class="qe-ghost-prefix"></span><span id="qe-ghost-suffix" class="qe-ghost-suffix"></span>
                         </div>
                         <button id="qe-ghost-hint" class="qe-ghost-hint" type="button" aria-label="Pokaż następną podpowiedź" title="Następna podpowiedź" tabindex="-1">↑↓</button>
                         <input type="text" id="search-input" placeholder="Trasa lub placówka" aria-label="Szukaj trasy, placówki lub adresu" autocomplete="off">
-                        <div class="search-sort-switch" aria-label="Tryb sortowania wyników wyszukiwania">
-                            <span class="search-sort-switch-label" aria-hidden="true">A‑Z</span>
-                            <label class="switch">
-                                <input type="checkbox" id="search-sort-toggle" aria-label="Sortowanie alfanumeryczne">
-                                <span class="slider"></span>
-                            </label>
-                            <span class="search-sort-switch-label" aria-hidden="true">⏱</span>
-                        </div>
+                        <button id="search-clear" class="search-clear" type="button" aria-label="Wyczyść wyszukiwanie" title="Wyczyść"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
                     </div>
                     <div id="status-indicator" class="status">Ładowanie...</div>
                 </div>
@@ -124,15 +125,15 @@
                 <div class="routes-sections" aria-label="Lista tras — podział na sekcje">
                     <section class="routes-section routes-section--left" aria-label="Trasy standardowe">
                         <h3 class="qe-view-subtitle">Standardowe</h3>
-                        <div id="routes-standard-grid" class="qe-tile-grid" role="list"></div>
+                        <div id="routes-standard-grid" class="qe-tile-grid"></div>
                     </section>
                     <section class="routes-section routes-section--right" aria-label="Trasy wieczorowe">
                         <h3 class="qe-view-subtitle">Wieczorne</h3>
-                        <div id="routes-evening-grid" class="qe-tile-grid" role="list"></div>
+                        <div id="routes-evening-grid" class="qe-tile-grid"></div>
                     </section>
                     <section class="routes-section routes-section--bottom" aria-label="Trasy na soboty i święta">
                         <h3 class="qe-view-subtitle">Soboty i święta</h3>
-                        <div id="routes-weekend-grid" class="qe-tile-grid" role="list"></div>
+                        <div id="routes-weekend-grid" class="qe-tile-grid"></div>
                     </section>
                 </div>
             </div>
@@ -141,7 +142,7 @@
                 <div class="qe-view-header">
                     <h2 class="qe-view-title">Kierowcy</h2>
                 </div>
-                <div id="drivers-grid" class="qe-tile-grid" role="list" aria-label="Lista kierowców"></div>
+                <div id="drivers-grid" class="qe-tile-grid" role="group" aria-label="Lista kierowców"></div>
             </div>
 
             <div id="file-preview-view" class="view-transition view-hidden">
@@ -160,17 +161,15 @@
 
             <div id="schedule-view" class="view-transition view-hidden">
                 <div class="schedule-toolbar" aria-label="Pasek narzędzi grafiku">
-                    <!-- Wiersz 1: Przycisk Powrót (lewa), Nawigacja po dniach (środek), Przycisk Wyczyść Filtry (prawa) -->
+                    <!-- Nawigacja po dniach i „Wyczyść”, widoczne tylko przy ustawionych filtrach. Na zwykłym ekranie wszystkie pola stoją w jednym pasku. -->
                     <div class="schedule-toolbar-top-row">
-                        <button id="back-to-search-from-schedule" class="btn-secondary schedule-back-btn" type="button">← Powrót</button>
-
                         <div class="schedule-day-nav" role="group" aria-label="Nawigacja po dniach grafiku">
                             <button id="schedule-prev-month" class="schedule-day-btn" type="button" aria-label="Poprzedni dzień" title="Poprzedni dzień">
                                 <svg class="schedule-day-icon" viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
                                 </svg>
                             </button>
-                            <button id="schedule-today" class="schedule-day-btn schedule-day-btn--today" type="button" aria-label="Przejdź do dzisiejszego dnia">Dziś</button>
+                            <button id="schedule-today" class="schedule-day-btn schedule-day-btn--today" type="button" title="Przejdź do dzisiejszego dnia">Dziś</button>
                             <button id="schedule-next-month" class="schedule-day-btn" type="button" aria-label="Następny dzień" title="Następny dzień">
                                 <svg class="schedule-day-icon" viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/>
@@ -178,23 +177,23 @@
                             </button>
                         </div>
 
+                        <button type="button" class="btn-secondary" id="schedule-fold" aria-controls="schedule-filters" aria-expanded="false">Filtry</button>
                         <button id="schedule-clear-filters" class="schedule-nav-btn schedule-nav-btn--ghost" type="button" aria-label="Wyczyść filtry grafiku" title="Wyczyść filtry">
                             <span class="schedule-clear-text">Wyczyść</span>
-                            <span class="schedule-clear-icon" aria-hidden="true">🧹</span>
                         </button>
                     </div>
 
                     <!-- Wiersz dolny: 3 filtry umieszczone obok siebie — Wybór miesiąca (lewa), Kierowca (środek), Trasa / symbol (prawa) -->
-                    <div class="schedule-toolbar-bottom-row">
+                    <div id="schedule-filters" class="schedule-toolbar-bottom-row">
                         <div class="schedule-filter-field schedule-filter-field--month">
-                            <span class="schedule-filter-label">Miesiąc</span>
+                            <span id="schedule-month-label" class="schedule-filter-label">Miesiąc</span>
                             <div class="schedule-filter-dropdown schedule-filter-dropdown--month" id="schedule-month-dropdown">
                                 <div class="schedule-filter-control schedule-filter-control--select">
                                     <button
                                         id="schedule-month-trigger"
                                         class="schedule-filter-select-trigger"
                                         type="button"
-                                        aria-label="Wybierz plik grafiku"
+                                        aria-labelledby="schedule-month-label schedule-month-trigger-label"
                                         aria-haspopup="listbox"
                                         aria-expanded="false"
                                         aria-controls="schedule-month-options"
@@ -226,9 +225,11 @@
                                         id="schedule-driver-filter"
                                         class="schedule-filter-input"
                                         type="search"
+                                        role="combobox"
+                                        aria-autocomplete="list"
                                         inputmode="search"
                                         autocomplete="off"
-                                        placeholder="Kierowca..."
+                                        placeholder="Kierowca"
                                         aria-label="Filtruj po kierowcy"
                                         aria-haspopup="listbox"
                                         aria-expanded="false"
@@ -258,6 +259,8 @@
                                         id="schedule-route-filter"
                                         class="schedule-filter-input"
                                         type="search"
+                                        role="combobox"
+                                        aria-autocomplete="list"
                                         inputmode="search"
                                         autocomplete="off"
                                         placeholder="Trasa"

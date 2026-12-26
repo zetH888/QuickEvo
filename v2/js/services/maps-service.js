@@ -1,5 +1,6 @@
 import { endpoint } from '../config/maps.js';
-import { profileSignal } from '../storage/profile.js';
+import { driveEmail, profileKey, profileSignal } from '../storage/profile.js';
+import { currentIdentity, forgetIdentity, identityToken, onIdentity, showIdentityButton } from './drive-service.js';
 import { cache } from '../storage/maps-db.js';
 import { exactMatch, segments } from '../features/maps/route-model.js';
 
@@ -32,27 +33,62 @@ function addressParts(key) {
         retry: (reversed ? place + ', ' + street : street + ', ' + place) + ', polska' };
 }
 
-async function post(path, data, signal) {
-    if (!endpoint) throw Error('Mapa czeka na konfigurację usługi Cloudflare.');
-    const res = await fetch(endpoint + path, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data), signal: AbortSignal.any([signal, AbortSignal.timeout(20000)])
-    });
-    if (res.status === 429) throw Error('Limit zapytań mapy. Spróbuj później.');
-    if (!res.ok) {
-        const { stage, code } = await res.json().catch(() => ({}));
-        const detail = ['quota', 'cache', 'geoapify', 'response'].includes(stage)
-            ? ' · ' + stage + (Number.isInteger(code) && code ? ' ' + code : '') : '';
-        throw Error('Usługa map jest niedostępna (HTTP ' + res.status + detail + ').');
-    }
-    return res.json();
+export class SignInRequired extends Error {
+    // resolveRoute shows the message of a plain Error.
+    name = 'Error';
+    constructor() { super('Zaloguj się kontem Google, aby wczytać mapę.'); }
 }
+
+const accountKey = () => profileKey('mapsAccount');
+function accountHint() {
+    try { return driveEmail() || localStorage.getItem(accountKey()) || ''; } catch { return driveEmail(); }
+}
+let account;
+onIdentity(({ sub }) => {
+    account = profileSignal();
+    try { if (sub) localStorage.setItem(accountKey(), sub); } catch { /* session only */ }
+});
+
+export const signInButton = (parent, signal) => showIdentityButton(parent, accountHint(), signal);
+export const signedIn = () => !!currentIdentity();
+
+async function request(path, options, signal) {
+    if (!endpoint) throw Error('Mapa czeka na konfigurację usługi Cloudflare.');
+    // Another Drive profile must not spend the map limit of the previous account.
+    if (account !== profileSignal()) forgetIdentity();
+    let res;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const token = await identityToken(accountHint()).catch(() => {
+            throw Error('Logowanie Google jest niedostępne. Sprawdź połączenie i spróbuj ponownie.');
+        });
+        signal.throwIfAborted();
+        if (!token) throw new SignInRequired();
+        res = await fetch(endpoint + path, { ...options, headers: { ...options.headers, Authorization: 'Bearer ' + token },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) });
+        if (res.status !== 401) break;
+        forgetIdentity(token);
+    }
+    if (res.status === 401) throw new SignInRequired();
+    if (res.ok) return res;
+    const { stage, code, scope } = await res.json().catch(() => ({}));
+    if (res.status === 429) throw Error(scope === 'account'
+        ? 'Dzienny limit map tego konta jest wykorzystany. Spróbuj jutro.' : 'Limit zapytań mapy. Spróbuj później.');
+    const detail = ['quota', 'cache', 'geoapify', 'response'].includes(stage)
+        ? ' · ' + stage + (Number.isInteger(code) && code ? ' ' + code : '') : '';
+    throw Error('Usługa map jest niedostępna (HTTP ' + res.status + detail + ').');
+}
+
+const post = async (path, data, signal) => (await request(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+}, signal)).json();
+
+export const fetchTile = async ({ z, x, y }, signal) => (await request(`/tile/${z}/${x}/${y}.png`, {}, signal)).blob();
 
 export async function resolveRoute(list, routeSignal, progress, { groups = [{ visits: list }], read = cache, call = post } = {}) {
     const signal = AbortSignal.any([routeSignal, profileSignal()]);
     const locations = new Map();
     const lines = [];
-    let failure = '';
+    let failure = '', signIn = false;
     async function lookup(path, data, key, ttl) {
         const saved = await read(version + key, undefined, signal);
         signal.throwIfAborted();
@@ -69,6 +105,7 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
             return value;
         } catch (e) {
             signal.throwIfAborted();
+            signIn = e instanceof SignInRequired;
             failure = e.name === 'Error' ? e.message : 'Brak połączenia z usługą map.';
             return {};
         }
@@ -95,7 +132,7 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
                     selected = exactMatch(query, candidates);
                 }
             }
-            locations.set(v.key, { candidates, point: selected?.point });
+            locations.set(v.key, { candidates, point: selected?.point, lookupFailed: !found.candidates && !selected && !!failure });
         }
         signal.throwIfAborted();
         Object.assign(v, locations.get(v.key));
@@ -118,5 +155,5 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
         }
     }
     signal.throwIfAborted();
-    return { lines, failure, complete: list.every(v => v.point) && lines.length === expectedLines };
+    return { lines, failure, signIn, complete: list.every(v => v.point) && lines.length === expectedLines };
 }

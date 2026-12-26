@@ -1,3 +1,4 @@
+import { isSearchQuery } from '../core/search-engine.js';
 function safeCall(fn, ...args) {
     try { return fn?.(...args); } catch { return undefined; }
 }
@@ -35,15 +36,46 @@ export function createNavigationService(cfg = {}) {
     const canOpenPreview = typeof cfg?.canOpenPreview === 'function' ? cfg.canOpenPreview : (() => true);
     const shouldIgnoreHomeClick = typeof cfg?.shouldIgnoreHomeClick === 'function' ? cfg.shouldIgnoreHomeClick : (() => false);
 
+    const onRestoreScroll = typeof cfg?.onRestoreScroll === 'function' ? cfg.onRestoreScroll : (() => { });
+
     let boundBackClick = null;
     let boundHomeClick = null;
 
+    // Every history entry gets a key. Window scroll positions stay in memory under that key,
+    // so Back returns to the same place and a new screen always starts at the top.
+    const keyPrefix = Math.random().toString(36).slice(2, 8) + ':';
+    let keySeq = 0;
+    let displayedKey = '';
+    const scrollByKey = new Map();
+
+    function nextKey() { return keyPrefix + (++keySeq); }
+
+    function currentKey() {
+        const key = historyRef.state?.qeKey;
+        return typeof key === 'string' && key ? key : '';
+    }
+
+    /**
+     * Zapamiętuje przewinięcie widocznego ekranu. Wywołuj tuż przed zmianą widoku:
+     * po ukryciu ekranu dokument się skraca i pozycja spada do zera.
+     */
+    function saveScroll() {
+        if (!displayedKey) return;
+        const y = Number(windowRef.scrollY);
+        scrollByKey.set(displayedKey, Number.isFinite(y) ? Math.max(0, Math.round(y)) : 0);
+    }
+
+    function keyed(state, key = currentKey() || nextKey()) {
+        displayedKey = key;
+        return { ...state, qeKey: key };
+    }
+
     function replaceHome({ search = false, query = '' } = {}) {
-        safeReplaceState(historyRef, { view: 'home', search: Boolean(search), query: String(query || '') }, search ? '#search' : '#home', (e) => onLog('navigation', { error: 'replaceState home failed', msg: e?.message }, 'WARN'));
+        safeReplaceState(historyRef, keyed({ view: 'home', search: Boolean(search), query: String(query || '') }, nextKey()), search ? '#search' : '#home', (e) => onLog('navigation', { error: 'replaceState home failed', msg: e?.message }, 'WARN'));
     }
 
     function pushHome() {
-        safePushState(historyRef, { view: 'home', search: false }, '#home', (e) => onLog('navigation', { error: 'pushState home failed', msg: e?.message }, 'WARN'));
+        safePushState(historyRef, keyed({ view: 'home', search: false }, nextKey()), '#home', (e) => onLog('navigation', { error: 'pushState home failed', msg: e?.message }, 'WARN'));
     }
 
     function setSearchState({ active, query } = {}) {
@@ -51,11 +83,11 @@ export function createNavigationService(cfg = {}) {
         const q = String(query ?? '');
         const currentHistoryState = historyRef.state || {};
         if (isActive) {
-            if (!currentHistoryState.search) safePushState(historyRef, { view: 'home', search: true, query: q }, '#search', (e) => onLog('navigation', { error: 'pushState search failed', msg: e?.message }, 'WARN'));
-            else safeReplaceState(historyRef, { view: 'home', search: true, query: q }, '#search', () => { });
+            if (!currentHistoryState.search) { saveScroll(); safePushState(historyRef, keyed({ view: 'home', search: true, query: q }, nextKey()), '#search', (e) => onLog('navigation', { error: 'pushState search failed', msg: e?.message }, 'WARN')); }
+            else safeReplaceState(historyRef, keyed({ view: 'home', search: true, query: q }), '#search', () => { });
             return;
         }
-        if (currentHistoryState.search) safeReplaceState(historyRef, { view: 'home', search: false }, '#home', () => { });
+        if (currentHistoryState.search) safeReplaceState(historyRef, keyed({ view: 'home', search: false }), '#home', () => { });
     }
 
     /**
@@ -72,7 +104,7 @@ export function createNavigationService(cfg = {}) {
         const url = `#preview/${safeEncodeHashSegment(safeFileName)}`;
         return safePushState(
             historyRef,
-            { view: 'preview', fileName: safeFileName, rowIndex: idx, contextIsoDate: iso },
+            keyed({ view: 'preview', fileName: safeFileName, rowIndex: idx, contextIsoDate: iso }, nextKey()),
             url,
             (e) => onLog('navigation', { error: 'pushState preview failed', msg: e?.message }, 'WARN')
         );
@@ -91,7 +123,7 @@ export function createNavigationService(cfg = {}) {
         const url = `#schedule/${safeEncodeHashSegment(safeYm)}`;
         return safePushState(
             historyRef,
-            { view: 'schedule', ym: safeYm, selectedIsoDate: iso },
+            keyed({ view: 'schedule', ym: safeYm, selectedIsoDate: iso }, nextKey()),
             url,
             (e) => onLog('navigation', { error: 'pushState schedule failed', msg: e?.message }, 'WARN')
         );
@@ -100,7 +132,7 @@ export function createNavigationService(cfg = {}) {
     function pushRoutes() {
         return safePushState(
             historyRef,
-            { view: 'routes' },
+            keyed({ view: 'routes' }, nextKey()),
             '#routes',
             (e) => onLog('navigation', { error: 'pushState routes failed', msg: e?.message }, 'WARN')
         );
@@ -109,7 +141,7 @@ export function createNavigationService(cfg = {}) {
     function pushDrivers() {
         return safePushState(
             historyRef,
-            { view: 'drivers' },
+            keyed({ view: 'drivers' }, nextKey()),
             '#drivers',
             (e) => onLog('navigation', { error: 'pushState drivers failed', msg: e?.message }, 'WARN')
         );
@@ -141,6 +173,7 @@ export function createNavigationService(cfg = {}) {
             replaceHome();
             return;
         }
+        dest = keyed(dest);
         safeReplaceState(historyRef, dest, hash, () => {});
         handlePopstate({ state:dest });
     }
@@ -164,6 +197,24 @@ export function createNavigationService(cfg = {}) {
         if (state?.view === 'preview') {
             // Allow the active route to switch its own map without losing the list, filters or scroll.
             if (windowRef.dispatchEvent && !windowRef.dispatchEvent(new CustomEvent('qe:preview-history', { detail:state, cancelable:true }))) return;
+        }
+        // The outgoing screen is still visible here, so its position is current.
+        saveScroll();
+        // Until the target screen is shown, view changes must not overwrite any saved position.
+        displayedKey = '';
+        const key = typeof state?.qeKey === 'string' ? state.qeKey : '';
+        const y = key && state?.view !== 'preview' && scrollByKey.has(key) ? scrollByKey.get(key) : null;
+        const done = () => { if (key && currentKey() === key) displayedKey = key; };
+        // Routes, People and the schedule render asynchronously; restore once the screen is complete.
+        let shown;
+        try { shown = showState(state); } catch { }
+        Promise.resolve(shown).catch(() => { }).then(() => {
+            if (safeCall(onRestoreScroll, { state, y, done }) !== true) done();
+        });
+    }
+
+    function showState(state) {
+        if (state?.view === 'preview') {
             if (!canOpenPreview(state?.fileName)) {
                 onShowHome({ source: 'popstate_preview_missing_data', search: false });
                 return;
@@ -174,18 +225,15 @@ export function createNavigationService(cfg = {}) {
         }
 
         if (state?.view === 'schedule') {
-            onShowSchedule({ ym: state.ym, selectedIsoDate: state.selectedIsoDate, skipPush: true, source: 'popstate' });
-            return;
+            return onShowSchedule({ ym: state.ym, selectedIsoDate: state.selectedIsoDate, skipPush: true, source: 'popstate' });
         }
 
         if (state?.view === 'routes') {
-            onShowRoutes({ skipPush: true, source: 'popstate' });
-            return;
+            return onShowRoutes({ skipPush: true, source: 'popstate' });
         }
 
         if (state?.view === 'drivers') {
-            onShowDrivers({ skipPush: true, source: 'popstate' });
-            return;
+            return onShowDrivers({ skipPush: true, source: 'popstate' });
         }
 
         if (state?.view === 'home') {
@@ -198,7 +246,7 @@ export function createNavigationService(cfg = {}) {
             }
             const q = String(state?.query || '');
             onSetSearchInputValue(q);
-            if (q.trim().length >= 3) onPerformSearch(q);
+            if (isSearchQuery(q)) onPerformSearch(q);
             safeCall(onRestoreSearchScroll, { state: state || {}, source: 'popstate_home_search' });
             return;
         }
@@ -240,6 +288,7 @@ export function createNavigationService(cfg = {}) {
     return Object.freeze({
         attach, restoreLocation,
         detach,
+        saveScroll,
         replaceHome,
         pushHome,
         setSearchState,

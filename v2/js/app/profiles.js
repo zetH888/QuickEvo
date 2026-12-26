@@ -3,6 +3,9 @@ import { logAction } from '../devtools/log-action.js';
 import { driveProfile, activateProfile } from '../storage/profile.js';
 import { docsListFiles } from '../storage/docs-db.js';
 import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME } from '../features/search/search-results-sort.js';
+import { isSearchQuery } from '../core/search-engine.js';
+import { buildTodayIsoDate } from './driver-model.js';
+/** @import { createPreviewBindings } from './preview.js' */
 /** @import { createRoutesBindings } from './routes.js' */
 /** @import { createDirectoryBindings } from './directory.js' */
 /** @import { createNavigationBindings } from './navigation.js' */
@@ -26,6 +29,7 @@ import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME } from
  * @param {ReturnType<typeof createResultsBindings>} deps.results
  * @param {ReturnType<typeof createPreferencesBindings>} deps.preferences
  * @param {ReturnType<typeof createImportsBindings>} deps.imports
+ * @param {ReturnType<typeof createPreviewBindings>} deps.preview
  */
 export function createProfilesBindings(deps) {
     const { dataStore, dom, session, routeMetaByKey, SEARCH_RESULTS_SORT_MODE_STORAGE_KEY, allData } = deps;
@@ -33,8 +37,10 @@ export function createProfilesBindings(deps) {
     /**
      * Automatycznie odświeża dane i aktywny widok aplikacji w miejscu po synchronizacji z dyskiem.
      * Zapobiega konieczności odświeżania całej strony (Ctrl+F5) lub przełączania nawigacji.
+     *
+     * @param {{ newDay?: boolean }} [opts] newDay: otwarta trasa bez wskazanej daty przechodzi na bieżący dzień
      */
-    async function refreshAppDataAndActiveViewInPlace() {
+    async function refreshAppDataAndActiveViewInPlace({ newDay = false } = {}) {
         try {
             const routeRecords = await deps.routes.getRouteFileRecords();
             deps.routes.refreshRouteMetaIndex(routeRecords);
@@ -46,14 +52,10 @@ export function createProfilesBindings(deps) {
             // 1. Odświeżenie widoku grafiku jeśli kontroler został utworzony
             if (session.scheduleController) {
                 const allFiles = await docsListFiles();
-                const scheduleFileNames = Array.isArray(allFiles)
-                    ? allFiles.map(f => String(f?.name ?? '')).filter(n => deps.directory.isScheduleFileName(n))
-                    : [];
-
                 const monthEntries = [];
                 const uniqueMonthKeys = [];
-                for (const name of scheduleFileNames) {
-                    const meta = deps.directory.ensureScheduleService().parseScheduleFileNameYearMonth(name);
+                for (const file of Array.isArray(allFiles) ? allFiles : []) {
+                    const meta = deps.directory.scheduleMonthOf(file);
                     if (!meta) continue;
                     if (!uniqueMonthKeys.includes(meta.key)) {
                         uniqueMonthKeys.push(meta.key);
@@ -75,19 +77,51 @@ export function createProfilesBindings(deps) {
                 await deps.navigation.openRoutesView({ skipPush: true, source: 'auto_refresh' });
             } else if (activeView === 'drivers') {
                 await deps.navigation.openDriversView({ skipPush: true, source: 'auto_refresh' });
-            } else if (activeView === 'preview' && !deps.routes.resolveRouteKey(session.lastPreviewState?.fileName)) {
+            } else if (activeView === 'preview' && deps.routes.resolveRouteKey(session.lastPreviewState?.fileName)) {
+                deps.preview.refreshFilePreview({ keepDay: !newDay });
+            } else if (activeView === 'preview') {
                 deps.navigation.goHome();
                 deps.navigation.ensureNavigationService().replaceHome();
             }
 
             // 3. Wyniki wyszukiwania
             const q = String(dataStore.getLastQuery() || '').trim();
-            if (q.length >= 3 && Boolean(session.isSearchEnabled)) {
-                deps.search.performSearch(q);
+            if (isSearchQuery(q) && Boolean(session.isSearchEnabled)) {
+                await deps.search.performSearch(q);
+                deps.results.refreshResultCards();
             }
         } catch (err) {
             logAction('sync', { phase: 'auto_refresh_error', message: err?.message ? String(err.message) : 'Błąd odświeżenia danych' }, 'WARN');
         }
+    }
+
+    const RESULTS_MAX_AGE = 5 * 60_000;
+    let shownDay = buildTodayIsoDate(), refreshedAt = Date.now(), lastInputAt = 0;
+
+    /** Po zmianie dnia odświeża cały ekran, a po dłuższej przerwie godziny „dziś” i „jutro” w wynikach. */
+    function refreshOutdatedView() {
+        if (document.hidden || session.isLoading || !session.loadingProgressDone) return;
+        const today = buildTodayIsoDate(), now = Date.now();
+        if (today !== shownDay) {
+            shownDay = today;
+            refreshedAt = now;
+            deps.navigation.refreshDashboard();
+            refreshAppDataAndActiveViewInPlace({ newDay: true });
+        } else if (Math.abs(now - refreshedAt) >= RESULTS_MAX_AGE) {
+            refreshedAt = now;
+            deps.results.refreshResultCards();
+        }
+    }
+
+    function setupFreshnessListeners() {
+        document.addEventListener('visibilitychange', refreshOutdatedView);
+        window.addEventListener('pageshow', refreshOutdatedView);
+        window.addEventListener('focus', refreshOutdatedView);
+        for (const type of ['pointerdown', 'keydown', 'scroll']) {
+            window.addEventListener(type, () => { lastInputAt = performance.now(); }, { passive: true, capture: true });
+        }
+        // A screen left open changes too, but not under the person's finger.
+        setInterval(() => { if (performance.now() - lastInputAt > 60_000) refreshOutdatedView(); }, 60_000);
     }
 
     async function switchDriveProfile(token, signal) {
@@ -163,5 +197,5 @@ export function createProfilesBindings(deps) {
         if (kind && isDriveSourceHidden(kind)) hideDriveSourceView(kind);
     });
 
-    return { refreshAppDataAndActiveViewInPlace, switchDriveProfile, isDriveSourceHidden, setDriveSourceAccess };
+    return { refreshAppDataAndActiveViewInPlace, setupFreshnessListeners, switchDriveProfile, isDriveSourceHidden, setDriveSourceAccess };
 }

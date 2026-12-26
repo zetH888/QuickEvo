@@ -1,4 +1,5 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
+import { renderEmptyStart } from '../ui/results/results-dom.js';
 import { normalizeRouteCodeForLookup } from '../core/data-store.js';
 import { docsListFiles } from '../storage/docs-db.js';
 import { getRouteCategoriesFromFileName } from '../core/formatters/route-categories.js';
@@ -330,6 +331,12 @@ export function createRoutesBindings(deps) {
         standard.sort(standardCmp);
         evening.sort(eveningCmp);
         weekend.sort(weekendCmp);
+
+        const view = dom.routesStandardGrid?.closest('#routes-view');
+        const isEmpty = !standard.length && !evening.length && !weekend.length;
+        view?.querySelector('.empty-start')?.remove();
+        view?.classList.toggle('is-empty', isEmpty);
+        if (view && isEmpty) renderEmptyStart(view, 'Nie ma jeszcze tras', 'Trasy pojawią się po wczytaniu plików z Dysku Google.');
 
         session.dashboard.tiles(dom.routesStandardGrid, standard, 'Brak tras standardowych.');
         session.dashboard.tiles(dom.routesEveningGrid, evening, 'Brak tras wieczorowych.');

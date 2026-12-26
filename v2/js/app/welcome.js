@@ -30,7 +30,7 @@ export function createWelcomeBindings(deps) {
         // Statyczne logo w nagłówku: bez orbity i pętli requestAnimationFrame.
         logoRenderer = Object.freeze({
             renderHeaderLogo(el) {
-                if (el) setElementSvg(el, buildQuickEvoLogoSvg({ size: 'header' }));
+                if (el) setElementSvg(el, buildQuickEvoLogoSvg());
             }
         });
         return logoRenderer;

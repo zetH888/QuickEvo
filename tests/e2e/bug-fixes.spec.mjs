@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module';
-import { test, expect } from '@playwright/test';
-import { openResultsBeta } from '../fixtures/results-list.mjs';
+import { test, expect } from '../fixtures/channel.mjs';
+import { openResults } from '../fixtures/results-list.mjs';
 
-// Fixes from beta/bug-fixes.patch on synthetic data. Fixes that need Google Drive are tested in quickevo.spec.mjs.
+// Fixes from the review of 23.12.2026 on synthetic data. Fixes that need Google Drive are tested in quickevo.spec.mjs.
 const xlsx = createRequire(import.meta.url)('xlsx');
 const days = Array.from({ length: 31 }, (_, i) => i + 1);
 const header = ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA'];
@@ -17,8 +17,8 @@ const cards = page => page.locator('#results-list .trip-card');
 const search = (page, query) => page.locator('#search-input').fill(query);
 const comeBack = page => page.evaluate(() => window.dispatchEvent(new Event('focus')));
 
-test('fixes: a screen left open overnight shows the new day when the person returns', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']),
+test('fixes: a screen left open overnight shows the new day when the person returns', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']),
         file('GRAFIK GRUDZIEŃ 2026.xlsx', month('Grafik', [['Testowska Anna', day => day === 14 ? '2' : ''], ['Wzorowicz Jan', day => day === 16 ? '2' : '']]), 'schedule')] });
     await search(page, 'próbna');
     await expect(cards(page)).toContainText(/dziś 10:00.*Testowska/s);
@@ -44,9 +44,9 @@ test('fixes: a screen left open overnight shows the new day when the person retu
     await expect(page.locator('#file-preview-view')).not.toContainText('Wzorowicz');
 });
 
-test('fixes: on a holiday only Sunday routes have pickups', async ({ page, baseURL }) => {
+test('fixes: on a holiday only Sunday routes have pickups', async ({ page, baseURL, site }) => {
     const sunday = { ...route('Trasa N-1.xlsx', [1, '09:00', 'Próbna 1', 'Punkt Alfa']), folder: 'NIEDZIELE' };
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-24T20:00:00'), documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']), sunday] });
+    await openResults(page, { baseURL, site, now: new Date('2026-12-24T20:00:00'), documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']), sunday] });
     await search(page, 'próbna');
     await expect(cards(page).filter({ hasText: 'Trasa N-1' })).toContainText('jutro 09:00');
     await expect(cards(page).filter({ hasText: 'Trasa 2' })).toContainText('Pn 10:00');
@@ -54,9 +54,9 @@ test('fixes: on a holiday only Sunday routes have pickups', async ({ page, baseU
     await expect(cards(page)).toHaveCount(1);
 });
 
-test('fixes: sheets named after weekdays make one route and other sheets are named as unread', async ({ page, baseURL }) => {
+test('fixes: sheets named after weekdays make one route and other sheets are named as unread', async ({ page, baseURL, site }) => {
     const sheet = (...row) => [header, [1, ...row]];
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T07:00:00'), documents: [
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
         file('Trasa 2.xlsx', { 'Poniedziałek': sheet('10:00', 'Zakładkowa 1', 'Punkt Alfa'), Wt: sheet('11:00', 'Zakładkowa 2', 'Punkt Beta'), Notatki: [['Zadzwonić']] }),
         file('Trasa 3.xlsx', { Plan: sheet('12:00', 'Zakładkowa 3', 'Punkt Gamma'), 'Stara wersja': sheet('13:00', 'Zakładkowa 4', 'Punkt Delta') })] });
     await search(page, 'zakładkowa');
@@ -73,8 +73,8 @@ test('fixes: sheets named after weekdays make one route and other sheets are nam
     await expect(page.locator('#file-preview-view')).toContainText('Niewczytane zakładki z adresami: Stara wersja');
 });
 
-test('fixes: an hour typed as a number is an hour', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-14T06:00:00'), documents: [route('Trasa 2.xlsx',
+test('fixes: an hour typed as a number is an hour', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T06:00:00'), documents: [route('Trasa 2.xlsx',
         [1, 10.3, 'Liczbowa 1', 'A'], [2, 7, 'Liczbowa 2', 'B'], [3, '11,45', 'Liczbowa 3', 'C'], [4, 0.5, 'Liczbowa 4', 'D'], [5, 12.75, 'Liczbowa 5', 'E'], [6, '-', 'Liczbowa 6', 'F'])] });
     for (const [number, hour] of [[1, '10:30'], [2, '07:00'], [3, '11:45'], [4, '12:00'], [5, 'na telefon'], [6, 'na telefon']]) {
         await search(page, 'liczbowa ' + number);
@@ -83,9 +83,9 @@ test('fixes: an hour typed as a number is an hour', async ({ page, baseURL }) =>
     }
 });
 
-test('fixes: people show the plate of today and every route of the day', async ({ page, baseURL }) => {
+test('fixes: people show the plate of today and every route of the day', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await openResultsBeta(page, { baseURL, now: new Date('2026-12-18T10:00:00'), documents: [...[2, 3, 4].map(n => route('Trasa ' + n + '.xlsx', [1, '12:00', 'Próbna ' + n, 'Punkt'])),
+    await openResults(page, { baseURL, site, now: new Date('2026-12-18T10:00:00'), documents: [...[2, 3, 4].map(n => route('Trasa ' + n + '.xlsx', [1, '12:00', 'Próbna ' + n, 'Punkt'])),
         file('GRAFIK GRUDZIEŃ 2026.xlsx', month('Grafik', [['Testowska Anna', () => '2/3/4']]), 'schedule'),
         file('Rejestracje.xlsx', month('GRUDZIEŃ 2026', [['Testowska Anna', day => day < 5 ? 'XX 00001' : day <= 18 ? 'XX 00099' : '']]), 'driver_registrations')] });
     await page.getByRole('button', { name: 'Grafik', exact: true }).click();
@@ -100,13 +100,13 @@ test('fixes: people show the plate of today and every route of the day', async (
 
 test.describe('without a network', () => {
     test.use({ serviceWorkers: 'allow' });
-    test('fixes: Beta opens and searches offline after one visit', async ({ page, baseURL, context }) => {
-        await openResultsBeta(page, { baseURL, documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa'])] });
-        await page.evaluate(async () => {
+    test('fixes: the application opens and searches offline after one visit', async ({ page, baseURL, context, site }) => {
+        await openResults(page, { baseURL, site, documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa'])] });
+        await page.evaluate(async prefix => {
             await navigator.serviceWorker.ready;
-            const key = (await caches.keys()).find(name => name.startsWith('qe-beta-shell-'));
+            const key = (await caches.keys()).find(name => name.startsWith(prefix));
             if (!key) throw Error('No saved copy');
-        });
+        }, 'qe-' + (site === 'v2/' ? 'stable' : 'beta') + '-shell-');
         await context.setOffline(true);
         await page.reload();
         await page.waitForSelector('#search-input:enabled');
@@ -114,32 +114,30 @@ test.describe('without a network', () => {
         await expect(cards(page)).toContainText('10:00');
         // A fresh tab with the update link's address opens as well.
         const tab = await context.newPage();
-        await tab.goto(new URL('v2/beta/?release=test', baseURL).href);
+        await tab.goto(new URL(site + '?release=test', baseURL).href);
         await tab.waitForSelector('#search-input:enabled');
-        // Stable keeps its own behaviour.
-        await expect(tab.goto(new URL('v2/', baseURL).href)).rejects.toThrow();
+        // Neither site serves the other one.
+        await expect(tab.goto(new URL(site === 'v2/' ? 'v2/beta/' : 'v2/', baseURL).href)).rejects.toThrow();
     });
 });
 
-for (const [label, channel] of [['Stable', 'v2/'], ['Beta', 'v2/beta/']]) {
-    test(`fixes: one press of a schedule arrow moves one day, also into the next month in ${label}`, { tag: label === 'Stable' ? '@stable' : [] }, async ({ page, baseURL }) => {
-        const schedule = title => file(title + '.xlsx', month('Grafik', [['Testowska Anna', () => '2']]), 'schedule');
-        await openResultsBeta(page, { baseURL, channel, now: new Date('2026-12-14T10:00:00'), documents: [route('Trasa 2.xlsx', [1, '12:00', 'Próbna 2', 'Punkt']),
-            schedule('GRAFIK LISTOPAD 2026'), schedule('GRAFIK GRUDZIEŃ 2026')] });
-        await page.getByRole('button', { name: 'Grafik', exact: true }).click();
-        const selected = page.locator('#schedule-view .is-selected-day[data-iso-date]').first();
-        const previous = page.locator('#schedule-prev-month'), next = page.locator('#schedule-next-month'), today = page.locator('#schedule-today');
-        await today.click();
-        await expect(selected).toHaveAttribute('data-iso-date', '2026-12-14');
-        await next.click();
-        await expect(selected).toHaveAttribute('data-iso-date', '2026-12-15');
-        await previous.click();
-        await previous.click();
-        await expect(selected).toHaveAttribute('data-iso-date', '2026-12-13');
-        await page.locator('[data-iso-date="2026-12-01"]:visible').first().click();
-        await previous.click();
-        await expect(selected).toHaveAttribute('data-iso-date', '2026-11-30');
-        await next.click();
-        await expect(selected).toHaveAttribute('data-iso-date', '2026-12-01');
-    });
-}
+test('fixes: one press of a schedule arrow moves one day, also into the next month', async ({ page, baseURL, site }) => {
+    const schedule = title => file(title + '.xlsx', month('Grafik', [['Testowska Anna', () => '2']]), 'schedule');
+    await openResults(page, { baseURL, site, now: new Date('2026-12-14T10:00:00'), documents: [route('Trasa 2.xlsx', [1, '12:00', 'Próbna 2', 'Punkt']),
+        schedule('GRAFIK LISTOPAD 2026'), schedule('GRAFIK GRUDZIEŃ 2026')] });
+    await page.getByRole('button', { name: 'Grafik', exact: true }).click();
+    const selected = page.locator('#schedule-view .is-selected-day[data-iso-date]').first();
+    const previous = page.locator('#schedule-prev-month'), next = page.locator('#schedule-next-month'), today = page.locator('#schedule-today');
+    await today.click();
+    await expect(selected).toHaveAttribute('data-iso-date', '2026-12-14');
+    await next.click();
+    await expect(selected).toHaveAttribute('data-iso-date', '2026-12-15');
+    await previous.click();
+    await previous.click();
+    await expect(selected).toHaveAttribute('data-iso-date', '2026-12-13');
+    await page.locator('[data-iso-date="2026-12-01"]:visible').first().click();
+    await previous.click();
+    await expect(selected).toHaveAttribute('data-iso-date', '2026-11-30');
+    await next.click();
+    await expect(selected).toHaveAttribute('data-iso-date', '2026-12-01');
+});

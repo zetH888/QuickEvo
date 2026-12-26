@@ -87,6 +87,29 @@ export function formatCompactDriverName(driverName) {
 }
 
 /**
+ * Skróty nazwisk dla całego grafiku. Dwie osoby nigdy nie mają tego samego skrótu:
+ * najpierw wraca pełne imię, potem inicjał drugiego, a gdy i to się powtarza, całe nazwisko z imionami.
+ *
+ * @param {string[]} names
+ * @returns {Map<string, string>}
+ */
+export function compactDriverNames(names) {
+    const full = [...new Set(names.map(name => String(name ?? '').trim()).filter(Boolean))];
+    const given = name => name.split(/\s+/);
+    const forms = [formatCompactDriverName, name => given(name).slice(0, 2).join(' '),
+        name => given(name).slice(0, 2).concat(given(name).slice(2).map(part => part[0] + '.')).join(' '), name => name];
+    const out = new Map();
+    let left = full;
+    for (const form of forms) {
+        const count = new Map();
+        for (const name of left) count.set(form(name), (count.get(form(name)) || 0) + 1);
+        for (const name of left) if (count.get(form(name)) === 1 || form === forms.at(-1)) out.set(name, form(name));
+        left = left.filter(name => !out.has(name));
+    }
+    return out;
+}
+
+/**
  * Formatuje label dnia do headera i statusu toolbaru.
  *
  * @param {Intl.DateTimeFormat} dtfWeekday

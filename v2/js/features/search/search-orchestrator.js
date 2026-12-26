@@ -673,7 +673,8 @@ export function createSearchOrchestrator(cfg = {}) {
             query,
             allData: Array.isArray(getAllData()) ? getAllData() : [],
             searchCache,
-            getRouteCategoriesFromFileName
+            getRouteCategoriesFromFileName,
+            getRouteName: cfg.getRouteName
         });
     }
 

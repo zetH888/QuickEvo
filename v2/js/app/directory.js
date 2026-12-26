@@ -72,6 +72,12 @@ export function createDirectoryBindings(deps) {
         return ensureScheduleService().isScheduleFileName(fileName);
     }
 
+    /** Miesiąc grafiku z zapisanego pliku. Trasa albo rejestracje „… grudzień 2026.xlsx” nie są grafikiem. */
+    function scheduleMonthOf(record) {
+        const kind = String(record?.sourceKind ?? '').trim();
+        return kind && kind !== 'schedule' ? null : parseScheduleFileNameYearMonth(record?.name);
+    }
+
     async function parseScheduleSpreadsheet(source, fileName) {
         return await ensureScheduleService().parseScheduleSpreadsheet(source, fileName);
     }
@@ -103,10 +109,12 @@ export function createDirectoryBindings(deps) {
         ensureDriverRegistrationsService().invalidateDriverRegistrationsFile(fileName);
     }
 
-    async function loadDriverRegistrationsFiles({ fullReload } = { fullReload: false }) {
-        return await ensureDriverRegistrationsService().loadDriverRegistrationsFiles({
-            fullReload: Boolean(fullReload)
-        });
+    let registrationsLoad = Promise.resolve();
+
+    /** Wczytania idą po kolei. Równoległe dodałyby ten sam arkusz dwa razy i zmieniły kolejność miesięcy. */
+    function loadDriverRegistrationsFiles({ fullReload } = { fullReload: false }) {
+        const load = () => ensureDriverRegistrationsService().loadDriverRegistrationsFiles({ fullReload: Boolean(fullReload) });
+        return registrationsLoad = registrationsLoad.then(load, load);
     }
 
     function getDriverRegistrationInfoForNameOnIsoDate(driverName, isoDate) {
@@ -132,6 +140,11 @@ export function createDirectoryBindings(deps) {
         return ensureScheduleService().getDriverNamesForRouteOnDate(routeCode, date);
     }
 
+    /** Nazwisko z łącznikiem, gdy tak zapisano je w grafiku; w innym razie pusty tekst. */
+    function getDriverSurname(driverName) {
+        return ensureScheduleService().getDriverSurname(driverName);
+    }
+
     /**
      * Zwraca kierowcę dla trasy w konkretnym dniu (YYYY-MM-DD).
      * To preferowana ścieżka dla UI, bo jest niezależna od stref czasowych.
@@ -145,23 +158,11 @@ export function createDirectoryBindings(deps) {
     }
 
     /**
-     * Wyznacza datę odniesienia dla numerów rejestracyjnych w widoku kierowców.
-     *
-     * Logika fallbacku między miesiącami została przeniesiona do serwisu
-     * rejestracji kierowców, więc warstwa UI wskazuje tylko preferowany dzień:
-     * aktywnie wybrany w grafiku, ostatnio zapamiętany albo bieżący.
+     * Ludzie pokazują dzisiejsze trasy, więc rejestracje też są na dziś, bez względu na dzień wybrany w grafiku.
      *
      * @returns {string}
      */
     function resolveDriverRegistrationsReferenceIsoDate() {
-        const activeScheduleState = typeof session.scheduleController?.getViewState === 'function'
-            ? session.scheduleController.getViewState()
-            : null;
-        const candidateIsoDates = [
-            typeof activeScheduleState?.selectedIsoDate === 'string' ? activeScheduleState.selectedIsoDate.trim() : '',
-            typeof session.lastScheduleViewState?.selectedIsoDate === 'string' ? session.lastScheduleViewState.selectedIsoDate.trim() : ''
-        ].filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
-        if (candidateIsoDates.length > 0) return candidateIsoDates[0];
         return buildTodayIsoDate();
     }
 
@@ -244,16 +245,15 @@ export function createDirectoryBindings(deps) {
                     category: String(token?.category ?? '').trim().toUpperCase(),
                     isAvailable: Boolean(routeFileIndexByCode.get(normalizeRouteCodeForLookup(code)))
                 }));
-
-                if (visibleTokens.length >= 2) break;
             }
 
             if (visibleTokens.length === 0) continue;
-            routeIndex.set(driverName, visibleTokens);
+            // A driver with two rows in the schedule has the routes of both.
+            routeIndex.set(driverName, [...(routeIndex.get(driverName) || []), ...visibleTokens]);
         }
 
         return routeIndex;
     }
 
-    return { ensureScheduleService, ensureDriverContactsService, ensureDriverRegistrationsService, parseScheduleFileNameYearMonth, isScheduleFileName, invalidateScheduleFile, loadScheduleFiles, invalidateDriverContactsFile, loadDriverContactsFiles, invalidateDriverRegistrationsFile, loadDriverRegistrationsFiles, getDriverRegistrationInfoForNameOnIsoDate, getDriverContactForName, getDriverContactsByRole, getDriverForRouteOnDate, getDriverForRouteOnIsoDate, resolveDriverRegistrationsReferenceIsoDate, buildDriverTodayScheduleIndex };
+    return { ensureScheduleService, ensureDriverContactsService, ensureDriverRegistrationsService, parseScheduleFileNameYearMonth, scheduleMonthOf, isScheduleFileName, invalidateScheduleFile, loadScheduleFiles, invalidateDriverContactsFile, loadDriverContactsFiles, invalidateDriverRegistrationsFile, loadDriverRegistrationsFiles, getDriverRegistrationInfoForNameOnIsoDate, getDriverContactForName, getDriverContactsByRole, getDriverForRouteOnDate, getDriverForRouteOnIsoDate, getDriverSurname, resolveDriverRegistrationsReferenceIsoDate, buildDriverTodayScheduleIndex };
 }

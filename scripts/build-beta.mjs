@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
-import { buildV2, release } from './v2-release.mjs';
+import { dirname, join, resolve } from 'node:path';
+import { buildV2, release, writeServiceWorker } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
 export const stableBuild = 'a9748bc98000728a2a70';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
-export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login', 'schedule-legible', 'people-compact', 'bug-fixes', 'driver-given-name', 'search-clear', 'wide-layout', 'route-data-dot', 'audit-data', 'audit-route-width', 'motion', 'results-one-open', 'audit-map', 'results-details', 'route-view', 'route-view-flat', 'route-timeline', 'audit-schedule', 'audit-hints', 'audit-keyboard', 'note-days', 'route-off-days', 'driver-card', 'result-call', 'stop-navigate', 'sync-preview', 'sync-steps', 'sync-result', 'quiet-screens', 'driver-chip', 'category-label', 'logo-compass'];
+// Everything accepted by 26.12.2026 is in v2/ itself; only the location catalog, still in preparation, stays in Beta.
+export const betaPatches = ['location-catalog'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
@@ -21,7 +22,7 @@ export async function buildBeta(output, files, sha, dirty) {
             await copyFile(path, target);
         }
         // Only apply the selected changes to a temporary source tree.
-        execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: source });
+        if (betaPatches.length) execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: source });
         for (const path of inputs.filter(path => path.startsWith('v2/js/') || path === 'v2/index.html')) {
             const file = join(source, path);
             const content = await readFile(file, 'utf8');
@@ -37,23 +38,10 @@ export async function buildBeta(output, files, sha, dirty) {
         await mkdir(join(destination, 'js/entry'), { recursive: true });
         await copyFile(join(source, 'v2/js/entry/release.js'), join(destination, 'js/entry/release.js'));
         const v2Build = await buildV2(output, inputs, sha, { source, destination, metadata });
-        await writeServiceWorker(destination, v2Build);
+        await writeServiceWorker(destination, v2Build, 'beta');
         await writeFile(join(destination, 'release.json'), JSON.stringify({ sha, dirty, v2Build, ...metadata, stableBuild }) + '\n');
         console.log('QuickEvo Beta', v2Build);
     } finally {
         await rm(source, { recursive: true, force: true });
     }
-}
-
-/** Lista plików jednego wydania Bety dla startu bez internetu. Testy i diagnostyka nie są w niej potrzebne. */
-async function writeServiceWorker(destination, build) {
-    const prefix = 'build/' + build + '/';
-    const files = (await readdir(join(destination, prefix), { recursive: true, withFileTypes: true }))
-        .filter(entry => entry.isFile())
-        .map(entry => relative(destination, join(entry.parentPath, entry.name)).split(sep).join('/'))
-        .filter(file => !file.startsWith(prefix + 'js/tests/') && !file.endsWith('/LICENSE'))
-        .sort();
-    const source = await readFile('scripts/beta-service-worker.js', 'utf8');
-    await writeFile(join(destination, 'sw.js'), source.replaceAll('__BUILD__', build)
-        .replace('__FILES__', JSON.stringify(['./', 'js/entry/release.js', ...files])));
 }

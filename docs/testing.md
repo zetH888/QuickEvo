@@ -16,6 +16,8 @@ Playwright uruchamia 4 testy naraz, tyle ile rdzeni ma `ubuntu-latest` w publicz
 
 Testy z tagiem `@stable` otwierają tylko v1 i Stable. CI pomija je, gdy `scripts/stable-unchanged.mjs` potwierdzi oba warunki względem opublikowanej wersji (SHA z publicznego `release.json`): zmieniły się tylko pliki Bety, dokumenty lub testy Bety, a zbudowane pliki poza `v2/beta/` są identyczne poza SHA commitu. Każda inna zmiana, także w `quickevo.spec.mjs`, zależnościach lub workflow, oraz każdy błąd porównania uruchamia pełny zestaw. Powód widać w kroku „Compare v1 and Stable with the published revision”. Testy bez tagu działają zawsze. Lokalnie `npm run check` uruchamia wszystko. Wycofanie: usuń ten krok z workflow.
 
+Playwright ma dwa projekty: `beta` i `stable`. Test funkcji bierze z `tests/fixtures/channel.mjs` opcję `site` i przechodzi raz w Becie, raz w Stable. Tag `@beta` oznacza test samej Bety, a `@once` test, którego nie trzeba powtarzać. Jeden kanał uruchamia `npm run test:e2e -- --project=stable`. Testy nowych łatek Bety dodawaj do `tests/e2e/beta-*.spec.mjs`: nie działają w Stable i nie wymuszają pełnego zestawu w CI. Przy promocji zmień nazwę pliku i użyj `site`.
+
 ## Próba ręczna
 
 1. Sprawdź otwarcie v1 i v2, odświeżenie do ekranu głównego v2 i działanie Wstecz.
@@ -25,70 +27,74 @@ Testy z tagiem `@stable` otwierają tylko v1 i Stable. CI pomija je, gdy `script
 5. Sprawdź oba motywy, klawiaturę, ograniczenie ruchu oraz rozmiary 360×800, 390×844, 768×1024, 844×390 i 1280×800. Sprawdź pobrany JSON pod kątem danych prywatnych.
 6. Wykonaj [próbę powrotu](deployment.md) i sprawdź SHA publicznego wydania. Próby na rzeczywistym Drive i Geoapify dokumentuj oddzielnie.
 
-### Beta R1c — Grafik i Ludzie
+## Opis zmian
+
+Od wydania 2.39.0 wszystkie opisane niżej zmiany są w źródłach `v2/`, więc mają je Stable i Beta. Nazwy łatek (`beta/<nazwa>.patch`) są historią: pliki znajdziesz w commicie `3adb285`. Pojedynczą zmianę wycofuje osobny commit w `v2/` z nowym `stableBuild`, a całe wydanie [revert promocji](deployment.md). W Becie została tylko łatka `location-catalog`.
+
+### R1c — Grafik i Ludzie
 
 Scenariusz Playwright „Beta R1c” korzysta z 58 fikcyjnych osób, 31 dni i 175 komórek z dwoma kodami. Sprawdza nagłówki grup, szerokości 360, 390, 500 i 844 px, trzy pełne wiersze przy 844 × 390, filtry, gest przesunięcia, anulowanie wyboru i otwarcie pojedynczej trasy. Na telefonie sprawdź też przewijanie bezwładnościowe, zmianę orientacji i widoczność aktywnych filtrów w obu motywach. Wycofanie przez revert commitu R1c usuwa nakładkę bez zmiany Stable.
 
-### Beta R2 — palety i ustawienia
+### R2 — palety i ustawienia
 
-W Ustawieniach dostępne są tryby Ciemny, Jasny i Systemowy. Pierwsze uruchomienie zachowuje ciemny motyw. Beta korzysta z qe.mobile.beta:theme.
+W Ustawieniach dostępne są tryby Ciemny, Jasny i Systemowy. Pierwsze uruchomienie zachowuje ciemny motyw. Stable zapisuje wybór w qe.mobile.v2:theme, a Beta w qe.mobile.beta:theme.
 
 Playwright sprawdza zmianę preferencji systemu i trwałość wyboru oraz wybrane pary tekstu i jednolitego tła w obu paletach (minimum 4,5 do 1). Przed R3 oceń na telefonie nagłówek dnia i obrys kolumny w grafiku, stare i nowe kody w raporcie oraz kartę pustej mapy. Test kontrastu nie uwzględnia gradientów ani kafelków mapy. Wycofanie przez revert commitu R2 przywraca R1c bez zmiany Stable.
 
-### Beta R3 — ekran startowy
+### R3 — ekran startowy
 
 Licznik obejmuje pliki tras aktualnego profilu. Sekcje Ulubione i Ostatnie pokazują po dwa skróty, pozostałe rozwija przycisk Wszystkie. Na ekranie dotykowym do 980 px dolny pasek znika podczas wpisywania i wraca po opuszczeniu pola. Sprawdź klawiaturę telefonu, datę, powrót z podglądu, zmianę profilu i odświeżenie #home. Wycofanie przez revert R3.
 
-### Beta — adres jako tytuł
+### Adres jako tytuł
 
 Poprawka `beta/address-first.patch` zmienia tylko wygląd. W podglądzie trasy (lista i oś czasu) adres jest pogrubionym tytułem, a nazwa placówki albo etykieta LAB opisem pod nim. Godzina, numer i żółte uwagi zostają na miejscu. Punkt bez adresu, w tym LAB bez adresu, nadal pokazuje nazwę jako tytuł. W wynikach wyszukiwania karta zaczyna się od bloku trasy, a blok punktu zamyka ją: adres na górze, nazwa pod nim. Karta jednowierszowa bez kolumny adresu pokazuje ulicę przed nazwą, np. „Lipowa 7, Punkt Beta”, według tych samych reguł co podgląd trasy (`displayVisit`). Podświetlenie frazy i dane źródłowe w szczegółach pozostają bez zmian.
 
 Poprawka `beta/route-cards.patch` (po `address-first`) grupuje wyniki według trasy: jedna karta na trasę, na górze trasa z wariantem i kierowcą, pod nią każdy pasujący punkt w osobnym wierszu z adresem, nazwą i godziną (albo „Na telefon”, dzień) po prawej. Wizyty tego samego punktu na tej samej trasie, także bez kolumny adresu, dzielą jeden wiersz. Liczniki kategorii już wcześniej liczyły trasy, więc się nie zmieniają.
 
-Playwright „v2 Beta groups search results by route and leads places and stops with the address” sprawdza grupowanie, godzinę przy punkcie, kolejność bloków, tytuł i opis karty, kartę jednowierszową, punkt na telefon i LAB w Beta oraz niezmieniony układ Stable. Poprawka `beta/compact-chips.patch` skraca etykiety wizyt: skrót dnia (Pn, Wt, Śr, Cz, Pt, Sb, Nd), a potem godzina albo ikona telefonu dla punktu na telefon, np. „Pn 08:00”. Etykiety stoją po prawej w linii nazwy placówki. Wizyty jednego punktu z tą samą etykietą łączą się w jedną (`data-also-rows`). Po jej kliknięciu podgląd trasy wyróżnia wszystkie te wiersze wybranego dnia (`also-match`), a wybór innego punktu na mapie zdejmuje to wyróżnienie. Playwright „v2 Beta shortens visit labels and merges repeated visits of one day” sprawdza skróty, ikonę, połączenie, wysokość wiersza i dwa wyróżnione punkty.
+Playwright „v2 groups search results by route and leads places and stops with the address” sprawdza grupowanie, godzinę przy punkcie, kolejność bloków, tytuł i opis karty, kartę jednowierszową, punkt na telefon i LAB w Beta oraz niezmieniony układ Stable. Poprawka `beta/compact-chips.patch` skraca etykiety wizyt: skrót dnia (Pn, Wt, Śr, Cz, Pt, Sb, Nd), a potem godzina albo ikona telefonu dla punktu na telefon, np. „Pn 08:00”. Etykiety stoją po prawej w linii nazwy placówki. Wizyty jednego punktu z tą samą etykietą łączą się w jedną (`data-also-rows`). Po jej kliknięciu podgląd trasy wyróżnia wszystkie te wiersze wybranego dnia (`also-match`), a wybór innego punktu na mapie zdejmuje to wyróżnienie. Playwright „v2 shortens visit labels and merges repeated visits of one day” sprawdza skróty, ikonę, połączenie, wysokość wiersza i dwa wyróżnione punkty.
 
 Poprawka `beta/lab-names.patch` pokazuje rozpoznane laboratorium (np. „LAB DZIKA”) tylko z nazwą: obok godziny w podglądzie trasy i jako tytuł w wynikach, bez adresu. Adres zostaje w szczegółach wiersza i dalej służy mapie.
 
-Na telefonie oceń długie adresy z miastem i punkty z wieloma dniami. Wycofanie: usuń z `betaPatches` w `scripts/build-beta.mjs` `lab-names` (nazwy LAB), `compact-chips` (etykiety), `route-cards` (grupowanie wg trasy) albo `address-first` (adres jako tytuł), od końca listy, albo zrób revert commitu.
+Na telefonie oceń długie adresy z miastem i punkty z wieloma dniami.
 
-### Bez ekranu powitalnego (Stable i Beta)
+### Bez ekranu powitalnego
 
 Od 26.12.2026 Stable i Beta nie mają ekranu powitalnego: nakładki z animowanym logo, sztucznego paska postępu i przycisku „Przejdź do aplikacji”. Aplikacja jest widoczna od pierwszej klatki. Po wczytaniu danych z IndexedDB adres strony (np. podgląd trasy) jest odtwarzany tak jak wcześniej po kliknięciu „Dalej”. Logo w nagłówku jest statyczne: bez orbity (pętla `requestAnimationFrame`) i bez pulsowania CSS. Pusty profil pokazuje „Brak wczytanych tras.” z przyciskiem synchronizacji na pulpicie. Błąd pierwszego wczytania albo przekroczenie czasu zostaje w wierszu statusu pod wyszukiwarką. Przełącznik „Ekran powitalny” w debuggerze znika, a zapis `qe_skip_welcome` nie jest już czytany. Moduły `v2/js/ui/loading/`, `loading-application.js`, stałe i style ekranu powitalnego są usunięte. v1 zachowuje swój ekran powitalny.
 
 Playwright „Stable/Beta opens straight into the app without a welcome screen or logo animation” sprawdza w obu kanałach: brak nakładki, widoczność aplikacji, komunikat pustego profilu, błąd IndexedDB w wierszu statusu, nieruchome logo, brak pobrań modułów ekranu ładowania i brak odpowiedzi 404. Na telefonie sprawdź start z danymi i bez danych, odświeżenie na podglądzie trasy i oba motywy. Wycofanie: revert commitu razem z poprzednim `stableBuild`.
 
-### Beta — przewijanie i Wstecz
+### Przewijanie i Wstecz
 
 Poprawka `beta/nav-scroll.patch` porządkuje przewijanie przy zmianie ekranu. Nowy ekran zawsze zaczyna od góry. Wstecz, zarówno strzałka w aplikacji, jak i systemowy przycisk Androida, wraca do miejsca, w którym ekran został opuszczony. Każdy wpis historii dostaje klucz `qeKey`, a pozycja okna jest zapisywana w pamięci karty tuż przed zmianą widoku (`trackVisibleView`) i przywracana po zakończeniu renderu Tras, Ludzi i Grafiku. Lista wyników po powrocie z podglądu nadal ustawia kliknięty wiersz w tym samym miejscu (`results.js`), ale przywracanie czeka, aż lista będzie znów widoczna. Wcześniej uruchamiało się już przy otwieraniu podglądu, więc powrót trafiał na górę listy, a podgląd nie dojeżdżał do wyróżnionego punktu. Mapa otwarta z dolnego paska zajmuje jeden wpis historii: jedno Wstecz albo zamknięcie mapy wraca do poprzedniego ekranu. Odświeżenie strony nadal prowadzi do #home, a pozycje nie są zapisywane poza kartą.
 
-Playwright „v2 Beta Back returns to the same place in results and routes, and a new screen starts at the top” (360 × 640) sprawdza powrót do klikniętego wyniku strzałką i systemowym Wstecz, wyróżniony punkt w podglądzie, start nowego ekranu od góry, powrót do przewiniętej siatki Tras z podglądu i powrót z mapy otwartej z paska jednym Wstecz. Na telefonie sprawdź też gest Wstecz przy otwartej mapie, Grafik → trasa → Wstecz i długą listę Ludzi. Wycofanie: usuń `nav-scroll` z `betaPatches` w `scripts/build-beta.mjs` (albo revert commitu).
+Playwright „v2 Back returns to the same place in results and routes, and a new screen starts at the top” (360 × 640) sprawdza powrót do klikniętego wyniku strzałką i systemowym Wstecz, wyróżniony punkt w podglądzie, start nowego ekranu od góry, powrót do przewiniętej siatki Tras z podglądu i powrót z mapy otwartej z paska jednym Wstecz. Na telefonie sprawdź też gest Wstecz przy otwartej mapie, Grafik → trasa → Wstecz i długą listę Ludzi.
 
-### Wyszukiwarka tras w Becie
+### Wyszukiwarka tras
 
-Poprawka `beta/search-route-codes.patch` dodaje do wyszukiwania indeks tras (`v2/js/core/search-engine.js`, sekcja Beta na końcu pliku): kod trasy z nazwy pliku („Trasa 1”, „S-2”, „N-2”, „Ł1”), wariant i nazwę pliku. Zapytanie wyglądające na numer lub kod („1”, „38”, „s-1”, „trasa n-2”, „ł1”) omija limit 3 znaków i zwraca trasy: najpierw kod dokładny, potem kody zaczynające się od zapytania (dla „trasa 1”: 1, potem 10–19). Warianty tej samej trasy (np. 37, 38) są osobnymi wynikami. Liczba, która nie jest kodem żadnej trasy, daje „Brak wyników.” zamiast numerów domów. Wyniki mają `rank`, a sortowanie A‑Z i ⏱ zachowuje kolejność rang. Test `tests/beta-search.test.mjs` nakłada stos łatek na kopię v2/ i sprawdza przypadki z kryteriów odbioru na danych syntetycznych.
+Poprawka `beta/search-route-codes.patch` dodaje do wyszukiwania indeks tras (`v2/js/core/search-engine.js`, sekcja Beta na końcu pliku): kod trasy z nazwy pliku („Trasa 1”, „S-2”, „N-2”, „Ł1”), wariant i nazwę pliku. Zapytanie wyglądające na numer lub kod („1”, „38”, „s-1”, „trasa n-2”, „ł1”) omija limit 3 znaków i zwraca trasy: najpierw kod dokładny, potem kody zaczynające się od zapytania (dla „trasa 1”: 1, potem 10–19). Warianty tej samej trasy (np. 37, 38) są osobnymi wynikami. Liczba, która nie jest kodem żadnej trasy, daje „Brak wyników.” zamiast numerów domów. Wyniki mają `rank`, a sortowanie A‑Z i ⏱ zachowuje kolejność rang. Test `tests/search.test.mjs` nakłada stos łatek na kopię v2/ i sprawdza przypadki z kryteriów odbioru na danych syntetycznych.
 
 Poprawka `beta/search-words.patch` dzieli zapytanie na słowa (`queryTerms`). Wiersz pasuje, gdy każde słowo występuje gdzieś w jego tekście: adres, placówka, godzina, dzień oraz adres do mapy, w dowolnej kolejności. „medicover prosta” znajduje więc też wiersze, w których „CM Medicover” i „Warszawa, Prosta 36” są w osobnych kolumnach. Słowa z kolumny UWAGI były tu przeszukiwane do czasu poprawki `search-clean-data`. Podświetlanie zaznacza każde słowo osobno.
 
 Poprawka `beta/search-typos.patch` rozdziela ciąg liter i cyfr („jerozolimskie96” → „jerozolimskie 96”, w zapytaniu i w tekście wiersza; krótkie kody jak „ł1” zostają). Słowo od 5 liter, którego nie ma nigdzie w danych, dopasowuje się z jedną literówką (odległość Levenshteina ≤ 1) do słowa w danych albo jego początku. Słowo obecne w danych nigdy nie jest rozszerzane, więc dotychczasowe wyniki („lukiska”, „10:40”) się nie zmieniają. Trafienia rozmyte mają niższą rangę niż dokładne. Gdy są tylko trafienia rozmyte, nad listą pojawia się „Czy chodziło o: …?”, a kliknięcie podstawia propozycję. Pomiar w Node na 1800 syntetycznych wierszach: zapytanie z literówką ok. 6 ms, zwykłe poniżej 1 ms (debounce 65 ms bez zmian).
 
-Poprawka `beta/search-route-card.patch`: gdy trafienie jest tylko w nazwie lub kodzie trasy, wynik to zwarta karta (nazwa, wariant, liczba przystanków, kierowca) z przyciskiem „Otwórz trasę”, który otwiera podgląd od góry. Lista przystanków pojawia się tylko przy trafieniu w wiersze. Playwright „v2 Beta search finds routes by code as compact cards…” (360 × 800) sprawdza kody dwuznakowe, „trasa 20”, limit 3 znaków dla zwykłych słów, łączenie słów, propozycję po literówce z kliknięciem, „Brak wyników.” bez propozycji i otwarcie trasy z karty.
+Poprawka `beta/search-route-card.patch`: gdy trafienie jest tylko w nazwie lub kodzie trasy, wynik to zwarta karta (nazwa, wariant, liczba przystanków, kierowca) z przyciskiem „Otwórz trasę”, który otwiera podgląd od góry. Lista przystanków pojawia się tylko przy trafieniu w wiersze. Playwright „v2 search finds routes by code as compact cards…” (360 × 800) sprawdza kody dwuznakowe, „trasa 20”, limit 3 znaków dla zwykłych słów, łączenie słów, propozycję po literówce z kliknięciem, „Brak wyników.” bez propozycji i otwarcie trasy z karty.
 
-Poprawka `beta/search-sort.patch` (na końcu stosu) zamienia przełącznik „A‑Z / ⏱” przy polu wyszukiwania na dwa podpisane segmenty „A‑Z | Godz.”, z podświetlonym aktywnym trybem. Na telefonie z powiększoną czcionką ikona ⏱ była ucinana, więc włączony tryb godzinowy wyglądał jak „A‑Z włączone”. Szerokość pola liczona jest w `rem`, więc segmenty mieszczą się przy większej czcionce. Pod spodem zostaje ten sam checkbox `#search-sort-toggle` (zaznaczony = tryb godzinowy) z jednym opisem dla czytnika ekranu: „Sortuj wyniki według najbliższej godziny”. Tryb godzinowy ma 30 minut tolerancji wstecz (`SEARCH_RESULTS_TIME_GRACE_MINUTES`): wizyta sprzed najwyżej 30 minut liczy się jako bieżąca i jest ustawiana według odległości od teraz, a starsza nadal liczy się jako jutrzejsza. Test w `tests/beta-search.test.mjs` sprawdza kolejność o 15:29 oraz podpisy i opis przełącznika.
+Poprawka `beta/search-sort.patch` (na końcu stosu) zamienia przełącznik „A‑Z / ⏱” przy polu wyszukiwania na dwa podpisane segmenty „A‑Z | Godz.”, z podświetlonym aktywnym trybem. Na telefonie z powiększoną czcionką ikona ⏱ była ucinana, więc włączony tryb godzinowy wyglądał jak „A‑Z włączone”. Szerokość pola liczona jest w `rem`, więc segmenty mieszczą się przy większej czcionce. Pod spodem zostaje ten sam checkbox `#search-sort-toggle` (zaznaczony = tryb godzinowy) z jednym opisem dla czytnika ekranu: „Sortuj wyniki według najbliższej godziny”. Tryb godzinowy ma 30 minut tolerancji wstecz (`SEARCH_RESULTS_TIME_GRACE_MINUTES`): wizyta sprzed najwyżej 30 minut liczy się jako bieżąca i jest ustawiana według odległości od teraz, a starsza nadal liczy się jako jutrzejsza. Test w `tests/search.test.mjs` sprawdza kolejność o 15:29 oraz podpisy i opis przełącznika.
 
-Poprawka `beta/search-weekday.patch` (po `search-sort`) uwzględnia w trybie „Godz.” dzień tygodnia wizyty z kolumny DZIEŃ albo nazwy arkusza (`parseVisitWeekday`). Wcześniej liczyła się tylko godzina, więc w poniedziałek o 19:08 wizyta „Pn 08:00” wyglądała na jutrzejszą i wyprzedzała trasę z odbiorem we wtorek o 10:30. Wizyta z dniem jest liczona w skali tygodnia, z tą samą tolerancją 30 minut. Wizyta bez dnia albo z zakresem dni („Pn-Pt”) wypada w najbliższy dzień kursowania trasy według jej kategorii: standardowe i wieczorne pn–pt, sobotnie w sobotę, niedzielne w niedzielę. Trasa bez znanej kategorii powtarza się codziennie. Kolejność sekcji (Standard, Wieczorne, Sobota, Niedziela) się nie zmienia, sortowanie działa wewnątrz sekcji. Etykiety w karcie idą w kolejności wierszy, więc w tym trybie pierwsza jest najbliższa wizyta. Test w `tests/beta-search.test.mjs` odtwarza zgłoszony przypadek.
+Poprawka `beta/search-weekday.patch` (po `search-sort`) uwzględnia w trybie „Godz.” dzień tygodnia wizyty z kolumny DZIEŃ albo nazwy arkusza (`parseVisitWeekday`). Wcześniej liczyła się tylko godzina, więc w poniedziałek o 19:08 wizyta „Pn 08:00” wyglądała na jutrzejszą i wyprzedzała trasę z odbiorem we wtorek o 10:30. Wizyta z dniem jest liczona w skali tygodnia, z tą samą tolerancją 30 minut. Wizyta bez dnia albo z zakresem dni („Pn-Pt”) wypada w najbliższy dzień kursowania trasy według jej kategorii: standardowe i wieczorne pn–pt, sobotnie w sobotę, niedzielne w niedzielę. Trasa bez znanej kategorii powtarza się codziennie. Kolejność sekcji (Standard, Wieczorne, Sobota, Niedziela) się nie zmienia, sortowanie działa wewnątrz sekcji. Etykiety w karcie idą w kolejności wierszy, więc w tym trybie pierwsza jest najbliższa wizyta. Test w `tests/search.test.mjs` odtwarza zgłoszony przypadek.
 
-Poprawka `beta/search-timeline.patch` (po `search-weekday`) zmienia wygląd trybu „Godz.”. Wyniki tworzą jedną listę od najbliższego odbioru, bez sekcji Standard, Wieczorne, Sobota i Niedziela (`.results-timeline`). Każda karta ma wiersz „Najbliżej: dziś 10:30”, „jutro 08:00” albo „Sb 09:00” (`formatNextVisit`). Trasy wieczorne, sobotnie i niedzielne mają też etykietę kategorii. Tryb A‑Z pokazuje sekcje jak dotąd, bez tego wiersza. Playwright „v2 Beta time mode lists routes from the next pickup without category sections” sprawdza przełączanie w obie strony, a `tests/beta-search.test.mjs` opisy i kolejność.
+Poprawka `beta/search-timeline.patch` (po `search-weekday`) zmienia wygląd trybu „Godz.”. Wyniki tworzą jedną listę od najbliższego odbioru, bez sekcji Standard, Wieczorne, Sobota i Niedziela (`.results-timeline`). Każda karta ma wiersz „Najbliżej: dziś 10:30”, „jutro 08:00” albo „Sb 09:00” (`formatNextVisit`). Trasy wieczorne, sobotnie i niedzielne mają też etykietę kategorii. Tryb A‑Z pokazuje sekcje jak dotąd, bez tego wiersza. Playwright „v2 time mode lists routes from the next pickup without category sections” sprawdza przełączanie w obie strony, a `tests/search.test.mjs` opisy i kolejność.
 
-Poprawka `beta/search-next-dst.patch` (po `search-timeline`) liczy datę w wierszu „Najbliżej” z dni kalendarzowych i godziny z grafiku, a nie przez dodawanie milisekund. W weekend zmiany czasu (marzec, październik) etykieta pokazywała wcześniej godzinę przesuniętą o 1 h. Test w `tests/beta-search.test.mjs` sprawdza oba weekendy w strefie Europe/Warsaw.
+Poprawka `beta/search-next-dst.patch` (po `search-timeline`) liczy datę w wierszu „Najbliżej” z dni kalendarzowych i godziny z grafiku, a nie przez dodawanie milisekund. W weekend zmiany czasu (marzec, październik) etykieta pokazywała wcześniej godzinę przesuniętą o 1 h. Test w `tests/search.test.mjs` sprawdza oba weekendy w strefie Europe/Warsaw.
 
-Poprawka `beta/search-places.patch` (po `search-next-dst`) zastępuje w Becie karty tras kartami placówek. Wyniki są grupowane po placówce z wszystkich tras (`addressKey` i nazwa placówki, LAB po etykiecie). Na górze karty jest adres i nazwa, a pod spodem kolejne odbiory od najbliższego: dzień i godzina, trasa i kierowca z grafiku na dzień odbioru (`getVisitTiming`, `renderPlaces`). Domyślnie widać 4 odbiory, a „Pokaż cały tydzień” rozwija resztę. Odbiór na telefon dostaje przedział z sąsiednich wierszy tego samego dnia na trasie (`estimateUntimedWindow`), np. „08:00–09:30”, „po 09:30”, i jest ustawiany w tym przedziale. Bez sąsiadów liczy się w swoim dniu po odbiorach z godziną, do północy. Karty kolejności: od placówki z najbliższym odbiorem. Wyszukiwanie po kodzie trasy dalej pokazuje zwartą kartę trasy nad placówkami. Przełącznik A‑Z | Godz. znika z Beta. Testy: Playwright „v2 Beta lists places with their next pickups across routes and days”, zaktualizowane „v2 Beta groups search results…” i „v2 Beta shortens visit labels…”, oraz `tests/beta-search.test.mjs`.
+Poprawka `beta/search-places.patch` (po `search-next-dst`) zastępuje w Becie karty tras kartami placówek. Wyniki są grupowane po placówce z wszystkich tras (`addressKey` i nazwa placówki, LAB po etykiecie). Na górze karty jest adres i nazwa, a pod spodem kolejne odbiory od najbliższego: dzień i godzina, trasa i kierowca z grafiku na dzień odbioru (`getVisitTiming`, `renderPlaces`). Domyślnie widać 4 odbiory, a „Pokaż cały tydzień” rozwija resztę. Odbiór na telefon dostaje przedział z sąsiednich wierszy tego samego dnia na trasie (`estimateUntimedWindow`), np. „08:00–09:30”, „po 09:30”, i jest ustawiany w tym przedziale. Bez sąsiadów liczy się w swoim dniu po odbiorach z godziną, do północy. Karty kolejności: od placówki z najbliższym odbiorem. Wyszukiwanie po kodzie trasy dalej pokazuje zwartą kartę trasy nad placówkami. Przełącznik A‑Z | Godz. znika z Beta. Testy: Playwright „v2 lists places with their next pickups across routes and days”, zaktualizowane „v2 groups search results…” i „v2 shortens visit labels…”, oraz `tests/search.test.mjs`.
 
 Poprawka `beta/search-address-cards.patch` (po `search-places`) dodaje czyste funkcje dla nowej listy wyników. Nic jeszcze nie rysuje, więc wygląd Bety się nie zmienia.
 
 - `buildAddressIndex(allData)` w `core/search-engine.js` rozpoznaje adres w kolumnie ADRES albo w polu placówki i łączy różne zapisy tego samego budynku. Klucz to miasto, ulica i numer. Bez miasta przyjmuje Warszawę. Pomija ul., al., lokal, dzielnicę, wielkość liter i polskie znaki. Krótszy zapis ulicy („Kazimierza”) dołącza do dłuższego („Jana Kazimierza”), a gdy pasuje do dwóch ulic z tym samym numerem, zostaje osobno. Literówka to brakująca, dodana albo przestawiona litera w słowie od 6 liter. Zamiana litery liczy się od 9 liter, bo „Lipowa” i „Lisowa” to różne ulice. Laboratorium ma klucz ze swojej etykiety. Adres bez numeru łączy się tylko z identycznym zapisem. Miejscowości spoza Warszawy są na liście `TOWNS`; inną rozpoznaje po kodzie pocztowym albo jako jedno słowo przed ulicą w kolumnie ADRES.
 - `buildAddressCards(groups, opts)` w `features/search/search-results-sort.js` buduje karty „jedna trasa pod jednym adresem”: odbiory dniami, półki, kierowcy i rejestracje na dzień odbioru (`stale` = wpis z wcześniejszego dnia) oraz inne trasy pod tym adresem. Identyczne odbiory łączy, a wszystkie wiersze źródłowe zostają w `sources`. Brak grafiku lub rejestracji daje pustą listę lub puste pole.
 
-Test `tests/beta-address-cards.test.mjs` sprawdza kryteria odbioru dla łączenia, półki i rejestracji na danych syntetycznych.
+Test `tests/address-cards.test.mjs` sprawdza kryteria odbioru dla łączenia, półki i rejestracji na danych syntetycznych.
 
 Poprawka `beta/search-clean-data.patch` (po `search-address-cards`) usuwa z wyników dane, które nie są odbiorami. Arkusz źródłowy i podgląd trasy się nie zmieniają.
 
@@ -98,7 +104,7 @@ Poprawka `beta/search-clean-data.patch` (po `search-address-cards`) usuwa z wyni
 - **Warianty trasy.** `mergeVariantVisits` łączy odbiory z plików o tym samym kodzie trasy, gdy placówka, dzień, godzina albo przedział i półka są takie same. Otwiera się wariant nazwany od dnia odbioru, a bez niego pierwszy.
 - **Karty adresów.** Indeks adresów z `search-address-cards` czyta wiersz przez `visitPlace`, więc kody i notatki z komórek nie trafiają na kartę.
 
-Rozpoznawanie opiera się na liście słów, więc nietypowa notatka może zostać. Zniknąć może tylko punkt bez godziny i bez adresu w kolumnie ADRES, którego nazwa zaczyna się od słowa z listy. Wyraźna instrukcja („UWAGA: …”, „Proszę …”) bez godziny jest notatką także wtedy, gdy wspomina adres. Na prawdziwych danych przejrzyj wyniki Trasy 37 i porównaj liczbę przystanków kilku tras. Testy: `tests/beta-search.test.mjs` (sześć ostatnich) i Playwright „v2 Beta keeps notes out of the results…”.
+Rozpoznawanie opiera się na liście słów, więc nietypowa notatka może zostać. Zniknąć może tylko punkt bez godziny i bez adresu w kolumnie ADRES, którego nazwa zaczyna się od słowa z listy. Wyraźna instrukcja („UWAGA: …”, „Proszę …”) bez godziny jest notatką także wtedy, gdy wspomina adres. Na prawdziwych danych przejrzyj wyniki Trasy 37 i porównaj liczbę przystanków kilku tras. Testy: `tests/search.test.mjs` (sześć ostatnich) i Playwright „v2 keeps notes out of the results…”.
 
 Poprawka `beta/search-results-list.patch` (po `search-clean-data`) rysuje nową listę wyników. Zastępuje widok z `search-places` i usuwa `renderPlaces` oraz `mergeVariantVisits`.
 
@@ -116,9 +122,9 @@ Poprawka `beta/search-address-list.patch` (po `search-results-list`) łączy tra
 - **Wygląd danych.** Każdy rodzaj ma jeden styl: trasa w kolorze głównym, godzina bursztynowa, półka na szarym tle, rejestracja w ramce z kolorem wieku wpisu. Szukane słowo jest tylko podkreślone.
 - **Zachowanie.** Każdy wiersz rozwija się osobno. „Inne trasy pod tym adresem” wymienia tylko trasy, których nie ma na liście. Strona to około 20 tras: karta adresu nie jest dzielona, więc ostatnia może przekroczyć tę liczbę. Dzięki temu adresy z wieloma trasami nie spowalniają pierwszego rysowania. Licznik tras i adresów się nie zmienia.
 
-Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-typos`, `search-route-card`, `search-sort`, `search-weekday`, `search-timeline`, `search-next-dst`, `search-places`, `search-address-cards`, `search-clean-data`, `search-results-list`, `search-address-list` (na końcu stosu). Nowy kod jest w istniejących plikach v2/, bo build kopiuje tylko pliki śledzone w v2/ (łatka nie może dodać nowego modułu). Wycofanie: usuń nazwy z `betaPatches` w `scripts/build-beta.mjs` od końca listy albo zrób revert commitów. Na telefonie z prawdziwymi danymi sprawdź tabelę kryteriów odbioru z zadania.
+Kolejność łatek wyszukiwarki: `search-route-codes`, `search-words`, `search-typos`, `search-route-card`, `search-sort`, `search-weekday`, `search-timeline`, `search-next-dst`, `search-places`, `search-address-cards`, `search-clean-data`, `search-results-list`, `search-address-list` (na końcu stosu). Nowy kod jest w istniejących plikach v2/, bo build kopiuje tylko pliki śledzone w v2/ (łatka nie może dodać nowego modułu). Na telefonie z prawdziwymi danymi sprawdź tabelę kryteriów odbioru z zadania.
 
-### Poprawki błędów z przeglądu 23.12.2026 (Beta)
+### Poprawki błędów z przeglądu 23.12.2026
 
 Poprawka `beta/bug-fixes.patch` (na końcu stosu) usuwa błędy z przeglądu Bety.
 
@@ -128,14 +134,14 @@ Poprawka `beta/bug-fixes.patch` (na końcu stosu) usuwa błędy z przeglądu Bet
 - **Ludzie i grafik.** Rejestracja dotyczy dzisiejszego dnia, a trzecia trasa kierowcy jest widoczna. Kody 38A, S1 i Ł łączą się z grafikiem. Poza dniami kursowania liczy się najbliższy dzień kursu.
 - **Godziny.** Liczba w kolumnie GODZ jest godziną: 10,3 to 10:30, a 7 to 07:00.
 - **Synchronizacja.** Szczegóły są w [synchronization.md](synchronization.md).
-- **Bez sieci.** `scripts/build-beta.mjs` zapisuje `v2/beta/sw.js` z szablonu `scripts/beta-service-worker.js`. Po jednym udanym otwarciu Beta uruchamia się bez internetu. Strona jest pobierana najpierw z sieci, a po 5 sekundach z kopii. Stable nie ma Service Workera.
+- **Bez sieci.** Build zapisuje `sw.js` z szablonu `scripts/service-worker.js`. Po jednym udanym otwarciu aplikacja uruchamia się bez internetu. Strona jest pobierana najpierw z sieci, a po 5 sekundach z kopii. Od 2.39.0 Stable ma własny `v2/sw.js` z tego samego szablonu (`writeServiceWorker` w `scripts/v2-release.mjs`), z osobnym cache `qe-stable-shell-`, i nie obsługuje adresów Bety.
 - **Podpowiedź.** „Czy chodziło o” pojawia się tylko wtedy, gdy poprawione zapytanie coś znajduje.
 
-Testy: `tests/beta-fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dysku na końcu `tests/e2e/quickevo.spec.mjs`. Nie obejmują prawdziwego logowania Google ani Safari. Wycofanie: usuń `'bug-fixes'` z `betaPatches`. Service Worker zostaje wtedy bez zmian; aby go wyłączyć, opublikuj `sw.js`, który wywołuje `registration.unregister()`.
+Testy: `tests/fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dysku na końcu `tests/e2e/quickevo.spec.mjs`. Nie obejmują prawdziwego logowania Google ani Safari. Service Worker zostaje wtedy bez zmian; aby go wyłączyć, opublikuj `sw.js`, który wywołuje `registration.unregister()`.
 
-### Wygląd na telefonie (Beta)
+### Wygląd na telefonie
 
-Łatki stoją na końcu stosu, po `maps-login`. Każdą można wycofać osobno: usuń jej nazwę z `betaPatches` w `scripts/build-beta.mjs` albo zrób revert commita. Testy: `tests/e2e/beta-look.spec.mjs`. Na telefonie sprawdź widoki z powiększoną czcionką, w obu motywach.
+Testy: `tests/e2e/look.spec.mjs`. Na telefonie sprawdź widoki z powiększoną czcionką, w obu motywach.
 
 - **`schedule-legible` (Grafik).** Numery tras mają na telefonie 14 px, a przy kilku trasach jednego dnia 12,5 px (wcześniej 8–9 px). Od trzech tras stoją po dwie w wierszu. „Dziś” ma w ciemnym motywie ciemny napis (kontrast wcześniej 1,7:1). Do 540 px znika „Powrót”, bo powtarza dolny pasek, więc „Wyczyść” nie zasłania już strzałki następnego dnia na wąskim ekranie.
 - **`people-compact` (Ludzie).** Zwinięty panel kierowcy nie zostawia już 16 px pustego miejsca, więc na ekranie mieści się więcej osób. Numer trasy ma 15 px zamiast 10–12 px.
@@ -143,7 +149,7 @@ Testy: `tests/beta-fixes.test.mjs`, `tests/e2e/bug-fixes.spec.mjs` oraz testy Dy
 - **`search-clear` (Szukaj).** ✕ przy krawędzi wypełnionego pola czyści zapytanie i zostawia w nim kursor. ↑↓ stoi tuż obok, a tekst nie wchodzi pod przyciski.
 - **`wide-layout` (wszystko poza Grafikiem).** Szukaj ma tę samą szerokość co pozostałe widoki. Od 700 px trasa w wynikach stoi w jednej linii: trasa, półka, kierowca, rejestracja, godzina. Od 600 px kafelki w Ludziach idą jeden za drugim, a litera stoi przy pierwszym widocznym kierowcy. Wybór trasy na mapę ma dwie kolumny na telefonie i więcej na szerokim oknie. Pusta sekcja w Trasach nie zajmuje połowy ekranu, a otwarta lista punktów nie zasłania okien na mapie. Stopka „Monitorowane pliki” jest ukryta. Test sprawdza szerokości 290–1440 px.
 
-### Kropka kompletności danych trasy (Beta)
+### Kropka kompletności danych trasy
 
 Poprawka `beta/route-data-dot.patch` (na końcu stosu) dodaje przy nazwie trasy w wynikach kropkę od czerwonej do jasnozielonej. Ocenę liczy `describeRouteData` w `features/search/search-results-sort.js` z całego arkusza, a nie tylko ze znalezionych odbiorów.
 
@@ -154,11 +160,11 @@ Poprawka `beta/route-data-dot.patch` (na końcu stosu) dodaje przy nazwie trasy 
 - **Dymek.** Na komputerze po najechaniu na kropkę widać, czego brakuje do kompletu (`#route-data-hint`).
 - **Telefon.** Do 768 px i na ekranach bez myszy kropki nie ma. Włącza ją „Kropka jakości danych tras na telefonie” w Ustawieniach (`routeDataMobile`, domyślnie wyłączone, wspólne dla kont na urządzeniu). Ma wtedy 6 px, nie zmienia wysokości wierszy, a braki opisuje rozwinięty wiersz i karta trasy znalezionej po numerze.
 
-Testy: `tests/beta-route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdziwych danych sprawdź, czy progi pasują do zwykłych arkuszy. Wycofanie: usuń `'route-data-dot'` z `betaPatches` w `scripts/build-beta.mjs`.
+Testy: `tests/route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdziwych danych sprawdź, czy progi pasują do zwykłych arkuszy.
 
-### Poprawki z audytu 24.12.2026 (Beta)
+### Poprawki z audytu 24.12.2026
 
-Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo `tests/e2e/audit.spec.mjs`. Wycofanie: usuń jej nazwę z `betaPatches` w `scripts/build-beta.mjs`.
+Każda łatka stoi na końcu stosu i ma testy w `tests/audit.test.mjs` albo `tests/e2e/audit.spec.mjs`.
 
 - **`audit-data` (dane z arkuszy).**
   - Dzień tygodnia to tylko całe słowo. Zakładka „Piaseczno” nie oznacza już piątku, a „Czerniakowska” czwartku.
@@ -218,18 +224,18 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
   - Numer telefonu jest przyciskiem „Zadzwoń”, a obok stoi kopiowanie. Kilka numerów to kilka takich wierszy.
   - Rejestracja wygląda jak w wynikach. Przy nieaktualnej data wpisu („z 10.12”) stoi obok numeru, a nie tylko w podpowiedzi pod myszą. Czytnik ekranu słyszy „aktualna” albo „starsza”. Brak telefonu lub rejestracji jest napisany słowami.
   - Etykieta roli zniknęła ze szczegółów, bo rolę podaje nagłówek sekcji.
-  - Test: „an open driver is one light card…” w `tests/e2e/beta-look.spec.mjs`. Wycofanie: usunięcie `driver-card` z `betaPatches`.
+  - Test: „an open driver is one light card…” w `tests/e2e/look.spec.mjs`.
 - **`result-call` (dzwonienie z wyników, prośba Vicky 24.12).**
   - Rozwinięta trasa ma słuchawkę w rzędzie przycisków. Na telefonie jest to sama ikona, a „Otwórz trasę” skraca się do „Trasa”, żeby cztery przyciski zmieściły się w jednym rzędzie od 360 px. Zwinięte wiersze się nie zmieniają.
   - Przy kilku numerach lub kierowcach numery stoją osobno nad przyciskami, żeby było wiadomo, do kogo się dzwoni. Bez numeru nie ma przycisku. Gdy kierowcy różnią się między dniami, słuchawka stoi przy nazwisku w każdym dniu. Karta kierowcy znalezionego po nazwisku też ma słuchawkę.
   - Kontakty wczytują się po starcie razem z rejestracjami, a nie dopiero po wejściu do Ludzi.
-  - Test: „the driver of a route is one tap away…” w `tests/e2e/results-list.spec.mjs`. Wycofanie: usunięcie `result-call` z `betaPatches`.
+  - Test: „the driver of a route is one tap away…” w `tests/e2e/results-list.spec.mjs`.
 - **`stop-navigate` (jedna ikonka mapy przy punkcie, prośba Vicky 24.12).**
   - Każdy punkt otwartej trasy, także laboratorium i odbiór na telefon, ma tę samą strzałkę „Nawiguj” do Map Google. Pinezka do mapy wewnętrznej zniknęła. Mapę trasy otwiera przycisk „Mapa” nad punktami, a pojedynczy punkt na niej „Na mapie” w Osi czasu.
   - Punkt bez adresu, którego nie da się odczytać z arkusza, nie ma ikonki.
-  - Test: „route view: speaks the language of the results…” w `tests/e2e/audit.spec.mjs`. Wycofanie: usunięcie `stop-navigate` z `betaPatches`.
+  - Test: „route view: speaks the language of the results…” w `tests/e2e/audit.spec.mjs`.
 
-### Okno synchronizacji według dni (Beta)
+### Okno synchronizacji według dni
 
 Łatka `sync-preview`, wybór Vicky z 24.12.2026 (wariant B). Podgląd przed zapisem mówi, co się zmienia i kiedy, a nie które komórki.
 
@@ -239,17 +245,17 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/beta-audit.test.mjs` albo
 - Plik usunięty z Dysku ma w tym samym oknie pole „Usuń także z aplikacji”, a przycisk nazywa usunięcie. Drugie pytanie zniknęło. Pliki, których tylko nie ma już w folderze, działają jak wcześniej.
 - Poprawione usterki: okno nie wychodzi poza ekran telefonu, przy samych nowych plikach przycisk brzmi „Pobierz N plików”, a po udanym zapisie nie pojawia się druga lista tych samych zmian.
 
-Testy: `tests/beta-sync-preview.test.mjs` oraz „shows two changed routes and 44 assignments by day…” i „removes a file deleted from the Drive in the same window…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-preview` z `betaPatches`.
+Testy: `tests/sync-preview.test.mjs` oraz „shows two changed routes and 44 assignments by day…” i „removes a file deleted from the Drive in the same window…” w `tests/e2e/quickevo.spec.mjs`.
 
-### Kroki synchronizacji i karta „Gotowe” (Beta)
+### Kroki synchronizacji i karta „Gotowe”
 
-Łatka `sync-steps`, druga część wariantu B. Okno pokazuje cztery kroki (połączenie, szukanie, podgląd, zapis), a przy bieżącym liczbę znalezionych plików tras albo „3 z 7 plików”. Po udanym zapisie na stronie głównej stoi karta „Zapisano N zmian” z listą zmian i plików do rozwinięcia oraz przyciskiem zamknięcia. Gdy podgląd nie zdążył porównać wszystkich plików, karta liczy pliki. Zapis częściowy lub z błędem pokazuje wszystkie szczegóły jak wcześniej. Testy: „names the step of a synchronisation…” i „shows two changed routes…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-steps` z `betaPatches`.
+Łatka `sync-steps`, druga część wariantu B. Okno pokazuje cztery kroki (połączenie, szukanie, podgląd, zapis), a przy bieżącym liczbę znalezionych plików tras albo „3 z 7 plików”. Po udanym zapisie na stronie głównej stoi karta „Zapisano N zmian” z listą zmian i plików do rozwinięcia oraz przyciskiem zamknięcia. Gdy podgląd nie zdążył porównać wszystkich plików, karta liczy pliki. Zapis częściowy lub z błędem pokazuje wszystkie szczegóły jak wcześniej. Testy: „names the step of a synchronisation…” i „shows two changed routes…” w `tests/e2e/quickevo.spec.mjs`.
 
-### Okna z wynikiem synchronizacji (Beta)
+### Okna z wynikiem synchronizacji
 
-Łatka `sync-result`. „Dane aktualne”, niepełna synchronizacja, przerwane logowanie, błąd i brak połączenia mają jeden wygląd: znak obok tytułu, krótkie zdania i duże przyciski, na telefonie przy dolnej krawędzi. Błąd ma przycisk „Spróbuj ponownie”, a treść techniczną w mniejszym wierszu „Szczegóły”. Gdy sieć nie odpowiada, okno „Brak połączenia” zastępuje komunikat przeglądarki. Test: „shows each result of a synchronisation…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usunięcie `sync-result` z `betaPatches`.
+Łatka `sync-result`. „Dane aktualne”, niepełna synchronizacja, przerwane logowanie, błąd i brak połączenia mają jeden wygląd: znak obok tytułu, krótkie zdania i duże przyciski, na telefonie przy dolnej krawędzi. Błąd ma przycisk „Spróbuj ponownie”, a treść techniczną w mniejszym wierszu „Szczegóły”. Gdy sieć nie odpowiada, okno „Brak połączenia” zastępuje komunikat przeglądarki. Test: „shows each result of a synchronisation…” w `tests/e2e/quickevo.spec.mjs`.
 
-### Ekrany wokół wyników (Beta)
+### Ekrany wokół wyników
 
 Łatka `quiet-screens` przenosi styl nowych wyników, widoku trasy i okna synchronizacji na pozostałe ekrany. Dane i ich odczyt się nie zmieniają.
 
@@ -259,41 +265,41 @@ Testy: `tests/beta-sync-preview.test.mjs` oraz „shows two changed routes and 4
 - Lista punktów mapy: numer, godzina, adres i placówka w stałych kolumnach.
 - Trasy, Ludzie i Grafik bez danych pokazują jedną kartę z przyciskiem synchronizacji. Szukanie i filtr bez wyników podpowiadają, co wpisać.
 
-Testy: `tests/e2e/quiet-screens.spec.mjs` (1110, 390 i 320 px). Wycofanie: usunięcie `quiet-screens` z `betaPatches`.
+Testy: `tests/e2e/quiet-screens.spec.mjs` (1110, 390 i 320 px).
 
-### Dopasowany kierowca (Beta)
+### Dopasowany kierowca
 
-Łatka `driver-chip`. Nazwisko kierowcy, które otwiera jego kartę, jest wszędzie tym samym przyciskiem: ikona osoby, nazwisko w kolorze tekstu i strzałka, bez podkreślenia. Dotyczy otwartej trasy, dni w rozwiniętej trasie i kierowcy znalezionego po nazwisku. Tam, gdzie nazwisko nie jest przyciskiem (wiersz wyniku, karta trasy), zostaje sama ikona i nazwisko. Kliknięcie działa jak wcześniej. Testy: „driver: a matched driver is the same button…” w `tests/e2e/quiet-screens.spec.mjs`. Wycofanie: usunięcie `driver-chip` z `betaPatches`.
+Łatka `driver-chip`. Nazwisko kierowcy, które otwiera jego kartę, jest wszędzie tym samym przyciskiem: ikona osoby, nazwisko w kolorze tekstu i strzałka, bez podkreślenia. Dotyczy otwartej trasy, dni w rozwiniętej trasie i kierowcy znalezionego po nazwisku. Tam, gdzie nazwisko nie jest przyciskiem (wiersz wyniku, karta trasy), zostaje sama ikona i nazwisko. Kliknięcie działa jak wcześniej. Testy: „driver: a matched driver is the same button…” w `tests/e2e/quiet-screens.spec.mjs`.
 
-### Etykiety kategorii tras (Beta)
+### Etykiety kategorii tras
 
-Łatka `category-label`. Kategoria otwartej trasy (Standard, Wieczorek, Sobota, Niedziela) stoi przy nazwie trasy w górnym pasku, a na ekranie do 980 px pod nią, więc nie zajmuje osobnego wiersza. Etykieta ma lekkie tło w kolorze kategorii, takim samym jak kafelki tras i numery w Grafiku, oraz ikonę (słońce, księżyc, kalendarz). Zasady przypisania kategorii się nie zmieniły. Testy: „category: the label stands by the name of the route…” w `tests/e2e/quiet-screens.spec.mjs` (cztery kategorie, kontrast co najmniej 4,5:1, długa nazwa). Wycofanie: usunięcie `category-label` z `betaPatches`.
+Łatka `category-label`. Kategoria otwartej trasy (Standard, Wieczorek, Sobota, Niedziela) stoi przy nazwie trasy w górnym pasku, a na ekranie do 980 px pod nią, więc nie zajmuje osobnego wiersza. Etykieta ma lekkie tło w kolorze kategorii, takim samym jak kafelki tras i numery w Grafiku, oraz ikonę (słońce, księżyc, kalendarz). Zasady przypisania kategorii się nie zmieniły. Testy: „category: the label stands by the name of the route…” w `tests/e2e/quiet-screens.spec.mjs` (cztery kategorie, kontrast co najmniej 4,5:1, długa nazwa).
 
-### Logo i ikona karty (Beta)
+### Logo i ikona karty
 
-Łatka `logo-compass`. Logo to uproszczony kompas w roli litery „Q” i zębatka w roli „o”, bez kolców, kropek, poświaty i cieni. Litery są krzywymi, więc nie zależą od czcionek urządzenia, a kolory pochodzą z motywu (jasny i ciemny). Ikona karty ma ten sam kompas zamiast kółka „QE”. Logo pozostaje nieruchome. Test: „look: the logo…” w `tests/e2e/beta-look.spec.mjs` (oba motywy, kontrast, szerokości od 290 do 1110 px, ikona). Wycofanie: usunięcie `logo-compass` z `betaPatches`.
+Łatka `logo-compass`. Logo to uproszczony kompas w roli litery „Q” i zębatka w roli „o”, bez kolców, kropek, poświaty i cieni. Litery są krzywymi, więc nie zależą od czcionek urządzenia, a kolory pochodzą z motywu (jasny i ciemny). Ikona karty ma ten sam kompas zamiast kółka „QE”. Logo pozostaje nieruchome. Test: „look: the logo…” w `tests/e2e/look.spec.mjs` (oba motywy, kontrast, szerokości od 290 do 1110 px, ikona).
 
-### Komunikat o nowej wersji (Stable i Beta)
+### Komunikat o nowej wersji
 
-Poprawka jest w `v2/js/entry/release.js`, od 26.12.2026 w obu kanałach. Pasek „Nowa wersja QuickEvo · Odśwież” porównywał otwartą stronę tylko z `release.json`. Wracał, gdy przeglądarka podała starą stronę z pamięci podręcznej (na przykład przywracając kartę po uruchomieniu) albo gdy serwer przez chwilę podawał stronę i manifest z różnych wydań. Ponowne kliknięcie prowadziło wtedy pod ten sam adres i nic nie robiło. Teraz pasek pojawia się dopiero, gdy serwer naprawdę podaje stronę innego wydania. Sprawdzenie zastępuje starą kopię w pamięci przeglądarki, a kliknięcie przeładowuje stronę bez zmiany adresu i historii. Service Worker Bety nie instaluje się ze stroną innego wydania i ponawia próbę przy następnym otwarciu. Testy: „v2 keeps an open tab on one build…” w `tests/e2e/quickevo.spec.mjs` (Stable), „update: the notice…” w `tests/e2e/beta-look.spec.mjs` (Beta) i „the Beta service worker refuses…” w `tests/beta-fixes.test.mjs`. Wycofanie: revert commita i poprzedni `stableBuild`.
+Poprawka jest w `v2/js/entry/release.js`, od 26.12.2026 w obu kanałach. Pasek „Nowa wersja QuickEvo · Odśwież” porównywał otwartą stronę tylko z `release.json`. Wracał, gdy przeglądarka podała starą stronę z pamięci podręcznej (na przykład przywracając kartę po uruchomieniu) albo gdy serwer przez chwilę podawał stronę i manifest z różnych wydań. Ponowne kliknięcie prowadziło wtedy pod ten sam adres i nic nie robiło. Teraz pasek pojawia się dopiero, gdy serwer naprawdę podaje stronę innego wydania. Sprawdzenie zastępuje starą kopię w pamięci przeglądarki, a kliknięcie przeładowuje stronę bez zmiany adresu i historii. Service Worker Bety nie instaluje się ze stroną innego wydania i ponawia próbę przy następnym otwarciu. Testy: „v2 keeps an open tab on one build…” w `tests/e2e/quickevo.spec.mjs` (Stable), „update: the notice…” w `tests/e2e/look.spec.mjs` (Beta) i „the Beta service worker refuses…” w `tests/fixes.test.mjs`. Wycofanie: revert commita i poprzedni `stableBuild`.
 
 ### Usunięty motyw Matrix (v1, Stable i Beta)
 
-Od 25.12.2026 żadna wersja nie ma motywu Matrix. Zostają motywy Ciemny i Jasny, a w Becie także Systemowy. Kto miał włączony Matrix, zobaczy motyw wybrany wcześniej, a bez wyboru ciemny. Stary zapis `matrixThemeActive` w przeglądarce nie jest już czytany. Selektory `body[class]` w łatkach Beta zachowują dotychczasowe pierwszeństwo reguł. Testy: „… the removed Matrix theme…” w `tests/e2e/quickevo.spec.mjs` (v1 i Stable) oraz „look: the Matrix theme is gone…” w `tests/e2e/beta-look.spec.mjs`. Wycofanie: revert commita razem z poprzednim `stableBuild`.
+Od 25.12.2026 żadna wersja nie ma motywu Matrix. Zostają motywy Ciemny i Jasny, a w v2 także Systemowy. Kto miał włączony Matrix, zobaczy motyw wybrany wcześniej, a bez wyboru ciemny. Stary zapis `matrixThemeActive` w przeglądarce nie jest już czytany. Selektory `body[class]` zachowują dotychczasowe pierwszeństwo reguł. Testy: „… the removed Matrix theme…” w `tests/e2e/quickevo.spec.mjs` (v1 i Stable) oraz „look: the Matrix theme is gone…” w `tests/e2e/look.spec.mjs`. Wycofanie: revert commita razem z poprzednim `stableBuild`.
 
-### Dni odbioru z uwag (Beta)
+### Dni odbioru z uwag
 
-Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Taka uwaga liczy się też w kolejnej linii komórki placówki lub adresu. Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/beta-audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
+Łatka `note-days`. Uwagi „Odbiór: wtorek, czwartek” albo „Odbiory: …” ograniczają wiersz trasy do tych dni: w wynikach, w filtrze dni i w kolejności godzinowej. Działają też skróty (wt, czw), „i”, „/” oraz zakresy (pn-śr). Taka uwaga liczy się też w kolejnej linii komórki placówki lub adresu. Dzień z tabeli lub zakładki dnia ma pierwszeństwo przed uwagami. Zapis niejasny („Odbiór: wtorek, zamknięte w piątki”) nie ogranicza niczego, żeby nie ukryć odbioru. Święto liczy się jak niedziela, więc odbiór z uwag „wtorek” w święto we wtorek nie wypada. Testy: `tests/audit.test.mjs` i `tests/e2e/audit.spec.mjs`.
 
-### „Nie dziś” w otwartej trasie (Beta)
+### „Nie dziś” w otwartej trasie
 
 Łatka `route-off-days`. Widok trasy pokazuje cały arkusz, ale punkt, którego dni z uwag nie obejmują dnia trasy, ma spokojniejsze kolory i dopisek „nie dziś”. Niejasny zapis dni niczego nie przygasza. Gdy trasa dziś nie kursuje (inna kategoria albo święto), liczy się jej najbliższy kurs: dopisek brzmi np. „nie Pn 28.12”, a pasek nad listą podaje „kurs Pn 28.12”. Trasa otwarta z Grafiku dla innego dnia liczy ten dzień. Po powrocie do karty dzień jest liczony od nowa. Trasy z podziałem na dni, mapa i Oś czasu bez zmian. Test: „route view: a stop without a pickup today…” w `tests/e2e/audit.spec.mjs`.
 
-### Strzałki Grafiku (Stable i Beta)
+### Strzałki Grafiku
 
 Jedno kliknięcie ‹ lub › zmienia dzień o jeden, także między miesiącami. Do 23.12.2026 strzałki miały po dwa nasłuchy kliknięcia, więc Grafik przeskakiwał o dwa dni. Poprawka jest w `v2/js/ui/schedule-controller.js`, bez łatki Beta. Test „one press of a schedule arrow…” w `tests/e2e/bug-fixes.spec.mjs` sprawdza oba kanały. Wycofanie: revert commita i poprzedni `stableBuild`.
 
-### Wiek rejestracji (Stable i Beta)
+### Wiek rejestracji
 
 Aplikacja wybiera ostatni wpis rejestracji według daty (do 21.12.2026 łatka Beta `registration-age`, teraz w `v2/`), a nie według położenia arkusza. Wcześniej na 4 stycznia, bez arkusza stycznia, wracał wpis z 1 grudnia zamiast z 31 grudnia, a przygotowany z góry arkusz następnego miesiąca podstawiał przyszłe wpisy. Teraz wynik nigdy nie jest późniejszy niż wskazany dzień. Arkusz bez roku w nazwie, późniejszy o więcej niż miesiąc od bieżącego, należy do poprzedniego roku.
 

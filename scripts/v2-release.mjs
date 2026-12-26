@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join, posix } from 'node:path';
+import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join, posix, relative, sep } from 'node:path';
 
 const manifest = JSON.parse(await readFile('package.json', 'utf8'));
 export const release = Object.freeze({ version: manifest.version, channel: manifest.releaseChannel });
@@ -58,4 +58,20 @@ export async function buildV2(output, files, sha, {
         await writeFile(dest, bytes);
     }
     return version;
+}
+
+/**
+ * Lista plików jednego wydania dla startu bez internetu. Testy i diagnostyka nie są w niej potrzebne.
+ * `channel` nadaje przedrostek pamięci podręcznej, bo Stable i Beta mają wspólny origin.
+ */
+export async function writeServiceWorker(destination, build, channel) {
+    const prefix = 'build/' + build + '/';
+    const files = (await readdir(join(destination, prefix), { recursive: true, withFileTypes: true }))
+        .filter(entry => entry.isFile())
+        .map(entry => relative(destination, join(entry.parentPath, entry.name)).split(sep).join('/'))
+        .filter(file => !file.startsWith(prefix + 'js/tests/') && !file.endsWith('/LICENSE'))
+        .sort();
+    const source = await readFile('scripts/service-worker.js', 'utf8');
+    await writeFile(join(destination, 'sw.js'), source.replaceAll('__BUILD__', build).replaceAll('__CHANNEL__', channel)
+        .replace('__FILES__', JSON.stringify(['./', 'js/entry/release.js', ...files])));
 }

@@ -1,22 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
-import { betaPatches } from '../scripts/build-beta.mjs';
 
-// Beta fixes live in beta/bug-fixes.patch. Apply the stack to a copy of v2/ and import the result.
-const dir = await mkdtemp(join(tmpdir(), 'qe-beta-fixes-'));
-test.after(() => rm(dir, { recursive: true, force: true }));
-for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await copyFile(path, join(dir, path));
-}
-execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
-const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
+const load = path => import(new URL('../v2/js/' + path, import.meta.url).href);
 const { isHoliday, routeDays } = await load('core/route-days.js');
 const { extractRouteCodeFromFileName, normalizeRouteCodeForLookup } = await load('core/data-store.js');
 const { createScheduleService } = await load('services/schedule-service.js');
@@ -185,8 +171,8 @@ test('an unconfirmed absence offers no removal', async () => {
     }
 });
 
-test('the Beta service worker refuses a page of another build', async () => {
-    const source = (await readFile('scripts/beta-service-worker.js', 'utf8')).replaceAll('__BUILD__', 'new').replace('__FILES__', '["./"]');
+test('the service worker refuses a page of another build', async () => {
+    const source = (await readFile('scripts/service-worker.js', 'utf8')).replaceAll('__BUILD__', 'new').replace('__FILES__', '["./"]');
     const install = async html => {
         const handlers = {}, deleted = [];
         const cache = { addAll: async () => {}, match: async () => new Response(html) };
@@ -200,4 +186,20 @@ test('the Beta service worker refuses a page of another build', async () => {
     };
     assert.deepEqual(await install('<meta name="qe-build" content="new">'), []);
     await assert.rejects(install('<meta name="qe-build" content="old">'), /another build/);
+});
+
+test('the service worker of a channel keeps the other channel and its own previous build', async () => {
+    const source = (await readFile('scripts/service-worker.js', 'utf8')).replaceAll('__BUILD__', 'new').replaceAll('__CHANNEL__', 'stable').replace('__FILES__', '["./"]');
+    const handlers = {}, deleted = [];
+    const caches = { keys: async () => ['qe-beta-shell-old', 'qe-beta-shell-older', 'qe-stable-shell-older', 'qe-stable-shell-old', 'qe-stable-shell-new'], delete: async key => deleted.push(key) };
+    const self = { addEventListener: (type, run) => { handlers[type] = run; }, clients: { claim: async () => {} }, registration: { scope: 'https://example.test/QuickEvo/v2/' } };
+    new Function('self', 'caches', 'Request', source)(self, caches, class {});
+    let done;
+    handlers.activate({ waitUntil: promise => { done = promise; } });
+    await done;
+    assert.deepEqual(deleted, ['qe-stable-shell-older']);
+    // The scope of Stable contains Beta, so Stable must leave its requests alone.
+    for (const url of ['https://example.test/QuickEvo/v2/beta/', 'https://example.test/QuickEvo/v2/beta/build/x/js/a.js', 'https://example.test/QuickEvo/release.json']) {
+        handlers.fetch({ request: { method: 'GET', url, mode: 'navigate' }, respondWith: () => assert.fail(url) });
+    }
 });

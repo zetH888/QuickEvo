@@ -1,7 +1,10 @@
 import { displayVisit, supportsMap, mapAddress } from '../../core/formatters/visit-address.js';
-import { visits, numberOnMap } from '../../features/maps/route-model.js';
+import { visits, numberOnMap, visitTime, mapVisits, navigation } from '../../features/maps/route-model.js';
+import { noteWeekdays } from '../../features/search/search-results-sort.js';
+import { routeServiceDay } from '../../core/route-days.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 
+const phoneIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4c0 1-1 2-3 2C10 21 3 14 2 6c0-2 1-3 2-3Z"/></svg>';
 const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
 function add(parent, tag, text = '', className = '') {
     const el = document.createElement(tag);
@@ -10,6 +13,11 @@ function add(parent, tag, text = '', className = '') {
     parent.append(el);
     return el;
 }
+/** Etykieta odbioru na telefon, taka sama jak w wynikach. Wąski ekran pokazuje krótką formę. */
+function phoneTag(parent) {
+    add(parent, 'span', 'na telefon', 'trip-phone').dataset.short = 'tel.';
+}
+const same = text => String(text ?? '').toLowerCase().replace(/\s*[-–—]\s*/g, '-').replace(/\s+/g, ' ').trim();
 function action(parent, label, fn) {
     const el = add(parent, 'button', label);
     el.type = 'button';
@@ -18,7 +26,7 @@ function action(parent, label, fn) {
 }
 
 // A single instance owns the table, timeline and Leaflet map for one source file.
-export function attachViews(view, body, model, selected, { trackHistory = true, days, day, onDayChange, mode: initialMode } = {}) {
+export function attachViews(view, body, model, selected, { trackHistory = true, days, day, onDayChange, mode: initialMode, service } = {}) {
     const root = view.querySelector('#preview-container');
     const table = body.closest('.table-container');
     if (!root || !table) return;
@@ -54,6 +62,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
 
     function select(row) {
         if (row === selected) return;
+        body.querySelectorAll('.also-match').forEach(el => el.classList.remove('highlighted-row', 'also-match'));
         const old = rows.get(selected);
         old?.classList.remove('highlighted-row','map-active');
         entries.get(selected)?.removeAttribute('aria-current');
@@ -69,12 +78,45 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     function prepareMapVisits() {
         return sourceVisits.map(v => ({ ...v, address: mapAddress(v) }));
     }
-    let stopCount = 0;
+    /** Adres do nawigacji. Laboratorium bez adresu w arkuszu ma stały adres. */
+    function target(row) {
+        const source = sourceVisits.find(v => v.row === row);
+        const visit = { ...source, address: mapAddress(source) };
+        return mapVisits([visit])[0]?.address || visit.address;
+    }
+    /** „6 odbiorów · 2 na telefon · 3 lab.” i godziny od pierwszej do ostatniej. */
+    function overview() {
+        const timed = points.filter(v => v.number).length, lab = points.filter(v => v.lab).length;
+        const form = (n, one, few, many) => n + ' ' + (n === 1 ? one : n % 10 > 1 && n % 10 < 5 && !(n % 100 > 11 && n % 100 < 15) ? few : many);
+        const hours = points.filter(v => v.number || v.lab).flatMap(v => visitTime(v.time).match(/\d{1,2}[:.]\d{2}/g) ?? []);
+        const line = document.createElement('p');
+        line.className = 'stop-overview';
+        add(line, 'span', [timed && form(timed, 'odbiór', 'odbiory', 'odbiorów'), points.length - timed - lab && points.length - timed - lab + ' na telefon',
+            lab && lab + ' lab.'].filter(Boolean).join(' · '));
+        if (hours.length > 1) add(line, 'strong', hours[0] + '–' + hours.at(-1));
+        table.prepend(line);
+        return line;
+    }
+    /** Dane z arkusza, których wiersz inaczej by nie pokazał, np. dodatkowa kolumna albo „tel. 9:00” w kolumnie godziny. */
+    function extraCells(cells, v, times) {
+        const words = text => same(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+        const h = model.headerMap;
+        const shown = new Set([v.address, v.facility, v.notes, ...times].filter(Boolean).flatMap(words));
+        return cells.map((value,i) => {
+            const text = String(value ?? '').trim();
+            // A recognised lab goes by its label. The timeline still gives its whole cells.
+            const skip = same(text) === same(day?.name) || (v.lab && (i === h.NAZWA_PLACOWKI || i === h.ADRES));
+            if (skip || words(text).every(word => shown.has(word))) return '';
+            return (model.headers[i] || 'Kolumna ' + (i+1)) + ': ' + text;
+        }).filter(Boolean).join(' · ');
+    }
+    let stopCount = 0, summaryLine;
     function showStops() {
         if (!points.length) return;
         const byRow = new Map(points.map(v => [v.row, v]));
         table.classList.add('stop-list');
         stopCount = points.length;
+        summaryLine = overview();
         hint.hidden = true;
         for (const source of model.rows) {
             const row = rows.get(source.originalRowIndex);
@@ -86,46 +128,68 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
                 continue;
             }
             row.classList.toggle('highlight-lab', Boolean(v.lab));
-            const details = add(card,'details');
-            const face = add(details,'summary');
-            face.addEventListener('keydown', e => e.stopPropagation());
+            const face = add(card,'div','','stop-face');
             const clock = add(face,'span','','stop-clock');
-            clock.setAttribute('aria-label', [v.lab || (v.number ? 'Punkt ' + v.number : 'Na telefon'), v.time].filter(Boolean).join(', '));
-            if (v.time && (v.number || v.lab)) add(clock,'strong',v.time);
-            else if (!v.lab) {
-                row.classList.add('on-call');
-                clock.title = 'Na telefon';
-                clock.setAttribute('aria-label','Na telefon');
-                clock.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4c0 1-1 2-3 2C10 21 3 14 2 6c0-2 1-3 2-3Z"/></svg>';
+            const onCall = !v.lab && !v.number;
+            const time = visitTime(v.time) || (onCall ? '' : v.time);
+            row.classList.toggle('on-call', onCall);
+            // The sheet can give an hour also for a pickup on call.
+            if (time) add(clock,'strong',time);
+            if (onCall) phoneTag(clock);
+            add(clock,'small',v.lab ? 'LAB' : onCall ? '' : String(v.number).padStart(2,'0'));
+            const shelf = String(source.cells[model.headerMap.NR_POL] ?? '').trim();
+            const shown = /^\d+$/.test(shelf);
+            if (shown) {
+                const chip = add(face,'span','','trip-shelf');
+                add(chip,'small','Półka');
+                chip.append(' ' + shelf);
             }
-            if (v.lab || v.number) add(clock,'small',v.lab ? 'LAB' : String(v.number).padStart(2,'0'));
             const copy = add(face,'span','','stop-copy');
-            add(copy,'strong',v.lab || v.facility || 'Bez nazwy');
-            if (v.address) add(copy,'span',v.address);
-            if (v.notes && (v.time || !/^na telefon$/i.test(v.notes))) add(copy,'small',v.notes);
-            const fields = add(details,'dl');
-            if (!v.number && !v.lab) {
-                add(fields,'dt','Rodzaj wizyty');
-                add(fields,'dd','Na telefon');
-            }
-            source.cells.forEach((value,i) => {
-                if (value == null || !String(value).trim()) return;
-                add(fields,'dt',model.headers[i] || 'Kolumna ' + (i+1));
-                add(fields,'dd',String(value));
-            });
-            if (canMap && (v.lab || v.number)) {
-                const pin = action(card,'',() => {
-                    select(v.row);
-                    current?.pick(v.row);
-                    switchMode('map');
-                });
-                pin.className = 'stop-pin';
-                pin.setAttribute('aria-label','Pokaż ' + (v.lab || 'punkt ' + v.number) + ' na mapie');
-                pin.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>';
+            const name = v.lab || v.facility || 'Bez nazwy';
+            // The address is the heading and the facility the description below it.
+            // A recognised lab is named next to its time. Its address stays in the details.
+            add(copy,'strong',v.lab || v.address || name,v.lab ? 'lab-name' : '');
+            if (v.address && !v.lab) add(copy,'span',name);
+            if (v.notes && !(onCall && /^na telefon$/i.test(v.notes))) add(copy,'small',v.notes);
+            const extra = extraCells(source.cells, v, [time, onCall ? 'na telefon tel' : v.time, shown && shelf]);
+            if (extra) add(copy,'small',extra,'stop-extra');
+            const address = target(v.row);
+            if (address) {
+                // The map of the route has its own button above the stops, so every stop leads to Google Maps.
+                const link = add(card,'a','','stop-pin');
+                link.href = navigation([{ address }]);
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.title = 'Nawiguj w Mapach Google';
+                link.setAttribute('aria-label','Nawiguj: ' + (v.lab || v.facility || address));
+                link.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m3 11 18-8-8 18-2.5-7.5Z"/></svg>';
             }
         }
     }
     showStops();
+    /** Przygasza punkty, których dni z uwag nie obejmują dnia trasy. Tabela podzielona na dni sama mówi, co jest kiedy. */
+    function markOffDays() {
+        if (!service || !stopCount || model.headerMap.DZIEN != null) return;
+        const { weekday, label } = routeServiceDay(service.weekdays, service.isoDate);
+        let off = 0;
+        for (const { row, lab } of points) {
+            const line = rows.get(row), card = line.querySelector('.stop-card');
+            const days = lab ? null : noteWeekdays(model.rows.find(r => r.originalRowIndex === row).cells, model.headerMap);
+            const isOff = Boolean(days && !days.includes(weekday));
+            line.classList.toggle('is-off', isOff);
+            card.querySelector('.stop-off')?.remove();
+            if (!isOff) continue;
+            off++;
+            const tag = document.createElement('span');
+            tag.className = 'stop-off';
+            tag.textContent = 'nie ' + label;
+            card.querySelector('.stop-face').after(tag);
+        }
+        // The label can name another day than today, so the line above says which run it is.
+        summaryLine.querySelector('.stop-run')?.remove();
+        if (off && label !== 'dziś') add(summaryLine.firstChild, 'span', ' · kurs ' + label, 'stop-run');
+    }
+    markOffDays();
     function makeTimeline() {
         for (const v of points) {
             const item = add(timeline, 'li');
@@ -133,12 +197,17 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
             const line = add(details, 'summary');
             entries.set(v.row, details);
             if (v.row === selected) details.setAttribute('aria-current','true');
-            add(line,'span', v.lab ? 'LAB' : String(v.number ?? ''), 'visit-number');
-            add(line,'time',v.lab ? v.time : v.number ? v.time : 'Tel.');
+            item.classList.toggle('is-lab', Boolean(v.lab));
+            const time = visitTime(v.time) || (v.lab ? v.time : '');
+            const badge = add(line,'span', v.lab ? 'LAB' : v.number ? String(v.number).padStart(2,'0') : '', 'visit-number');
+            if (!v.lab && !v.number) badge.innerHTML = phoneIcon;
+            const clock = add(line,'time',time);
+            if (!v.lab && !v.number) phoneTag(clock);
             const copy = add(line,'span');
-            add(copy,'strong', v.lab || v.facility || 'Bez nazwy');
-            if (v.address) add(copy,'small',v.address);
-            if (v.notes) add(copy,'small',v.notes);
+            const name = v.lab || v.facility || 'Bez nazwy';
+            add(copy,'strong', v.lab || v.address || name);
+            if (v.address && !v.lab) add(copy,'small',name);
+            if (v.notes && !/^na telefon$/i.test(v.notes)) add(copy,'small',v.notes,'visit-note');
             const info = add(details,'dl');
             const src = model.rows.find(r => r.originalRowIndex === v.row);
             src.cells.forEach((value,i) => {
@@ -161,6 +230,8 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     const observer = new MutationObserver(() => {
         if (view.classList.contains('view-hidden')) dispose();
     });
+    // A route left open overnight belongs to a new day.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) markOffDays(); }, { signal:life.signal });
     observer.observe(view, { attributes:true, attributeFilter:['class'] });
     const resize = new ResizeObserver(() => {
         hint.hidden = stopCount > 0 || table.scrollWidth <= table.clientWidth + 1;
@@ -177,7 +248,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         if (full.open) full.close();
         current?.destroy();
         delete root.dataset.mapMode;
-        for (const el of [full, tabs, hint, panel, timeline]) el.remove();
+        for (const el of [full, tabs, hint, panel, timeline, summaryLine]) el?.remove();
     }
     function exitFull() {
         if (current?.closeSheet()) return;
@@ -263,7 +334,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         if (!canMap && ['map','split'].includes(key)) continue;
         const b = action(tabs,label,() => switchMode(key));
         b.value = key;
-        if (key === 'split') b.setAttribute('aria-label','Widok dzielony');
+        if (key === 'split') b.setAttribute('aria-label','Podziel ekran na trasę i mapę');
     }
     const switcher = add(tabs,'select');
     switcher.setAttribute('aria-label','Pozostałe widoki');

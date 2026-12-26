@@ -1,5 +1,6 @@
 import '../../../vendor/leaflet/leaflet.js';
 import { endpoint } from '../../config/maps.js';
+import { fetchTile } from '../../services/maps-service.js';
 
 export function flask() {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -20,6 +21,24 @@ if (!document.querySelector('#qe-leaflet-css')) {
     css.href = new URL('../../../vendor/leaflet/leaflet.css', import.meta.url).href;
     document.head.append(css);
 }
+
+// An <img> cannot send the Authorization header, so tiles are fetched and shown as blobs.
+const AccountTiles = L.GridLayer.extend({
+    createTile(coords, done) {
+        const tile = document.createElement('img');
+        tile.alt = '';
+        const job = tile.job = new AbortController();
+        fetchTile(coords, job.signal).then(blob => {
+            if (job.signal.aborted) return;
+            const url = URL.createObjectURL(blob);
+            const finish = error => { URL.revokeObjectURL(url); done(error, tile); };
+            tile.onload = () => finish(null);
+            tile.onerror = () => finish(new Error('Uszkodzony kafelek'));
+            tile.src = url;
+        }).catch(error => { if (!job.signal.aborted) done(error, tile); });
+        return tile;
+    }
+});
 
 export function renderMap(canvas, select, warn, onTileLoading) {
     const map = L.map(canvas, { minZoom:5, maxZoom:19, trackResize:false, fadeAnimation:false, zoomAnimation:!matchMedia('(prefers-reduced-motion: reduce)').matches }).setView([52, 19], 6);
@@ -106,12 +125,13 @@ export function renderMap(canvas, select, warn, onTileLoading) {
         }
         fit();
         if (withTiles && endpoint && !tiles && groups.size) {
-            tiles = L.tileLayer(endpoint + '/tile/{z}/{x}/{y}.png', {
-                maxZoom: 19, crossOrigin: 'anonymous', updateWhenIdle: true, keepBuffer: 1
+            tiles = new AccountTiles({
+                maxZoom: 19, updateWhenIdle: true, keepBuffer: 1
             }).on({
                 loading: () => onTileLoading(true),
                 load: () => onTileLoading(false),
-                tileerror: warn
+                tileerror: ({ error }) => warn(error),
+                tileunload: ({ tile }) => tile.job.abort()
             }).addTo(map);
         }
         for (const group of groups.values()) {

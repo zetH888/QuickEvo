@@ -18,15 +18,38 @@ export function createPreferencesBindings(deps) {
      * Konfiguruje motyw graficzny aplikacji.
      */
     function setupTheme() {
-        const savedTheme = storageGet('theme') || 'dark';
-        applyTheme(savedTheme);
-        dom.themeToggle.checked = savedTheme === 'dark';
+        const group = dom.themeToggle.closest('fieldset');
+        const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+        const saved = storageGet('theme');
+        let choice = ['light', 'system'].includes(saved) ? saved : 'dark';
 
-        dom.themeToggle.addEventListener('change', () => {
-            const newTheme = dom.themeToggle.checked ? 'dark' : 'light';
-            applyTheme(newTheme);
-            storageSet('theme', newTheme);
-            deps.diagnostics.logClientEvent('theme', { theme: newTheme });
+        function refresh() {
+            const resolved = scheme.matches ? 'dark' : 'light';
+            applyTheme(choice === 'system' ? resolved : choice);
+        }
+
+        group.querySelector('input[value="' + choice + '"]').checked = true;
+        refresh();
+        group.addEventListener('change', event => {
+            choice = event.target.value;
+            storageSet('theme', choice);
+            refresh();
+            deps.diagnostics.logClientEvent('theme', { theme: choice });
+        });
+        scheme.addEventListener('change', () => {
+            if (choice === 'system') refresh();
+        });
+    }
+
+    /** Kropka kompletności danych tras na telefonie. Domyślnie wyłączona, na komputerze widoczna zawsze. */
+    function setupRouteDataToggle() {
+        const toggle = /** @type {HTMLInputElement} */ (document.getElementById('route-data-mobile'));
+        const apply = () => document.body.classList.toggle('route-data-mobile', toggle.checked);
+        toggle.checked = storageGet('routeDataMobile') === 'true';
+        apply();
+        toggle.addEventListener('change', () => {
+            storageSet('routeDataMobile', String(toggle.checked));
+            apply();
         });
     }
 
@@ -44,7 +67,7 @@ export function createPreferencesBindings(deps) {
      * Pobiera wartość z localStorage.
      */
     function settingKey(key) {
-        return key === 'theme' ? 'qe.mobile.v2:' + key : profileKey(key);
+        return key === 'theme' || key === 'routeDataMobile' ? 'qe.mobile.v2:' + key : profileKey(key);
     }
 
     function storageGet(key) {
@@ -60,5 +83,5 @@ export function createPreferencesBindings(deps) {
         memoryStorage.set(settingKey(key), String(value));
     }
 
-    return { setupTheme, settingKey, storageGet, storageSet };
+    return { setupTheme, setupRouteDataToggle, settingKey, storageGet, storageSet };
 }

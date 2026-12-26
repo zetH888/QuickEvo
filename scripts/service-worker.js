@@ -1,6 +1,7 @@
-// Service worker of Beta. scripts/build-beta.mjs fills in the build and its file list and writes it as v2/beta/sw.js.
+// Service worker of Stable and Beta. scripts/v2-release.mjs fills in the channel, the build and its file list and writes it as sw.js
+// next to each index.html. Both channels share one origin, so each touches only the copies under its own prefix.
 // The network always wins for the page itself, so a new build is never held back. The copy serves only when there is no network.
-const PREFIX = 'qe-beta-shell-';
+const PREFIX = 'qe-__CHANNEL__-shell-';
 const CACHE = PREFIX + '__BUILD__';
 const FILES = __FILES__;
 const PAGE_TIMEOUT = 5000;

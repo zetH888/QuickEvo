@@ -130,10 +130,57 @@ export async function parseTableModelFromSource(source, fileName) {
 }
 
 export function buildRouteTableFromWorkbook(workbook) {
-    const firstSheetName = workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[firstSheetName];
-    const matrix = sheetToMatrix(worksheet);
-    return buildTableModel(matrix);
+    const [firstSheet] = workbook.SheetNames;
+    const first = buildTableModel(sheetToMatrix(workbook.Sheets[firstSheet]));
+    if (workbook.SheetNames.length < 2) return first;
+    const pages = visiblePages(workbook, first);
+    const days = daySheets(pages);
+    const table = days ? mergeDaySheets(days) : first;
+    const read = new Set(days?.map(({ name }) => name) ?? [firstSheet]);
+    const skippedSheets = pages.filter(({ name, table }) => !read.has(name) && hasRecognizedVisits(table)).map(({ name }) => name);
+    return skippedSheets.length ? { ...table, skippedSheets } : table;
+}
+
+/** Nazwy zakładek, z których powstaje trasa: zakładki dni albo tylko pierwsza. */
+export function routeSheetNames(workbook) {
+    const [firstSheet] = workbook.SheetNames;
+    if (workbook.SheetNames.length < 2) return [firstSheet];
+    return daySheets(visiblePages(workbook))?.map(({ name }) => name) ?? [firstSheet];
+}
+
+const dayNames = [['Poniedziałek', /^(?:pn|pon|poniedzialek)$/], ['Wtorek', /^(?:wt|wto|wtorek)$/], ['Środa', /^(?:sr|sro|sroda)$/],
+    ['Czwartek', /^(?:cz|czw|czwartek)$/], ['Piątek', /^(?:pt|pia|piatek)$/], ['Sobota', /^(?:sb|sob|sobota)$/], ['Niedziela', /^(?:nd|niedz|niedziela)$/]];
+const sheetDay = name => dayNames.find(([, pattern]) => pattern.test(fuzzyNormalizeText(name).replace(/\.$/, '')))?.[0];
+
+function visiblePages(workbook, first) {
+    return workbook.SheetNames.flatMap((name, index) => workbook.Workbook?.Sheets?.[index]?.Hidden ? [] :
+        [{ name, day: sheetDay(name), table: index === 0 && first || buildTableModel(sheetToMatrix(workbook.Sheets[name])) }]);
+}
+
+const isPlaceText = value => !isEmptyCell(value) && !/^[-–—]$/.test(String(value).trim());
+const visitRow = ({ headerMap }) => ({ cells }) => ['ADRES', 'NAZWA_PLACOWKI'].some(field => headerMap[field] != null && isPlaceText(cells[headerMap[field]]));
+const hasRecognizedVisits = table => table.headerMap?.GODZ != null && table.rows.some(visitRow(table));
+
+/** Zakładki nazwane dniami tygodnia, każda z odbiorami. Null, gdy skoroszyt nie jest tak podzielony. */
+function daySheets(pages) {
+    const days = pages.filter(({ day, table }) => day && hasRecognizedVisits(table) && table.headerMap.DZIEN == null);
+    if (days.length < 2 || new Set(days.map(({ day }) => day)).size !== days.length) return null;
+    // A first sheet with its own visits and another name is the route. The day sheets are then something else.
+    return pages[0].day || !hasRecognizedVisits(pages[0].table) ? days : null;
+}
+
+function mergeDaySheets(days) {
+    const fields = Object.keys(DAY_TABLE_LABELS).filter(field => days.some(({ table }) => table.headerMap[field] != null));
+    const headerMap = { DZIEN: 0, ...Object.fromEntries(fields.map((field, index) => [field, index + 1])) };
+    const rows = days.flatMap(({ name, day, table }) => table.rows.filter(visitRow(table)).map(row => ({
+        sourceRowIndex: row.sourceRowIndex ?? row.originalRowIndex, sheetName: name,
+        cells: [day, ...fields.map(field => row.cells[table.headerMap[field]] ?? '')]
+    }))).map((row, originalRowIndex) => ({ originalRowIndex, ...row }));
+    return {
+        headers: ['DZIEŃ', ...fields.map(field => DAY_TABLE_LABELS[field])], rows, headerMap,
+        metaLines: days[0].table.metaLines,
+        isCompleteStructure: headerMap.ADRES != null && headerMap.NAZWA_PLACOWKI != null
+    };
 }
 
 export function buildImportRouteModel(workbook) {
@@ -197,6 +244,7 @@ export function buildTableModel(matrix) {
     return { headers: rawHeaders, rows: rawDataRows, metaLines, isCompleteStructure, headerMap };
 }
 
+const DAY_TABLE_LABELS = { NR_POL: 'NR PÓŁ', GODZ: 'GODZ', ADRES: 'ADRES', NAZWA_PLACOWKI: 'PLACÓWKA', UWAGI: 'UWAGI' };
 const weekdays = new Set(['poniedzialek', 'wtorek', 'sroda', 'czwartek', 'piatek', 'sobota', 'niedziela']);
 
 function dayLabels(row = []) {
@@ -285,8 +333,7 @@ function inferVisits(matrix, offset) {
 }
 
 function buildDayBlockTable(matrix, headerRow, sourceOffset, blocks) {
-    const labels = { NR_POL: 'NR PÓŁ', GODZ: 'GODZ', ADRES: 'ADRES', NAZWA_PLACOWKI: 'PLACÓWKA', UWAGI: 'UWAGI' };
-    const fields = Object.keys(labels).filter(field => blocks.some(block => block.columns[field] != null));
+    const fields = Object.keys(DAY_TABLE_LABELS).filter(field => blocks.some(block => block.columns[field] != null));
     const headerMap = Object.fromEntries(fields.map((field, index) => [field, index + 1]));
     headerMap.DZIEN = 0;
     const rows = [];
@@ -304,7 +351,7 @@ function buildDayBlockTable(matrix, headerRow, sourceOffset, blocks) {
         }
     }
     return {
-        headers: ['DZIEŃ', ...fields.map(field => labels[field])],
+        headers: ['DZIEŃ', ...fields.map(field => DAY_TABLE_LABELS[field])],
         rows,
         headerMap,
         metaLines: extractMetaLines(matrix, headerRow - 1),
@@ -416,9 +463,15 @@ function formatCellContent(cell, idx, headerMap) {
     const formatted = formatCellValue(cell);
     if (idx === headerMap.GODZ) {
         if (cell === 0) return '00:00';
-        return formatted || '-';
+        return hourFromNumber(formatted) || formatted || '-';
     }
     return formatted;
+}
+
+/** Godzina zapisana jako liczba: „10,3” to 10:30, „7” to 07:00. Inny tekst daje pusty wynik. */
+function hourFromNumber(text) {
+    if (!/^\d{1,2}(?:[.,]\d{1,2})?$/.test(text)) return '';
+    return parseTimeString(Number(text.replace(',', '.')).toFixed(2)) || '';
 }
 
 /**

@@ -4,6 +4,7 @@ import { logAction } from '../devtools/log-action.js';
 import { profileSignal } from '../storage/profile.js';
 import * as searchEngine from '../core/search-engine.js';
 import { createSearchApplication } from './search-application.js';
+import { isSearchQuery } from '../core/search-engine.js';
 import { createSearchOrchestrator } from '../features/search/search-orchestrator.js';
 import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME, sortSearchResultGroups } from '../features/search/search-results-sort.js';
 import { createPredictiveGhostController } from '../ui/search/predictive-ghost.js';
@@ -76,10 +77,8 @@ export function createSearchBindings(deps) {
 
         const applyToggleState = () => {
             const isTime = session.searchResultsSortMode === SEARCH_RESULTS_SORT_MODE_TIME;
+            // The checkbox means „sort by time”, so one label stays true in both states.
             dom.searchSortToggle.checked = isTime;
-            const label = isTime ? 'Sortowanie godzinowe (najbliższa następna godzina)' : 'Sortowanie alfanumeryczne';
-            dom.searchSortToggle.setAttribute('aria-label', label);
-            dom.searchSortToggle.setAttribute('title', label);
         };
 
         applyToggleState();
@@ -91,10 +90,10 @@ export function createSearchBindings(deps) {
 
             const hasResults = Array.isArray(currentResults) && currentResults.length > 0;
             const activeQuery = String(dataStore.getLastQuery() || '').trim();
-            if (hasResults && activeQuery.length >= 3) {
+            if (hasResults && isSearchQuery(activeQuery)) {
                 const sorted = sortSearchResultGroups(currentResults, { mode: session.searchResultsSortMode, now: new Date(), formatRouteNameForResults });
                 dataStore.setCurrentResults(sorted);
-                void renderResults(activeQuery, { append: false, startIndex: 0 }).catch((err) => console.error(err));
+                void renderResults(activeQuery).catch((err) => console.error(err));
             }
 
             deps.diagnostics.logClientEvent('search_sort_mode', { mode: session.searchResultsSortMode });
@@ -115,8 +114,15 @@ export function createSearchBindings(deps) {
         dom.searchInput.addEventListener('input', (e) => {
             if (!session.isSearchEnabled) return;
             const query = e.target.value.trim();
+            ensurePredictiveGhostController().follow(e.target.value);
             debouncedPredictive(query, 'input');
             handleSearchInput(query, debouncedSearch, debouncedLogSearch);
+        });
+
+        document.getElementById('search-clear')?.addEventListener('click', () => {
+            dom.searchInput.value = '';
+            dom.searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            dom.searchInput.focus({ preventScroll: true });
         });
 
         dom.searchInput.addEventListener('keydown', (e) => ensurePredictiveGhostController().onKeydown(e));
@@ -192,7 +198,7 @@ export function createSearchBindings(deps) {
      */
     async function performSearch(query) {
         const trimmed = String(query || '').trim();
-        if (trimmed.length >= 3) {
+        if (isSearchQuery(trimmed)) {
             const renderedMatchesQuery = String(lastRenderedSearch?.query || '').trim() === trimmed;
             const renderedMatchesData = Number(lastRenderedSearch?.dataRevision) === dataStore.getRevision();
             const lastMatchesQuery = String(dataStore.getLastQuery() || '').trim() === trimmed;
@@ -220,6 +226,7 @@ export function createSearchBindings(deps) {
                     searchCache: session.searchCache,
                     predictiveSuggestionsCache: session.predictiveSuggestionsCache,
                     getRouteCategoriesFromFileName: deps.routes.getRouteCategoriesForFile,
+                    getRouteName: routeName,
                     formatRouteNameForResults,
                     normalizeText,
                     fuzzyNormalizeText,
@@ -229,13 +236,20 @@ export function createSearchBindings(deps) {
                 });
                 return session.searchOrchestrator;
             },
-            setStatusText: (text) => { if (dom.statusIndicator) dom.statusIndicator.textContent = String(text ?? ''); },
+            setStatusText: (text) => {
+                const status = dom.statusIndicator;
+                if (status) status.textContent = !dom.searchInput.value.trim() && text === 'Dane gotowe.'
+                    ? status.dataset.homeStatus || text : String(text ?? '');
+            },
             setStatusHint: (isHint) => {
                 if (!dom.statusIndicator) return;
                 dom.statusIndicator.classList.toggle('status--hint', Boolean(isHint));
             },
             setLastQuery: (q) => { dataStore.setLastQuery(q); },
-            setMatchedResults: (results) => { dataStore.setMatchedResults(results); },
+            setMatchedResults: (results) => {
+                session.searchSuggestion = String(results?.suggestion || '');
+                dataStore.setMatchedResults(results);
+            },
             setCurrentResults: (results) => {
                 const list = Array.isArray(results) ? results : [];
                 const sorted = sortSearchResultGroups(list, { mode: session.searchResultsSortMode, now: new Date(), formatRouteNameForResults });
@@ -301,41 +315,20 @@ export function createSearchBindings(deps) {
     /**
      * Renderuje listę wyników wyszukiwania.
      */
-    async function renderResults(query, { append = false, startIndex = 0, signal = profileSignal() } = {}) {
-        const reduceMotion = deps.navigation.prefersReducedMotion();
+    async function renderResults(query, { signal = profileSignal() } = {}) {
         // Avoid queuing a delayed DOM clear behind a newer keystroke.
         if (signal.aborted) return;
-        if (!append) dom.resultsList.replaceChildren();
 
         if (currentResults.length === 0) {
             handleNoResultsToRender();
             deps.results.requestResultsScrollRestore({ reason: 'render_results_empty' });
             return;
         }
-        deps.results.updateResultsCountInfo();
-
-        const shouldAnimateEnter = !reduceMotion;
-        const sections = deps.results.ensureResultsCategoryController().ensureSections({ animate: shouldAnimateEnter && !append });
-        const renderer = deps.results.ensureResultsRenderer();
-        for (let index = startIndex; index < currentResults.length; index++) {
-            const group = currentResults[index];
-            const cats = Array.isArray(group?.categories) && group.categories.length > 0 ? group.categories : ['STANDARD'];
-            const uniqueCats = Array.from(new Set(cats.map(c => String(c || '').trim()).filter(Boolean)));
-            const targetCats = uniqueCats.length > 0 ? uniqueCats : ['STANDARD'];
-            for (const category of targetCats) {
-                const section = sections.get(category);
-                if (section) renderer.appendGroup(section.inner || section.body, group, index, query);
-            }
-        }
-
-        deps.results.ensureResultsCategoryController().updateCounts(sections, currentResults);
-        deps.results.ensureResultsCategoryController().syncHeights(sections);
-        if (!append && startIndex === 0) {
-            dataStore.setLastRenderedSearch(query, dataStore.getRevision());
-        }
+        deps.results.renderResultCards(query, { highlight: session.searchSuggestion || query });
+        appendSuggestion();
+        dataStore.setLastRenderedSearch(query, dataStore.getRevision());
         window.requestAnimationFrame(() => {
             if (signal.aborted) return;
-            try { deps.results.syncRouteCategorySectionHeights(sections); } catch { }
             deps.results.requestResultsScrollRestore({ reason: 'render_results' });
         });
     }
@@ -359,10 +352,14 @@ export function createSearchBindings(deps) {
     function clearResults({ preserveQuery = false } = {}) {
         session.searchApplication?.cancelSearch();
         if (session.debouncedPredictiveRef?.cancel) session.debouncedPredictiveRef.cancel();
-        if (!preserveQuery) dataStore.clearLastQuery();
+        if (!preserveQuery) {
+            dataStore.clearLastQuery();
+            deps.results.resetResultCards();
+        }
         dataStore.clearMatchedResults();
         dataStore.clearCurrentResults();
         dataStore.resetLastRenderedSearch();
+        session.searchSuggestion = '';
         clearElement(dom.resultsList);
         dom.resultsInfo.textContent = '';
         deps.results.clearActiveResultRow();
@@ -375,8 +372,42 @@ export function createSearchBindings(deps) {
      * Obsługuje brak wyników wyszukiwania.
      */
     function handleNoSearchResults() {
+        const suggestion = session.searchSuggestion;
         clearResults({ preserveQuery: true });
+        // Nobody and nothing on the routes matches, but the query may name a driver from the schedule.
+        if (deps.results.renderResultCards(String(dataStore.getLastQuery() || ''))) {
+            dom.statusIndicator.textContent = 'Dane gotowe.';
+            return;
+        }
         dom.resultsInfo.textContent = 'Brak wyników.'; dom.statusIndicator.textContent = 'Dane gotowe.';
+        session.searchSuggestion = suggestion;
+        const note = document.createElement('p');
+        note.className = 'empty-note';
+        note.textContent = 'Wpisz numer trasy, ulicę, placówkę albo nazwisko kierowcy.';
+        dom.resultsList.append(note);
+        appendSuggestion();
+    }
+
+    /**
+     * Pokazuje „Czy chodziło o: …?”, gdy zapytanie ma tylko trafienia z literówką albo żadnych.
+     * Kliknięcie podstawia propozycję do pola i wyszukuje ją.
+     */
+    function appendSuggestion() {
+        const suggestion = String(session.searchSuggestion || '');
+        if (!suggestion || !dom.resultsList) return;
+        const box = document.createElement('p');
+        box.className = 'search-suggestion';
+        box.append('Czy chodziło o: ');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'search-suggestion-button';
+        button.textContent = suggestion;
+        button.addEventListener('click', () => {
+            dom.searchInput.value = suggestion;
+            dom.searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        box.append(button, '?');
+        dom.resultsList.prepend(box);
     }
 
     /**
@@ -398,7 +429,7 @@ export function createSearchBindings(deps) {
      * Obsługuje wejście wyszukiwania.
      */
     function handleSearchInput(query, debouncedSearch, debouncedLogSearch) {
-        const isSearchActive = query.length >= 3;
+        const isSearchActive = isSearchQuery(query);
         if (isSearchActive) {
             deps.navigation.ensureNavigationService().setSearchState({ active: true, query });
             debouncedSearch(query); debouncedLogSearch(query);
@@ -406,7 +437,7 @@ export function createSearchBindings(deps) {
             debouncedSearch.cancel(); debouncedLogSearch.cancel();
             deps.navigation.ensureNavigationService().setSearchState({ active: false, query: '' });
             if (query.length > 0) { dom.statusIndicator.textContent = 'Wpisz minimum 3 znaki, aby wyszukać...'; dom.statusIndicator.classList.add('status--hint'); }
-            else { dom.statusIndicator.textContent = 'Dane gotowe.'; dom.statusIndicator.classList.remove('status--hint'); }
+            else { dom.statusIndicator.textContent = dom.statusIndicator.dataset.homeStatus || 'Dane gotowe.'; dom.statusIndicator.classList.remove('status--hint'); }
             clearResults();
         }
     }
@@ -419,5 +450,10 @@ export function createSearchBindings(deps) {
         dom.statusIndicator.classList.add('status--hint'); clearResults();
     }
 
-    return { ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
+    /** Po wczytaniu tras przygotowuje dane kart, żeby pierwsze zapytanie na nie nie czekało. */
+    function prepareResults() {
+        deps.results.prepareResults().catch(err => logAction('search', { phase: 'prepare_results', message: err?.message }, 'WARN'));
+    }
+
+    return { prepareResults, ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
 }

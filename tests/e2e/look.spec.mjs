@@ -1,16 +1,16 @@
-import { test, expect } from '@playwright/test';
-import { contactsDocument, openResultsBeta, resultDocuments } from '../fixtures/results-list.mjs';
+import { channelName, test, expect } from '../fixtures/channel.mjs';
+import { contactsDocument, openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
-// Readability of the Beta on a phone. Synthetic data only, Monday 14 December 2026, 07:00.
-async function open(page, baseURL, { width = 375, height = 812, ...opts } = {}) {
+// Readability on a phone. Synthetic data only, Monday 14 December 2026, 07:00.
+async function open(page, { baseURL, site }, { width = 375, height = 812, ...opts } = {}) {
     await page.setViewportSize({ width, height });
-    await openResultsBeta(page, { baseURL, ...opts });
+    await openResults(page, { baseURL, site, ...opts });
 }
 
-test('look: schedule numbers are legible and every day button can be tapped', async ({ page, baseURL }) => {
+test('look: schedule numbers are legible and every day button can be tapped', async ({ page, baseURL, site }) => {
     const row = (name, code) => [name, ...Array.from({ length: 31 }, (_, i) => i >= 13 && i < 18 ? code : '')];
     const extraSchedule = [row('Potrójna Ewa', '38/40/41'), row('Poczwórny Jan', '38/40/41/42'), row('Sobotni Adam', 'S-3/40'), row('Urlopowa Anna', 'UŻ')];
-    await open(page, baseURL, { documents: resultDocuments({}, { extraSchedule }) });
+    await open(page, { baseURL, site }, { documents: resultDocuments({}, { extraSchedule }) });
     await page.locator('#nav-schedule-button').click();
     const badges = page.locator('#schedule-table .route-badge:visible');
     await expect(badges.filter({ hasText: 'UŻ' }).first()).toBeVisible();
@@ -45,8 +45,8 @@ test('look: schedule numbers are legible and every day button can be tapped', as
     }
 });
 
-test('look: closed drivers stand close together and an open one still shows its panel', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('look: closed drivers stand close together and an open one still shows its panel', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     await page.locator('#nav-drivers-button').click();
     const tiles = page.locator('#drivers-view .qe-driver-tile').filter({ hasText: 'Listowy' });
     const boxes = () => tiles.locator('.qe-driver-tile__main').evaluateAll(list => list.slice(0, 2).map(el => el.getBoundingClientRect().toJSON()));
@@ -60,12 +60,12 @@ test('look: closed drivers stand close together and an open one still shows its 
     await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeLessThan(10);
 });
 
-test('look: a given name stands whole beside the surname at any text size of the phone', async ({ browser, baseURL }) => {
+test('look: a given name stands whole beside the surname at any text size of the phone', async ({ browser, baseURL, site }) => {
     // The phone enlarges the text itself, so em and rem sizes of boxes stay as they were.
     const context = await browser.newContext({ viewport: { width: 430, height: 812 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     try {
         const page = await context.newPage();
-        await openResultsBeta(page, { baseURL });
+        await openResults(page, { baseURL, site });
         await page.locator('#search-input').fill('Wzorcowa 3');
         const line = page.locator('.trip-driver', { hasText: 'Testowska' });
         for (const size of [100, 130, 150]) {
@@ -87,8 +87,8 @@ test('look: a given name stands whole beside the surname at any text size of the
     }
 });
 
-test('look: the search field clears with one tap and keeps its text clear of the buttons', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('look: the search field clears with one tap and keeps its text clear of the buttons', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     const input = page.locator('#search-input'), clear = page.locator('#search-clear'), hint = page.locator('#qe-ghost-hint');
     await expect(clear).toBeHidden();
     await input.fill('Wzorcowa');
@@ -112,9 +112,9 @@ test('look: the search field clears with one tap and keeps its text clear of the
     await expect(input).toHaveValue('');
 });
 
-test('look: views share one column and use a wide window', async ({ page, baseURL }) => {
+test('look: views share one column and use a wide window', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width: 1110, height: 720 });
-    await openResultsBeta(page, { baseURL });
+    await openResults(page, { baseURL, site });
     const box = locator => locator.evaluate(el => el.getBoundingClientRect().toJSON());
     const header = await box(page.locator('.header-top'));
     await page.locator('#search-input').fill('Wzorcowa');
@@ -153,8 +153,8 @@ test('look: views share one column and use a wide window', async ({ page, baseUR
     expect((await box(cards.nth(1))).top).toBe((await box(cards.first())).top);
 });
 
-test('look: nothing sticks out at phone, tablet and desktop widths', async ({ page, baseURL }) => {
-    await openResultsBeta(page, { baseURL });
+test('look: nothing sticks out at phone, tablet and desktop widths', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site });
     await page.locator('#search-input').fill('Wzorcowa');
     await expect(page.locator('.trip-toggle').first()).toBeVisible();
     await page.locator('#search-input').blur();
@@ -172,10 +172,10 @@ test('look: nothing sticks out at phone, tablet and desktop widths', async ({ pa
     }
 });
 
-test('look: an open driver is one light card with the numbers to call or copy and the plate', async ({ page, baseURL }) => {
+test('look: an open driver is one light card with the numbers to call or copy and the plate', async ({ page, baseURL, site }) => {
     const contacts = [['', 'PRACOWNIK', 'NR TELEFONU'], ['', 'Próbny Adam', '500 100 200'], ['', 'Testowska Anna', '500 100 201, 600 300 400']];
     await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } }));
-    await open(page, baseURL, { documents: [...resultDocuments(), contactsDocument(contacts)] });
+    await open(page, { baseURL, site }, { documents: [...resultDocuments(), contactsDocument(contacts)] });
     await page.locator('#nav-drivers-button').click();
     const tile = name => page.locator('#drivers-view .qe-driver-tile').filter({ hasText: name });
     const adam = tile('Próbny');
@@ -215,17 +215,17 @@ test('look: an open driver is one light card with the numbers to call or copy an
     await expect(page.locator('#drivers-view .qe-driver-tile.is-open')).toHaveCount(1);
 });
 
-test('look: the Matrix theme is gone and a device that had it on gets its normal theme', async ({ page, baseURL }) => {
-    await page.addInitScript(() => {
-        localStorage.setItem('qe.mobile.beta:matrixThemeActive', 'true');
-        localStorage.setItem('qe.mobile.beta:theme', 'light');
+test('look: the Matrix theme is gone and a device that had it on gets its normal theme', async ({ page, baseURL, site }) => {
+    await page.addInitScript(name => {
+        localStorage.setItem('qe.mobile.' + name + ':matrixThemeActive', 'true');
+        localStorage.setItem('qe.mobile.' + name + ':theme', 'light');
         // The log panel is closed to the page. Open it so the test can look for the old button.
         const attach = Element.prototype.attachShadow;
         Element.prototype.attachShadow = function (options) { return attach.call(this, { ...options, mode: 'open' }); };
-    });
+    }, channelName(site));
     const requested = [];
     page.on('request', request => requested.push(new URL(request.url()).pathname));
-    await open(page, baseURL, { documents: resultDocuments() });
+    await open(page, { baseURL, site }, { documents: resultDocuments() });
     await expect(page.locator('body')).toHaveClass(/light-theme/);
     await expect(page.locator('body')).not.toHaveClass(/matrix/);
     await expect(page.locator('canvas[class*=matrix]')).toHaveCount(0);
@@ -239,8 +239,8 @@ test('look: the Matrix theme is gone and a device that had it on gets its normal
     expect(requested.filter(path => /matrix/i.test(path))).toEqual([]);
 });
 
-test('look: the logo follows the theme, stays clear of the BETA mark and matches the tab icon', async ({ page, baseURL }) => {
-    await open(page, baseURL, { documents: resultDocuments() });
+test('look: the logo follows the theme, stays clear of the BETA mark and matches the tab icon', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site }, { documents: resultDocuments() });
     const logo = page.locator('#app-header-logo svg');
     await expect(logo).toBeVisible();
     // Outlined letters: the fonts of the device cannot change them.
@@ -277,13 +277,13 @@ test('look: the logo follows the theme, stays clear of the BETA mark and matches
         await page.locator('link[rel="icon"]').getAttribute('href'))).toBe(true);
 });
 
-test('update: the notice appears only for a page the server already gives, and one press ends it', async ({ page, baseURL }) => {
-    await open(page, baseURL);
+test('update: the notice appears only for a page the server already gives, and one press ends it', async ({ page, baseURL, site }) => {
+    await open(page, { baseURL, site });
     const build = page.locator('meta[name=qe-build]'), notice = page.locator('#qe-update');
     const current = await build.getAttribute('content'), next = 'abcd'.repeat(5);
     let served = current, pages = 0;
-    await page.route('**/v2/beta/release.json', route => route.fulfill({ json: { v2Build: next } }));
-    await page.route(url => url.pathname.endsWith('/v2/beta/'), async route => {
+    await page.route(site === 'v2/' ? '**/QuickEvo/release.json' : '**/v2/beta/release.json', route => route.fulfill({ json: { v2Build: next } }));
+    await page.route(url => url.pathname.endsWith('/QuickEvo/' + site), async route => {
         const response = await route.fetch();
         pages++;
         await route.fulfill({ response, body: (await response.text()).replace(`name="qe-build" content="${current}"`, `name="qe-build" content="${served}"`) });

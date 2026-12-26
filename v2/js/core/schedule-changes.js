@@ -1,3 +1,5 @@
+import { visitFields } from './formatters/visit-address.js';
+
 function driverIndex(schedule) {
     const index = new Map();
     for (const row of schedule.driverRows) {
@@ -51,44 +53,145 @@ export function compareSchedules(before, after) {
     return result;
 }
 
-function warsawDay(now) {
+export function warsawDay(now) {
     return new Intl.DateTimeFormat('sv-SE', {
         timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit'
     }).format(now);
 }
 
-export function renderScheduleChanges(reports, escape, now = new Date()) {
-    const badge = value => escape(value.replace(/(^|, )trasa /g, '$1'));
-    const today = warsawDay(now);
-    const groups = new Map();
-    const notes = [];
-    let count = 0;
-    for (const report of reports) {
-        const prefix = reports.length > 1 ? escape(report.file) + ' · ' : '';
-        for (const note of report.notes) notes.push('<p>' + prefix + escape(note) + '</p>');
-        for (const { date, name, from, to } of report.changes) {
-            if (!groups.has(date)) groups.set(date, []);
-            const action = !from ? 'Przypisano: <strong>' + badge(to) + '</strong>'
-                : !to ? 'Usunięto: <del>' + badge(from) + '</del>'
-                : '<del>' + badge(from) + '</del> → <strong>' + badge(to) + '</strong>';
-            const icon = !to ? '➖' : to === 'urlop' ? '🏖️' : to === 'zwolnienie' ? '🤒' : !from ? '➕' : '🔄';
-            groups.get(date).push(`<div class="qe-assignment"><b>👤 ${prefix}${escape(name)}</b><div>${icon} ${action}</div></div>`);
-            count++;
+/** „1 zmiana”, „2 zmiany”, „5 zmian”. */
+export function countPl(count, one, few, many) {
+    const tens = count % 100, units = count % 10;
+    return count + ' ' + (count === 1 ? one : units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? few : many);
+}
+
+const dayAfter = iso => new Date(Date.parse(iso) + 86400000).toISOString().slice(0, 10);
+
+/*
+ * Wpisy podglądu synchronizacji. Każdy mówi jedną rzecz: { kind, title, sub, from, to, date, until, count }.
+ * Data to dzień, którego zmiana dotyczy, a null oznacza zmianę bez dnia.
+ */
+
+/** Zmiany grafiku. Ta sama zmiana osoby w kolejnych dniach jest jednym wpisem z zakresem dat. */
+export function scheduleEntries({ changes }, today) {
+    const entries = [], open = new Map();
+    const short = value => value.replace(/(^|, )trasa /g, '$1');
+    for (const { date, name, from, to } of [...changes].sort((a, b) => a.date.localeCompare(b.date))) {
+        const key = JSON.stringify([name, from, to]);
+        const last = open.get(key);
+        if (last && dayAfter(last.until) === date && (last.date < today) === (date < today)) {
+            last.until = date;
+            last.count++;
+            continue;
+        }
+        const entry = { kind: 'schedule', title: name, from: short(from), to: short(to), date, until: date, count: 1 };
+        open.set(key, entry);
+        entries.push(entry);
+    }
+    return entries;
+}
+
+const VISIT_FIELDS = [['time', 'godzina'], ['shelf', 'półka'], ['address', 'adres'], ['facility', 'placówka'], ['notes', 'uwagi']];
+const plain = value => String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+
+function visitList({ rows, headerMap }) {
+    return rows.flatMap(row => {
+        const fields = visitFields(row.cells, headerMap);
+        const read = key => Number.isInteger(headerMap[key]) ? row.cells[headerMap[key]] : '';
+        const visit = { row, day: plain(read('DZIEN')), shelf: plain(read('NR_POL')) };
+        for (const key of ['address', 'facility', 'time', 'notes']) visit[key] = plain(fields[key]);
+        return visit.address || visit.facility || visit.time ? [visit] : [];
+    });
+}
+
+/**
+ * Zmiany trasy opisane odbiorami, a nie komórkami, więc dopisany wiersz to jeden nowy odbiór.
+ *
+ * @param {any} before model trasy z `buildImportRouteModel`
+ * @param {any} after
+ * @param {string} title
+ * @param {(row: any, model: any) => string|null} dateOf dzień najbliższego odbioru, jeśli to dziś lub jutro
+ * @returns {any[]|null} null, gdy tabel nie da się tak porównać
+ */
+export function routeEntries(before, after, title, dateOf) {
+    if (!before?.headerMap || !after?.headerMap || before.sourceSheets || after.sourceSheets) return null;
+    let old = visitList(before), next = visitList(after);
+    const pairs = [];
+    const keep = (...keys) => visit => keys.some(key => visit[key]) && JSON.stringify([visit.day, ...keys.map(key => visit[key])]);
+    // From the surest match to the weakest: the same visit, the same place, then only its address or only its name.
+    for (const match of [keep('address', 'facility', 'time', 'shelf', 'notes'), keep('address', 'facility', 'time'), keep('address', 'facility'), keep('address'), keep('facility')]) {
+        const waiting = new Map();
+        for (const visit of old) {
+            const key = match(visit);
+            if (waiting.has(key)) waiting.get(key).push(visit);
+            else waiting.set(key, [visit]);
+        }
+        next = next.filter(visit => {
+            const key = match(visit), found = key && waiting.get(key)?.shift();
+            if (!found) return true;
+            pairs.push([found, visit]);
+            old = old.filter(item => item !== found);
+            return false;
+        });
+    }
+    const entries = [];
+    const add = (visit, model, rest) => entries.push({ kind: 'route', title, date: dateOf(visit.row, model), count: 1, ...rest });
+    const place = visit => visit.address || visit.facility || visit.time;
+    const full = visit => [visit.day, visit.time, visit.address, visit.facility].filter(Boolean).join(', ');
+    for (const [from, to] of pairs) {
+        for (const [key, label] of VISIT_FIELDS) {
+            if (from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, from: from[key], to: to[key] });
         }
     }
-    const dates = [...groups.keys()].sort((a, b) => {
-        if ((a < today) !== (b < today)) return a < today ? 1 : -1;
-        return a < today ? b.localeCompare(a) : a.localeCompare(b);
-    });
-    const blocks = dates.map((date) => {
-        const delta = (Date.parse(date) - Date.parse(today)) / 86400000;
-        const label = delta === 0 ? 'Dzisiaj' : delta === 1 ? 'Jutro'
-            : delta === 2 ? 'Pojutrze' : delta === 7 ? 'Za tydzień' : delta > 0 ? 'Za ' + delta + ' dni' : 'Minione';
-        const rows = groups.get(date);
-        return '<details open class="qe-day"><summary><strong>📅 '
-            + label + ' · ' + escape(date.split('-').reverse().join('.')) + ' (' + rows.length
-            + ')</strong></summary>' + rows.join('') + '</details>';
-    });
-    return '<div class="qe-timeline"><div class="qe-drive-summary"><strong>Grafik · Zmiany przypisań: '
-        + count + '</strong></div>' + blocks.join('') + notes.join('') + '</div>';
+    for (const visit of next) add(visit, after, { sub: 'nowy odbiór: ' + full(visit), to: 'dodano' });
+    for (const visit of old) add(visit, before, { sub: full(visit), to: '' });
+    return entries;
+}
+
+/** Zmiany numerów telefonów i ról. */
+export function contactEntries(before, after) {
+    const people = ({ contacts }) => {
+        const found = new Map();
+        for (const { driverName, phoneDisplay, roleNote } of contacts) {
+            const key = driverName.toLocaleLowerCase('pl');
+            const person = found.get(key) ?? { name: driverName, phones: new Set(), role: plain(roleNote) };
+            person.phones.add(plain(phoneDisplay));
+            found.set(key, person);
+        }
+        return found;
+    };
+    const old = people(before), next = people(after), entries = [];
+    const add = (title, sub, to) => entries.push({ kind: 'person', title, sub, to, date: null, count: 1 });
+    for (const [key, { name, phones, role }] of next) {
+        const known = old.get(key);
+        for (const phone of phones) if (!known?.phones.has(phone)) add(name, 'numer telefonu: ' + phone, 'dodano');
+        if (known && known.role !== role) entries.push({ kind: 'person', title: name, sub: 'rola', from: known.role, to: role, date: null, count: 1 });
+    }
+    for (const [key, { name, phones }] of old) {
+        for (const phone of phones) if (!next.get(key)?.phones.has(phone)) add(name, 'numer telefonu: ' + phone, '');
+    }
+    return entries;
+}
+
+/** Zmiany rejestracji: osoba i dzień. */
+export function registrationEntries(before, after) {
+    const plates = ({ sheets }) => {
+        const found = new Map();
+        for (const { sheetMeta: { year, month }, registrations } of sheets) {
+            for (const { driverName, dayRegistrations } of registrations) {
+                for (const [day, plate] of dayRegistrations) {
+                    const date = [year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+                    found.set(date + driverName.toLocaleLowerCase('pl'), { date, name: driverName, plate: plain(plate) });
+                }
+            }
+        }
+        return found;
+    };
+    const old = plates(before), next = plates(after), entries = [];
+    for (const key of new Set([...old.keys(), ...next.keys()])) {
+        const from = old.get(key), to = next.get(key), { date, name } = to ?? from;
+        if (from?.plate === to?.plate) continue;
+        entries.push({ kind: 'person', plate: true, title: name, sub: 'rejestracja', from: from?.plate ?? '', to: to?.plate ?? '', date, count: 1 });
+    }
+    return entries;
 }

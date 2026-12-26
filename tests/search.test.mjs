@@ -1,21 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
-import { betaPatches } from '../scripts/build-beta.mjs';
+import { readFile } from 'node:fs/promises';
 
-// The Beta search lives in patches. Apply them to a copy of v2/ and import the result.
-const dir = await mkdtemp(join(tmpdir(), 'qe-beta-search-'));
-test.after(() => rm(dir, { recursive: true, force: true }));
-for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await copyFile(path, join(dir, path));
-}
-execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
-const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
+const load = path => import(new URL('../v2/js/' + path, import.meta.url).href);
 const engine = await load('core/search-engine.js');
 const { isSearchQuery, parseRouteQuery } = await load('core/search-engine.js');
 const { sortSearchResultGroups } = await load('features/search/search-results-sort.js');
@@ -158,7 +145,7 @@ test('time sort keeps a visit from the last 30 minutes near the top, and Beta dr
     // 15:35 is 6 minutes away, 15:20 was 9 minutes ago, 14:58 is at the edge (31 minutes), 14:40 counts as tomorrow.
     assert.deepEqual(order, ['Trasa 1', 'Trasa 2', 'Trasa 3', 'Trasa 5', 'Trasa 4']);
     // The places view orders by time itself, so Beta no longer shows the A-Z | Godz. switch.
-    const html = await readFile(join(dir, 'v2/index.html'), 'utf8');
+    const html = await readFile('v2/index.html', 'utf8');
     assert.doesNotMatch(html, /id="search-sort-toggle"/);
 });
 

@@ -66,8 +66,10 @@
 .qe-map-list button { text-align:left; display:grid; gap:2px }
 .qe-map-list small { color:var(--secondary-text) }
 .qe-map-panel summary { box-sizing:border-box; width:100%; justify-content:center }
-.qe-map-panel summary::after { content:' ▴'; margin-left:8px }
-.qe-map-panel details[open] summary::after { content:' ▾' }
+.qe-map-panel summary::after { content:' ▾'; margin-left:8px }
+.qe-map-panel details[open] > summary::after { content:' ▴' }
+/* The link belongs to the point above it, so it is a line under the point and not one more card. */
+.qe-map-panel .qe-map-list > div > a { justify-self:start; margin:-8px 0 -8px 58px; padding:0 8px; border:0; background:none; color:var(--primary-color); font-size:.85rem }
 .qe-map-panel [role=status] { font-weight:600; padding:6px 0 }
 .qe-map-stages:not(:empty) { display:grid; gap:6px; margin-block:8px 12px }
 .qe-map-stage {

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { channelName, test, expect } from '../fixtures/channel.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -27,7 +27,9 @@ const metadata = id => ({
 });
 
 // Only v1 still has a welcome screen; tests tagged @welcome open v1 and go through it.
-// Tests tagged @stable cover only v1 and Stable. CI leaves them out when neither changed (scripts/stable-unchanged.mjs).
+// Tests that take `site` cover the application and run on Beta and on Stable (see playwright.config.mjs).
+// @stable: only v1, Stable or the test panel. CI leaves them out, with the Stable project, when neither changed (scripts/stable-unchanged.mjs).
+// @beta: what only Beta has. @once: the whole Pages artifact.
 test.beforeEach(async ({ page, context, baseURL }) => {
     const origin = new URL(baseURL).origin;
     await context.addInitScript(() => {
@@ -48,7 +50,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
     });
 });
 
-test('Pages artifact retains both versions and the existing diagnostics URL', async ({ request }) => {
+test('Pages artifact retains both versions and the existing diagnostics URL', { tag: '@once' }, async ({ request }) => {
     for (const url of ['./', 'v2/', 'tests/maps.html']) {
         await expect(await request.get(url)).toBeOK();
     }
@@ -88,8 +90,7 @@ for (const [label, url] of [['v1', './?test=1'], ['v2', 'v2/?test=1']]) {
     });
 }
 
-// Stable and Beta name the button that saves the approved files differently.
-const approval = /^(Nadpisz zmienione|Zapisz zmiany|Pobierz \d+ plik)/;
+const approval = /^(Zapisz zmiany|Pobierz \d+ plik)/;
 
 async function enterApp(page) {
     if (new URL(page.url()).pathname.includes('/v2/')) {
@@ -100,6 +101,16 @@ async function enterApp(page) {
         await page.locator('#loading-continue-button').click({ timeout: 25_000 });
     }
     await expect(page.locator('#app-shell')).toBeVisible();
+}
+
+/** Opens the route of a result: its card first, then „Otwórz trasę”. */
+async function openResult(page, card = page.locator('.trip-card').first()) {
+    // Results drawn again right after the import start closed.
+    await expect(async () => {
+        const toggle = card.locator('.trip-toggle');
+        if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click({ timeout: 1000 });
+        await card.locator('.trip-open').click({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
 }
 
 function idToken(claims) {
@@ -226,7 +237,7 @@ async function mockDrive(page) {
             const workbook = xlsx.utils.book_new();
             xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet([['Widok pierwszy']]), 'Start');
             xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet([
-                ['Notatki terenowe'], [], ['Punkt unikatowy spoza szablonu']
+                ['Notatki terenowe'], [], ['11:40', 'Punkt unikatowy spoza szablonu']
             ]), 'Popołudnie');
             body = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx', compression: true });
         }
@@ -270,13 +281,11 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
 
     drive.corruptRoute = true;
     await sync.click();
-    await expect(modal.locator("[data-preview-index]")).toBeVisible();
-    await expect(modal.locator("[data-preview-index]")).not.toContainText("Porównuję");
     await expect.poll(() => drive.downloads).toBe(documents.size + 1);
     await modal.getByRole('button', { name: approval }).click();
     await expect.poll(() => drive.downloads).toBe(documents.size + 1);
     await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
-    await modal.getByRole('button', { name: 'OK' }).click();
+    await modal.getByRole('button', { name: 'Zamknij' }).click();
     // The failed replacement leaves both the in-memory route and the stored version usable.
     await input.fill('Testowa Alfa');
     await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
@@ -290,7 +299,7 @@ test('v2: confirm a Drive import, reload through IndexedDB, preserve data when l
     await sync.click();
     await expect(modal.getByText('Błąd synchronizacji', { exact: true })).toBeVisible();
     await expect(modal.getByText(/Test Drive niedostępny/)).toBeVisible();
-    await modal.getByRole('button', { name: 'OK' }).click();
+    await modal.getByRole('button', { name: 'Zamknij' }).click();
     expect(drive.downloads).toBe(documents.size + 1);
     await input.fill('Placówka Testowa Alfa');
     await expect(page.getByText('Placówka Testowa Alfa', { exact: true }).first()).toBeVisible();
@@ -347,7 +356,7 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     const modal = page.locator('#modal-overlay');
     const approve = () => modal.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
-    const results = page.locator('.result-group .group-link');
+    const results = page.locator('.trip-card');
     const findBothRoutes = async () => {
         await expect(input).toBeEnabled();
         await input.fill('Placówka Testowa Alfa');
@@ -362,8 +371,11 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     await enterApp(page);
     await findBothRoutes();
 
-    const matchingRows = page.locator('.result-group .result-row');
-    const references = await matchingRows.evaluateAll(rows => [...new Set(rows.map(row => row.dataset.fileName))]);
+    const references = [];
+    for (const card of await results.all()) {
+        await card.locator('.trip-toggle').click();
+        references.push(await card.locator('.trip-open').getAttribute('data-file-name'));
+    }
     expect(references.sort()).toEqual(['drive:test-route', 'drive:test-route-copy']);
     await page.getByRole('button', { name: 'Trasy', exact: true }).click();
     await page.getByRole('button', { name: 'Trasa 1 · liczba wariantów 2', exact: true }).click();
@@ -378,27 +390,26 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     await findBothRoutes();
     await expect(results.filter({ hasText: 'Trasa 8' })).toHaveCount(1);
     await expect(results.filter({ hasText: 'Trasa 1' })).toHaveCount(1);
-    await results.filter({ hasText: 'Trasa 8' }).click();
+    await openResult(page, results.filter({ hasText: 'Trasa 8' }));
     await expect(page).toHaveURL(/#preview\/drive%3Atest-route$/i);
 
     drive.removeOriginal = true;
     drive.inaccessibleOriginal = true;
     await sync.click();
     await expect(modal.getByText(/Zachowano dokumenty bez potwierdzonego usunięcia/)).toBeVisible();
-    await expect(modal.getByRole('button', { name: 'Zastosuj zmiany' })).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: /^Usuń \d+ plik/ })).toHaveCount(0);
     await modal.getByRole('button', { name: 'OK' }).click();
 
     drive.inaccessibleOriginal = false;
     await sync.click();
-    await modal.getByRole('button', { name: 'Zastosuj zmiany' }).click();
-    await modal.getByRole('button', { name: /Usuń lokalnie/ }).click();
+    await modal.getByRole('button', { name: 'Usuń 1 plik' }).click();
     await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
     await input.fill('Placówka Testowa Alfa');
     await expect(results).toHaveCount(1);
     await expect(results).toContainText('Trasa 1');
     const downloads = drive.downloads;
     await sync.click();
-    await expect(modal.getByText('Dane aktualne.', { exact: true })).toBeVisible();
+    await expect(modal.locator('#modal-title')).toHaveText('Dane aktualne');
     expect(drive.downloads).toBe(downloads);
 });
 
@@ -448,7 +459,7 @@ test('v2 keeps committed files and the previous replacement if the importing tab
     });
     expect(attempt.status).toBe('IN_PROGRESS');
     await reopened.locator('#search-input').fill('Placówka Testowa Alfa');
-    await expect(reopened.locator('.result-group .group-link')).toHaveCount(2);
+    await expect(reopened.locator('.trip-card')).toHaveCount(2);
 });
 
 test('v2: cancelling authorization prevents a late Drive session', { tag: '@stable' }, async ({ page }) => {
@@ -472,12 +483,13 @@ test('v2: cancelling authorization prevents a late Drive session', { tag: '@stab
 });
 
 test('v2: resolve a route through a mocked maps Worker', { tag: '@stable' }, async ({ page }) => {
+    await mockDrive(page);
     const calls = [];
     await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
         const path = new URL(route.request().url()).pathname;
         const data = route.request().postDataJSON();
         calls.push(path);
-        if (path === '/address') {
+        if (path === '/v2/address') {
             const house = data.address.endsWith('1') ? '1' : '2';
             const point = [52, house === '1' ? 21 : 21.01];
             const candidates = [{
@@ -485,7 +497,7 @@ test('v2: resolve a route through a mocked maps Worker', { tag: '@stable' }, asy
             }];
             return route.fulfill({ headers, json: { candidates } });
         }
-        expect(path).toBe('/route');
+        expect(path).toBe('/v2/route');
         const coordinates = data.points.map(([lat, lon]) => [lon, lat]);
         return route.fulfill({ headers, json: {
             geometry: { type: 'LineString', coordinates }, distance: 1000, time: 90
@@ -501,7 +513,7 @@ test('v2: resolve a route through a mocked maps Worker', { tag: '@stable' }, asy
     expect(result.complete).toBe(true);
     expect(result.lines).toHaveLength(1);
     expect(result.lines[0]).toMatchObject({ distance: 1000, time: 90 });
-    expect(calls).toEqual(['/address', '/address', '/route']);
+    expect(calls).toEqual(['/v2/address', '/v2/address', '/v2/route']);
 });
 
 for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800], [844, 390]]) {
@@ -516,10 +528,9 @@ for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800],
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
         await page.locator('#settings-open').click();
-        const initial = await page.locator('#theme-toggle').isChecked();
-        for (const dark of [!initial, initial]) {
-            await page.locator('#settings label[for=theme-toggle]').click();
-            await expect(page.locator('body')).toHaveClass(dark ? /dark-theme/ : /light-theme/);
+        for (const [name, theme] of [['Jasny', /light-theme/], ['Ciemny', /dark-theme/]]) {
+            await page.locator('#settings label', { hasText: name }).click();
+            await expect(page.locator('body')).toHaveClass(theme);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
         }
     });
@@ -551,7 +562,7 @@ for (const [label, url, prefix] of [['v1', './', ''], ['v2', 'v2/', 'qe.mobile.v
 }
 
 
-for (const daily of [false, true]) test(`v2 retains previous map after source fallback (daily=${daily})`, async ({ page }) => {
+for (const daily of [false, true]) test(`v2 retains previous map after source fallback (daily=${daily})`, async ({ page, site }) => {
     test.setTimeout(90_000);
     const drive = await mockDrive(page);
     if (daily) {
@@ -565,7 +576,7 @@ for (const daily of [false, true]) test(`v2 retains previous map after source fa
         drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
             body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
     }
-    await page.goto('v2/');
+    await page.goto(site);
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
     const confirm = page.locator('#modal-overlay').getByRole('button', { name: approval });
@@ -583,7 +594,7 @@ for (const daily of [false, true]) test(`v2 retains previous map after source fa
     await page.reload();
     await enterApp(page);
     await input.fill('punkt unikatowy');
-    await page.getByRole('button', { name: 'Popołudnie · wiersz 3', exact: true }).click();
+    await openResult(page);
     const sheet = page.getByRole('combobox', { name: 'Zakładka arkusza' });
     await expect(sheet.locator('option:checked')).toHaveText('Popołudnie');
     await expect(page.getByRole('cell', { name: 'Punkt unikatowy spoza szablonu' })).toBeVisible();
@@ -619,7 +630,7 @@ test('v2 opens the imported schedule directly without visiting People', { tag: '
     expect(errors).toEqual([]);
 });
 
-test('v2 opens the matched weekday and renumbers both views on a phone', async ({ page }) => {
+test('v2 opens the matched weekday and renumbers both views on a phone', async ({ page, site }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -634,14 +645,14 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     ]), 'Plan');
     drive.pauseOriginal = route => route.fulfill({ headers: { 'access-control-allow-origin': '*' },
         contentType: workbookType, body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto('v2/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Beta');
-    await page.locator('.result-row').first().click();
+    await openResult(page);
     const tabs = page.locator('.qe-map-tabs');
     const stops = page.locator('#preview-table .stop-card');
     await expect(tabs.locator('.route-days [aria-pressed=true]')).toHaveText('Wt');
@@ -649,8 +660,8 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await expect(tabs.locator("button[value=map]")).toBeVisible();
     await expect(stops).toHaveCount(1);
     await expect(stops.first().locator('.stop-clock small')).toHaveText('01');
-    await expect(stops.first().locator('.stop-copy strong')).toHaveText('Punkt Beta');
-    await expect(stops.first().locator('.stop-copy span')).toHaveText('Testowo, Polna 49');
+    await expect(stops.first().locator('.stop-copy strong')).toHaveText('Testowo, Polna 49');
+    await expect(stops.first().locator('.stop-copy span')).toHaveText('Punkt Beta');
     await tabs.getByRole('button', { name: 'Poniedziałek' }).click();
     await expect(stops).toHaveCount(2);
     await expect(stops.last()).toContainText('14:45');
@@ -668,7 +679,7 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await expect(page.locator('.route-timeline')).toBeVisible();
 });
 
-test('v2 Beta groups search results by route and leads places and stops with the address', async ({ page }) => {
+test('v2 groups search results by route and leads places and stops with the address', async ({ page, site }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -684,62 +695,52 @@ test('v2 Beta groups search results by route and leads places and stops with the
     ]), 'Plan');
     drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
         body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    for (const channel of ['v2/beta/', 'v2/']) {
-        await page.goto(channel);
-        await enterApp(page);
-        await page.locator('#import-google-drive-button').click();
-        await page.getByRole('button', { name: approval }).click();
-        const input = page.locator('#search-input');
-        await expect(input).toBeEnabled({ timeout: 20_000 });
-        await input.fill('Testowo');
-        if (channel === 'v2/') {
-            // Stable keeps the facility first until a promotion is approved.
-            const card = page.locator('#results-list .place-card').filter({ hasText: 'Punkt Alfa' });
-            await expect(card).toHaveCount(1);
-            expect(await card.evaluate(el => [...el.children].map(child => child.className))).toEqual(['result-place', 'result-group']);
-            await expect(card.locator('.result-place > :first-child')).toHaveText('Punkt Alfa');
-            continue;
-        }
-        // One card per route and address, nearest pickup first (Monday 12:00 → tomorrow).
-        const cards = page.locator('#results-list .trip-card');
-        await expect(cards).toHaveCount(2);
-        const card = cards.first();
-        await expect(card.locator('.trip-route')).toHaveText('Trasa 18');
-        const place = page.locator('#results-list .address-card');
-        await expect(place.first().locator('.trip-address')).toHaveText('Polna 49, Testowo');
-        await expect(place.first().locator('.trip-facilities')).toHaveText('Punkt Alfa');
-        await expect(card.locator('.trip-when')).toHaveText('jutro 08:00');
-        // A recognised lab shows its label instead of the address.
-        await expect(place.nth(1).locator('.address-head > *')).toHaveText(['LAB DZIKA']);
-        await expect(cards.nth(1).locator('.trip-when')).toHaveText('jutro 09:30');
-        // A one-line place has no address cell. Its street still leads and the facility follows.
-        await input.fill('Punkt Beta');
-        await expect(cards).toHaveCount(1);
-        await expect(place.locator('.trip-address')).toHaveText('Lipowa 7');
-        await expect(place.locator('.trip-facilities')).toHaveText('Punkt Beta');
-        // Each word of the query is highlighted on its own.
-        await expect(place.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Beta']);
-        // Visits on call take the window between their neighbours on the route.
-        await expect(card.locator('.trip-pickup-time')).toHaveText(['na telefon 08:00–09:30', 'na telefon po 09:30']);
-        await page.locator('#results-list .result-row').first().click();
-        const stops = page.locator('#preview-table .stop-card');
-        await expect(stops).toHaveCount(4);
-        await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
-        await expect(stops.nth(0).locator('.stop-copy strong')).toHaveText('Testowo, Polna 49');
-        await expect(stops.nth(0).locator('.stop-copy span')).toHaveText('Punkt Alfa');
-        await expect(stops.nth(0).locator('.stop-copy small')).toHaveText('Brama od podwórza');
-        await expect(stops.nth(1).locator('.stop-copy strong')).toHaveText('Lipowa 7');
-        await expect(stops.nth(1).locator('.stop-copy span')).toHaveText('Punkt Beta');
-        const lab = page.locator('#table-body tr.highlight-lab');
-        await expect(lab.locator('.stop-copy strong')).toHaveText('LAB DZIKA');
-        await expect(lab.locator('.stop-copy span')).toHaveCount(0);
-        await expect(lab.locator('.stop-copy')).not.toContainText('Leśna');
-        const color = await lab.locator('.stop-copy strong').evaluate(el => getComputedStyle(el).color);
-        await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
-    }
+    await page.goto(site);
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.getByRole('button', { name: approval }).click();
+    const input = page.locator('#search-input');
+    await expect(input).toBeEnabled({ timeout: 20_000 });
+    await input.fill('Testowo');
+    // One card per route and address, nearest pickup first (Monday 12:00 → tomorrow).
+    const cards = page.locator('#results-list .trip-card');
+    await expect(cards).toHaveCount(2);
+    const card = cards.first();
+    await expect(card.locator('.trip-route')).toHaveText('Trasa 18');
+    const place = page.locator('#results-list .address-card');
+    await expect(place.first().locator('.trip-address')).toHaveText('Polna 49, Testowo');
+    await expect(place.first().locator('.trip-facilities')).toHaveText('Punkt Alfa');
+    await expect(card.locator('.trip-when')).toHaveText('jutro 08:00');
+    // A recognised lab shows its label instead of the address.
+    await expect(place.nth(1).locator('.address-head > *')).toHaveText(['LAB DZIKA']);
+    await expect(cards.nth(1).locator('.trip-when')).toHaveText('jutro 09:30');
+    // A one-line place has no address cell. Its street still leads and the facility follows.
+    await input.fill('Punkt Beta');
+    await expect(cards).toHaveCount(1);
+    await expect(place.locator('.trip-address')).toHaveText('Lipowa 7');
+    await expect(place.locator('.trip-facilities')).toHaveText('Punkt Beta');
+    // Each word of the query is highlighted on its own.
+    await expect(place.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Beta']);
+    // Visits on call take the window between their neighbours on the route.
+    await expect(card.locator('.trip-pickup-time')).toHaveText(['na telefon 08:00–09:30', 'na telefon po 09:30']);
+    await page.locator('#results-list .result-row').first().click();
+    const stops = page.locator('#preview-table .stop-card');
+    await expect(stops).toHaveCount(4);
+    await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
+    await expect(stops.nth(0).locator('.stop-copy strong')).toHaveText('Testowo, Polna 49');
+    await expect(stops.nth(0).locator('.stop-copy span')).toHaveText('Punkt Alfa');
+    await expect(stops.nth(0).locator('.stop-copy small')).toHaveText('Brama od podwórza');
+    await expect(stops.nth(1).locator('.stop-copy strong')).toHaveText('Lipowa 7');
+    await expect(stops.nth(1).locator('.stop-copy span')).toHaveText('Punkt Beta');
+    const lab = page.locator('#table-body tr.highlight-lab');
+    await expect(lab.locator('.stop-copy strong')).toHaveText('LAB DZIKA');
+    await expect(lab.locator('.stop-copy span')).toHaveCount(0);
+    await expect(lab.locator('.stop-copy')).not.toContainText('Leśna');
+    const color = await lab.locator('.stop-copy strong').evaluate(el => getComputedStyle(el).color);
+    await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
 });
 
-test('v2 Beta shortens visit labels and merges repeated visits of one day', async ({ page }) => {
+test('v2 shortens visit labels and merges repeated visits of one day', async ({ page, site }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -755,7 +756,7 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     ]), 'Plan');
     drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
         body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -778,7 +779,7 @@ test('v2 Beta shortens visit labels and merges repeated visits of one day', asyn
     await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
 });
 
-test('v2 Beta lists places with their next pickups across routes and days', async ({ page }) => {
+test('v2 lists places with their next pickups across routes and days', async ({ page, site }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
@@ -792,7 +793,7 @@ test('v2 Beta lists places with their next pickups across routes and days', asyn
     ]), 'Plan');
     drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
         body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -813,7 +814,7 @@ test('v2 Beta lists places with their next pickups across routes and days', asyn
     await expect(list.locator('.trip-hour .highlight')).toHaveCount(0);
 });
 
-test('v2 Beta keeps notes out of the results, drops reversed hours and merges route variants', async ({ page }) => {
+test('v2 keeps notes out of the results, drops reversed hours and merges route variants', async ({ page, site }) => {
     test.setTimeout(75_000);
     await page.setViewportSize({ width: 320, height: 800 });
     const drive = await mockDrive(page);
@@ -832,7 +833,7 @@ test('v2 Beta keeps notes out of the results, drops reversed hours and merges ro
     ]), 'Plan');
     drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
         body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -857,12 +858,12 @@ test('v2 Beta keeps notes out of the results, drops reversed hours and merges ro
     await expect(page.locator('#table-body')).toContainText('klucz do szafki');
 });
 
-test('v2 Beta search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page }) => {
+test('v2 search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page, site }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
     drive.extraRoutes = 12;
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -912,7 +913,7 @@ test('v2 Beta search finds routes by code as compact cards, joins words of a row
     await expect(page.locator('#table-body tr').first()).toBeAttached();
 });
 
-test('v2 Beta Back returns to the same place in results and routes, and a new screen starts at the top', async ({ page }) => {
+test('v2 Back returns to the same place in results and routes, and a new screen starts at the top', async ({ page, site }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 360, height: 640 });
     const drive = await mockDrive(page);
@@ -925,7 +926,7 @@ test('v2 Beta Back returns to the same place in results and routes, and a new sc
     ]), 'Plan');
     drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
         body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -1076,7 +1077,7 @@ for (const delayed of [false, true]) test(delayed
     const input = page.locator('#search-input');
     await expect(input).toBeEnabled({ timeout: 20_000 });
     await input.fill('Punkt Beta');
-    await page.locator('.result-row').first().click();
+    await openResult(page);
     const tabs = page.locator('.qe-map-tabs');
     const stops = page.locator('#preview-table .stop-card');
     await expect(tabs.locator('.route-days [aria-pressed=true]')).toHaveText('Wt');
@@ -1153,9 +1154,8 @@ for (const fromSearch of [false, true]) test(fromSearch
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
     if (fromSearch) {
         await page.locator('#search-input').fill('Warszawa Fikcyjna 7');
-        const result = page.locator('.result-row');
-        await expect(result).toHaveCount(1);
-        await result.click();
+        await expect(page.locator('.trip-card')).toHaveCount(1);
+        await openResult(page);
         await expect(page.locator('.route-days [aria-pressed=true]')).toHaveText('Pn');
         await expect(page.locator('#preview-table .highlighted-row')).toContainText('Fikcyjna 7');
         await page.locator('.qe-map-tabs button[value=map]').click();
@@ -1269,7 +1269,7 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
     await page.goto('v2/');
     await page.waitForSelector('#search-input:enabled');
     await page.locator('#search-input').fill('Punkt Migracja');
-    await expect(page.locator('.result-row')).toHaveCount(1);
+    await expect(page.locator('.trip-card')).toHaveCount(1);
     await page.evaluate(async () => {
         const db = await import(window.qeModuleURL('../storage/docs-db.js'));
         const blob = new Blob(['GODZ,ADRES,NAZWA PLACÓWKI\n07:25,Testowa 1,Punkt Aktualny']);
@@ -1278,7 +1278,7 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
     await page.reload();
     await page.waitForSelector('#search-input:enabled');
     await page.locator('#search-input').fill('Punkt Aktualny');
-    await expect(page.locator('.result-row')).toHaveCount(1);
+    await expect(page.locator('.trip-card')).toHaveCount(1);
     const snapshot = await page.evaluate(async () => {
         const { openLegacyDocsDb } = await import(window.qeModuleURL('../storage/legacy-docs-db.js'));
         const { profileKey } = await import(window.qeModuleURL('../storage/profile.js'));
@@ -1294,10 +1294,10 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
     expect(snapshot).toEqual([expect.stringContaining('Punkt Migracja'), 'alpha', [52,21]]);
 });
 
-test('v2 shows schedule changes before approval on mobile and permits cancellation', { tag: '@stable' }, async ({ page }) => {
+test('v2 shows schedule changes before approval on mobile and permits cancellation', async ({ page, site }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     const drive = await mockDrive(page);
-    await page.goto('v2/');
+    await page.goto(site);
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
     const modal = page.locator('#modal-overlay');
@@ -1307,22 +1307,22 @@ test('v2 shows schedule changes before approval on mobile and permits cancellati
     drive.scheduleUpdate = true;
     for (let attempt = 0; attempt < 2; attempt++) {
         await sync.click();
-        const row = modal.locator('.qe-assignment').first();
+        const row = modal.locator('.sync-entry').first();
         await expect(row).toBeVisible({ timeout: 10000 });
         await expect(row.locator('del')).toHaveText('1');
-        await expect(row.locator('strong')).toHaveText('17');
-        expect(await modal.locator('.qe-drive-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await expect(row.locator('ins')).toHaveText('17');
+        expect(await modal.locator('.modal-content').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         await expect(modal.getByRole('button', { name: 'Anuluj' })).toBeInViewport();
         await modal.getByRole('button', { name: 'Anuluj' }).click();
     }
 });
 
-test('v2 Beta shows two changed routes and 44 assignments by day before the import', async ({ page }) => {
+test('v2 shows two changed routes and 44 assignments by day before the import', async ({ page, site }) => {
     test.setTimeout(80000);
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
     drive.bulk = drive.duplicateRoute = true;
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
     const modal = page.locator('#modal-overlay');
@@ -1377,14 +1377,14 @@ test('v2 Beta shows two changed routes and 44 assignments by day before the impo
     await expect(card).toHaveCount(0);
 });
 
-test('v2 Beta names the step of a synchronisation and what it has done so far', async ({ page }) => {
+test('v2 names the step of a synchronisation and what it has done so far', async ({ page, site }) => {
     const drive = await mockDrive(page);
     drive.delayOAuth = true;
     let releaseList, releaseFile;
     const listed = new Promise(resolve => { releaseList = resolve; }), saved = new Promise(resolve => { releaseFile = resolve; });
     await page.route(/drive\/v3\/files\?.*test-schedules/, async route => { await listed; await route.fallback(); });
     await page.route(/drive\/v3\/files\/test-schedule\?alt=media/, async route => { await saved; await route.fallback(); });
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     const modal = page.locator('#modal-overlay'), step = modal.locator('[aria-current=step]');
     await page.locator('#import-google-drive-button').click();
@@ -1402,10 +1402,10 @@ test('v2 Beta names the step of a synchronisation and what it has done so far', 
     await expect(modal).toBeHidden();
 });
 
-test('v2 Beta removes a file deleted from the Drive in the same window, or keeps it', async ({ page }) => {
+test('v2 removes a file deleted from the Drive in the same window, or keeps it', async ({ page, site }) => {
     const drive = await mockDrive(page);
     drive.extraRoutes = 1;
-    await importDrive(page);
+    await importDrive(page, site);
     drive.removeOriginal = drive.scheduleUpdate = true;
     const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
     const approve = modal.locator('.modal-btn--primary'), remove = modal.getByRole('checkbox', { name: 'Usuń także z aplikacji' });
@@ -1430,10 +1430,10 @@ test('v2 Beta removes a file deleted from the Drive in the same window, or keeps
     await expect(modal).toBeHidden();
 });
 
-test('v2 Beta retries an expired Google prompt only on demand and ignores its late callback', async ({ page }) => {
+test('v2 retries an expired Google prompt only on demand and ignores its late callback', async ({ page, site }) => {
     const drive = await mockDrive(page);
     drive.delayOAuth = true;
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.evaluate(() => {
         const original = window.setTimeout.bind(window);
@@ -1459,76 +1459,71 @@ test('v2 Beta retries an expired Google prompt only on demand and ignores its la
     expect(drive.downloads).toBe(0);
 });
 
-for (const [label, url] of [['v2', 'v2/'], ['v2 Beta', 'v2/beta/']]) {
-    test(`${label} colours a registration by the age of its entry and hints only at an outdated one`, { tag: label === 'v2' ? '@stable' : [] }, async ({ page }) => {
-        test.setTimeout(60_000);
-        const drive = await mockDrive(page);
-        // One workbook with December only. The clock moves instead of the data.
-        drive.registrations = xlsx => ({
-            SheetNames: ['GRUDZIEŃ 2026'],
-            Sheets: { 'GRUDZIEŃ 2026': xlsx.utils.aoa_to_sheet([
-                ['IMIĘ I NAZWISKO', ...Array.from({ length: 31 }, (_, i) => i + 1)],
-                ['Bartosz Fikcyjny', 'TEST-001', ...Array(29).fill(''), 'TEST-031']
-            ]) }
-        });
-        await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
-        await page.setViewportSize({ width: 360, height: 800 });
-        await page.goto(url);
-        await enterApp(page);
-        await page.locator('#import-google-drive-button').click();
-        await page.locator('#modal-overlay').getByRole('button', { name: approval }).click();
-        await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
-        await expect.poll(() => drive.downloads).toBe(documents.size);
-
-        const colours = new Set();
-        for (const [day, age, hint] of [
-            ['2026-12-31', '0', 'Aktualny'],
-            ['2027-01-04', '1', 'Aktualny'],
-            ['2027-01-05', '2', 'Na dzień 31 Grudnia 2026 (Cz)'],
-            ['2027-01-12', '3', 'Na dzień 31 Grudnia 2026 (Cz)'],
-            ['2027-01-29', '4', 'Na dzień 31 Grudnia 2026 (Cz)']
-        ]) {
-            await page.clock.setFixedTime(new Date(day + 'T12:00:00Z'));
-            await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
-            await page.getByRole('button', { name: 'Ludzie', exact: true }).click();
-            await page.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
-            const text = page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' }).locator('.qe-plate-age');
-            await expect(text).toHaveText('TEST-031');
-            await expect(text).toHaveAttribute('data-age', age);
-            if (label === 'v2') await expect(text.locator('..')).toHaveAttribute('data-tooltip', hint);
-            else {
-                await expect(text.locator('..')).toHaveAttribute('title', hint);
-                await expect(text.locator('..')).toHaveText('PojazdTEST-031' + (hint === 'Aktualny' ? ', aktualna' : ', starsza, z 31.12'));
-            }
-            for (const theme of ['dark-theme', 'light-theme']) {
-                const { colour, contrast } = await text.evaluate((element, theme) => {
-                    document.body.classList.remove('dark-theme', 'light-theme');
-                    document.body.classList.add(theme);
-                    getComputedStyle(element).color;
-                    document.getAnimations().forEach(animation => { try { animation.finish(); } catch { } });
-                    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-                    const layers = [];
-                    for (let node = element; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor);
-                    const paint = fill => { context.fillStyle = fill; context.fillRect(0, 0, 1, 1); };
-                    const luminance = () => [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
-                        .map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-                        .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
-                    layers.forEach(paint);
-                    const background = luminance();
-                    const colour = getComputedStyle(element).color;
-                    paint(colour);
-                    const [low, high] = [background, luminance()].sort((a, b) => a - b);
-                    return { colour, contrast: (high + 0.05) / (low + 0.05) };
-                }, theme);
-                colours.add(theme + colour);
-                expect(contrast, theme + ' age ' + age).toBeGreaterThan(4.5);
-            }
-        }
-        expect(colours.size).toBe(10);
+test('v2 colours a registration by the age of its entry and hints only at an outdated one', async ({ page, site }) => {
+    test.setTimeout(60_000);
+    const drive = await mockDrive(page);
+    // One workbook with December only. The clock moves instead of the data.
+    drive.registrations = xlsx => ({
+        SheetNames: ['GRUDZIEŃ 2026'],
+        Sheets: { 'GRUDZIEŃ 2026': xlsx.utils.aoa_to_sheet([
+            ['IMIĘ I NAZWISKO', ...Array.from({ length: 31 }, (_, i) => i + 1)],
+            ['Bartosz Fikcyjny', 'TEST-001', ...Array(29).fill(''), 'TEST-031']
+        ]) }
     });
-}
+    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(site);
+    await enterApp(page);
+    await page.locator('#import-google-drive-button').click();
+    await page.locator('#modal-overlay').getByRole('button', { name: approval }).click();
+    await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
+    await expect.poll(() => drive.downloads).toBe(documents.size);
 
-test('v2 Beta has an independent release, profile, preferences and document store', async ({ page, request }) => {
+    const colours = new Set();
+    for (const [day, age, hint] of [
+        ['2026-12-31', '0', 'Aktualny'],
+        ['2027-01-04', '1', 'Aktualny'],
+        ['2027-01-05', '2', 'Na dzień 31 Grudnia 2026 (Cz)'],
+        ['2027-01-12', '3', 'Na dzień 31 Grudnia 2026 (Cz)'],
+        ['2027-01-29', '4', 'Na dzień 31 Grudnia 2026 (Cz)']
+    ]) {
+        await page.clock.setFixedTime(new Date(day + 'T12:00:00Z'));
+        await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
+        await page.getByRole('button', { name: 'Ludzie', exact: true }).click();
+        await page.getByRole('button', { name: /Bartosz Fikcyjny — pokaż/ }).click();
+        const text = page.getByRole('dialog', { name: 'Szczegóły kierowcy Bartosz Fikcyjny' }).locator('.qe-plate-age');
+        await expect(text).toHaveText('TEST-031');
+        await expect(text).toHaveAttribute('data-age', age);
+        await expect(text.locator('..')).toHaveAttribute('title', hint);
+        await expect(text.locator('..')).toHaveText('PojazdTEST-031' + (hint === 'Aktualny' ? ', aktualna' : ', starsza, z 31.12'));
+        for (const theme of ['dark-theme', 'light-theme']) {
+            const { colour, contrast } = await text.evaluate((element, theme) => {
+                document.body.classList.remove('dark-theme', 'light-theme');
+                document.body.classList.add(theme);
+                getComputedStyle(element).color;
+                document.getAnimations().forEach(animation => { try { animation.finish(); } catch { } });
+                const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+                const layers = [];
+                for (let node = element; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor);
+                const paint = fill => { context.fillStyle = fill; context.fillRect(0, 0, 1, 1); };
+                const luminance = () => [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+                    .map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+                    .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+                layers.forEach(paint);
+                const background = luminance();
+                const colour = getComputedStyle(element).color;
+                paint(colour);
+                const [low, high] = [background, luminance()].sort((a, b) => a - b);
+                return { colour, contrast: (high + 0.05) / (low + 0.05) };
+            }, theme);
+            colours.add(theme + colour);
+            expect(contrast, theme + ' age ' + age).toBeGreaterThan(4.5);
+        }
+    }
+    expect(colours.size).toBe(10);
+});
+
+test('v2 Beta has an independent release, profile, preferences and document store', { tag: '@beta' }, async ({ page, request }) => {
     const stable = await (await request.get('release.json')).json();
     const beta = await (await request.get('v2/beta/release.json')).json();
     expect(beta).toMatchObject({ channel: 'Beta', stableBuild: stable.v2Build, sha: stable.sha });
@@ -1562,12 +1557,12 @@ test('v2 Beta has an independent release, profile, preferences and document stor
         'a'.repeat(64), 'light', 'b'.repeat(64)]);
 });
 
-test('v2 Beta finds a source-only route through the map picker', async ({ page }) => {
+test('v2 finds a source-only route through the map picker', async ({ page, site }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const drive = await mockDrive(page);
     drive.rawRoute = true;
     drive.renamedRoute = 'Trasa 24.xlsx';
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -1583,12 +1578,12 @@ test('v2 Beta finds a source-only route through the map picker', async ({ page }
     await expect(page.getByRole('combobox', { name: 'Zakładka arkusza' })).toBeVisible();
 });
 
-test('v2 Beta keeps missing map controls separate from the empty message', async ({ page }) => {
+test('v2 keeps missing map controls separate from the empty message', async ({ page, site }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await mockDrive(page);
     await page.route('https://quickevo-maps.zrth888.workers.dev/**', route =>
         route.fulfill({ headers, json: { candidates: [] } }));
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -1605,13 +1600,13 @@ test('v2 Beta keeps missing map controls separate from the empty message', async
     await expect(page.locator('.qe-map-list')).toContainText('Brak dopasowania');
 });
 
-test('Beta R1c tactile schedule', async ({ page }) => {
+test('v2 tactile schedule', async ({ page, site }) => {
     test.setTimeout(75_000);
     const errors = [];
     const drive = await mockDrive(page);
     page.on('pageerror', error => errors.push(error.message));
     drive.grid = true;
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -1679,10 +1674,10 @@ async function verifyPalette(page, selectors) {
     }
 }
 
-test('Beta R2 persists system preference and allows manual override', async ({ page }) => {
+test('v2 persists system preference and allows manual override', async ({ page, site }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await mockDrive(page);
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#settings-open').click();
     const settings = page.locator('#settings');
@@ -1699,48 +1694,46 @@ test('Beta R2 persists system preference and allows manual override', async ({ p
     await page.locator('#settings-open').click();
     await settings.getByRole('radio', { name: 'Jasny' }).check();
     await expect(page.locator('body')).toHaveClass(/light-theme/);
-    expect(await page.evaluate(() => localStorage.getItem('qe.mobile.beta:theme'))).toBe('light');
+    expect(await page.evaluate(name => localStorage.getItem('qe.mobile.' + name + ':theme'), channelName(site))).toBe('light');
 });
 
-for (const [label, channel] of [['Stable', 'v2/'], ['Beta', 'v2/beta/']]) {
-    test(`${label} opens straight into the app without a welcome screen or logo animation`, { tag: label === 'Stable' ? '@stable' : [] }, async ({ page }) => {
-        const requested = [];
-        const missing = [];
-        page.on('request', request => requested.push(new URL(request.url()).pathname));
-        page.on('response', response => { if (response.status() === 404) missing.push(response.url()); });
-        await page.goto(channel);
-        await expect(page.locator('#loading-overlay')).toHaveCount(0);
-        await expect(page.locator('#loading-continue-button')).toHaveCount(0);
-        const shell = page.locator('#app-shell');
-        await expect(shell).toBeVisible();
-        await expect(shell).not.toHaveClass(/app-shell-hidden/);
-        await expect(shell).not.toHaveAttribute('aria-hidden', 'true');
-        await expect(page.locator('#status-indicator')).toHaveText('Brak wczytanych tras.', { timeout: 25_000 });
-        const logo = page.locator('#app-header-logo svg');
-        await expect(logo).toHaveCount(1);
-        const dots = () => logo.evaluate(svg => [...svg.querySelectorAll('[data-qe-orbit-dot]')].map(dot => dot.getAttribute('cx') + ',' + dot.getAttribute('cy')).join(' '));
-        const before = await dots();
-        await page.waitForTimeout(400);
-        expect(await dots()).toBe(before);
-        const animations = await logo.evaluate(svg => [...svg.querySelectorAll('*')].map(node => getComputedStyle(node).animationName).filter(name => name !== 'none'));
-        expect(animations).toEqual([]);
-        expect(requested.filter(path => /\/ui\/loading\/|\/loading-application\.js$/.test(path))).toEqual([]);
-        expect(missing).toEqual([]);
-        // A failed first load stays visible in the status line instead of an overlay.
-        const broken = await page.context().newPage();
-        await broken.addInitScript(() => { indexedDB.open = () => { throw new Error('synthetic IndexedDB failure'); }; });
-        await broken.goto(channel);
-        await expect(broken.locator('#status-indicator')).toHaveText('Błąd ładowania danych. Uruchom synchronizację z Google Drive.', { timeout: 25_000 });
-        await expect(broken.locator('#app-shell')).toBeVisible();
-        await broken.close();
-    });
-}
+test('v2 opens straight into the app without a welcome screen or logo animation', async ({ page, site }) => {
+    const requested = [];
+    const missing = [];
+    page.on('request', request => requested.push(new URL(request.url()).pathname));
+    page.on('response', response => { if (response.status() === 404) missing.push(response.url()); });
+    await page.goto(site);
+    await expect(page.locator('#loading-overlay')).toHaveCount(0);
+    await expect(page.locator('#loading-continue-button')).toHaveCount(0);
+    const shell = page.locator('#app-shell');
+    await expect(shell).toBeVisible();
+    await expect(shell).not.toHaveClass(/app-shell-hidden/);
+    await expect(shell).not.toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('#status-indicator')).toHaveText('Brak wczytanych tras.', { timeout: 25_000 });
+    const logo = page.locator('#app-header-logo svg');
+    await expect(logo).toHaveCount(1);
+    const dots = () => logo.evaluate(svg => [...svg.querySelectorAll('[data-qe-orbit-dot]')].map(dot => dot.getAttribute('cx') + ',' + dot.getAttribute('cy')).join(' '));
+    const before = await dots();
+    await page.waitForTimeout(400);
+    expect(await dots()).toBe(before);
+    const animations = await logo.evaluate(svg => [...svg.querySelectorAll('*')].map(node => getComputedStyle(node).animationName).filter(name => name !== 'none'));
+    expect(animations).toEqual([]);
+    expect(requested.filter(path => /\/ui\/loading\/|\/loading-application\.js$/.test(path))).toEqual([]);
+    expect(missing).toEqual([]);
+    // A failed first load stays visible in the status line instead of an overlay.
+    const broken = await page.context().newPage();
+    await broken.addInitScript(() => { indexedDB.open = () => { throw new Error('synthetic IndexedDB failure'); }; });
+    await broken.goto(site);
+    await expect(broken.locator('#status-indicator')).toHaveText('Błąd ładowania danych. Uruchom synchronizację z Google Drive.', { timeout: 25_000 });
+    await expect(broken.locator('#app-shell')).toBeVisible();
+    await broken.close();
+});
 
-test('Beta R3 keeps the home date and yields space to mobile search', async ({ browser }) => {
+test('v2 keeps the home date and yields space to mobile search', async ({ browser, site }) => {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
     try {
         await mockDrive(page);
-        await page.goto('v2/beta/');
+        await page.goto(site);
         await enterApp(page);
         await expect(page.locator('.home-summary time')).toBeVisible();
         await expect(page.locator('.empty-start button')).toBeVisible();
@@ -1761,8 +1754,9 @@ test('Beta R3 keeps the home date and yields space to mobile search', async ({ b
     } finally { await page.context().close(); }
 });
 
-for (const path of ['v2/', 'v2/beta/', 'tests/maps.html?live']) {
-    test('map pickup and lab markers ' + path, { tag: path === 'v2/beta/' ? [] : '@stable' }, async ({ page }) => {
+for (const [label, fixed] of [['v2'], ['the test panel', 'tests/maps.html?live']]) {
+    test('map pickup and lab markers in ' + label, { tag: fixed ? '@stable' : [] }, async ({ page, site }) => {
+        const path = fixed ?? site;
         await page.setViewportSize({ width: path.startsWith('tests') ? 1280 : 390, height: 820 });
         await page.goto(path);
         const result = await page.evaluate(async () => {
@@ -1803,7 +1797,7 @@ for (const path of ['v2/', 'v2/beta/', 'tests/maps.html?live']) {
     });
 }
 
-test('Beta confirms the synchronized Google account without forwarding the Drive token', async ({page}) => {
+test('Beta confirms the synchronized Google account without forwarding the Drive token', { tag: '@beta' }, async ({page}) => {
     const { credential } = await mockDrive(page);
     const email = 'beta@example.test';
     await page.route('https://www.googleapis.com/drive/v3/about*',route=>
@@ -1848,7 +1842,7 @@ async function mockMaps(page) {
     return state;
 }
 
-async function openBetaMap(page, drive) {
+async function openMap(page, drive, site) {
     const x = require('xlsx');
     const book = x.utils.book_new();
     x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([['GODZ', 'PLACÓWKA', 'ADRES'],
@@ -1857,7 +1851,7 @@ async function openBetaMap(page, drive) {
     drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
         body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
@@ -1868,10 +1862,10 @@ async function openBetaMap(page, drive) {
 
 const loadedTiles = page => page.locator('.full-map .leaflet-tile-loaded');
 
-test('v2 Beta loads the map with the Google account and no extra click', async ({ page }) => {
+test('v2 loads the map with the Google account and no extra click', async ({ page, site }) => {
     const drive = await mockDrive(page);
     const maps = await mockMaps(page);
-    await openBetaMap(page, drive);
+    await openMap(page, drive, site);
     await expect(page.locator('.full-map .qe-map-number')).toHaveCount(2);
     await expect.poll(() => loadedTiles(page).count()).toBeGreaterThan(0);
     await expect(page.locator('.map-login')).toBeHidden();
@@ -1883,11 +1877,11 @@ test('v2 Beta loads the map with the Google account and no extra click', async (
     expect(stored).not.toContain('beta@example.test');
 });
 
-test('v2 Beta asks for one click when Google cannot sign in quietly, then loads the open map', async ({ page }) => {
+test('v2 asks for one click when Google cannot sign in quietly, then loads the open map', async ({ page, site }) => {
     const drive = await mockDrive(page);
     drive.signInByButton = true;
     const maps = await mockMaps(page);
-    await openBetaMap(page, drive);
+    await openMap(page, drive, site);
     const login = page.locator('.full-map .map-login');
     await expect(login).toContainText('Zaloguj się kontem Google');
     await expect(page.locator('.map-empty')).toBeHidden();
@@ -1899,11 +1893,11 @@ test('v2 Beta asks for one click when Google cannot sign in quietly, then loads 
     await expect.poll(() => loadedTiles(page).count()).toBeGreaterThan(0);
 });
 
-test('v2 Beta renews a rejected sign-in once and does not repeat it endlessly', async ({ page }) => {
+test('v2 renews a rejected sign-in once and does not repeat it endlessly', async ({ page, site }) => {
     const drive = await mockDrive(page);
     const maps = await mockMaps(page);
     maps.rejected.add(drive.credential);
-    await openBetaMap(page, drive);
+    await openMap(page, drive, site);
     await expect(page.locator('.full-map .map-login')).toBeVisible();
     await page.waitForTimeout(500);
     expect(maps.requests.length).toBe(2);
@@ -1912,19 +1906,19 @@ test('v2 Beta renews a rejected sign-in once and does not repeat it endlessly', 
     await expect(page.locator('.full-map .qe-map-number')).toHaveCount(2);
 });
 
-test('v2 Beta names the used-up daily limit of the account', async ({ page }) => {
+test('v2 names the used-up daily limit of the account', async ({ page, site }) => {
     const drive = await mockDrive(page);
     const maps = await mockMaps(page);
     maps.quota = true;
-    await openBetaMap(page, drive);
+    await openMap(page, drive, site);
     await expect(page.locator('.full-map .map-empty')).toContainText('Dzienny limit map tego konta');
     await expect(page.locator('.map-login')).toBeHidden();
 });
 
-test('v2 Beta signs in to maps after an offline attempt without reloading the page', async ({ page }) => {
+test('v2 signs in to maps after an offline attempt without reloading the page', async ({ page, site }) => {
     const drive = await mockDrive(page);
     const maps = await mockMaps(page);
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     const token = () => page.evaluate(async () => {
         const { identityToken } = await import(window.qeModuleURL('../services/drive-service.js'));
@@ -1939,31 +1933,18 @@ test('v2 Beta signs in to maps after an offline attempt without reloading the pa
     expect(maps.requests).toEqual([]);
 });
 
-test('v2 Stable still loads maps without signing in', { tag: '@stable' }, async ({ page }) => {
-    const paths = [];
-    await page.route('https://quickevo-maps.zrth888.workers.dev/**', route => {
-        paths.push([new URL(route.request().url()).pathname, route.request().headers().authorization]);
-        return route.fulfill({ headers, json: { candidates: [] } });
-    });
-    await page.goto('v2/');
-    await page.evaluate(async () => {
-        const { resolveRoute } = await import(window.qeModuleURL('../services/maps-service.js'));
-        await resolveRoute([{ number: 1, key: 'testowo, polna 1' }], new AbortController().signal, () => {});
-    });
-    expect(paths[0]).toEqual(['/address', undefined]);
-});
 
-const importDrive = async page => {
-    await page.goto('v2/beta/');
+const importDrive = async (page, site) => {
+    await page.goto(site);
     await enterApp(page);
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
 };
 
-test('v2 Beta redraws an open route after a sync', async ({ page }) => {
+test('v2 redraws an open route after a sync', async ({ page, site }) => {
     const drive = await mockDrive(page);
-    await importDrive(page);
+    await importDrive(page, site);
     await page.locator('#search-input').fill('Testowa Alfa');
     await page.locator('.trip-open').click();
     const preview = page.locator('#file-preview-view');
@@ -1977,10 +1958,10 @@ test('v2 Beta redraws an open route after a sync', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Oś czasu', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('v2 Beta removes a route that left the Drive folder only when asked', async ({ page }) => {
+test('v2 removes a route that left the Drive folder only when asked', async ({ page, site }) => {
     const drive = await mockDrive(page);
     drive.extraRoutes = 1;
-    await importDrive(page);
+    await importDrive(page, site);
     drive.removeOriginal = drive.inaccessibleOriginal = true;
     const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
     await sync.click();
@@ -2005,10 +1986,10 @@ test('v2 Beta removes a route that left the Drive folder only when asked', async
     await expect(modal.getByRole('button', { name: 'OK' })).toBeVisible();
 });
 
-test('v2 Beta shows each result of a synchronisation in one look and offers another try', async ({ page }) => {
+test('v2 shows each result of a synchronisation in one look and offers another try', async ({ page, site }) => {
     const drive = await mockDrive(page);
     await page.setViewportSize({ width: 360, height: 740 });
-    await importDrive(page);
+    await importDrive(page, site);
     const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
     const card = modal.getByRole('dialog'), title = modal.locator('#modal-title');
     const atBottom = () => expect.poll(async () => {
@@ -2062,7 +2043,7 @@ test('v2 Beta shows each result of a synchronisation in one look and offers anot
 });
 
 for (const [type, text] of [['popup_closed', 'zostało zamknięte'], ['popup_failed_to_open', 'zablokowała okno'], ['access_denied', 'Nie udzielono dostępu']]) {
-    test('v2 Beta lets the person sign in again at once after ' + type, async ({ page }) => {
+    test('v2 lets the person sign in again at once after ' + type, async ({ page, site }) => {
         await mockDrive(page);
         await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
             contentType: 'text/javascript',
@@ -2075,7 +2056,7 @@ for (const [type, text] of [['popup_closed', 'zostało zamknięte'], ['popup_fai
                 return client;
             } } } };`
         }));
-        await page.goto('v2/beta/');
+        await page.goto(site);
         await enterApp(page);
         await page.locator('#import-google-drive-button').click();
         await expect(page.locator('#modal-overlay')).toContainText(text);
@@ -2086,10 +2067,10 @@ for (const [type, text] of [['popup_closed', 'zostało zamknięte'], ['popup_fai
     });
 }
 
-test('v2 Beta opens a new Google window right after a cancelled one', async ({ page }) => {
+test('v2 opens a new Google window right after a cancelled one', async ({ page, site }) => {
     const drive = await mockDrive(page);
     drive.delayOAuth = true;
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button');
     await sync.click();
@@ -2102,7 +2083,7 @@ test('v2 Beta opens a new Google window right after a cancelled one', async ({ p
     await expect(page.getByRole('button', { name: approval })).toBeVisible();
 });
 
-test('v2 Beta ignores a Google window left over from a cancelled login', async ({ page }) => {
+test('v2 ignores a Google window left over from a cancelled login', async ({ page, site }) => {
     await mockDrive(page);
     await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
         contentType: 'text/javascript',
@@ -2112,7 +2093,7 @@ test('v2 Beta ignores a Google window left over from a cancelled login', async (
             return client;
         } } } };`
     }));
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
     await sync.click();
@@ -2128,9 +2109,9 @@ test('v2 Beta ignores a Google window left over from a cancelled login', async (
     await expect(page.getByRole('button', { name: approval })).toBeVisible();
 });
 
-test('motion: the sync button shows a check mark after a complete synchronisation only', async ({ page }) => {
+test('motion: the sync button shows a check mark after a complete synchronisation only', async ({ page, site }) => {
     const drive = await mockDrive(page);
-    await page.goto('v2/beta/');
+    await page.goto(site);
     await enterApp(page);
     const sync = page.locator('#import-google-drive-button'), modal = page.locator('#modal-overlay');
     const icon = sync.locator('path'), arrows = await icon.getAttribute('d');

@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScheduleService } from '../v2/js/services/schedule-service.js';
-import { compareSchedules, renderScheduleChanges } from '../v2/js/core/schedule-changes.js';
-import { escapeHtml } from '../v2/js/core/utils.js';
+import { compareSchedules } from '../v2/js/core/schedule-changes.js';
 
 const service = createScheduleService({
     sheetToMatrix: x => x,
@@ -19,10 +18,6 @@ test('Matches drivers and dates across reordered rows and columns', async () => 
     assert.deepEqual(report.changes.map(c => [c.name, c.from, c.to]), [
         ['Jan Test', 'trasa 16', 'trasa 18'], ['Jan Test', '', 'urlop'], ['Jan Test', 'trasa 7', '']
     ]);
-    const html = renderScheduleChanges([report], escapeHtml, new Date('2026-12-15T23:10:00Z'));
-    assert.match(html, /Dzisiaj.*Jutro.*Za tydzień/);
-    assert.match(html, /Usunięto/);
-    assert.equal((html.match(/<details open/g) || []).length, 3);
 });
 
 test('Missing columns, duplicate drivers and changed month do not fabricate removals', async () => {
@@ -33,18 +28,4 @@ test('Missing columns, duplicate drivers and changed month do not fabricate remo
     assert.equal(result.notes.length, 2);
     assert.equal(compareSchedules(old, { ...next, key: '2027-01' }).changes.length, 0);
     assert.equal(compareSchedules(null, next).notes.length, 1);
-});
-
-test('Escapes file data and prioritizes future over past', () => {
-    const report = { notes: ['<img>'], changes: ['2026-12-15', '2026-12-17'].map(date =>
-        ({ date, name: '<img>', from: '<img>', to: 'trasa 4' })) };
-    const html = renderScheduleChanges([report], escapeHtml, new Date('2026-12-16T10:00:00Z'));
-    assert.doesNotMatch(html, /<img>/);
-    assert.match(html, /Jutro.*Minione/);
-});
-
-test('Badges show only route codes and preserve absence labels', () => {
-    const changes = [{ date: '2026-12-17', name: 'Test', from: 'trasa 11, trasa 7/G', to: 'urlop' }];
-    const html = renderScheduleChanges([{ changes, notes: [] }], escapeHtml);
-    assert.ok(html.includes('<del>11, 7/G</del> → <strong>urlop</strong>'));
 });

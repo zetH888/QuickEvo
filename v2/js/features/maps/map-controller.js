@@ -2,7 +2,8 @@ import { logAction } from '../../devtools/log-action.js';
 import { profileSignal } from '../../storage/profile.js';
 import { mapVisits, numberOnMap, visitCount, visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
-import { confirmPoint, resolveRoute } from '../../services/maps-service.js';
+import { confirmPoint, resolveRoute, signedIn, signInButton, SignInRequired } from '../../services/maps-service.js';
+import { onIdentity } from '../../services/drive-service.js';
 import { renderMap, flask } from './map-renderer.js';
 
 const labTokens = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
@@ -75,9 +76,10 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         if (stage.kind === 'transfer' && lap === 0) stage.title = 'Dojazd do kółka';
     }
     let list = allVisits.slice(), omitted = [];
+    const lifetime = new AbortController();
     const sheet = node(panel, 'section', '', 'map-sheet');
     sheet.setAttribute('aria-label', 'Punkty, kółka i filtry');
-    const handle = button(sheet, 'Punkty, kółka i filtry  ↓', () => setSheet(false));
+    const handle = button(sheet, 'Punkty, kółka i filtry', () => setSheet(false));
     handle.className = 'sheet-handle';
     let expanded = false, brief = 'Punkty', dragStart;
     function setSheet(open) {
@@ -118,7 +120,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         showItems();
         refresh();
     } });
-    const status = node(toolbar, 'div');
+    const status = node(toolbar, 'div', '', 'qe-map-status');
     status.setAttribute('role', 'status');
     const frame = node(panel, 'div', '', 'qe-map-frame');
     panel.prepend(frame);
@@ -131,7 +133,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
     const empty = node(frame, 'div', '', 'map-empty');
     empty.hidden = true;
     node(empty,'strong','Brak lokalizacji na mapie');
-    node(empty,'p','Sprawdź adresy na liście punktów lub ponów wyszukiwanie.');
+    const emptyHint = node(empty, 'p');
     button(empty,'Pokaż punkty', () => {
         drawer.open = true;
         if (panel.parentElement.dataset.mapMode === 'map') setSheet(true);
@@ -176,6 +178,13 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
     fitButton.className = 'map-fit';
     fitButton.setAttribute('aria-label','Pokaż całą trasę');
     const retry = button(frame,'Ponów', () => { retry.hidden = true; map.reloadTiles(); refresh(); });
+    const retryEmpty = button(empty, 'Ponów', () => retry.click());
+    const login = node(frame, 'section', '', 'map-login');
+    login.hidden = true;
+    login.setAttribute('aria-label', 'Logowanie do map');
+    const loginText = node(login, 'p');
+    loginText.setAttribute('role', 'status');
+    const loginButton = node(login, 'div');
     retry.className = 'map-retry';
     retry.hidden = true;
     const reveal = button(frame, 'Pokaż punkt', () => {
@@ -208,7 +217,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         filterList();
     });
     missingOnly.setAttribute('aria-pressed', 'false');
-    missingOnly.setAttribute('aria-label', 'Tylko bez lokalizacji');
+    missingOnly.setAttribute('aria-label', 'Braki · tylko punkty bez lokalizacji');
     query.oninput = filterList;
     const none = node(drawer, 'p', 'Brak pasujących punktów', 'v2-caption');
     function filterList() {
@@ -233,7 +242,8 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             filterList();
         }
         if (expanded) sheet.scrollTop = drawer.offsetTop - handle.offsetHeight;
-        if (entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
+        if (entry && expanded) entry.scrollIntoView({ block: 'nearest' });
+        else if (entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
     }
     const items = node(drawer, 'div', '', 'qe-map-list');
     const excluded = node(sheet, 'details', '', 'qe-map-omitted');
@@ -248,7 +258,27 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         phase.textContent = message;
         frame.setAttribute('aria-busy', String(Boolean(message)));
     }
-    const map = renderMap(canvas, select, () => {
+    function askSignIn() {
+        if (lifetime.signal.aborted || !login.hidden) return;
+        // The answer can arrive just after a request gave up waiting for it.
+        if (signedIn()) { reload(); return; }
+        login.hidden = false;
+        empty.hidden = true;
+        loginText.textContent = new SignInRequired().message;
+        signInButton(loginButton, lifetime.signal).catch(() => {
+            if (lifetime.signal.aborted) return;
+            login.hidden = true;
+            notice.textContent = 'Logowanie Google niedostępne';
+            retry.hidden = false;
+        });
+    }
+    function reload() {
+        login.hidden = true;
+        map.reloadTiles();
+        refresh();
+    }
+    const map = renderMap(canvas, select, error => {
+        if (error instanceof SignInRequired) { askSignIn(); return; }
         retry.hidden = false;
         notice.textContent = 'Błąd podkładu';
         warning.textContent = 'Nie udało się pobrać części podkładu mapy.';
@@ -268,7 +298,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         updateLoading();
     });
     const buttons = new Map();
-    const lifetime = new AbortController();
+    onIdentity(() => { if (!login.hidden) reload(); }, lifetime.signal);
     let focusOnShow = false;
     let job, active = list.find(v => v.row === selected);
     let groups = [], activeStage, routeLines = [];
@@ -361,13 +391,23 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         for (const v of list) {
             const item = node(items, 'div');
             const entry = button(item, '', () => select(v));
-            const clock = node(entry, 'strong', v.time);
-            if (v.lab) clock.prepend(flask());
-            node(entry, 'span', v.lab && !v.time ? v.lab : label(v));
+            node(entry, 'strong', v.time);
+            const copy = node(entry, 'span', v.lab ? (v.time ? label(v) : v.lab) : '');
+            if (v.lab) node(entry, 'i', '', 'point-lab').append(flask());
+            else {
+                // The number stands in its circle, and the text stays „1 – address” for a screen reader.
+                node(copy, 'b', String(v.number));
+                node(copy, 'i', ' – ');
+                copy.append(v.address || 'Brak adresu');
+            }
             entry.classList.toggle('is-lab', !!v.lab);
             entry.classList.toggle('is-missing', !v.point);
-            const details = [v.lab ? '' : v.facility, v.point ? '' : 'Do sprawdzenia'].filter(Boolean).join(' · ');
-            if (details) node(entry, 'small', details);
+            const issue = v.point ? '' : !v.address ? 'Uzupełnij adres w pliku'
+                : v.lookupFailed ? 'Usługa niedostępna · ponów'
+                : v.candidates?.length ? 'Wybierz lokalizację'
+                : v.candidates ? 'Brak dopasowania' : 'Sprawdzanie adresu';
+            if (v.facility && !v.lab) node(entry, 'small', v.facility);
+            if (issue) node(entry, 'small', issue, 'point-issue');
             buttons.set(v, entry);
             if (!v.point) {
                 const candidates = v.candidates || [];
@@ -376,13 +416,23 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
                 for (const c of candidates) {
                     button(options, c.label, async () => {
                         if (accountSignal.aborted) return;
-                        await confirmPoint(v.key, c, accountSignal);
+                        // Without storage the choice still holds until the preview closes.
+                        await confirmPoint(v.key, c, accountSignal).catch(error => console.warn('Nie zapisano wybranej lokalizacji:', error));
                         if (accountSignal.aborted) return;
                         for (const other of list) if (other.key === v.key) other.point = c.point;
                         refresh();
                     });
                 }
-                if (v.address) link(options, 'Sprawdź adres ↗', [v]);
+                if (v.address) {
+                    const check = link(options, 'Sprawdź adres ↗', [v]);
+                    // Beside the point there is room for the mark only.
+                    if (options === item) {
+                        item.classList.add('has-check');
+                        check.textContent = '↗';
+                        check.title = 'Sprawdź adres w Mapach Google';
+                        check.setAttribute('aria-label', 'Sprawdź adres: ' + v.address);
+                    }
+                }
             }
         }
         filterList();
@@ -473,7 +523,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
         }, level);
         progress('Ładowanie mapy…');
         try {
-            const { complete, lines, failure } = await resolve(list, signal, progress, { groups });
+            const { complete, lines, failure, signIn } = await resolve(list, signal, progress, { groups });
             if (signal.aborted) return;
             routeLines = lines;
             showItems();
@@ -481,16 +531,19 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             const km = lines.reduce((s, l) => s + l.distance, 0) / 1000;
             const min = Math.round(lines.reduce((s, l) => s + l.time, 0) / 60);
             const missing = list.filter(v => !v.point).length;
-            const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + min + ' min jazdy';
-            status.textContent = [list.length + ' ' + ({one:'wizyta', few:'wizyty'}[new Intl.PluralRules('pl').select(list.length)] || 'wizyt'), complete ? stats : 'Trasa niepełna',
-                missing ? 'Bez lokalizacji: ' + missing : '', failure].filter(Boolean).join(' · ');
+            const stats = km.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' km · ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + min % 60 + ' min' : '')) + ' jazdy';
+            const coverage = 'Na mapie: ' + (list.length - missing) + ' z ' + list.length;
+            status.textContent = [coverage, complete ? stats : 'Trasa niepełna', failure].filter(Boolean).join(' · ');
             const addressCount = new Set(list.map(v => v.key).filter(Boolean)).size;
-            if (skipped || omitted.length) status.textContent += ' · Pominięte: ' + (skipped + omitted.length);
-            status.textContent += ' · ' + visitCount(list) + ' · Adresy: ' + addressCount + ' · Wiersze tabeli: ' + model.rows.length;
+            // The list of points has its own count of pickups and labs.
+            node(status, 'small', [skipped || omitted.length ? 'Pominięte: ' + (skipped + omitted.length) : '',
+                'Adresy: ' + addressCount, 'Wiersze tabeli: ' + model.rows.length].filter(Boolean).join(' · '));
             announce(visitCount(list));
             retry.hidden = complete || (!failure && missing > 0 && list.every(v => v.point || !v.address));
             empty.hidden = missing !== list.length;
-            if (!complete) notice.textContent = 'Trasa niepełna' + (missing ? ' · Bez lokalizacji: ' + missing : '');
+            retryEmpty.hidden = retry.hidden;
+            emptyHint.textContent = failure || (retry.hidden ? 'Brak adresów w pliku.' : 'Sprawdź adresy na liście punktów.');
+            if (!complete) notice.textContent = missing ? coverage + ' · Braki: ' + missing : 'Trasa niepełna';
             if (active?.point && list.includes(active) && !expanded) {
                 if (panel.offsetWidth) select(active);
                 else focusOnShow = true;
@@ -498,6 +551,8 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             else if (active && list.includes(active) && !active.point && !expanded && panel.offsetWidth) openList(active);
             else if (active && !list.includes(active)) notice.textContent += ' · Wizyta poza filtrem';
             controls(retry.hidden);
+            if (signIn) askSignIn();
+            if (!login.hidden) empty.hidden = retry.hidden = true;
             record(complete ? 'ready' : 'incomplete', complete ? 'INFO' : 'WARN');
         } catch {
             if (signal.aborted) return;
