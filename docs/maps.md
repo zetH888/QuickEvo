@@ -12,6 +12,8 @@ Przy wyszukiwaniu „CMP Wilanów” wskazuje Warszawę, „Konstancin Jeziorna�
 
 Łatka `dash-address`. Gdy kolumna adresu jest pusta, Beta czyta adres z zapisu „Placówka Miejscowość - Ulica 4”. Wcześniej ulicę po myślniku rozpoznawała tylko przy „CMP” i „PP Synevo”, więc pozostałe punkty miały na mapie „Brak adresu”. Myślnik może też stać w nazwie placówki lub ulicy: liczy się ostatnia część z ulicą i numerem. Miejscowość pochodzi z tekstu przy ulicy albo z nazwy placówki, jeśli jest na liście `TOWNS` w `visit-address.js`.
 
+Miejscowość liczy się też w zapisie „Miejscowość ul. Polna 4 - Placówka”, który wcześniej dostawał Warszawę bez ostrzeżenia.
+
 Lista punktów i dymek na mapie oznaczają to, czego plik nie mówi. „Brak miejscowości w pliku, przyjęto Warszawę” znaczy, że punkt może leżeć w innym mieście. „Adres niepewny, sprawdź zapis w pliku” dotyczy miejscowości z numerem domu bez ulicy (bez dopisywania Warszawy) oraz dwóch możliwych ulic. Pewny adres powstaje po dopisaniu miejscowości w arkuszu. Kody, telefony, piętra i laboratoria nie są czytane jako adres po myślniku.
 
 Ten sam odczyt mają wyszukiwarka, podpowiedzi i link do Map Google. Geokodowanie i Worker bez zmian. Testy: `tests/beta-dash-address.test.mjs` i `tests/e2e/beta-dash-address.spec.mjs`. Wycofanie: usuń `dash-address` z `betaPatches`.
