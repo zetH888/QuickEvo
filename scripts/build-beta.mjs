@@ -5,10 +5,10 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { buildV2, release } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
-export const stableBuild = 'f357e844c309631728be';
+export const stableBuild = 'dfd41844779266adceda';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
-export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login', 'schedule-legible', 'people-compact', 'bug-fixes', 'driver-given-name', 'search-clear', 'wide-layout', 'route-data-dot', 'audit-data', 'audit-route-width', 'motion', 'results-one-open', 'audit-map', 'results-details', 'route-view', 'route-view-flat', 'route-timeline', 'audit-schedule', 'audit-hints', 'audit-keyboard', 'note-days', 'route-off-days', 'driver-card', 'result-call', 'stop-navigate', 'sync-preview', 'sync-steps', 'sync-result', 'quiet-screens', 'driver-chip', 'category-label', 'logo-compass', 'release-notice'];
+export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login', 'schedule-legible', 'people-compact', 'bug-fixes', 'driver-given-name', 'search-clear', 'wide-layout', 'route-data-dot', 'audit-data', 'audit-route-width', 'motion', 'results-one-open', 'audit-map', 'results-details', 'route-view', 'route-view-flat', 'route-timeline', 'audit-schedule', 'audit-hints', 'audit-keyboard', 'note-days', 'route-off-days', 'driver-card', 'result-call', 'stop-navigate', 'sync-preview', 'sync-steps', 'sync-result', 'quiet-screens', 'driver-chip', 'category-label', 'logo-compass'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));

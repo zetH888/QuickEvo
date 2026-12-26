@@ -1213,14 +1213,25 @@ test('v2 debugger exports only operational fields', { tag: '@stable' }, async ({
 
 test('v2 keeps an open tab on one build and offers an explicit update', { tag: ['@stable', '@native-clock'] }, async ({ page }) => {
     const next = 'abcd'.repeat(5);
+    let served, pages = 0;
     await page.route('**/QuickEvo/release.json', route => route.fulfill({ json: { v2Build: next } }));
+    await page.route(url => url.pathname.endsWith('/QuickEvo/v2/'), async route => {
+        const response = await route.fetch(), html = await response.text();
+        pages++;
+        await route.fulfill({ response, body: served ? html.replace(/(name="qe-build" content=")[a-f0-9]{20}/, '$1' + served) : html });
+    });
     await page.goto('v2/');
     await enterApp(page);
-    const current = await page.locator('meta[name=qe-build]').getAttribute('content');
+    const build = page.locator('meta[name=qe-build]'), current = await build.getAttribute('content');
     expect(current).toMatch(/^[a-f0-9]{20}$/);
     const update = page.locator('#qe-update');
+    // A manifest that differs from the page alone is not a new version.
+    await expect.poll(() => pages).toBe(2);
+    await page.waitForTimeout(200);
+    await expect(update).toHaveCount(0);
+    served = next;
+    await page.evaluate(() => window.dispatchEvent(new Event('qe:module-error')));
     await expect(update).toBeVisible();
-    await expect(update).toHaveAttribute('href', new RegExp('release=' + next + '#home$'));
     // Count module identities in the window; the worker has its own module graph.
     const urls = await page.evaluate(() => performance.getEntriesByType('resource')
         .map(e => new URL(e.name)).filter(u => u.pathname.startsWith('/QuickEvo/v2/') &&
@@ -1228,10 +1239,12 @@ test('v2 keeps an open tab on one build and offers an explicit update', { tag: [
     expect(urls.length).toBeGreaterThan(10);
     expect(urls.every(path => path.startsWith('/QuickEvo/v2/build/' + current + '/'))).toBe(true);
     expect(new Set(urls).size).toBe(urls.length);
-    await page.unroute('**/QuickEvo/release.json');
+    const before = { url: page.url(), length: await page.evaluate(() => history.length) };
     await update.click();
-    await expect(page).toHaveURL(new RegExp('release=' + next + '#home$'));
-    await expect(page.locator('#qe-update')).toHaveCount(0);
+    await expect(build).toHaveAttribute('content', next);
+    await enterApp(page);
+    await expect(update).toHaveCount(0);
+    expect({ url: page.url(), length: await page.evaluate(() => history.length) }).toEqual(before);
 });
 
 test('v2 migrates a browser profile and retains its rollback snapshot, settings and map choices', { tag: '@stable' }, async ({ page }) => {

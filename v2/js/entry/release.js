@@ -13,13 +13,17 @@
             if (!response.ok) return;
             const { v2Build } = await response.json();
             if (!/^[a-f0-9]{20}$/.test(v2Build) || build === v2Build) return;
+            // The manifest and the page can reach a device at different times. Offer an update only when the server
+            // already gives another page. 'reload' also replaces the old page in the browser cache, so it does not come back.
+            const page = await fetch(location.href, { cache: 'reload' });
+            const served = page.ok && /<meta name="qe-build" content="([a-f0-9]{20})">/.exec(await page.text())?.[1];
+            if (!served || served === build) return;
             const link = document.createElement('a');
             link.id = 'qe-update';
             link.textContent = 'Nowa wersja QuickEvo · Odśwież';
-            const url = new URL(location.href);
-            url.searchParams.set('release', v2Build);
-            url.hash = 'home';
-            link.href = url.href;
+            link.href = location.href;
+            // Reloading keeps the address and adds no history entry, so Back cannot lead to the previous build.
+            link.addEventListener('click', event => { event.preventDefault(); location.reload(); });
             document.body.prepend(link);
         } catch { /* Local data remains usable offline. */ }
         finally { pending = false; }
