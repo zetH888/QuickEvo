@@ -8,7 +8,7 @@ import { buildV2, release } from './v2-release.mjs';
 export const stableBuild = '2087e986f656db559a58';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
-export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login', 'schedule-legible', 'people-compact', 'bug-fixes', 'driver-given-name', 'search-clear', 'wide-layout', 'route-data-dot', 'audit-data', 'audit-route-width', 'motion', 'results-one-open', 'audit-map', 'results-details', 'route-view', 'route-view-flat', 'route-timeline', 'audit-schedule', 'audit-hints', 'audit-keyboard', 'note-days', 'route-off-days', 'driver-card', 'result-call', 'stop-navigate', 'sync-preview', 'sync-steps', 'sync-result', 'quiet-screens', 'driver-chip', 'category-label', 'logo-compass'];
+export const betaPatches = ['R1a', 'R1b', 'R1c', 'R2', 'R3', 'catalog-auth', 'address-first', 'route-cards', 'compact-chips', 'no-welcome', 'lab-names', 'nav-scroll', 'search-route-codes', 'search-words', 'search-typos', 'search-route-card', 'search-sort', 'search-weekday', 'search-timeline', 'search-next-dst', 'search-places', 'search-address-cards', 'search-clean-data', 'search-results-list', 'search-address-list', 'maps-login', 'schedule-legible', 'people-compact', 'bug-fixes', 'driver-given-name', 'search-clear', 'wide-layout', 'route-data-dot', 'audit-data', 'audit-route-width', 'motion', 'results-one-open', 'audit-map', 'results-details', 'route-view', 'route-view-flat', 'route-timeline', 'audit-schedule', 'audit-hints', 'audit-keyboard', 'note-days', 'route-off-days', 'driver-card', 'result-call', 'stop-navigate', 'sync-preview', 'sync-steps', 'sync-result', 'quiet-screens', 'driver-chip', 'category-label', 'logo-compass', 'release-notice'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
@@ -54,6 +54,6 @@ async function writeServiceWorker(destination, build) {
         .filter(file => !file.startsWith(prefix + 'js/tests/') && !file.endsWith('/LICENSE'))
         .sort();
     const source = await readFile('scripts/beta-service-worker.js', 'utf8');
-    await writeFile(join(destination, 'sw.js'), source.replace('__BUILD__', build)
+    await writeFile(join(destination, 'sw.js'), source.replaceAll('__BUILD__', build)
         .replace('__FILES__', JSON.stringify(['./', 'js/entry/release.js', ...files])));
 }

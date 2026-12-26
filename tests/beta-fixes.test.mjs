@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -182,4 +183,21 @@ test('an unconfirmed absence offers no removal', async () => {
     for (const result of [await syncMissing(httpError(403)), await syncMissing(httpError(500)), await syncMissing(httpError(404), { listed: [] })]) {
         assert.deepEqual([result.offered, result.deleted, result.status, result.successes], [false, [], 'PARTIAL', 0]);
     }
+});
+
+test('the Beta service worker refuses a page of another build', async () => {
+    const source = (await readFile('scripts/beta-service-worker.js', 'utf8')).replaceAll('__BUILD__', 'new').replace('__FILES__', '["./"]');
+    const install = async html => {
+        const handlers = {}, deleted = [];
+        const cache = { addAll: async () => {}, match: async () => new Response(html) };
+        const caches = { open: async () => cache, delete: async key => deleted.push(key) };
+        const self = { addEventListener: (type, run) => { handlers[type] = run; }, skipWaiting: async () => {} };
+        new Function('self', 'caches', 'Request', source)(self, caches, class {});
+        let done;
+        handlers.install({ waitUntil: promise => { done = promise; } });
+        await done;
+        return deleted;
+    };
+    assert.deepEqual(await install('<meta name="qe-build" content="new">'), []);
+    await assert.rejects(install('<meta name="qe-build" content="old">'), /another build/);
 });
