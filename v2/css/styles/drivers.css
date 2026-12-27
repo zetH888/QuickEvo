@@ -338,8 +338,8 @@
 }
 
 body.light-theme .qe-driver-tile--with-route-badges .qe-driver-tile__trigger::after {
-    background: rgba(37, 99, 235, 0.04);
-    border-left: 1px solid #CBD5E1;
+    background: rgba(53, 83, 106, 0.04);
+    border-left: 1px solid var(--border-color);
 }
 
 .qe-driver-tile__title {

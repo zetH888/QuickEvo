@@ -463,9 +463,8 @@ export function createNavigationBindings(deps) {
         const nowYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const requestedYm = String(ym || '').trim();
         const restoredYm = restoreScheduleState ? String(session.lastScheduleViewState?.monthKey || '').trim() : '';
-        const defaultYm = uniqueMonthKeys.includes(nowYm)
-            ? nowYm
-            : (uniqueMonthKeys.length > 0 ? uniqueMonthKeys[uniqueMonthKeys.length - 1] : '');
+        // This month also without its file: the screen says so, and an older schedule never stands in for it.
+        const defaultYm = uniqueMonthKeys.length ? nowYm : '';
         const targetYm = uniqueMonthKeys.includes(restoredYm)
             ? restoredYm
             : (uniqueMonthKeys.includes(requestedYm) ? requestedYm : defaultYm);

@@ -254,10 +254,15 @@ test('only the lab visit may choose a unique lab entrance at a shared address', 
     const key = 'warszawa, dzika 4';
     const candidate = { city:'Warszawa', street:'Dzika', house:'4', confidence:0.9 };
     const lab = { ...candidate, label:'Synevo, Dzika 4', point:[52,21] };
-    const shop = { ...candidate, label:'Sklep, Dzika 4', point:[52.001,21] };
+    const shop = { ...candidate, label:'Sklep, Dzika 4', point:[52.003,21] };
+    // Another entrance is less than a hundred metres away. The map may accept it for a facility, but never for the lab.
+    const nextDoor = { ...shop, point:[52.0008,21] };
     for (const root of ['../js','../v2/js']) {
         const { resolveRoute } = await import(root + '/services/maps-service.js');
         const read = async () => undefined;
+        const visit = [{key,lab:'LAB DZIKA'}], call = async () => ({ candidates:[nextDoor,lab] });
+        await resolveRoute(visit,new AbortController().signal,()=>{}, ...(root==='../js' ? [read,call] : [{read,call}]));
+        assert.deepEqual(visit[0].point,lab.point);
         for (const candidates of [[shop,lab], [shop,lab,{...lab,point:[52.002,21]}]]) {
             const list = [{key,lab:'LAB DZIKA'}, {key,number:1}];
             const call = async () => ({ candidates });

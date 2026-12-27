@@ -26,12 +26,12 @@ Data ostatniej próby i data ostatniej udanej synchronizacji mają różne znacz
 - Zerwane pobieranie pliku jest ponawiane najwyżej dwa razy.
 - Folder grafików przyjmuje pliki `.xls` i Arkusze Google, które Dysk eksportuje do `.xlsx`.
 
-## Dwie karty i chwilowy limit Google (Beta)
+## Dwie karty i chwilowy limit Google
 
 - Łatka `sync-tabs`. Karta pamięta wersje dokumentów, z których korzysta. Gdy inna karta tego samego profilu zakończy synchronizację, wczytuje zmienione pliki sama, bez odświeżania strony. Sprawdza to też po powrocie na ekran, przed oknem „Dane aktualne” i tuż przed zapisem. Wpisane wyszukiwanie zostaje. Otwarta mapa trasy odświeża się dopiero po ponownym otwarciu trasy.
 - Łatka `sync-rate-limit`. Dysk zgłasza przekroczony limit zapytań także kodem 403. Taka odpowiedź (`userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded`, `downloadQuotaExceeded`) jest ponawiana najwyżej dwa razy i liczona jak 429, więc kontakty i rejestracje zostają. Każde inne 403, 404, plik w koszu i brak prawa pobierania nadal je ukrywają.
 
-## Nazwy plików, zakładek i nagłówków (Beta)
+## Nazwy plików, zakładek i nagłówków
 
 Łatka `sheet-reading`.
 
@@ -40,8 +40,8 @@ Data ostatniej próby i data ostatniej udanej synchronizacji mają różne znacz
 - Trasa może mieć dłuższe nagłówki: „Godzina odbioru”, „Adres placówki”, „Nazwa punktu”. Krótki nagłówek ma pierwszeństwo, a „Godziny otwarcia” to nie godzina odbioru. Lista jest w `LONGER_HEADERS`. Trasa zapisana wcześniej jako tabela źródłowa rozpozna je przy następnym otwarciu aplikacji.
 - Drugie stuknięcie w „Zapisz zmiany” nie trafia już w „Anuluj” następnego okna. Okno otwarte przyciskiem przyjmuje stuknięcia po pół sekundy.
 
-Testy: `tests/beta-sheet-reading.test.mjs` i `tests/e2e/beta-sync-safety.spec.mjs`.
+Testy: `tests/sheet-reading.test.mjs` i `tests/e2e/sync-safety.spec.mjs`.
 
-## Testy i wycofanie dwóch kart i limitu
+## Testy dwóch kart i limitu
 
-Testy: `tests/beta-sync-safety.test.mjs` i `tests/e2e/beta-sync-safety.spec.mjs`. Wycofanie: usunięcie nazwy łatki z `betaPatches` w `scripts/build-beta.mjs`. Dane zostają bez zmian.
+Testy: `tests/sync-safety.test.mjs` i `tests/e2e/sync-safety.spec.mjs`. Dane zostają bez zmian.

@@ -1,5 +1,5 @@
 diff --git a/v2/index.html b/v2/index.html
-index 910e14a..6b3b7a4 100644
+index 960fa51..61bad8d 100644
 --- a/v2/index.html
 +++ b/v2/index.html
 @@ -4,7 +4,7 @@
@@ -10,9 +10,9 @@ index 910e14a..6b3b7a4 100644
 +    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://esm.sh https://accounts.google.com https://www.gstatic.com; style-src 'self' https://accounts.google.com 'unsafe-inline'; img-src 'self' https://quickevo-maps.zrth888.workers.dev data: blob: https://*.googleusercontent.com https://*.gstatic.com; connect-src 'self' https://quickevo-locations-beta.zrth888.workers.dev https://quickevo-maps.zrth888.workers.dev https://esm.sh https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; child-src https://accounts.google.com; worker-src 'self' blob:; font-src 'self' data:;">
      <title>QuickEvo v2 · Trasy</title>
      <meta name="robots" content="noindex,nofollow">
-     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='-20' y='-20' width='140' height='140'%3E%3Cpath fill='%23fff' d='M-20-20h140v140H-20z'/%3E%3Cpath d='M-3.7 -3.7L64.8 35.2L103.7 103.7L35.2 64.8Z'/%3E%3C/mask%3E%3Crect width='100' height='100' rx='23' fill='%2314223d'/%3E%3Cg transform='translate%2817 17%29 scale%28.66%29'%3E%3Ccircle cx='50' cy='50' r='41' fill='none' stroke='%23fff' stroke-width='18' mask='url%28%23m%29'/%3E%3Cpath d='M3.3 3.3L59.9 40.1L96.7 96.7L40.1 59.9Z' fill='%2338bdf8'/%3E%3C/g%3E%3C/svg%3E">
+     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' stroke-linecap='round' stroke-linejoin='round'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='-20' y='-20' width='140' height='140'%3E%3Cpath fill='%23fff' d='M-20-20h140v140H-20z'/%3E%3Cpath stroke='%23000' stroke-width='15' d='M104 104L46 81L74 74L81 46Z'/%3E%3C/mask%3E%3Crect width='100' height='100' rx='23' fill='%231e2124'/%3E%3Cg transform='translate%2817 17%29 scale%28.64%29' fill='none'%3E%3Ccircle cx='50' cy='50' r='43' stroke='%23eceef0' stroke-width='14' mask='url%28%23m%29'/%3E%3Cpath d='M50 28V49H64' stroke='%23f0b45f' stroke-width='11'/%3E%3Cpath d='M104 104L46 81L74 74L81 46Z' fill='%23f0b45f' stroke='%23f0b45f' stroke-width='4'/%3E%3C/g%3E%3C/svg%3E">
 diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
-index 99c9987..e562cb6 100644
+index 533b5c5..0e5ae39 100644
 --- a/v2/js/ui/route-dashboard.js
 +++ b/v2/js/ui/route-dashboard.js
 @@ -2,7 +2,9 @@ import { supportsMap } from '../core/formatters/visit-address.js';
@@ -25,7 +25,7 @@ index 99c9987..e562cb6 100644
  
  const byId = id => document.getElementById(id);
  function add(parent, tag, text, cls = '') {
-@@ -170,6 +172,7 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
+@@ -173,6 +175,7 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
          }
      }
      byId('settings-open').onclick = () => settings.showModal();
@@ -33,7 +33,7 @@ index 99c9987..e562cb6 100644
      byId('settings-sync').onclick = () => { settings.close(); sync(); };
      byId('nav-search-button').onclick = search;
      byId('nav-map-button').onclick = () => {
-@@ -213,3 +216,71 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
+@@ -216,3 +219,71 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
      }
      return { refresh, remember, replaceReference, choose, tiles };
  }

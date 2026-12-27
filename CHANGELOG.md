@@ -1,5 +1,24 @@
 # Historia zmian
 
+## 2.40.0 · Stable · 27 grudnia 2026
+
+Stable dostaje wszystko, co było w Becie od wydania 2.39.0, poza bazą lokalizacji.
+
+### Dla dyspozytora
+
+- Każdy odbiór ma własną kartę, najbliższy na górze: „za 48 min”, trasa, kierowca, rejestracja, przyciski dzwonienia i nawigacji. Pod nimi poprzedni odbiór i stałe dni.
+- Trasa bez kierowcy w wypełnionym grafiku mówi „Brak kierowcy, wymaga reakcji”. Grafik mówi też, gdy brakuje pliku na dany miesiąc.
+- Wyszukiwarka rozumie numer budynku, „ul.” i kod pocztowy. Gdy budynku nie ma w trasach, mówi to wprost.
+- Otwarta trasa podaje dzień kursu i kierowcę z tego dnia, a Wstecz wraca w to samo miejsce. „Oś czasu” zniknęła, bo powtarzała widok „Trasa”.
+- Przedział „14:00–16:00” jest widoczny w całości i trwa do swojego końca.
+- Mapa czyta więcej zapisów adresu, a bez adresu szuka po nazwie placówki i prosi o potwierdzenie.
+- Spokojniejsze kolory w obu motywach i nowe logo z zegarem i strzałką.
+
+### Dane i zgodność
+
+- Dwie otwarte karty widzą te same dane. Chwilowy limit Google nie ukrywa telefonów i rejestracji. Czytane są też inne zapisy nazw plików, zakładek i nagłówków.
+- Bazy, profile i ustawienia zostają bez zmian. [Powrót do 2.39.0](docs/deployment.md).
+
 ## Poprawka Stable · 27 grudnia 2026
 
 - Podobne nazwy ulic z tym samym numerem („Zielona 9” i „Zielna 9”) to osobne adresy. Wcześniej „Nawiguj” mogło prowadzić pod drugą z nich.

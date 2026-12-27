@@ -1,5 +1,7 @@
 import { focusElementSafely, getActiveHtmlElement, isRestorableFocusTarget, moveFocusOutsideContainer, setElementInert } from '../../core/focus-visibility.js';
 
+const DOUBLE_TAP_MS = 500;
+
 export function createModalController(cfg) {
     const modalOverlay = cfg?.modalOverlay || null;
     const modalTitle = cfg?.modalTitle || null;
@@ -12,6 +14,8 @@ export function createModalController(cfg) {
     const onBeforeHide = typeof cfg?.onBeforeHide === 'function' ? cfg.onBeforeHide : (() => { });
     let secondaryModalState = null;
     let lastFocusedBeforeOpen = null;
+    let action = null;
+    let guardedUntil = -Infinity;
 
     /**
      * Zwraca najlepszy kandydat do odzyskania fokusu po zamknieciu glownego modala.
@@ -27,16 +31,23 @@ export function createModalController(cfg) {
         if (!modalOverlay || !modalTitle || !modalContent || !modalActions) return;
         const activeBeforeOpen = getActiveHtmlElement(document);
         if (!modalOverlay.contains(activeBeforeOpen)) lastFocusedBeforeOpen = activeBeforeOpen;
+        // The second tap of a double tap lands on the window that the first one has just opened, often on „Anuluj”.
+        guardedUntil = action ? action.timeStamp + DOUBLE_TAP_MS : -Infinity;
         const { html, hasDrive } = buildTitleHtml(title);
         modalTitle.innerHTML = html;
         modalTitle.classList.toggle('qe-modal-title--gdrive', Boolean(hasDrive));
         setElementHtml(modalContent, content);
         clearElement(modalActions);
-        (Array.isArray(actions) ? actions : []).forEach(action => {
+        (Array.isArray(actions) ? actions : []).forEach(({ label, class: className, onClick }) => {
             const btn = document.createElement('button');
-            btn.className = `modal-btn ${action.class || ''}`;
-            btn.textContent = action.label;
-            btn.onclick = () => { hide(); if (typeof action.onClick === 'function') action.onClick(); };
+            btn.className = `modal-btn ${className || ''}`;
+            btn.textContent = label;
+            btn.onclick = event => {
+                if (event.timeStamp < guardedUntil) return;
+                hide();
+                action = event;
+                try { onClick?.(); } finally { action = null; }
+            };
             modalActions.appendChild(btn);
         });
         modalOverlay.classList.remove('hidden');

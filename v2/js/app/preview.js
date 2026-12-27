@@ -53,7 +53,7 @@ export function createPreviewBindings(deps) {
      *
      * @param {string} fileName
      * @param {number|null} highlightRowIndex
-     * @param {{ skipPush?: boolean, contextIsoDate?: (string|null), scrollToTop?: boolean }} [options]
+     * @param {{ skipPush?: boolean, contextIsoDate?: (string|null), scrollToTop?: boolean, back?: ({ routeDay?: number, routeTab?: string }|null) }} [options]
      * @returns {void}
      */
     function showFilePreview(reference, highlightRowIndex, options = {}) {
@@ -74,11 +74,12 @@ export function createPreviewBindings(deps) {
             fileName: String(fileName || ''),
             rowIndex: Number.isInteger(highlightRowIndex) ? highlightRowIndex : null,
             contextIsoDate,
-            skipPush
+            skipPush,
+            back: opts.back
         });
 
         // Jeśli zażądano przewinięcia, wykonaj scroll strony na samą górę.
-        if (scrollToTop || !Number.isInteger(highlightRowIndex)) deps.results.scrollDocumentToTop();
+        if (!opts.back && (scrollToTop || !Number.isInteger(highlightRowIndex))) deps.results.scrollDocumentToTop();
         if (opts.map) {
             // A map opened from the navigation bar is one step: Back returns to the previous screen.
             if (!skipPush && history.state?.view === 'preview') history.replaceState({ ...history.state, fullMap: true }, '');
@@ -98,6 +99,8 @@ export function createPreviewBindings(deps) {
         ensurePreviewApplication().openPreview({ fileName: deps.routes.resolveRouteKey(fileName), rowIndex: null, contextIsoDate, skipPush: true });
         const press = (selector, matches) => [...dom.filePreviewView.querySelectorAll(selector)]
             .find(button => matches(button) && button.getAttribute('aria-pressed') !== 'true')?.click();
+        // On a new day the route follows the calendar again, also after a later Back.
+        if (!keepDay && history.state?.routeDay != null) history.replaceState({ ...history.state, routeDay: undefined }, '');
         if (keepDay || contextIsoDate) press('.route-days button', button => button.title === day);
         if (mode && mode !== 'table') press('.qe-map-tabs > button', button => button.value === mode);
         window.scrollTo({ top, behavior: 'instant' });
@@ -109,7 +112,7 @@ export function createPreviewBindings(deps) {
             getTableModel: (name) => fullFileData[String(name || '')],
             pushPreview: ({ fileName, rowIndex, contextIsoDate }) => deps.navigation.ensureNavigationService().pushPreview({ fileName, rowIndex, contextIsoDate }),
             setLastPreviewState: (s) => { session.lastPreviewState = s; },
-            showPreview: ({ fileName, tableModel, highlightRowIndex, contextIsoDate }) => ensurePreviewController().showPreview({ fileName, tableModel, highlightRowIndex, contextIsoDate }),
+            showPreview: (preview) => ensurePreviewController().showPreview(preview),
             showSearch: () => ensurePreviewController().showSearch(),
             queuePreviewReadyEvent,
             logClientEvent: deps.diagnostics.logClientEvent
@@ -168,7 +171,7 @@ export function createPreviewBindings(deps) {
             getPlate: (name, isoDate) => buildDriverRegistrationDisplayModel(deps.directory.getDriverRegistrationInfoForNameOnIsoDate(name, isoDate || buildTodayIsoDate())),
             getRouteCategoriesFromFileName: deps.routes.getRouteCategoriesForFile,
             extractRouteCodeFromFileName,
-            getDriverForRouteOnDate: deps.directory.getDriverForRouteOnDate,
+            getRouteCrew: deps.directory.getRouteCrewOnIsoDate,
             getDriverForRouteOnIsoDate: deps.directory.getDriverForRouteOnIsoDate,
             buildDriverBadgesHtml: deps.driverGrid.buildDriverBadgesHtml,
             onDriverBadgeClick: (driverName) => {

@@ -406,7 +406,12 @@ export function createDriveUnifiedSyncApplication(cfg) {
             let processed = 0;
             let indexNeedsRebuild = false;
 
-            const importFiles = () => cfg.runWithConcurrency(list, 4, async (file) => {
+            const importFiles = async () => {
+                // Files saved by another tab since the preview must not stay old in this one.
+                await cfg.loadChangesFromOtherTabs?.();
+                await importList();
+            };
+            const importList = () => cfg.runWithConcurrency(list, 4, async (file) => {
                 if (signal.aborted) return;
                 const name = String(file?.name || '').trim();
                 const id = String(file?.id || '').trim();
@@ -672,6 +677,9 @@ export function createDriveUnifiedSyncApplication(cfg) {
             signal.throwIfAborted();
 
             const { changed, conflicts, uncertain, absent, skippedFiles } = await computeChanges(allFiles, token, signal);
+            signal.throwIfAborted();
+            // The comparison reads the database, so this tab must show what is in it.
+            await cfg.loadChangesFromOtherTabs?.();
             signal.throwIfAborted();
 
             const { unavailableSources } = allFiles;

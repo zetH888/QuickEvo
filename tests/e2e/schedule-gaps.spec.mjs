@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/channel.mjs';
 import { contactsDocument, openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
-// Beta patch schedule-gaps: what the schedule does not say is named. Synthetic data only.
+// What the schedule does not say is named. Synthetic data only.
 const row = (name, value) => [name, ...Array.from({ length: 31 }, (_, i) => value(i + 1))];
 const emptyState = page => page.locator('.schedule-empty-state');
 const monthName = page => page.locator('#schedule-month-trigger-label');

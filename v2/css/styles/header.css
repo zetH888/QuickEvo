@@ -24,6 +24,9 @@ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-
 .app-header-logo svg { width:clamp(110px,14vw,150px); height:auto }
 .qe-logo-ink { fill:var(--text-color) }
 .qe-logo-accent { fill:var(--primary-color) }
+.qe-logo-amber { fill:#f0b45f; stroke:#f0b45f }
+.light-theme .qe-logo-amber { fill:#a85808; stroke:#a85808 }
+.app-header-logo .qe-logo-hands { fill:none }
 .version-mark,.day-match,.variant-count { font-size:.72rem; color:var(--primary-color); background:var(--highlight-color); border-radius:7px; padding:2px 6px; font-weight:650 }
 .route-heading,#route-star,[data-view=preview] .logo { display:none }
 [data-view=preview] :is(.route-heading,#route-star) { display:flex }
@@ -39,7 +42,7 @@ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-
 @keyframes qe-sync-done { from { stroke-dashoffset:24 } }
 .icon { width:18px; height:18px; fill:currentColor }
 .v2-dialog { color:var(--text-color); background:var(--bg-color); border:1px solid var(--border-color); border-radius:18px; padding:18px; width:min(430px,90vw); max-height:80dvh; box-sizing:border-box; overscroll-behavior:contain }
-.v2-dialog::backdrop { background:#040b17ac }
+.v2-dialog::backdrop { background:#0a0b0cac }
 .dialog-heading { justify-content:space-between; margin-bottom:12px }
 .dialog-heading h2 { font-size:1.12rem; margin:0 }
 .dialog-heading button { font-size:1.5rem }
@@ -109,3 +112,5 @@ html:has(dialog[open]) { overflow:hidden }
     body:has(#search-input:focus) .primary-nav { display:none }
     #results-list { scroll-padding-bottom:16px }
 }
+
+#route-dashboard .home-no-schedule { margin:0; padding:10px 14px; border:1px solid var(--state-warning); border-radius:14px; background:color-mix(in srgb,var(--state-warning) 10%,transparent); color:var(--text-color) }

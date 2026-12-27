@@ -1,10 +1,10 @@
-import { displayVisit, supportsMap, mapAddress } from '../../core/formatters/visit-address.js';
+import { displayVisit, supportsMap, mapPlace } from '../../core/formatters/visit-address.js';
 import { visits, numberOnMap, visitTime, mapVisits, navigation } from '../../features/maps/route-model.js';
 import { noteWeekdays } from '../../features/search/search-results-sort.js';
 import { routeServiceDay } from '../../core/route-days.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
 
-const phoneIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4c0 1-1 2-3 2C10 21 3 14 2 6c0-2 1-3 2-3Z"/></svg>';
+const labWords = new Set(['laboratorium', 'lab', 'lm', 'szpital', 'medicover']);
 const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
 function add(parent, tag, text = '', className = '') {
     const el = document.createElement(tag);
@@ -25,7 +25,7 @@ function action(parent, label, fn) {
     return el;
 }
 
-// A single instance owns the table, timeline and Leaflet map for one source file.
+// A single instance owns the table and Leaflet map for one source file.
 export function attachViews(view, body, model, selected, { trackHistory = true, days, day, onDayChange, mode: initialMode, service } = {}) {
     const root = view.querySelector('#preview-container');
     const table = body.closest('.table-container');
@@ -39,7 +39,6 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     const hint = add(root, 'div', 'Przewiń tabelę w bok  ↔', 'table-hint');
     table.before(tabs, hint);
     const panel = add(root, 'section', '', 'qe-map-panel');
-    const timeline = add(root, 'ol', '', 'route-timeline');
     const full = add(root, 'dialog', '', 'full-map');
     full.dataset.mapMode = 'map';
     full.setAttribute('aria-label','Mapa trasy');
@@ -57,31 +56,32 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
     const fileName = history.state?.fileName;
     const positions = new Map(), life = new AbortController();
     const rows = new Map(model.rows.map((r,i) => [r.originalRowIndex,body.rows[i]]));
-    const entries = new Map();
     let current, pending = false, disposed = false, mode, previous = 'table', selectionChanged = false;
 
+    /** Wybrany dzień i widok zostają we wpisie historii, więc Wstecz otwiera trasę tak, jak ją zostawiono. */
+    function remember(choice) {
+        if (trackHistory && history.state?.view === 'preview') history.replaceState({ ...history.state, ...choice }, '');
+    }
     function select(row) {
         if (row === selected) return;
         body.querySelectorAll('.also-match').forEach(el => el.classList.remove('highlighted-row', 'also-match'));
         const old = rows.get(selected);
         old?.classList.remove('highlighted-row','map-active');
-        entries.get(selected)?.removeAttribute('aria-current');
         selected = row;
-        entries.get(row)?.setAttribute('aria-current','true');
         rows.get(row)?.classList.add('highlighted-row');
         selectionChanged = true;
-        if (trackHistory && history.state?.view === 'preview') history.replaceState({ ...history.state, rowIndex:row }, '');
+        remember({ rowIndex:row });
     }
     // Preserve each source row as the shared scroll and selection anchor.
     const sourceVisits = visits(model, facility => getLabLabel(facility, labs));
     const points = numberOnMap(sourceVisits.map(v => displayVisit({ ...v })));
     function prepareMapVisits() {
-        return sourceVisits.map(v => ({ ...v, address: mapAddress(v) }));
+        return sourceVisits.map(v => ({ ...v, ...mapPlace(v) }));
     }
     /** Adres do nawigacji. Laboratorium bez adresu w arkuszu ma stały adres. */
     function target(row) {
         const source = sourceVisits.find(v => v.row === row);
-        const visit = { ...source, address: mapAddress(source) };
+        const visit = { ...source, address: mapPlace(source).address };
         return mapVisits([visit])[0]?.address || visit.address;
     }
     /** „6 odbiorów · 2 na telefon · 3 lab.” i godziny od pierwszej do ostatniej. */
@@ -104,8 +104,9 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         const shown = new Set([v.address, v.facility, v.notes, ...times].filter(Boolean).flatMap(words));
         return cells.map((value,i) => {
             const text = String(value ?? '').trim();
-            // A recognised lab goes by its label. The timeline still gives its whole cells.
-            const skip = same(text) === same(day?.name) || (v.lab && (i === h.NAZWA_PLACOWKI || i === h.ADRES));
+            // A recognised lab goes by its label. Its own cell is shown when it says more, such as where to send the samples.
+            if (v.lab && i === h.NAZWA_PLACOWKI) return words(text).every(word => labWords.has(word) || words(v.lab).includes(word)) ? '' : text;
+            const skip = same(text) === same(day?.name) || (v.lab && i === h.ADRES);
             if (skip || words(text).every(word => shown.has(word))) return '';
             return (model.headers[i] || 'Kolumna ' + (i+1)) + ': ' + text;
         }).filter(Boolean).join(' · ');
@@ -124,7 +125,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
             const card = add(row, 'td', '', 'stop-card');
             if (!v) {
                 card.classList.add('stop-info');
-                card.textContent = source.cells.filter(x => x != null && String(x).trim()).join(' · ');
+                card.textContent = source.cells.filter(x => !/^[-–—]?$/.test(String(x ?? '').trim())).join(' · ');
                 continue;
             }
             row.classList.toggle('highlight-lab', Boolean(v.lab));
@@ -147,13 +148,14 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
             const copy = add(face,'span','','stop-copy');
             const name = v.lab || v.facility || 'Bez nazwy';
             // The address is the heading and the facility the description below it.
-            // A recognised lab is named next to its time. Its address stays in the details.
+            // A recognised lab is named next to its time, with its address below.
             add(copy,'strong',v.lab || v.address || name,v.lab ? 'lab-name' : '');
+            const address = target(v.row);
+            if (v.lab && address) add(copy,'span',address);
             if (v.address && !v.lab) add(copy,'span',name);
             if (v.notes && !(onCall && /^na telefon$/i.test(v.notes))) add(copy,'small',v.notes);
             const extra = extraCells(source.cells, v, [time, onCall ? 'na telefon tel' : v.time, shown && shelf]);
             if (extra) add(copy,'small',extra,'stop-extra');
-            const address = target(v.row);
             if (address) {
                 // The map of the route has its own button above the stops, so every stop leads to Google Maps.
                 const link = add(card,'a','','stop-pin');
@@ -190,43 +192,6 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         if (off && label !== 'dziś') add(summaryLine.firstChild, 'span', ' · kurs ' + label, 'stop-run');
     }
     markOffDays();
-    function makeTimeline() {
-        for (const v of points) {
-            const item = add(timeline, 'li');
-            const details = add(item, 'details');
-            const line = add(details, 'summary');
-            entries.set(v.row, details);
-            if (v.row === selected) details.setAttribute('aria-current','true');
-            item.classList.toggle('is-lab', Boolean(v.lab));
-            const time = visitTime(v.time) || (v.lab ? v.time : '');
-            const badge = add(line,'span', v.lab ? 'LAB' : v.number ? String(v.number).padStart(2,'0') : '', 'visit-number');
-            if (!v.lab && !v.number) badge.innerHTML = phoneIcon;
-            const clock = add(line,'time',time);
-            if (!v.lab && !v.number) phoneTag(clock);
-            const copy = add(line,'span');
-            const name = v.lab || v.facility || 'Bez nazwy';
-            add(copy,'strong', v.lab || v.address || name);
-            if (v.address && !v.lab) add(copy,'small',name);
-            if (v.notes && !/^na telefon$/i.test(v.notes)) add(copy,'small',v.notes,'visit-note');
-            const info = add(details,'dl');
-            const src = model.rows.find(r => r.originalRowIndex === v.row);
-            src.cells.forEach((value,i) => {
-                if (value == null || !String(value).trim()) return;
-                add(info,'dt',model.headers[i] || 'Kolumna ' + (i+1));
-                add(info,'dd',String(value));
-            });
-            const tools = add(details,'div','','visit-tools');
-            const jump = next => {
-                select(v.row);
-                current?.pick(v.row);
-                selectionChanged = true;
-                switchMode(next);
-            };
-            action(tools,'Na trasie',() => jump('table'));
-            if (canMap && (v.lab || v.number)) action(tools,'Na mapie',() => jump('map'));
-        }
-        if (!entries.size) add(timeline,'li','Brak wizyt do wyświetlenia.');
-    }
     const observer = new MutationObserver(() => {
         if (view.classList.contains('view-hidden')) dispose();
     });
@@ -248,7 +213,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         if (full.open) full.close();
         current?.destroy();
         delete root.dataset.mapMode;
-        for (const el of [full, tabs, hint, panel, timeline, summaryLine]) el?.remove();
+        for (const el of [full, tabs, hint, panel, summaryLine]) el?.remove();
     }
     function exitFull() {
         if (current?.closeSheet()) return;
@@ -295,13 +260,12 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         if (from && from !== 'map') positions.set(from, [window.scrollY,table.scrollLeft,table.scrollTop]);
         if (from === 'map') {
             full.close();
-            timeline.before(panel);
+            full.before(panel);
         }
         mode = next;
+        if (from && mode !== 'map') remember({ routeTab:mode });
         root.dataset.mapMode = mode;
         for (const b of tabs.querySelectorAll(':scope > button')) b.setAttribute('aria-pressed', String(mode === b.value));
-        switcher.value = mode === 'split' ? 'split' : mode === 'timeline' ? 'timeline' : '';
-        if (mode === 'timeline' && !timeline.children.length) makeTimeline();
         if (mode === 'map') {
             previous = from || 'table';
             full.append(panel);
@@ -322,7 +286,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         }
         window.scrollTo({ top:y, behavior:'instant' });
         if ((selectionChanged || !positions.has(mode)) && selected != null) {
-            const target = mode === 'timeline' ? entries.get(selected) : rows.get(selected);
+            const target = rows.get(selected);
             if (target) {
                 if (mode === 'split') table.scrollTop += target.getBoundingClientRect().top - table.getBoundingClientRect().top - 12;
                 else window.scrollBy({ top:target.getBoundingClientRect().top - innerHeight / 2, behavior:'instant' });
@@ -330,31 +294,27 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         }
         selectionChanged = false;
     }
-    for (const [key,label] of [['table',stopCount ? 'Trasa · ' + stopCount : 'Tabela'],['map','Mapa'],['timeline','Oś czasu'],['split','Podziel']]) {
+    for (const [key,label] of [['table',stopCount ? 'Trasa · ' + stopCount : 'Tabela'],['map','Mapa'],['split','Podziel']]) {
         if (!canMap && ['map','split'].includes(key)) continue;
         const b = action(tabs,label,() => switchMode(key));
         b.value = key;
         if (key === 'split') b.setAttribute('aria-label','Podziel ekran na trasę i mapę');
     }
-    const switcher = add(tabs,'select');
-    switcher.setAttribute('aria-label','Pozostałe widoki');
-    switcher.add(new Option('Więcej',''));
-    switcher.add(new Option('Oś czasu','timeline'));
-    if (canMap) switcher.add(new Option('Podziel','split'));
-    switcher.onchange = () => switchMode(switcher.value || 'table');
     if (days?.length) {
         const picker = add(tabs, 'div', '', 'route-days');
         picker.setAttribute('role', 'group');
         picker.setAttribute('aria-label', 'Dzień trasy');
         for (const item of days) {
             const button = action(picker, item.label, () => {
-                if (item !== day) onDayChange(item, mode);
+                if (item === day) return;
+                remember({ routeDay:item.day });
+                onDayChange(item, mode);
             });
             button.title = item.name;
             button.setAttribute('aria-label', item.name);
             button.setAttribute('aria-pressed', String(item === day));
         }
     }
-    switchMode(initialMode === 'timeline' || (canMap && initialMode === 'split') ? initialMode : 'table');
+    switchMode(canMap && initialMode === 'split' ? initialMode : 'table');
     return dispose;
 }

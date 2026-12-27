@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { test, expect, groupedListOnly, hasTimeline } from '../fixtures/channel.mjs';
+import { test, expect } from '../fixtures/channel.mjs';
 import { openResults } from '../fixtures/results-list.mjs';
 
 // Fixes from the audit of 24.12.2026 on synthetic data.
@@ -37,32 +37,6 @@ test('audit: a route file named after a month adds no month to the schedule', as
     await page.getByRole('button', { name: 'Grafik', exact: true }).click();
     await expect(page.locator('#schedule-view')).toContainText('Testowska');
     await expect(page.locator('#schedule-view select option', { hasText: '2027' })).toHaveCount(0);
-});
-
-test('audit: every route name takes one width, so the dot, the shelf and the driver stand in columns', async ({ page, baseURL, site }) => {
-    groupedListOnly(site);
-    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
-        route('Trasa 2.xlsx', [3, '10:00', 'Równa 1', 'Punkt Alfa']), route('Trasa S-3.xlsx', ['', '10:10', 'Równa 2', 'Punkt Beta']),
-        route('Trasa 118.xlsx', [12, '10:20', 'Równa 3', 'Punkt Gamma']), route('Wieczorna Dalekowzorcowa-Przykładowa.xlsx', [5, '10:30', 'Równa 4', 'Punkt Delta'])
-    ] });
-    await page.locator('#search-input').fill('Równa');
-    const rows = page.locator('.trip-toggle');
-    await expect(rows).toHaveCount(4);
-    for (const [width, dots] of [[1110, false], [700, true], [375, false], [375, true], [320, true]]) {
-        await page.setViewportSize({ width, height: 900 });
-        await page.evaluate(on => document.body.classList.toggle('route-data-mobile', on), dots);
-        const at = await rows.evaluateAll(all => all.map(row => {
-            const box = part => row.querySelector(part)?.getBoundingClientRect();
-            const name = document.createRange();
-            name.selectNodeContents(row.querySelector('.trip-route').firstChild);
-            return { width: box('.trip-route').width, dot: box('.route-data').left, shelf: box('.trip-shelf')?.left, driver: box('.trip-driver').left,
-                line: box('.trip-shelf') ? Math.abs((box('.trip-shelf').top + box('.trip-shelf').bottom - box('.trip-route').top - box('.trip-route').bottom) / 2) : 0,
-                cut: name.getBoundingClientRect().right > (box('.route-data').left || box('.trip-route').right) };
-        }));
-        const distinct = key => [...new Set(at.map(row => row[key]).filter(value => value !== undefined).map(Math.round))].length;
-        expect([width, distinct('width'), distinct('dot'), distinct('shelf'), distinct('driver')]).toEqual([width, 1, 1, 1, 1]);
-        for (const row of at) { expect(row.cut).toBe(false); expect(row.line).toBeLessThan(3); }
-    }
 });
 
 /** Zapisuje ruchy uruchomione przez kod: element, przesunięcie na starcie i czas. */
@@ -139,104 +113,6 @@ test('motion: reduced motion switches the tab and the day without any movement',
     expect(await takeMotion(page)).toEqual([]);
 });
 
-const at = (shelf, facility, ...times) => times.map(time => [shelf, time, 'Zespolona 5', facility]);
-const plan = (name, sheets) => file(name, Object.fromEntries(Object.entries(sheets).map(([title, rows]) => [title, [header, ...rows]])));
-const place = 'Szpital Wzorcowy';
-/** Trzy trasy pod jednym adresem: co dzień to samo, różnie w tygodniu i druga placówka. */
-const openRouteDocuments = () => [
-    plan('Trasa 10.xlsx', { Plan: at('', place, '07:00', '08:00', '14:30') }),
-    plan('Trasa 16.xlsx', { 'PONIEDZIAŁEK': at(4, place, '07:00', '08:00', '09:20'), 'WTOREK': at(4, place, '07:00', '09:00'), 'ŚRODA': at(4, place, '07:00', '09:00'),
-        'CZWARTEK': at(4, place, '07:00', '09:00'), 'PIĄTEK': [...at(4, place, '07:00', '09:00'), ...at(7, 'Poradnia Druga', '11:00')] }),
-    plan('Trasa 20.xlsx', { 'WTOREK': at(1, place, '10:00'), 'CZWARTEK': at(2, place, '10:00') }),
-    plan('Trasa 21.xlsx', { 'WTOREK': at(1, place, '10:00'), 'CZWARTEK': at(1, place, '10:00') }),
-    schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '10'], ['Wzorowicz Jan', day => day === 16 ? '' : '16'], ['Próbny Adam', day => day === 16 ? '16' : '']])
-];
-const tripCard = (page, title) => page.locator('.trip-card').filter({ has: page.locator('.trip-route', { hasText: new RegExp('^' + title + '$') }) });
-const openRoutes = async (page, { baseURL, site }, size) => {
-    if (size) await page.setViewportSize(size);
-    // Sunday noon: every pickup is still ahead.
-    await openResults(page, { baseURL, site, now: new Date('2026-12-13T12:00:00'), documents: openRouteDocuments() });
-    await page.locator('#search-input').fill('Zespolona');
-    await expect(page.locator('.trip-toggle')).toHaveCount(4);
-    await page.locator('#search-input').blur();
-};
-
-test('open route: one at a time, framed, and a second tap closes it', async ({ page, baseURL, site }) => {
-    groupedListOnly(site);
-    await openRoutes(page, { baseURL, site });
-    const expanded = page.locator('.trip-toggle[aria-expanded="true"]');
-    for (const title of ['Trasa 10', 'Trasa 16', 'Trasa 10']) {
-        await tripCard(page, title).locator('.trip-toggle').click();
-        await expect(expanded).toHaveCount(1);
-        await expect(tripCard(page, title).locator('.trip-toggle')).toHaveAttribute('aria-expanded', 'true');
-        await expect(page.locator('.trip-details')).toHaveCount(1);
-        await expect(tripCard(page, title)).toHaveCSS('box-shadow', /inset/);
-    }
-    // A quick double change leaves nothing behind.
-    await tripCard(page, 'Trasa 16').locator('.trip-toggle').click();
-    await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
-    await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
-    await expect(expanded).toHaveCount(0);
-    await expect(page.locator('.trip-details')).toHaveCount(0);
-    await expect(page.locator('.trip-list')).not.toHaveClass(/has-open/);
-});
-
-test('open route: equal days are one line, and any difference keeps them apart', async ({ page, baseURL, site }) => {
-    groupedListOnly(site);
-    await openRoutes(page, { baseURL, site });
-    const headings = page.locator('.trip-details:not([inert]) h4'), hours = page.locator('.trip-details:not([inert]) .trip-pickup-time');
-    await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
-    await expect(headings).toHaveText(['Pn–Pt najbliżej jutro 14.12']);
-    await expect(hours).toHaveText(['07:00', '08:00', '14:30']);
-    await expect(page.locator('.trip-details .trip-note')).toHaveCount(0);
-    // The hours stand side by side.
-    expect(new Set(await hours.evaluateAll(all => all.map(el => Math.round(el.getBoundingClientRect().top)))).size).toBe(1);
-
-    // Another driver on Wednesday, and one more facility with its own shelf on Friday.
-    await tripCard(page, 'Trasa 16').locator('.trip-toggle').click();
-    await expect(headings).toHaveText(['jutro 14.12', 'Wt, Cz najbliżej 15.12', 'Śr 16.12', 'Pt 18.12']);
-    await expect(page.locator('.trip-details:not([inert]) .trip-driver-link')).toHaveText(['Wzorowicz Jan', 'Wzorowicz Jan', 'Próbny Adam', 'Wzorowicz Jan']);
-    await expect(page.locator('.trip-details:not([inert]) section').last().locator('.trip-stop-name')).toHaveText([place + ' Półka 4', 'Poradnia Druga Półka 7']);
-    // Another shelf alone is a difference too.
-    await tripCard(page, 'Trasa 20').locator('.trip-toggle').click();
-    await expect(headings).toHaveText(['Wt 15.12', 'Cz 17.12']);
-    await tripCard(page, 'Trasa 21').locator('.trip-toggle').click();
-    await expect(headings).toHaveText(['Wt, Cz najbliżej 15.12']);
-    // An hour still opens its own stop.
-    await tripCard(page, 'Trasa 10').locator('.trip-toggle').click();
-    await tripCard(page, 'Trasa 10').getByRole('button', { name: /^08:00\s*, Szpital Wzorcowy$/ }).click();
-    await expect(page).toHaveURL(/#preview\//);
-    await expect(page.locator('#table-body tr.highlighted-row')).toContainText('08:00');
-});
-
-for (const reducedMotion of ['no-preference', 'reduce']) test('open route: the tapped row stays on the screen when a route above closes, motion: ' + reducedMotion, async ({ page, baseURL, site }) => {
-    groupedListOnly(site);
-    await page.emulateMedia({ reducedMotion });
-    await openRoutes(page, { baseURL, site }, { width: 375, height: 560 });
-    const upper = page.locator('.trip-card').nth(1), lower = page.locator('.trip-card').nth(2);
-    await upper.locator('.trip-toggle').click();
-    await expect.poll(() => upper.locator('.trip-details').evaluate(el => el.getAnimations().length)).toBe(0);
-    const top = () => lower.locator('.trip-toggle').evaluate(el => el.getBoundingClientRect().top);
-    // Scrolled far enough: the row does not move at all. At the top of the page it may only glide up in view.
-    for (const [start, still] of [[250, true], [40, false]]) {
-        if (!still) {
-            await upper.locator('.trip-toggle').click();
-            await expect(page.locator('.trip-details')).toHaveCount(1);
-        }
-        const height = await upper.locator('.trip-details').evaluate(el => el.offsetHeight);
-        await page.evaluate(([to]) => window.scrollTo({ top: to, behavior: 'instant' }), [still ? Math.max(start, height) : start]);
-        const before = await top();
-        await lower.locator('.trip-toggle').evaluate(el => el.click());
-        if (still) expect(Math.abs(await top() - before)).toBeLessThanOrEqual(1);
-        await expect(page.locator('.trip-details')).toHaveCount(1);
-        const after = await top();
-        if (still) expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
-        const header = await page.locator('header').evaluate(el => el.getBoundingClientRect().bottom);
-        expect(after).toBeGreaterThanOrEqual(Math.min(before, header) - 1);
-        expect(after).toBeLessThan(560);
-    }
-});
-
 for (const width of [1110, 390]) test('audit: the stops show a range of hours and the hour of a pickup on call, ' + width + ' px', async ({ page, baseURL, site }) => {
     await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [file('Trasa 16.xlsx', { Plan: [[...header, 'UWAGI'],
         [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [2, '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', ''],
@@ -249,48 +125,6 @@ for (const width of [1110, 390]) test('audit: the stops show a range of hours an
     // The label stands beside the hour or under it, never on it.
     const [tag, hour] = await clocks.nth(2).evaluate(clock => ['.trip-phone', 'strong'].map(part => clock.querySelector(part).getBoundingClientRect().toJSON()));
     expect(tag.left >= hour.right || tag.top >= hour.bottom - 1).toBe(true);
-    if (!hasTimeline(site)) return;
-    if (width < 700) await page.locator('.qe-map-tabs select').selectOption('timeline');
-    else await page.locator('.qe-map-tabs button[value=timeline]').click();
-    await expect(page.locator('.route-timeline time')).toHaveText(['08:00', '08:30–10:00', '10:15na telefon', 'na telefon', '12:00']);
-    await expect(page.locator('.route-timeline .visit-number svg')).toHaveCount(2);
-});
-
-test('open route: the details add only what the row does not say, and days, labels and hours stand in columns', async ({ page, baseURL, site }) => {
-    groupedListOnly(site);
-    const pickup = (from, to, ...at) => [[1, from, 'Inna 1', 'Punkt Inny'], ...at, [2, to, 'Inna 2', 'Punkt Inny']];
-    const phone = facility => ['', '-', 'Kolumnowa 5', facility];
-    await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [
-        route('Trasa 2.xlsx', ...pickup('11:00', '11:40', phone('Punkt Alfa'))), route('Trasa 3.xlsx', [7, '13:15', 'Kolumnowa 5', 'Punkt Alfa']),
-        route('Trasa 4.xlsx', ...pickup('09:30', '10:10', phone('Punkt Alfa')), ...pickup('12:20', '13:00', phone('Punkt Beta'))),
-        schedule('GRAFIK GRUDZIEŃ 2026.xlsx', [['Testowska Anna', () => '2'], ['Wzorowicz Jan', () => '3/4']])] });
-    await page.locator('#search-input').fill('Kolumnowa');
-    const card = title => page.locator('.trip-card').filter({ has: page.locator('.trip-route', { hasText: title }) });
-    const details = page.locator('.trip-details:not([inert])');
-
-    await card('Trasa 2').locator('.trip-toggle').click();
-    await expect(details.locator('h4')).toHaveText('Pn–Pt najbliżej dziś 14.12');
-    await expect(details).toContainText('Punkt Alfa');
-    for (const repeated of ['Testowska', '11:00', 'na telefon']) await expect(details).not.toContainText(repeated);
-    // The driver and the route are still one tap away.
-    await expect(details.locator('.trip-actions').getByRole('button')).toHaveText(['Kierowca', 'Otwórz trasę']);
-    await expect(details.getByRole('button', { name: 'Otwórz kierowcę Testowska Anna' })).toBeVisible();
-    // Two places need their own hours, so that each can be opened.
-    await card('Trasa 4').locator('.trip-toggle').click();
-    await expect(details.locator('.trip-pickup-time')).toHaveText(['na telefon 09:30–10:10', 'na telefon 12:20–13:00']);
-
-    for (const width of [1110, 760]) {
-        await page.setViewportSize({ width, height: 900 });
-        const lefts = selector => page.locator('.trip-when ' + selector).evaluateAll(all => [...new Set(all.map(el => Math.round(el.getBoundingClientRect().left)))].length);
-        expect([width, await lefts('.trip-phone'), await lefts('.trip-times')]).toEqual([width, 1, 1]);
-    }
-    for (const width of [1110, 760, 390, 320]) {
-        await page.setViewportSize({ width, height: 900 });
-        // No hour reaches the arrow, and the page does not scroll sideways.
-        const room = await page.locator('.trip-toggle').evaluateAll(all => Math.min(...all.map(row => row.getBoundingClientRect().right - Math.max(...[...row.querySelectorAll('.trip-hour')].map(el => el.getBoundingClientRect().right)))));
-        expect(room).toBeGreaterThanOrEqual(16);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    }
 });
 
 for (const [width, theme] of [[1110, 'Ciemny'], [760, 'Jasny'], [390, 'Ciemny'], [320, 'Jasny']]) test('route view: speaks the language of the results, ' + width + ' px', async ({ page, baseURL, site }) => {
@@ -348,25 +182,13 @@ test('route view: a cell which no other part of the row shows stands in the row'
     await expect(page.locator('.stop-extra')).toHaveText(['KONTAKT: dzwonek 12', 'GODZ: tel. 9:00']);
 });
 
-for (const width of [1110, 390, 320]) test('timeline and points of the map: columns, whole cells of the sheet and no line for a link, ' + width + ' px', async ({ page, baseURL, site }) => {
+for (const width of [1110, 390, 320]) test('points of the map: columns, whole cells of the sheet and no line for a link, ' + width + ' px', async ({ page, baseURL, site }) => {
     await openResults(page, { baseURL, site, documents: [file('Trasa 18.xlsx', { Plan: [[...header, 'UWAGI'],
         [4, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''], [5, '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', 'wejście od podwórza'],
         ['', '-', 'Testowo, Polna 4', 'Punkt Gamma', 'na telefon'], ['', '11:00', '', 'LAB DZIKA', '']] })] });
     await page.setViewportSize({ width, height: 900 });
     await page.locator('#search-input').fill('18');
     await page.locator('#results-list .group-link').first().click();
-    if (hasTimeline(site)) {
-        if (width < 700) await page.locator('.qe-map-tabs select').selectOption('timeline');
-        else await page.locator('.qe-map-tabs button[value=timeline]').click();
-        const stops = page.locator('.route-timeline li');
-        await expect(stops.locator('.visit-number')).toHaveText(['01', '02', '', 'LAB']);
-        const places = await stops.locator('summary > span:not(.visit-number)').evaluateAll(all => new Set(all.map(el => Math.round(el.getBoundingClientRect().left))).size);
-        expect(places).toBe(1);
-        // An hour takes one line, and only a range may take two.
-        expect((await stops.first().locator('time').boundingBox()).height).toBeLessThan(26);
-        await stops.nth(1).locator('summary').click();
-        await expect(stops.nth(1).locator('dd')).toHaveText(['5', '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', 'wejście od podwórza']);
-    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
     // Without a sign-in no address is found, so each point has the link for checking it.
@@ -469,22 +291,20 @@ test('schedule: the lists work from the keyboard and the month button says the m
 });
 
 test('search: a pickup with days in the notes shows only on those days', async ({ page, baseURL, site }) => {
-    groupedListOnly(site);
     const plan = file('Trasa 1.xlsx', { Plan: [[...header, 'UWAGI'], [1, '08:00', 'Testowo, Polna 1', 'Punkt Alfa', ''],
         [2, '09:00', 'Testowo, Polna 2', 'Punkt Beta', 'Odbiór: wtorek, czwartek'], [3, '10:00', 'Testowo, Polna 3', 'Punkt Gamma', 'Odbiory: środa']] });
     await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [plan] });
     await page.locator('#search-input').fill('polna');
-    const cards = page.locator('#results-list .address-card'), day = name => page.locator('.day-filter button', { hasText: name });
-    await expect(cards).toHaveCount(3);
-    await expect(cards.filter({ hasText: 'Polna 2' })).toContainText('jutro');
+    const cards = page.locator('#results-list .visit-card'), day = name => page.locator('.day-filter button', { hasText: name });
+    const place = number => cards.filter({ hasText: 'Polna ' + number });
+    await expect(place(2).first()).toContainText('Jutro');
+    await expect(place(3).first()).toContainText('Środa');
     await day('Dziś').click();
     await expect(cards).toHaveCount(1);
     await expect(cards).toContainText('Polna 1');
     await day('Jutro').click();
     await expect(cards).toHaveCount(2);
-    await expect(cards.filter({ hasText: 'Polna 3' })).toHaveCount(0);
-    await page.locator('#search-input').fill('polna 2');
-    await expect(page.locator('#results-list')).toContainText('Wt, Cz');
+    await expect(place(3)).toHaveCount(0);
 });
 
 for (const width of [1110, 390, 320]) test('route view: a stop without a pickup today is quiet and says so, ' + width + ' px', async ({ page, baseURL, site }) => {

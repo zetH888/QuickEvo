@@ -42,6 +42,16 @@ export function routeServiceDay(weekdays, contextIsoDate, now = new Date()) {
     return { weekday: (serviceDay(date) + 6) % 7, label };
 }
 
+const spokenDays = ['niedzielę', 'poniedziałek', 'wtorek', 'środę', 'czwartek', 'piątek', 'sobotę'];
+
+/** Dzień kursu po słowie „na”: „dziś (sobota 26.12)”, „jutro (niedziela 27.12)”, „poniedziałek 28.12”. */
+export function spokenDate(iso, now = new Date()) {
+    const date = new Date(iso + 'T12:00:00');
+    const short = ' ' + date.getDate() + '.' + String(date.getMonth() + 1).padStart(2, '0');
+    const near = [0, 1].findIndex(ahead => isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead, 12)) === iso);
+    return near < 0 ? spokenDays[date.getDay()] + short : ['dziś', 'jutro'][near] + ' (' + names[date.getDay()].toLowerCase() + short + ')';
+}
+
 /** Data ISO najbliższego dnia rozkładu z listy (0 = poniedziałek), null: codziennie. */
 export const nextServiceIsoDate = (weekdays, now = new Date()) =>
     isoDate(nextServiceDate({ has: day => !weekdays || weekdays.includes((day + 6) % 7) }, now));
@@ -74,12 +84,12 @@ export function routeDays(model, rowIndex, contextIsoDate, now = new Date()) {
     const date = contextIsoDate ? new Date(contextIsoDate + 'T12:00:00') : nextServiceDate(groups, now);
     const weekday = date.getDay();
     const selected = groups.get(hit) ?? groups.get(serviceDay(date)) ?? groups.get(weekday) ?? days[0];
-    for (const item of days) {
-        const local = new Date(date);
-        local.setDate(date.getDate() + (item.day + 6) % 7 - (weekday + 6) % 7);
-        item.iso = isoDate(local);
-    }
-    // The Sunday timetable of a holiday needs the drivers of that day.
-    if (selected.day === 0 && serviceDay(date) === 0) selected.iso = isoDate(date);
+    // Every tab stands for the next run on its day, so Monday opened on Wednesday is the coming Monday.
+    // Only a past date chosen by the person keeps the tabs in its own week.
+    const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - (weekday + 6) % 7, 12);
+    const start = isoDate(date) >= isoDate(now) && isoDate(monday) < isoDate(now) ? now : monday;
+    for (const item of days) item.iso = isoDate(nextServiceDate({ has: day => day === item.day }, start));
+    // The date itself stays with its timetable: on a holiday the Sunday one, or the weekday one when chosen in the schedule.
+    if (selected.day === serviceDay(date) || (contextIsoDate && selected.day === weekday)) selected.iso = isoDate(date);
     return { days, selected };
 }

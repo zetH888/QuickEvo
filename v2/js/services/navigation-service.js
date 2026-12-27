@@ -203,23 +203,25 @@ export function createNavigationService(cfg = {}) {
         // Until the target screen is shown, view changes must not overwrite any saved position.
         displayedKey = '';
         const key = typeof state?.qeKey === 'string' ? state.qeKey : '';
-        const y = key && state?.view !== 'preview' && scrollByKey.has(key) ? scrollByKey.get(key) : null;
+        const y = key && scrollByKey.has(key) ? scrollByKey.get(key) : null;
         const done = () => { if (key && currentKey() === key) displayedKey = key; };
         // Routes, People and the schedule render asynchronously; restore once the screen is complete.
         let shown;
-        try { shown = showState(state); } catch { }
+        try { shown = showState(state, y != null); } catch { }
         Promise.resolve(shown).catch(() => { }).then(() => {
             if (safeCall(onRestoreScroll, { state, y, done }) !== true) done();
         });
     }
 
-    function showState(state) {
+    function showState(state, returning = false) {
         if (state?.view === 'preview') {
             if (!canOpenPreview(state?.fileName)) {
                 onShowHome({ source: 'popstate_preview_missing_data', search: false });
                 return;
             }
-            onShowPreview({ fileName: state.fileName, rowIndex: state.rowIndex, contextIsoDate: state.contextIsoDate, skipPush: true, source: 'popstate' });
+            onShowPreview({ fileName: state.fileName, rowIndex: state.rowIndex, contextIsoDate: state.contextIsoDate, skipPush: true, source: 'popstate',
+                // A route seen before returns to its day, view and place on the page. A fresh link goes to its row.
+                back: returning ? { routeDay: state.routeDay, routeTab: state.routeTab } : null });
             if (state.fullMap) windowRef.document?.querySelector('.qe-map-tabs [value=map]')?.click();
             return;
         }

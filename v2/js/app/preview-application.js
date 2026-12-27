@@ -72,10 +72,10 @@ export function createPreviewApplication(cfg) {
     /**
      * Otwiera widok podglądu pełnej tabeli pliku.
      *
-     * @param {{ fileName: string, rowIndex: (number|null), contextIsoDate?: (string|null), skipPush?: boolean }} params
+     * @param {{ fileName: string, rowIndex: (number|null), contextIsoDate?: (string|null), skipPush?: boolean, back?: ({ routeDay?: number, routeTab?: string }|null) }} params `back`: powrót do trasy z zapamiętanym miejscem, które przywraca nawigacja
      * @returns {void}
      */
-    function openPreview({ fileName, rowIndex, contextIsoDate, skipPush } = {}) {
+    function openPreview({ fileName, rowIndex, contextIsoDate, skipPush, back } = {}) {
         const name = String(fileName || '');
         if (!name) return;
 
@@ -93,9 +93,12 @@ export function createPreviewApplication(cfg) {
         pendingScroll?.abort();
         pendingScroll = null;
         let highlightedRowEl = null;
-        try { highlightedRowEl = cfg.showPreview?.({ fileName: name, tableModel, highlightRowIndex: idx, contextIsoDate: iso }); } catch { }
+        try { highlightedRowEl = cfg.showPreview?.({ fileName: name, tableModel, highlightRowIndex: idx, contextIsoDate: iso, routeDay: back?.routeDay, routeTab: back?.routeTab }); } catch { }
 
-        try { if (highlightedRowEl) scrollToResult(highlightedRowEl); } catch { }
+        try {
+            if (highlightedRowEl && back) highlightedRowEl.classList.add('highlighted-row');
+            else if (highlightedRowEl) scrollToResult(highlightedRowEl);
+        } catch { }
         try { cfg.queuePreviewReadyEvent?.(name); } catch { }
         try { cfg.logClientEvent?.('preview', { fileName: name, rowIndex: idx, contextIsoDate: iso }); } catch { }
     }

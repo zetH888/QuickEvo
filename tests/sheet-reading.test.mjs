@@ -2,20 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { betaPatches } from '../scripts/build-beta.mjs';
 
-// Beta patches schedule-gaps and sheet-reading. Applies the stack to a copy of v2/ and imports the result. Made-up names only.
+// Reads v2/ from a copy that loads the installed SheetJS. Made-up names only.
 const dir = await mkdtemp(join(tmpdir(), 'qe-sheet-reading-'));
 test.after(() => rm(dir, { recursive: true, force: true }));
 for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
     await mkdir(dirname(join(dir, path)), { recursive: true });
     await copyFile(path, join(dir, path));
 }
-execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
 const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
 
 const xlsxFile = createRequire(import.meta.url).resolve('xlsx').replace(/[^/]+$/, 'xlsx.mjs');

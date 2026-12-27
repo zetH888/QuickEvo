@@ -964,7 +964,7 @@ const QuickEvoTests = {
                 formatFileName: (x) => String(x || ''),
                 getRouteCategoriesFromFileName: () => [],
                 extractRouteCodeFromFileName: () => '12',
-                getDriverForRouteOnDate: () => ['Przykład Drugi'],
+                getDriverForRouteOnIsoDate: () => ['Przykład Drugi'],
                 buildDriverBadgesHtml: (names, opts = {}) => {
                     const safe = Array.isArray(names) ? String(names[0] || '') : '';
                     if (!safe) return '';

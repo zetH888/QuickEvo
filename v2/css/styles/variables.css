@@ -10,20 +10,20 @@
     --qe-radius: 12px;
     --qe-focus: 2px solid var(--primary-color);
     --qe-motion: 180ms;
-    /* Motyw Obsidian Dark (Domyślny) - Aksamitny grafit z podświetleniami krawędziowymi i akcentem cyjanowym */
-    --primary-color: #38bdf8; /* Elektryczny niebieski/cyjan */
+    /* Motyw ciemny (domyślny): neutralny grafit ze spokojnym, stalowym akcentem */
+    --primary-color: #b3c7d3;
     --bg-color: #0b0d12;
     --text-color: #f1f5f9;
     --card-bg: rgba(20, 23, 33, 0.85);
     --border-color: rgba(255, 255, 255, 0.08);
-    --highlight-color: rgba(56, 189, 248, 0.15); /* Subtelne podświetlenie cyjanowe */
-    --accent-color: rgba(56, 189, 248, 0.2);
+    --highlight-color: rgba(179, 199, 211, 0.15);
+    --accent-color: rgba(179, 199, 211, 0.2);
     --secondary-text: #94a3b8;
     --text-muted: var(--secondary-text);
     --qe-ghost-suffix-color: rgba(241, 245, 249, 0.38);
     --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
-    --bg-gradient: radial-gradient(1200px 600px at 15% 10%, rgba(56, 189, 248, 0.07), transparent 60%),
-                   radial-gradient(900px 500px at 85% 0%, rgba(99, 102, 241, 0.06), transparent 55%),
+    --bg-gradient: radial-gradient(1200px 600px at 15% 10%, rgba(179, 199, 211, 0.07), transparent 60%),
+                   radial-gradient(900px 500px at 85% 0%, rgba(138, 153, 166, 0.06), transparent 55%),
                    linear-gradient(180deg, #08090d 0%, #0d0f16 100%);
     --card-gradient: linear-gradient(180deg, rgba(28, 32, 45, 0.90) 0%, rgba(20, 23, 33, 0.85) 100%);
     --grid-row: rgba(255, 255, 255, 0.025);
@@ -33,8 +33,8 @@
     --overlay-bg: rgba(5, 7, 11, 0.75);
     
     /* Kolory stanów w motywie ciemnym Obsidian */
-    --state-hover: rgba(56, 189, 248, 0.12);
-    --state-active: rgba(56, 189, 248, 0.22);
+    --state-hover: rgba(179, 199, 211, 0.12);
+    --state-active: rgba(179, 199, 211, 0.22);
     --state-error: #f87171;
     --state-success: #34d399;
     --state-warning: #fbbf24;
@@ -57,10 +57,10 @@
     --qe-diff-modified-text: color-mix(in srgb, var(--text-color) 80%, var(--primary-color));
 
     /* Paski postępu ładowania */
-    --progress-track: rgba(56, 189, 248, 0.15);
-    --progress-track-border: rgba(56, 189, 248, 0.3);
-    --progress-fill-start: #38bdf8;
-    --progress-fill-end: #818cf8;
+    --progress-track: rgba(179, 199, 211, 0.15);
+    --progress-track-border: rgba(179, 199, 211, 0.3);
+    --progress-fill-start: #b3c7d3;
+    --progress-fill-end: #9aaab6;
     --progress-glint: rgba(129, 140, 248, 0.4);
 
     /* Parametry orbity kulek w logo */
@@ -83,58 +83,58 @@
     --qe-soft-group-bg: rgba(255, 255, 255, 0.025);
     --qe-soft-group-border: rgba(255, 255, 255, 0.06);
     --qe-soft-group-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
-    --qe-soft-row-hover: rgba(56, 189, 248, 0.06);
-    --qe-soft-row-active: rgba(56, 189, 248, 0.12);
+    --qe-soft-row-hover: rgba(179, 199, 211, 0.06);
+    --qe-soft-row-active: rgba(179, 199, 211, 0.12);
 
     /* Odznaka wersji LAB */
     --qe-lab-badge-bg: transparent;
     --qe-lab-badge-text: rgba(241, 245, 249, 0.92);
     --qe-lab-badge-border: rgba(255, 255, 255, 0.25);
-    --qe-driver-separator-core: rgba(56, 189, 248, 0.94);
-    --qe-driver-separator-glow: rgba(56, 189, 248, 0.24);
+    --qe-driver-separator-core: rgba(179, 199, 211, 0.94);
+    --qe-driver-separator-glow: rgba(179, 199, 211, 0.24);
     --qe-driver-separator-edge: rgba(129, 140, 248, 0.16);
 
     /* Adaptacyjne akcenty kolorystyczne */
-    --primary-accent-color: #38bdf8;
-    --primary-accent-glow: rgba(56, 189, 248, 0.22);
-    --primary-accent-active-shadow: rgba(56, 189, 248, 0.35);
-    --drop-zone-hover-bg: rgba(56, 189, 248, 0.06);
+    --primary-accent-color: #b3c7d3;
+    --primary-accent-glow: rgba(179, 199, 211, 0.22);
+    --primary-accent-active-shadow: rgba(179, 199, 211, 0.35);
+    --drop-zone-hover-bg: rgba(179, 199, 211, 0.06);
 
-    --ghost-hint-border: rgba(56, 189, 248, 0.28);
-    --ghost-hint-bg: rgba(56, 189, 248, 0.08);
-    --ghost-hint-color: #38bdf8;
-    --ghost-hint-hover-bg: rgba(56, 189, 248, 0.16);
-    --ghost-hint-hover-border: rgba(56, 189, 248, 0.48);
-    --ghost-hint-hover-color: #7dd3fc;
+    --ghost-hint-border: rgba(179, 199, 211, 0.28);
+    --ghost-hint-bg: rgba(179, 199, 211, 0.08);
+    --ghost-hint-color: #b3c7d3;
+    --ghost-hint-hover-bg: rgba(179, 199, 211, 0.16);
+    --ghost-hint-hover-border: rgba(179, 199, 211, 0.48);
+    --ghost-hint-hover-color: #cbd9e1;
 
-    --upload-progress-fill-end: rgba(56, 189, 248, 0.65);
+    --upload-progress-fill-end: rgba(179, 199, 211, 0.65);
 
-    --sync-btn-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.98) 0%, rgba(99, 102, 241, 0.92) 55%, rgba(56, 189, 248, 0.9) 100%);
-    --sync-btn-border: rgba(99, 102, 241, 0.45);
-    --sync-btn-shadow: 0 10px 26px rgba(56, 189, 248, 0.22), 0 6px 18px rgba(99, 102, 241, 0.15);
-    --sync-btn-hover-shadow: 0 14px 30px rgba(56, 189, 248, 0.32), 0 10px 22px rgba(99, 102, 241, 0.22);
+    --sync-btn-bg: linear-gradient(135deg, rgba(179, 199, 211, 0.98) 0%, rgba(138, 153, 166, 0.92) 55%, rgba(179, 199, 211, 0.9) 100%);
+    --sync-btn-border: rgba(138, 153, 166, 0.45);
+    --sync-btn-shadow: 0 10px 26px rgba(179, 199, 211, 0.22), 0 6px 18px rgba(138, 153, 166, 0.15);
+    --sync-btn-hover-shadow: 0 14px 30px rgba(179, 199, 211, 0.32), 0 10px 22px rgba(138, 153, 166, 0.22);
 
     --continue-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.03) 100%);
     --continue-btn-border: rgba(255, 255, 255, 0.12);
     --continue-btn-shadow: 0 10px 22px rgba(0, 0, 0, 0.25);
-    --continue-btn-hover-bg: linear-gradient(180deg, rgba(56, 189, 248, 0.14) 0%, rgba(99, 102, 241, 0.08) 100%);
-    --continue-btn-hover-border: rgba(56, 189, 248, 0.55);
-    --continue-btn-hover-shadow: 0 14px 28px rgba(0, 0, 0, 0.30), 0 10px 22px rgba(56, 189, 248, 0.15);
+    --continue-btn-hover-bg: linear-gradient(180deg, rgba(179, 199, 211, 0.14) 0%, rgba(138, 153, 166, 0.08) 100%);
+    --continue-btn-hover-border: rgba(179, 199, 211, 0.55);
+    --continue-btn-hover-shadow: 0 14px 28px rgba(0, 0, 0, 0.30), 0 10px 22px rgba(179, 199, 211, 0.15);
 
-    --modal-gdrive-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(56, 189, 248, 0.06));
-    --modal-gdrive-shadow: 0 10px 22px rgba(56, 189, 248, 0.10);
+    --modal-gdrive-bg: linear-gradient(135deg, rgba(179, 199, 211, 0.18), rgba(179, 199, 211, 0.06));
+    --modal-gdrive-shadow: 0 10px 22px rgba(179, 199, 211, 0.10);
     --modal-gdrive-text: rgba(241, 245, 249, 0.94);
-    --modal-gdrive-shadow-active: 0 10px 22px rgba(56, 189, 248, 0.08);
-    --modal-gdrive-shadow-active-50: 0 12px 28px rgba(56, 189, 248, 0.18);
+    --modal-gdrive-shadow-active: 0 10px 22px rgba(179, 199, 211, 0.08);
+    --modal-gdrive-shadow-active-50: 0 12px 28px rgba(179, 199, 211, 0.18);
 
-    --expandall-hover-shadow: 0 12px 26px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(56, 189, 248, 0.2) inset;
+    --expandall-hover-shadow: 0 12px 26px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(179, 199, 211, 0.2) inset;
 
-    --orbit-dot-shadow: rgba(56, 189, 248, 0.3);
+    --orbit-dot-shadow: rgba(179, 199, 211, 0.3);
 
-    --schedule-selection-bg: rgba(56, 189, 248, 0.08);
-    --schedule-selection-border: rgba(56, 189, 248, 0.65);
-    --schedule-selection-header-bg: rgba(56, 189, 248, 0.16);
-    --schedule-selection-intersection: radial-gradient(circle at center, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0.12) 100%);
+    --schedule-selection-bg: rgba(179, 199, 211, 0.08);
+    --schedule-selection-border: rgba(179, 199, 211, 0.65);
+    --schedule-selection-header-bg: rgba(179, 199, 211, 0.16);
+    --schedule-selection-intersection: radial-gradient(circle at center, rgba(179, 199, 211, 0.2) 0%, rgba(179, 199, 211, 0.12) 100%);
     --schedule-weekend-bg: rgba(245, 158, 11, 0.08); /* Aksamitny bursztynowy cień weekendów */
     --schedule-weekend-header-bg: rgba(245, 158, 11, 0.18);
     --schedule-weekend-selected-bg: rgba(245, 158, 11, 0.2);
@@ -143,9 +143,9 @@
     --scrollbar-thumb-bg: rgba(255, 255, 255, 0.16);
     --scrollbar-track-bg: rgba(255, 255, 255, 0.03);
     --scrollbar-thumb-border: 2px solid rgba(11, 13, 18, 0.9);
-    --scrollbar-thumb-hover: rgba(56, 189, 248, 0.5);
+    --scrollbar-thumb-hover: rgba(179, 199, 211, 0.5);
 
-    --active-row-outline: rgba(56, 189, 248, 0.2);
+    --active-row-outline: rgba(179, 199, 211, 0.2);
 
     --route-badge-default-bg: rgba(255, 255, 255, 0.08);
     --route-badge-default-border: rgba(255, 255, 255, 0.15);
@@ -161,28 +161,28 @@
 }
 
 body.light-theme {
-    /* Motyw Nordic Frost Light - Mroźna skandynawska porcelana, napowietrzony układ z cieniami typu Cloud Shadows */
-    --bg-color: #F8FAFC; /* Jasna porcelana z ultra-delikatnym odcieniem szaro-błękitu */
-    --text-color: #0F172A; /* Głęboki, skandynawski granat tekstu głównego */
-    --primary-color: #2563EB; /* Czysty kobalt jako kolor wiodący i akcentowy */
+    /* Motyw jasny: ciepła biel i ciemna stal jako akcent */
+    --bg-color: #faf9f7;
+    --text-color: #1c1e21;
+    --primary-color: #35536a;
     --card-bg: #FFFFFF; /* Czyste białe karty unoszące się na skandynawskim tle */
-    --border-color: #E2E8F0; /* Miękkie, subtelne obramowanie kart */
-    --highlight-color: rgba(37, 99, 235, 0.08); /* Subtelne tło zaznaczenia w kolorze kobaltowym */
-    --accent-color: #2563EB;
-    --secondary-text: #475569; /* Czytelny, kontrastowy tekst pomocniczy */
-    --qe-ghost-suffix-color: rgba(15, 23, 42, 0.45);
-    --shadow: 0 4px 20px rgba(15, 23, 42, 0.05); /* Miękki cień obłokowy (Cloud Shadow) */
-    --bg-gradient: linear-gradient(180deg, #F8FAFC 0%, #F1F5F9 100%);
-    --card-gradient: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
-    --grid-row: rgba(37, 99, 235, 0.03);
-    --grid-col: rgba(37, 99, 235, 0.015);
-    --grid-row-col: rgba(37, 99, 235, 0.04);
-    --grid-border: #E2E8F0;
-    --overlay-bg: rgba(15, 23, 42, 0.40);
+    --border-color: #d9d6d0; /* Miękkie, subtelne obramowanie kart */
+    --highlight-color: rgba(53, 83, 106, 0.08);
+    --accent-color: #35536a;
+    --secondary-text: #54575c; /* Czytelny, kontrastowy tekst pomocniczy */
+    --qe-ghost-suffix-color: rgba(28, 30, 33, 0.45);
+    --shadow: 0 4px 20px rgba(28, 30, 33, 0.05); /* Miękki cień obłokowy (Cloud Shadow) */
+    --bg-gradient: linear-gradient(180deg, #faf9f7 0%, #f1f0ec 100%);
+    --card-gradient: linear-gradient(180deg, #FFFFFF 0%, #faf9f7 100%);
+    --grid-row: rgba(53, 83, 106, 0.03);
+    --grid-col: rgba(53, 83, 106, 0.015);
+    --grid-row-col: rgba(53, 83, 106, 0.04);
+    --grid-border: #d9d6d0;
+    --overlay-bg: rgba(28, 30, 33, 0.40);
 
     /* Kolory stanów w motywie Nordic Frost */
-    --state-hover: rgba(37, 99, 235, 0.06);
-    --state-active: rgba(37, 99, 235, 0.12);
+    --state-hover: rgba(53, 83, 106, 0.06);
+    --state-active: rgba(53, 83, 106, 0.12);
     --state-error: #DC2626;
     --state-success: #16A34A;
     --state-warning: #D97706;
@@ -207,149 +207,152 @@ body.light-theme {
     --qe-diff-modified-text: var(--primary-color);
 
     /* Paski postępu ładowania (Loader progress) */
-    --progress-track: #E2E8F0;
-    --progress-track-border: #CBD5E1;
-    --progress-fill-start: #2563EB;
-    --progress-fill-end: #3B82F6;
+    --progress-track: #d9d6d0;
+    --progress-track-border: #cbc8c1;
+    --progress-fill-start: #35536a;
+    --progress-fill-end: #4d6d85;
     --progress-glint: rgba(255, 255, 255, 0.5);
 
     /* Styl kart szklanych / solidnych w motywie Nordic Frost */
     --qe-glass-card-bg: #FFFFFF;
-    --qe-glass-border: #E2E8F0;
-    --qe-glass-border-strong: #CBD5E1;
-    --qe-glass-inner-stroke: rgba(37, 99, 235, 0.04);
+    --qe-glass-border: #d9d6d0;
+    --qe-glass-border-strong: #cbc8c1;
+    --qe-glass-inner-stroke: rgba(53, 83, 106, 0.04);
     --qe-glass-highlight: #FFFFFF;
-    --qe-glass-edge-fog: rgba(15, 23, 42, 0.02);
-    --qe-glass-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+    --qe-glass-edge-fog: rgba(28, 30, 33, 0.02);
+    --qe-glass-shadow: 0 10px 30px rgba(28, 30, 33, 0.06);
     --qe-glass-blur: 0px;
 
     /* Kontenery wyników wyszukiwania */
-    --qe-soft-separator: #E2E8F0;
-    --qe-soft-group-bg: #F8FAFC;
-    --qe-soft-group-border: #E2E8F0;
-    --qe-soft-group-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-    --qe-soft-row-hover: rgba(37, 99, 235, 0.04);
-    --qe-soft-row-active: rgba(37, 99, 235, 0.08);
+    --qe-soft-separator: #d9d6d0;
+    --qe-soft-group-bg: #faf9f7;
+    --qe-soft-group-border: #d9d6d0;
+    --qe-soft-group-shadow: 0 4px 14px rgba(28, 30, 33, 0.04);
+    --qe-soft-row-hover: rgba(53, 83, 106, 0.04);
+    --qe-soft-row-active: rgba(53, 83, 106, 0.08);
 
     /* Odznaka wersji LAB */
-    --qe-lab-badge-bg: #F1F5F9;
-    --qe-lab-badge-text: #0F172A;
-    --qe-lab-badge-border: #CBD5E1;
+    --qe-lab-badge-bg: #f1f0ec;
+    --qe-lab-badge-text: #1c1e21;
+    --qe-lab-badge-border: #cbc8c1;
     
     /* Separatory w widoku pracowników */
-    --qe-driver-separator-core: #2563EB;
-    --qe-driver-separator-glow: rgba(37, 99, 235, 0.15);
-    --qe-driver-separator-edge: rgba(37, 99, 235, 0.08);
+    --qe-driver-separator-core: #35536a;
+    --qe-driver-separator-glow: rgba(53, 83, 106, 0.15);
+    --qe-driver-separator-edge: rgba(53, 83, 106, 0.08);
 
     /* Zmienne adaptacyjne koloru wiodącego */
-    --primary-accent-color: #2563EB;
-    --primary-accent-glow: rgba(37, 99, 235, 0.15);
-    --primary-accent-active-shadow: rgba(37, 99, 235, 0.25);
-    --drop-zone-hover-bg: rgba(37, 99, 235, 0.05);
+    --primary-accent-color: #35536a;
+    --primary-accent-glow: rgba(53, 83, 106, 0.15);
+    --primary-accent-active-shadow: rgba(53, 83, 106, 0.25);
+    --drop-zone-hover-bg: rgba(53, 83, 106, 0.05);
 
     /* Podpowiedzi w polu wyszukiwania (ghost hint) */
-    --ghost-hint-border: #CBD5E1;
-    --ghost-hint-bg: #F1F5F9;
-    --ghost-hint-color: #475569;
-    --ghost-hint-hover-bg: #E2E8F0;
-    --ghost-hint-hover-border: #2563EB;
-    --ghost-hint-hover-color: #0F172A;
+    --ghost-hint-border: #cbc8c1;
+    --ghost-hint-bg: #f1f0ec;
+    --ghost-hint-color: #54575c;
+    --ghost-hint-hover-bg: #d9d6d0;
+    --ghost-hint-hover-border: #35536a;
+    --ghost-hint-hover-color: #1c1e21;
 
     /* Pasek postępu wysyłania */
-    --upload-progress-fill-end: #2563EB;
+    --upload-progress-fill-end: #35536a;
 
     /* Przyciski synchronizacji z Google Drive */
-    --sync-btn-bg: #2563EB;
-    --sync-btn-border: #1D4ED8;
-    --sync-btn-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
-    --sync-btn-hover-shadow: 0 6px 20px rgba(37, 99, 235, 0.35);
+    --sync-btn-bg: #35536a;
+    --sync-btn-border: #284358;
+    --sync-btn-shadow: 0 4px 14px rgba(53, 83, 106, 0.25);
+    --sync-btn-hover-shadow: 0 6px 20px rgba(53, 83, 106, 0.35);
 
     /* Przycisk kontynuacji */
     --continue-btn-bg: #FFFFFF;
-    --continue-btn-border: #E2E8F0;
-    --continue-btn-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
-    --continue-btn-hover-bg: rgba(37, 99, 235, 0.06);
-    --continue-btn-hover-border: #2563EB;
-    --continue-btn-hover-shadow: 0 6px 16px rgba(37, 99, 235, 0.15);
+    --continue-btn-border: #d9d6d0;
+    --continue-btn-shadow: 0 4px 12px rgba(28, 30, 33, 0.05);
+    --continue-btn-hover-bg: rgba(53, 83, 106, 0.06);
+    --continue-btn-hover-border: #35536a;
+    --continue-btn-hover-shadow: 0 6px 16px rgba(53, 83, 106, 0.15);
 
     /* Otwieranie pliku z dysku Google */
-    --modal-gdrive-bg: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(37, 99, 235, 0.03));
-    --modal-gdrive-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
-    --modal-gdrive-text: #0F172A;
-    --modal-gdrive-shadow-active: 0 4px 12px rgba(37, 99, 235, 0.08);
-    --modal-gdrive-shadow-active-50: 0 6px 16px rgba(37, 99, 235, 0.15);
+    --modal-gdrive-bg: linear-gradient(135deg, rgba(53, 83, 106, 0.08), rgba(53, 83, 106, 0.03));
+    --modal-gdrive-shadow: 0 4px 12px rgba(28, 30, 33, 0.05);
+    --modal-gdrive-text: #1c1e21;
+    --modal-gdrive-shadow-active: 0 4px 12px rgba(53, 83, 106, 0.08);
+    --modal-gdrive-shadow-active-50: 0 6px 16px rgba(53, 83, 106, 0.15);
 
-    --expandall-hover-shadow: 0 6px 16px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(37, 99, 235, 0.15) inset;
+    --expandall-hover-shadow: 0 6px 16px rgba(28, 30, 33, 0.08), 0 0 0 1px rgba(53, 83, 106, 0.15) inset;
 
-    --orbit-dot-shadow: rgba(37, 99, 235, 0.15);
+    --orbit-dot-shadow: rgba(53, 83, 106, 0.15);
 
     /* Wybór i zaznaczenie w grafiku */
-    --schedule-selection-bg: rgba(37, 99, 235, 0.08);
-    --schedule-selection-border: #2563EB;
-    --schedule-selection-header-bg: rgba(37, 99, 235, 0.12);
-    --schedule-selection-intersection: radial-gradient(circle at center, rgba(37, 99, 235, 0.16) 0%, rgba(37, 99, 235, 0.10) 100%);
-    --schedule-panel-strong: #F1F5F9;
-    --schedule-border-strong: #CBD5E1;
+    --schedule-selection-bg: rgba(53, 83, 106, 0.08);
+    --schedule-selection-border: #35536a;
+    --schedule-selection-header-bg: rgba(53, 83, 106, 0.12);
+    --schedule-selection-intersection: radial-gradient(circle at center, rgba(53, 83, 106, 0.16) 0%, rgba(53, 83, 106, 0.10) 100%);
+    --schedule-panel-strong: #f1f0ec;
+    --schedule-border-strong: #cbc8c1;
     --schedule-weekend-bg: #FFF7ED; /* Ciepłe, bursztynowo-kremowe tło weekendów w motywie Nordic Frost */
     --schedule-weekend-header-bg: #FFEDD5;
     --schedule-weekend-selected-bg: #FED7AA;
     --schedule-weekend-selected-header-bg: #FDBA74;
 
     /* Paski przewijania */
-    --scrollbar-thumb-bg: #CBD5E1;
-    --scrollbar-track-bg: #F1F5F9;
-    --scrollbar-thumb-border: 2px solid #F8FAFC;
-    --scrollbar-thumb-hover: #94A3B8;
+    --scrollbar-thumb-bg: #cbc8c1;
+    --scrollbar-track-bg: #f1f0ec;
+    --scrollbar-thumb-border: 2px solid #faf9f7;
+    --scrollbar-thumb-hover: #9a9da2;
 
     /* Aktywny wiersz */
-    --active-row-outline: rgba(37, 99, 235, 0.15);
+    --active-row-outline: rgba(53, 83, 106, 0.15);
 
     /* Etykiety tras */
-    --route-badge-default-bg: #E2E8F0;
-    --route-badge-default-border: #CBD5E1;
-    --route-badge-default-text: #0F172A;
+    --route-badge-default-bg: #d9d6d0;
+    --route-badge-default-border: #cbc8c1;
+    --route-badge-default-text: #1c1e21;
     --route-badge-text-shadow: none;
 
     /* Wyzwalacze kafelków kierowców */
     --driver-tile-trigger-overlay: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent);
-    --driver-tile-trigger-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    --driver-tile-trigger-shadow: 0 4px 12px rgba(28, 30, 33, 0.04);
     --driver-section-shadow-inset: none;
-    --driver-cell-divider: #E2E8F0;
+    --driver-cell-divider: #d9d6d0;
 
-    --phonepoint-bg: rgba(15, 23, 42, 0.05);
+    --phonepoint-bg: rgba(28, 30, 33, 0.05);
 }
 
 /* R2 • kolory semantyczne w obu motywach. [class] daje im pierwszeństwo przed paletą w header.css. */
 body.dark-theme[class] {
     color-scheme: dark;
-    --bg-color: #0c1220;
-    --bg-gradient: radial-gradient(ellipse at 15% 0%, #14253a, transparent 56%), linear-gradient(#0c1220, #090f19);
-    --card-bg: #162235;
-    --card-gradient: linear-gradient(160deg, #1b2b42, var(--card-bg));
-    --border-color: #34475f;
-    --secondary-text: #b4c5db;
-    --primary-color: #63d4ff;
-    --qe-on-primary: #082039;
-    --qe-control: #8096b2;
-    --state-success: #69e4b7;
-    --state-warning: #ffce76;
-    --state-error: #ffa2ad;
-    --qe-positive: #103c37;
-    --qe-negative: #472632;
+    /* Neutral graphite and a quiet steel accent. Strong colours stay for the hour (warning), a gap (error) and a current plate. */
+    --bg-color: #131517;
+    --bg-gradient: linear-gradient(#16191b, #101214);
+    --text-color: #eceef0;
+    --card-bg: #1e2124;
+    --card-gradient: linear-gradient(160deg, #23272a, var(--card-bg));
+    --border-color: #3b4046;
+    --secondary-text: #b6bbc1;
+    --primary-color: #b3c7d3;
+    --qe-on-primary: #17212a;
+    --qe-control: #8a9199;
+    --state-success: #93d1b0;
+    --state-warning: #efc27e;
+    --state-error: #ffa3a3;
+    --qe-positive: #1f3a30;
+    --qe-negative: #462a2d;
 }
 body.light-theme[class] {
     color-scheme: light;
-    --bg-color: #edf3fa;
-    --bg-gradient: linear-gradient(165deg, #f5f9ff, #e6eef8);
-    --card-gradient: linear-gradient(#fff, #f8fbff);
-    --border-color: #cad7e7;
-    --secondary-text: #425570;
-    --primary-color: #164eb8;
+    --bg-color: #f4f3f0;
+    --bg-gradient: linear-gradient(#f7f6f4, #efeeea);
+    --text-color: #1c1e21;
+    --card-gradient: linear-gradient(#fff, #fbfaf8);
+    --border-color: #d9d6d0;
+    --secondary-text: #54575c;
+    --primary-color: #35536a;
     --qe-on-primary: #fff;
-    --qe-control: #697e99;
-    --state-success: #086344;
-    --state-warning: #864600;
+    --qe-control: #787b80;
+    --state-success: #1f6146;
+    --state-warning: #804806;
     --state-error: #a3203c;
-    --qe-positive: #dcf7ed;
-    --qe-negative: #ffe8ec;
+    --qe-positive: #e0f0e6;
+    --qe-negative: #fbe7e8;
 }

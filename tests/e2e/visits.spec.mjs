@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/channel.mjs';
 import { contactsDocument, openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
-// Beta patch visit-cards: one card per pickup, the nearest first. Synthetic data only, Monday 14 December 2026, 07:00.
+// One card per pickup, the nearest first. Synthetic data only, Monday 14 December 2026, 07:00.
 const cards = page => page.locator('#results-list .visit-card');
 const titles = page => cards(page).locator('.trip-route');
 const hours = page => cards(page).locator('.trip-when');
@@ -95,7 +95,7 @@ test('visits: a planned pickup stays on top for an hour, then it is the previous
     await expect(habits(page).first()).toHaveText('Poprzedni odbiór Dziś Trasa 90 według planu 09:00 W grafiku nie było kierowcy');
 });
 
-// Beta patch pickup-answers: the questions of a client on the phone.
+// The questions of a client on the phone.
 const klonowa = () => [...resultDocuments({ 'Trasa 5.xlsx': [['', '08:20', 'Klonowa 12', 'Punkt Rho']], 'Trasa 2.xlsx': [['', '12:40', 'Klonowa 12', 'Punkt Rho']] }), phones];
 
 test('visits: the previous pickup names its route and driver with a number to call', async ({ page, baseURL, site }) => {
@@ -427,7 +427,7 @@ test('visits: labs, open windows and reversed hours keep their plain form', asyn
     await expect(first.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Gamma']);
 });
 
-// Beta patch pickup-window.
+// Ranges of hours and the time around midnight.
 test('visits: a range is shown whole and lasts until its end', async ({ page, baseURL, site }) => {
     const documents = resultDocuments({ 'Trasa 90.xlsx': [['', '14:00–16:00', 'Przedziałowa 4', 'Punkt Rho'], ['', 'do 17:00', 'Końcowa 8', 'Punkt Tau']] });
     await open(page, { baseURL, site }, { now: at(14, '13:20'), documents, width: 320 });

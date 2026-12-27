@@ -15,6 +15,10 @@ export const SEARCH_RESULTS_SORT_MODE_ALPHANUM = 'alphanum';
 export const SEARCH_RESULTS_SORT_MODE_TIME = 'time';
 // A visit up to this many minutes ago still counts as current (the driver may be there or running late).
 export const SEARCH_RESULTS_TIME_GRACE_MINUTES = 30;
+// The list of pickups keeps a planned hour for this long after it has passed. Then it becomes the previous pickup.
+export const VISIT_PAST_MINUTES = 60;
+// With a few places in the results each one gets its own answer. More answers would only hide the list.
+const ANSWERED_PLACES = 3;
 const DAY_MINUTES = 24 * 60;
 const WEEK_MINUTES = 7 * DAY_MINUTES;
 // The last minute of the day: a visit without a time sorts after every timed visit of its day.
@@ -110,9 +114,9 @@ const rowTimings = new WeakMap();
 
 /** Godzina i dzień tygodnia wiersza. Wiersz się nie zmienia, więc wynik jest zapamiętany. */
 function rowTiming(item) {
-    if (!item || typeof item !== 'object') return { time: null, weekdays: null };
+    if (!item || typeof item !== 'object') return { time: null, end: null, weekdays: null };
     let timing = rowTimings.get(item);
-    if (!timing) rowTimings.set(item, timing = { time: extractItemTimeMinutes(item), weekdays: extractItemWeekdays(item), rows: null, window: null });
+    if (!timing) rowTimings.set(item, timing = { time: extractItemTimeMinutes(item), end: parseTimeEnd(timeCell(item)), weekdays: extractItemWeekdays(item), rows: null, window: null });
     return timing;
 }
 
@@ -131,6 +135,18 @@ export function getGroupWeekdays(group) {
         for (const day of CATEGORY_WEEKDAYS[String(category || '').trim().toUpperCase()] || []) days.add(day);
     }
     return days.size ? [...days] : null;
+}
+
+/**
+ * Minuta odbioru bez godziny, liczona od teraz. Rozpoczęte okno zostaje dzisiejsze: wąskie liczy się jako „teraz”
+ * i kończy się o swojej godzinie, szerokie stoi za odbiorami z godziną, a otwarte („po 09:30”) trwa do końca dnia.
+ */
+function untimedMinutes(window, nowMinutes = null) {
+    const start = window?.after != null ? window.after + 0.5 : window?.before != null ? window.before - 0.5 : UNTIMED_VISIT_MINUTES;
+    if (nowMinutes == null || window?.after == null || nowMinutes <= start) return start;
+    if (window.before == null) return UNTIMED_VISIT_MINUTES;
+    if (nowMinutes > window.before) return start;
+    return isVagueWindow(window) ? window.before : nowMinutes;
 }
 
 /**
@@ -158,10 +174,13 @@ function computeItemOffsetMinutes(item, now, routeWeekdays = null, window = null
     const { time, weekdays } = rowTiming(item);
     // A visit without a time (on call) sits between its neighbours on the route: just after the visit before it,
     // else just before the next one. With neither it counts for its whole day, after the timed visits, until midnight.
-    const mins = time ?? (window?.after != null ? window.after + 0.5 : window?.before != null ? window.before - 0.5 : UNTIMED_VISIT_MINUTES);
+    const mins = time ?? untimedMinutes(window);
     const grace = time == null ? 0 : SEARCH_RESULTS_TIME_GRACE_MINUTES;
     const nowMinutes = (Number(now?.getHours?.()) || 0) * 60 + (Number(now?.getMinutes?.()) || 0);
     const days = weekdays ?? routeWeekdays;
+    // A window that has begun is still ahead today, so it must not move to the next day of the route.
+    const running = time == null ? untimedMinutes(window, nowMinutes) : mins;
+    if (running !== mins && (!days || days.includes(timetableDay(now)))) return running - nowMinutes;
     if (!days) return computeSignedOffsetMinutes(mins, nowMinutes, DAY_MINUTES, grace);
     const calendar = holidayCalendar(now);
     if (calendar) return computeCalendarOffset(mins, nowMinutes, days, calendar, grace);
@@ -257,6 +276,33 @@ function parseTimeToMinutes(value) {
     return hh * 60 + mm;
 }
 
+// A range that ends after midnight („23:00-01:00”) is a night shift. A longer one („16:00-14:00”) is a mistake in the sheet.
+const NIGHT_RANGE_MINUTES = 8 * 60;
+
+/**
+ * Koniec odbioru z komórki godziny: „14:00–16:00”, „od 14:00 do 16:00” albo samo „do 17:00”.
+ *
+ * @param {unknown} value
+ * @returns {{ until: number, open: boolean }|null} until: minuty od północy dnia odbioru, po północy ponad 1440;
+ *   open: arkusz podaje tylko koniec. Null: zwykła godzina.
+ */
+export function parseTimeEnd(value) {
+    const text = String(value ?? '');
+    const start = parseTimeToMinutes(text);
+    if (start == null) return null;
+    const range = text.match(/\d{1,2}\s*[:.]\s*\d{2}\s*(?:[-–—]|do(?!\p{L}))\s*(\d{1,2}\s*[:.]\s*\d{2})(?!\d)/iu);
+    if (!range) return /^\D*(?<!\p{L})do\s*\d/iu.test(text) ? { until: start, open: true } : null;
+    // Only a range that begins with the first hour. „10:00, 14:00-16:00” is not read.
+    if (parseTimeToMinutes(text.slice(range.index)) !== start || /\d{1,2}\s*[:.]\s*\d{2}/.test(text.slice(0, range.index))) return null;
+    const end = parseTimeToMinutes(range[1]);
+    if (end == null || end === start) return null;
+    const until = end > start ? end : end + DAY_MINUTES;
+    return end > start || until - start <= NIGHT_RANGE_MINUTES ? { until, open: false } : null;
+}
+
+/** Komórka z godziną odbioru, ta sama, z której czyta extractItemTimeMinutes. */
+const timeCell = item => Array.isArray(item?.cells) ? item.headerMap ? item.cells[item.headerMap.GODZ] : visitPlace(item)?.time : '';
+
 /**
  * Wyciąga minutę dnia dla rekordu (wiersza) w grupie wyników.
  *
@@ -338,6 +384,9 @@ function sortGroupItemsByNextTime(items, now, routeWeekdays = null) {
 
 // A window on call longer than this is too vague to be the next pickup when the route has a better time that day.
 export const WIDE_WINDOW_MINUTES = 120;
+
+/** „14:00” z minut od północy. Minuty następnej doby zaczynają się znów od 00:00. */
+const clockText = minutes => String(Math.floor(minutes / 60) % 24).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
 
 const isoDay = date => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 
@@ -539,7 +588,7 @@ export function warmSearchTexts(allData, index) {
  * @param {{ query: string, index: any, now?: Date, getCategories?: (fileName: string) => string[] } & Record<string, any>} opts
  *   pozostałe pola jak w buildAddressCards
  */
-export function createResultCards(groups, { query, now = new Date(), getCategories = () => [], getDrivers, getRegistration, ...opts }) {
+export function createResultCards(groups, { query, now = new Date(), getCategories = () => [], getDrivers, getRegistration, getCrew = () => null, ...opts }) {
     const { index } = opts;
     const once = read => {
         const seen = new Map();
@@ -592,22 +641,140 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
         for (const card of cards) card.addressHit = addressHits.get(card.addressKey) ?? 0;
         return cards.sort((a, b) => b.addressHit - a.addressHit || a.offset - b.offset);
     };
-    const dates = new Set();
-    const nearest = order(build(byRoute(shown), now, dates));
+    // Read only by the grouped cards. The list of visits below does not wait for them.
+    const nearest = once(() => order(build(byRoute(shown))));
 
-    // Today and the same weekday next week count only when a next pickup falls there. The days between follow the timetable.
     const isoAfter = days => isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
     const running = new Set();
     for (const item of shown) {
         if (running.size === 7) break;
         if (index.get(item)) for (const day of itemWeekdays(item, weekdaysOf(String(item.fileName))) ?? [0, 1, 2, 3, 4, 5, 6]) running.add(day);
     }
+
+    // Four weeks each way cover two holiday Fridays in a row, before the next pickup and after the previous one.
+    const calendar = Array.from({ length: 2 * HOLIDAY_DAYS_AHEAD + 1 }, (_, i) => {
+        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - HOLIDAY_DAYS_AHEAD);
+        return { ahead: i - HOLIDAY_DAYS_AHEAD, isoDate: isoDay(date), weekday: (date.getDay() + 6) % 7, runs: timetableDay(date) };
+    });
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const routeOf = once(fileName => {
+        const name = String(opts.getRouteName?.(fileName) || fileName), code = extractRouteCodeFromFileName(name);
+        return { key: code ? 'code ' + code : 'file ' + fileName, code, title: code ? 'Trasa ' + code : name.replace(/\.(xlsx?|csv)$/i, '') };
+    });
+    const weekdaysOfItem = item => itemWeekdays(item, weekdaysOf(String(item.fileName))) ?? [0, 1, 2, 3, 4, 5, 6];
+    // The hour is only planned. The driver may be late, so a pickup of the last hour still counts.
+    const isAhead = ({ offset, pickup }) => offset >= (pickup.kind === 'time' ? -VISIT_PAST_MINUTES : 0);
+    const placed = [...shown].filter(item => index.get(item));
+    const places = new Set(placed.map(item => index.get(item).key)), single = places.size === 1;
+
+    /**
+     * Minuta, od której liczy się odbiór z godziną. Przedział zaczyna się o pierwszej godzinie. Gdy trwa, wąski liczy się
+     * jako „teraz”, a szeroki o swoim końcu, tak jak okno „na telefon”. Miniony liczy się od końca.
+     */
+    function timedMinutes(time, end, minuteNow) {
+        if (!end || minuteNow <= time) return { minutes: time, running: false };
+        const running = minuteNow <= end.until;
+        return { minutes: running && end.until - time <= WIDE_WINDOW_MINUTES ? minuteNow : end.until, running };
+    }
+
+    /** Wizyta wiersza w danym dniu kalendarza. */
+    function visitOn(item, { ahead, isoDate }) {
+        const place = index.get(item), fileName = String(item.fileName), { time, end } = rowTiming(item);
+        const found = getItemWindow(item, opts.getRows?.(fileName) || null);
+        const window = found && (found.after != null || found.before != null) ? found : null;
+        const { minutes, running } = time == null ? { minutes: untimedMinutes(window, ahead === 0 ? nowMinutes : null), running: false }
+            : timedMinutes(time, end, nowMinutes - ahead * DAY_MINUTES);
+        return {
+            isoDate, ahead, offset: ahead * DAY_MINUTES + minutes - nowMinutes, route: routeOf(fileName), place,
+            pickup: { kind: time != null ? 'time' : place.isLab ? 'lab' : 'phone', window,
+                time: time == null ? '' : clockText(time), until: time == null || !end ? '' : clockText(end.until), open: Boolean(end?.open), running }
+        };
+    }
+
+    /** Łączy wiersze tej samej wizyty: trasa, adres, dzień i godzina. Placówki, półki i wiersze arkusza się sumują. */
+    function mergeVisits(found) {
+        const visits = new Map();
+        for (const [item, visit] of found) {
+            const { route, place, isoDate, pickup } = visit;
+            const key = [route.key, place.key, isoDate, pickup.kind, pickup.time, pickup.until, pickup.open, pickup.window?.after, pickup.window?.before].join('\n');
+            if (!visits.has(key)) visits.set(key, Object.assign(visit, { key, hit: addressHits.get(place.key) ?? 0, facilities: [], shelves: [], sources: [] }));
+            const { facilities, shelves, sources } = visits.get(key), shelf = readShelf(item);
+            if (place.facility && !facilities.some(name => addressKey(name) === addressKey(place.facility))) facilities.push(place.facility);
+            if (shelf != null && !shelves.includes(shelf)) shelves.push(shelf);
+            sources.push({ fileName: String(item.fileName), rowIndex: item.rowIndex });
+        }
+        return [...visits.values()];
+    }
+
+    /**
+     * Odbiory po kolei, po jednym wpisie na wizytę. Najpierw trafienia w adres, potem według czasu.
+     * Przy jednym adresie są też kolejne tygodnie, a przy wielu każdy odbiór ma tylko najbliższy termin
+     * i termin sprzed niecałej godziny. Wybrany dzień jest cały: odbiory po planowanej godzinie stoją na końcu.
+     */
+    const visits = once(chosen => {
+        // Just after midnight a pickup of yesterday evening can still be the current one. isAhead drops the older ones.
+        const dates = calendar.filter(({ ahead, isoDate }) => chosen ? isoDate === chosen : ahead >= -1);
+        const found = [];
+        for (const item of placed) {
+            const weekdays = weekdaysOfItem(item);
+            for (const date of dates) {
+                if (!weekdays.includes(date.runs)) continue;
+                const visit = visitOn(item, date);
+                if (!chosen && !isAhead(visit)) continue;
+                found.push([item, visit]);
+                if (!single && visit.offset >= 0) break;
+            }
+        }
+        const list = mergeVisits(found).sort((a, b) => b.hit - a.hit || isAhead(b) - isAhead(a) || a.offset - b.offset);
+        // A vague window („po 09:30”) is a worse answer than an hour on the same day.
+        for (const key of places.size <= ANSWERED_PLACES ? places : []) {
+            const next = list.findIndex(({ place, offset }) => place.key === key && offset >= 0);
+            const lead = next < 0 ? -1 : list.findIndex(({ place, ahead, offset, pickup }) => place.key === key && offset >= 0 && ahead === list[next].ahead && (pickup.kind === 'time' || !isVagueWindow(pickup.window)));
+            if (lead > next) list.splice(next, 0, ...list.splice(lead, 1));
+        }
+        return list;
+    });
+
+    /**
+     * Miejsce odbioru w odpowiedzi dla klienta: „past” miał być przed chwilą, „nearest” albo „next” jest pierwszy przed nami.
+     * Przy kilku adresach każdy ma swoją odpowiedź, a przy wielu nie ma jej żaden.
+     */
+    const roles = once(() => {
+        const found = new Map();
+        for (const key of places.size <= ANSWERED_PLACES ? places : []) {
+            const own = visits('').filter(({ place }) => place.key === key), past = own.filter(({ offset }) => offset < 0);
+            for (const visit of past) found.set(visit, 'past');
+            const next = own.find(({ offset }) => offset >= 0);
+            if (next) found.set(next, past.length ? 'next' : 'nearest');
+        }
+        return found;
+    });
+
+    // Today and the same weekday next week count only when a next pickup falls there. The days between follow the timetable.
+    const next = visits('').find(({ offset }) => offset >= 0);
+    const dates = new Set(visits('').filter(visit => !single || visit.ahead === 0 || visit === next).map(({ ahead }) => ahead));
+    // Today stays in the filter also after its last pickup, for a client who has not seen the driver.
+    if (placed.some(item => weekdaysOfItem(item).includes(timetableDay(now)))) dates.add(0);
     const days = Array.from({ length: HOLIDAY_DAYS_AHEAD + 1 }, (_, ahead) => {
         const { day, date } = describeVisitAt(ahead * DAY_MINUTES, now);
         return { isoDate: isoAfter(ahead), day, runs: dates.has(ahead) || (ahead > 0 && ahead < 7 && running.has(timetableDay(date))) };
     }).filter(({ runs }) => runs).map(({ isoDate, day }) => ({ isoDate, day }));
 
-    const nearestByKey = once(() => new Map(nearest.map(card => [card.key, card])));
+    /** Stałe dni, poprzedni odbiór według planu i święta bez odbioru. Null, gdy wyniki mają więcej niż jeden adres. */
+    const habits = once(() => {
+        const [next] = visits('');
+        if (!single || !next) return null;
+        const past = placed.flatMap(item => calendar.filter(({ ahead, runs }) => ahead <= 0 && weekdaysOfItem(item).includes(runs)).map(date => [item, visitOn(item, date)]).filter(([, visit]) => !isAhead(visit)));
+        const usual = new Set(placed.flatMap(weekdaysOfItem)), served = new Set(placed.flatMap(item => calendar.filter(({ runs }) => weekdaysOfItem(item).includes(runs)).map(({ isoDate }) => isoDate)));
+        return {
+            weekdays: [...usual].sort(),
+            // A pickup of the last hour leads the list itself. The one before it would only confuse.
+            previous: next.offset < 0 ? null : mergeVisits(past).sort((a, b) => b.offset - a.offset)[0] ?? null,
+            holidays: calendar.filter(({ ahead, isoDate, weekday, runs }) => ahead >= 0 && ahead <= next.ahead && runs !== weekday && usual.has(weekday) && !served.has(isoDate)).map(({ isoDate }) => isoDate)
+        };
+    });
+
+    const nearestByKey = once(() => new Map(nearest().map(card => [card.key, card])));
     const sourceKeys = day => day.pickups.flatMap(({ sources }) => sources.map(({ fileName, rowIndex }) => fileName + '\n' + rowIndex));
     const forDay = once(isoDate => {
         const label = days.find(day => day.isoDate === isoDate)?.day;
@@ -622,7 +789,7 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
                 .filter(({ isoDate: date, pickups }) => date !== isoDate && pickups.length);
             return [{ ...card, address: card.address, offset: day.pickups[day.lead].offset, days: [{ ...day, day: label }, ...rest] }];
         });
-        if (isoDate === isoAfter(0)) return pickDay(nearest);
+        if (isoDate === isoAfter(0)) return pickDay(nearest());
         const [year, month, date] = isoDate.split('-').map(Number);
         const weekday = timetableDay(new Date(year, month - 1, date));
         const items = [...shown].filter(item => (itemWeekdays(item, weekdaysOf(String(item.fileName))) ?? [weekday]).includes(weekday));
@@ -631,7 +798,17 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
     });
 
     return {
-        nearest, days, forDay,
+        get nearest() { return nearest(); },
+        days, forDay, single, visits, habits,
+        roleOf: visit => roles().get(visit) ?? '',
+        /** Kierowcy z rejestracją na dzień odbioru, a bez nich powód. */
+        crewOn(route, isoDate) {
+            // A broken schedule must not stop the list, and it is no reason for an alarm.
+            let crew = null;
+            try { crew = getCrew(route.code, isoDate); } catch { }
+            const { status, names } = crew ?? { status: 'unknown', names: [] };
+            return { status, drivers: describeDrivers(names.length ? route.code : '', isoDate, () => names, getRegistration) };
+        },
         /** Karta z kierowcami i rejestracjami na dni jej odbiorów. */
         withDrivers: card => ({ ...card, address: card.address, days: card.days.map(day => ({ ...day, drivers: describeDrivers(card.route.code, day.isoDate, getDrivers, getRegistration) })) }),
         /** Karty wszystkich tras pod adresem, także spoza wyników. */

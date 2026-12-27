@@ -123,7 +123,7 @@
     background: var(--schedule-accent);
     color: var(--bg-color);
     padding-inline: 14px;
-    box-shadow: 0 2px 8px rgba(0, 136, 255, 0.3);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
 #schedule-view .schedule-day-btn--today:hover:not(:disabled) {
@@ -523,7 +523,7 @@
     padding: 10px;
     border-radius: 16px;
     border: 1px solid color-mix(in srgb, var(--schedule-border-strong) 82%, transparent);
-    background: color-mix(in srgb, var(--schedule-panel) 94%, rgba(8, 11, 18, 0.96));
+    background: color-mix(in srgb, var(--schedule-panel) 94%, rgba(12, 13, 14, 0.96));
     backdrop-filter: blur(18px) saturate(130%);
     box-shadow: 0 18px 34px rgba(0, 0, 0, 0.26);
 }
@@ -688,7 +688,7 @@
     box-sizing: border-box;
     background:
         radial-gradient(circle at top, color-mix(in srgb, var(--primary-color) 12%, transparent), transparent 48%),
-        linear-gradient(180deg, rgba(7, 10, 18, 0.98), rgba(10, 14, 24, 0.995));
+        linear-gradient(180deg, rgba(19, 21, 23, 0.98), rgba(24, 27, 30, 0.995));
     overflow: hidden;
 }
 
@@ -697,7 +697,7 @@ body.light-theme #schedule-view:fullscreen,
 body.light-theme #schedule-view:-webkit-full-screen {
     background:
         radial-gradient(circle at top, color-mix(in srgb, var(--primary-color) 8%, transparent), transparent 48%),
-        linear-gradient(180deg, #F4F6F9, #E9ECF2);
+        linear-gradient(180deg, #F6F5F2, #EBE9E4);
 }
 
 #schedule-view:fullscreen .schedule-toolbar,
@@ -776,19 +776,19 @@ body.light-theme #schedule-view:-webkit-full-screen {
  * Uwaga: używamy koloru literalnego zamiast zmiennej, bo --schedule-panel-strong
  * jest redefiniowana lokalnie w #schedule-view i ma wyższy priorytet kasadowania. */
 body.light-theme #schedule-view .schedule-table thead th {
-    background: #CDD5E0 !important;
+    background: #D8D5CE !important;
     /* Wyraźne ciemnoszare tło - mocniejszy kontrast */
-    border-bottom: 2px solid #8A9AB5 !important;
-    color: #1A253C !important;
+    border-bottom: 2px solid #9A9CA0 !important;
+    color: #1C1E21 !important;
     /* Granatowy tekst dla maksymalnej czytelności */
 }
 
 body.light-theme #schedule-view .schedule-table .driver-header {
-    background: #CDD5E0 !important;
+    background: #D8D5CE !important;
 }
 
 body.light-theme #schedule-view .schedule-day-weekday {
-    color: #1A253C !important;
+    color: #1C1E21 !important;
     /* Pełny ciemny kolor dla nazwy dnia tygodnia */
     font-weight: 700 !important;
     opacity: 1;
@@ -1476,3 +1476,7 @@ body.light-theme #schedule-view .schedule-day-weekday {
     #schedule-view .schedule-table :is(td, th) { padding-block: 2px; }
     #schedule-view .schedule-filter-list { max-height: 30dvh; }
 }
+
+#schedule-view .schedule-table .schedule-empty-state { padding: 24px 16px; white-space: normal; }
+#schedule-view .schedule-table .schedule-empty-state :is(strong, span) { margin-inline: 0; padding-inline: 0; }
+#schedule-view .schedule-empty-state button { min-height: var(--qe-touch); margin-top: 14px; border-radius: 10px; }

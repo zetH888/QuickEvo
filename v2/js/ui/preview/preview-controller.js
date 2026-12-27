@@ -1,4 +1,4 @@
-import { routeDays } from '../../core/route-days.js';
+import { nextServiceIsoDate, routeDays, spokenDate } from '../../core/route-days.js';
 import { attachViews } from './route-views.js';
 import { getGroupWeekdays } from '../../features/search/search-results-sort.js';
 import { fuzzyNormalizeText } from '../../core/utils.js';
@@ -19,9 +19,6 @@ export function createPreviewController(cfg) {
     const extractRouteCodeFromFileName = typeof cfg?.extractRouteCodeFromFileName === 'function'
         ? cfg.extractRouteCodeFromFileName
         : (() => '');
-    const getDriverForRouteOnDate = typeof cfg?.getDriverForRouteOnDate === 'function'
-        ? cfg.getDriverForRouteOnDate
-        : (() => null);
     const getDriverForRouteOnIsoDate = typeof cfg?.getDriverForRouteOnIsoDate === 'function'
         ? cfg.getDriverForRouteOnIsoDate
         : (() => null);
@@ -86,7 +83,17 @@ export function createPreviewController(cfg) {
     }
 
     /**
-     * Renderuje nazwę pliku oraz metadane trasy (kategorie + kierowca dla danej daty kontekstowej).
+     * Dzień, którego dotyczy trasa bez podziału na dni: wskazany albo dzisiejszy, a gdy dziś nie kursuje, dzień następnego kursu.
+     * Kierowca wpisany w grafiku na dziś oznacza kurs także poza zwykłymi dniami trasy.
+     */
+    function serviceIsoDate(fileName, routeCode) {
+        const today = nextServiceIsoDate(null);
+        if (routeCode && getDriverForRouteOnIsoDate(routeCode, today)?.length) return today;
+        return nextServiceIsoDate(getGroupWeekdays({ categories: getRouteCategoriesFromFileName(fileName) }));
+    }
+
+    /**
+     * Renderuje nazwę pliku oraz metadane trasy: kategorię, dzień kursu i kierowcę z tego dnia.
      *
      * @param {string} fileName
      * @param {{ contextIsoDate?: string }} [opts]
@@ -109,18 +116,25 @@ export function createPreviewController(cfg) {
         (document.getElementById('route-category') ?? previewFileName).append(...uniqueCats.map(createCategoryBadge));
 
         const routeCode = extractRouteCodeFromFileName(fileName);
-        const contextIsoDate = coerceIsoDate(opts?.contextIsoDate);
-        const driverNames = routeCode
-            ? (contextIsoDate
-                ? getDriverForRouteOnIsoDate(routeCode, contextIsoDate)
-                : getDriverForRouteOnDate(routeCode, new Date()))
-            : null;
+        const contextIsoDate = coerceIsoDate(opts?.contextIsoDate) || serviceIsoDate(fileName, routeCode);
+        const driverNames = routeCode ? getDriverForRouteOnIsoDate(routeCode, contextIsoDate) : null;
+        const day = document.createElement('span');
+        day.className = 'route-crew-day';
         const driverBadgesHtml = buildDriverBadgesHtml(driverNames, { interactive: Boolean(onDriverBadgeClick) });
-        if (driverBadgesHtml) {
+        if (!driverBadgesHtml) {
+            // The same rule as on the visit cards: only a filled schedule without a driver is an alarm.
+            const status = routeCode ? cfg.getRouteCrew?.(routeCode, contextIsoDate).status : '';
+            day.classList.toggle('is-unassigned', status === 'missing');
+            day.textContent = status === 'missing' ? 'Brak kierowcy na ' + spokenDate(contextIsoDate) + ', wymaga reakcji'
+                : 'Kurs na ' + spokenDate(contextIsoDate) +
+                    ({ 'not-loaded': ' · nie wczytano grafiku na ten miesiąc', unknown: ' · nie ma jeszcze grafiku tej trasy' }[status] ?? '');
+            previewFileName.appendChild(day);
+        } else {
+            day.textContent = (driverNames.length > 1 ? 'Kierowcy na ' : 'Kierowca na ') + spokenDate(contextIsoDate);
             const driverEl = document.createElement('span');
             driverEl.className = 'result-driver';
-            driverEl.setAttribute('aria-label', contextIsoDate ? `Kierowcy z grafiku dla dnia ${contextIsoDate}` : 'Kierowcy z grafiku');
-            if (contextIsoDate) driverEl.title = `Grafik: ${contextIsoDate}`;
+            driverEl.setAttribute('aria-label', `Kierowcy z grafiku dla dnia ${contextIsoDate}`);
+            driverEl.title = `Grafik: ${contextIsoDate}`;
             driverEl.innerHTML = driverBadgesHtml;
             for (const badge of driverEl.querySelectorAll('.result-driver-badge')) {
                 const { registration, sourceIsoDate, tooltipTone, age } = cfg.getPlate?.(badge.textContent, contextIsoDate) ?? {};
@@ -139,6 +153,7 @@ export function createPreviewController(cfg) {
                 }
                 badge.after(plate);
             }
+            driverEl.prepend(day);
             previewFileName.appendChild(driverEl);
         }
     }
@@ -288,7 +303,7 @@ export function createPreviewController(cfg) {
      * @param {{ fileName: string, tableModel: any, highlightRowIndex: (number|null), contextIsoDate?: string }} params
      * @returns {Element|null}
      */
-    function showPreview({ fileName, tableModel, highlightRowIndex, contextIsoDate }) {
+    function showPreview({ fileName, tableModel, highlightRowIndex, contextIsoDate, routeDay, routeTab }) {
         if (searchView) searchView.classList.add('view-hidden');
         if (filePreviewView) filePreviewView.classList.remove('view-hidden');
 
@@ -327,7 +342,8 @@ export function createPreviewController(cfg) {
             }
             return active;
         }
-        return renderDay(week?.selected);
+        // Back returns to the day and the view in which the person left the route.
+        return renderDay(week?.days.find(item => item.day === routeDay) ?? week?.selected, routeTab);
     }
 
     previewFileName?.addEventListener?.('click', handlePreviewFileNameClick);

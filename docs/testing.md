@@ -16,7 +16,7 @@ Playwright uruchamia 4 testy naraz, tyle ile rdzeni ma `ubuntu-latest` w publicz
 
 Testy z tagiem `@stable` otwierają tylko v1 i Stable. CI pomija je, gdy `scripts/stable-unchanged.mjs` potwierdzi oba warunki względem opublikowanej wersji (SHA z publicznego `release.json`): zmieniły się tylko pliki Bety, dokumenty lub testy Bety, a zbudowane pliki poza `v2/beta/` są identyczne poza SHA commitu. Każda inna zmiana, także w `quickevo.spec.mjs`, zależnościach lub workflow, oraz każdy błąd porównania uruchamia pełny zestaw. Powód widać w kroku „Compare v1 and Stable with the published revision”. Testy bez tagu działają zawsze. Lokalnie `npm run check` uruchamia wszystko. Wycofanie: usuń ten krok z workflow.
 
-Playwright ma dwa projekty: `beta` i `stable`. Test funkcji bierze z `tests/fixtures/channel.mjs` opcję `site` i przechodzi raz w Becie, raz w Stable. Tag `@beta` oznacza test samej Bety, a `@once` test, którego nie trzeba powtarzać. Jeden kanał uruchamia `npm run test:e2e -- --project=stable`. Testy nowych łatek Bety dodawaj do `tests/e2e/beta-*.spec.mjs`: nie działają w Stable i nie wymuszają pełnego zestawu w CI. Przy promocji zmień nazwę pliku i użyj `site`.
+Playwright ma dwa projekty: `beta` i `stable`. Test funkcji bierze z `tests/fixtures/channel.mjs` opcję `site` i przechodzi raz w Becie, raz w Stable. Tag `@beta` oznacza test samej Bety, a `@once` test, którego nie trzeba powtarzać. Jeden kanał uruchamia `npm run test:e2e -- --project=stable`. Testy nowych łatek Bety dodawaj do `tests/e2e/*.spec.mjs`: nie działają w Stable i nie wymuszają pełnego zestawu w CI. Przy promocji zmień nazwę pliku i użyj `site`.
 
 ## Próba ręczna
 
@@ -29,7 +29,7 @@ Playwright ma dwa projekty: `beta` i `stable`. Test funkcji bierze z `tests/fixt
 
 ## Opis zmian
 
-Od wydania 2.39.0 wszystkie opisane niżej zmiany są w źródłach `v2/`, więc mają je Stable i Beta. Nazwy łatek (`beta/<nazwa>.patch`) są historią: pliki znajdziesz w commicie `3adb285`. Pojedynczą zmianę wycofuje osobny commit w `v2/` z nowym `stableBuild`, a całe wydanie [revert promocji](deployment.md). W Becie są łatki `location-catalog` i [`dash-address`](maps.md), [`name-lookup`](maps.md).
+Od wydania 2.39.0 wszystkie opisane niżej zmiany są w źródłach `v2/`, więc mają je Stable i Beta. Nazwy łatek (`beta/<nazwa>.patch`) są historią: pliki znajdziesz w commicie `3adb285`. Pojedynczą zmianę wycofuje osobny commit w `v2/` z nowym `stableBuild`, a całe wydanie [revert promocji](deployment.md). Wydanie 2.40.0 przeniosło do `v2/` także zmiany z 26 i 27 grudnia 2026, od „Jedna karta na odbiór” w dół oraz z [map](maps.md) i [synchronizacji](synchronization.md). Ich łatki są w commicie `e1d2e53`. W Becie została tylko `location-catalog`. Opisy sprzed 2.40.0 wspominają Oś czasu i rozwijane trasy, których już nie ma.
 
 ### R1c — Grafik i Ludzie
 
@@ -277,11 +277,7 @@ Testy: `tests/e2e/quiet-screens.spec.mjs` (1110, 390 i 320 px).
 
 ### Logo i ikona karty
 
-Łatka `logo-compass`. Logo to uproszczony kompas w roli litery „Q” i zębatka w roli „o”, bez kolców, kropek, poświaty i cieni. Litery są krzywymi, więc nie zależą od czcionek urządzenia, a kolory pochodzą z motywu (jasny i ciemny). Ikona karty ma ten sam kompas zamiast kółka „QE”. Logo pozostaje nieruchome. Test: „look: the logo…” w `tests/e2e/look.spec.mjs` (oba motywy, kontrast, szerokości od 290 do 1110 px, ikona).
-
-### Logo z zegarem (Beta)
-
-Łatka `logo-clock`. Zastępuje kompas i zębatkę: „Q” to zegar, a jego ogonek to strzałka nawigacji. Wskazówki i strzałka są bursztynowe, reszta ma kolory motywu. Ikona karty pokazuje ten sam zegar na graficie. Testy: „look: the logo…” w `tests/e2e/look.spec.mjs` (oba kanały) i `tests/e2e/beta-logo.spec.mjs` (zegar, bursztyn w obu motywach, ikona). Wycofanie: usunięcie `logo-clock` z `betaPatches`.
+Łatka `logo-clock` (27.12.2026) zastąpiła kompas i zębatkę: „Q” to zegar, a jego ogonek to strzałka nawigacji. Wskazówki i strzałka są bursztynowe, reszta ma kolory motywu. Litery są krzywymi, więc nie zależą od czcionek urządzenia. Logo jest nieruchome. Ikona karty pokazuje ten sam zegar na graficie. Testy: „look: the logo…” w `tests/e2e/look.spec.mjs` (oba motywy, kontrast, szerokości od 290 do 1110 px) i `tests/e2e/logo.spec.mjs` (zegar, bursztyn w obu motywach, ikona).
 
 ### Komunikat o nowej wersji
 
@@ -311,9 +307,9 @@ Kolor numeru zależy od liczby dni roboczych od wpisu (`getRegistrationAge` w `d
 
 Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, święta) i Playwright „… colours a registration by the age of its entry…” w obu kanałach (pięć stopni, kontrast co najmniej 4,5:1 w obu motywach). Wycofanie: revert promocji, razem z poprzednim `stableBuild`.
 
-### Jedna karta na odbiór (tylko Beta)
+### Jedna karta na odbiór
 
-Łatka `beta/visit-cards.patch` zmienia listę wyników tak, żeby dyspozytor od razu odpowiedział klientowi na pytanie „za ile kurier?”. Stable zachowuje listę adresów z rozwijanymi trasami.
+Łatka `beta/visit-cards.patch` zmienia listę wyników tak, żeby dyspozytor od razu odpowiedział klientowi na pytanie „za ile kurier?”.
 
 - Każdy odbiór ma własną kartę z trasą, godziną, dniem, kierowcą, rejestracją, telefonem i miejscem (układ opisuje „Zwarte karty”). Nic się nie rozwija. Trasa otwiera podgląd na właściwym wierszu, kierowca otwiera Ludzi, a miejsce Mapy Google.
 - Przy jednym adresie pierwsza karta mówi „Najbliższy odbiór za 50 min”, a kolejne idą według czasu, także na następne dni (`visits` w `search-results-sort.js`). Pod odpowiedzią są poprzedni odbiór, stałe dni i święta bez odbioru (`habits`), na wypadek klienta, który myli dzień. Przy wielu adresach każdy odbiór ma jeden, najbliższy termin.
@@ -321,9 +317,9 @@ Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, świ�
 - Odbiór odbywa się zawsze, więc trasa bez kierowcy w wypełnionym grafiku pokazuje „Brak kierowcy, wymaga reakcji” (`getRouteCrewOnIsoDate`). „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy. Alarmu nie ma, gdy nie wczytano grafiku na ten miesiąc albo dzień jest pusty: karta mówi wtedy, czego brakuje.
 - Dopiski są pełnymi słowami: „Jutro wtorek”, „Środa 16 grudnia”, „ostatni wpis: 10 grudnia”.
 
-Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach). Testy listy z rozwijanymi trasami działają dalej na Stable, a w Becie pomija je `groupedListOnly` z `tests/fixtures/channel.mjs`. Wycofanie: usuń `visit-cards` z `betaPatches`.
+Testy: `tests/e2e/visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach).
 
-### Odpowiedzi dla klienta na telefonie (tylko Beta)
+### Odpowiedzi dla klienta na telefonie
 
 Łatka `beta/pickup-answers.patch` uzupełnia karty odbiorów po testach rozmowy z klientem.
 
@@ -334,9 +330,9 @@ Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 6
 - „4/Z” po wyszukaniu nazwiska to „Trasa 4” i „potem wolne”.
 - Trasa, której kierowca ma „Z” przez cały miesiąc, też wymaga reakcji. Od łatki `schedule-gaps` nie potrzebuje do tego grafiku poprzedniego miesiąca.
 
-Testy: `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-answers` z `betaPatches` i cofnij zmiany w tym pliku testów.
+Testy: `tests/e2e/visits.spec.mjs`.
 
-### Zwarte karty i małe przyciski (tylko Beta)
+### Zwarte karty i małe przyciski
 
 Łatka `beta/visit-glance.patch` układa kartę odbioru w trzy wiersze i zamienia zdania pod odpowiedzią na elementy do odczytania jednym spojrzeniem.
 
@@ -345,38 +341,38 @@ Testy: `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-answers` z `be
 - Dzień jest kafelkiem („Jutro” i obok „środa”). Karta z odpowiedzią „za 48 min” nie powtarza słowa „dziś”.
 - „Poprzedni odbiór” ma własną małą kartę, a stałe dni to pasek tygodnia z zaznaczonymi dniami. Czytnik ekranu dostaje dni słowami.
 
-Testy: `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `visit-glance` z `betaPatches` i cofnij zmiany w testach z tego samego PR.
+Testy: `tests/e2e/visits.spec.mjs`.
 
-### Numer budynku, „ul.”, dzień kierowcy i notatki (tylko Beta)
+### Numer budynku, „ul.”, dzień kierowcy i notatki
 
 Łatka `beta/address-query.patch`, nakładana po `visit-cards`.
 
 - Liczba wpisana obok słowa („Wilcza 45”) to numer budynku. Nie jest szukana w godzinie. Dokładny numer ukrywa inne budynki. Gdy go nie ma, lista mówi „W trasach nie ma „Wilcza 45”.” i pokazuje najwyżej numery, które się tak zaczynają. Godzinę wpisuje się z dwukropkiem.
 - `cleanQuery` pomija w zapytaniu „ul.”, „al.”, „pl.”, „os.”, kod pocztowy i numer lokalu („5/12”, „m. 3”). „12b” znajduje zapis „12 B”.
 - Otwarta trasa zawsze podaje dzień kursu i kierowcę z tego dnia: „Kierowca na poniedziałek 28.12”. Trasa, która dziś nie kursuje, bierze następny kurs, chyba że grafik ma na niej kierowcę dziś. Brak kierowcy działa jak na kartach odbiorów (`getRouteCrewOnIsoDate`).
-- Notatki z arkusza nie liczą się w otwartej trasie jako odbiory (`visits` w `route-model.js`). Zostają na liście punktów jako tekst, a na Osi czasu ich nie ma. Wiersz z godziną, półką, dopiskiem „tel.” w godzinie lub „na telefon” w uwagach zawsze jest odbiorem.
+- Notatki z arkusza nie liczą się w otwartej trasie jako odbiory (`visits` w `route-model.js`). Zostają na liście punktów jako tekst. Wiersz z godziną, półką, dopiskiem „tel.” w godzinie lub „na telefon” w uwagach zawsze jest odbiorem.
 
-Testy: `tests/beta-address-query.test.mjs` i `tests/e2e/beta-address-query.spec.mjs`. Wycofanie: usuń `address-query` z `betaPatches`.
+Testy: `tests/address-query.test.mjs` i `tests/e2e/address-query.spec.mjs`.
 
-### Dzień, powrót i godziny w otwartej trasie (tylko Beta)
+### Dzień, powrót i godziny w otwartej trasie
 
 Łatka `beta/route-return.patch`, nakładana po `address-query`.
 
 - Zakładka dnia oznacza najbliższy kurs w ten dzień (`routeDays`). W środę „Pn” to najbliższy poniedziałek, więc kierowca i data nad trasą są z tego kursu. Kursy w dni powszednie pomijają święta. Data wybrana w Grafiku zostaje, także miniona.
-- Wstecz wraca do wybranego dnia, do Osi czasu i do miejsca na stronie. Dzień i widok zapisuje wpis historii (`routeDay`, `routeTab`), a przewinięcie pamięć karty, tak jak na innych ekranach. Trasa otwarta od nowa zaczyna od dziś i od góry. Po północy obowiązuje znów kalendarz.
+- Wstecz wraca do wybranego dnia, widoku i do miejsca na stronie. Dzień i widok zapisuje wpis historii (`routeDay`, `routeTab`), a przewinięcie pamięć karty, tak jak na innych ekranach. Trasa otwarta od nowa zaczyna od dziś i od góry. Po północy obowiązuje znów kalendarz.
 - Godziny bez minut są godzinami już przy odczycie arkusza (`hoursWithoutMinutes`): „8-10” to 08:00–10:00, „po 14” to po 14:00. „14-8” i „rano” zostają bez zmian, jako odbiór na telefon.
 
-Testy: `tests/beta-route-return.test.mjs` i `tests/e2e/beta-route-return.spec.mjs`. Wycofanie: usuń `route-return` z `betaPatches`.
+Testy: `tests/route-return.test.mjs` i `tests/e2e/route-return.spec.mjs`.
 
-### Spokojniejsze kolory (tylko Beta)
+### Spokojniejsze kolory
 
 Łatka `beta/calm-colours.patch` zmienia same style. Ciemny motyw to neutralny grafit ze stalowym akcentem, jasny to ciepła biel z ciemną stalą. Kolor ma znaczenie tylko tam, gdzie coś mówi: bursztyn to godzina, czerwień to brak kierowcy lub błąd, zieleń to aktualna rejestracja.
 
 Paleta jest w `variables.css`: bloki `body.dark-theme[class]` i `body.light-theme[class]` trzymają kolory semantyczne, a pozostałe zmienne używają tych samych wartości. Nowy kolor w arkuszu stylów bierz ze zmiennych.
 
-Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.mjs`, `results-list.spec.mjs` i testy rejestracji. Ekrany obejrzane na 390 i 1110 px w obu motywach: wyniki, trasa, Trasy, Ludzie, Grafik, Ustawienia, wybór trasy na mapie. Okno synchronizacji obejrzane tylko w ciemnym motywie, jako „Brak połączenia”. Wycofanie: usuń `calm-colours` z `betaPatches`.
+Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `visits.spec.mjs`, `results-list.spec.mjs` i testy rejestracji. Ekrany obejrzane na 390 i 1110 px w obu motywach: wyniki, trasa, Trasy, Ludzie, Grafik, Ustawienia, wybór trasy na mapie. Okno synchronizacji obejrzane tylko w ciemnym motywie, jako „Brak połączenia”.
 
-### Braki w grafiku i filtry (tylko Beta)
+### Braki w grafiku i filtry
 
 Łatka `beta/schedule-gaps.patch`. Grafik mówi wprost, czego nie wie.
 
@@ -386,19 +382,19 @@ Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.m
 - Na telefonie lista filtra „Trasa” ma szerokość paska i nie wychodzi za ekran, gdy obok pojawi się „Wyczyść”.
 - Filtr kierowcy pomija polskie znaki, łącznik i kolejność: „Jan Kowal” znajduje „Kowal Jan”, a „lacka” znajduje „Łącka”.
 
-Testy: `tests/e2e/beta-schedule-gaps.spec.mjs`, `tests/e2e/beta-visits.spec.mjs` i `tests/beta-sheet-reading.test.mjs`. Wycofanie: usuń `schedule-gaps` z `betaPatches` razem z tymi testami.
+Testy: `tests/e2e/schedule-gaps.spec.mjs`, `tests/e2e/visits.spec.mjs` i `tests/sheet-reading.test.mjs`.
 
-## Otwarta trasa bez Osi czasu (Beta)
+## Otwarta trasa bez Osi czasu
 
-Łatka `no-timeline`. Decyzja Vicky z 27.12.2026: „Oś czasu” powtarzała widok „Trasa”, więc w Becie jej nie ma. Na telefonie zamiast listy „Więcej” jest od razu przycisk „Podziel”. Zapisany w historii wybór Osi czasu otwiera widok „Trasa”.
+Łatka `no-timeline`. Decyzja Vicky z 27.12.2026: „Oś czasu” powtarzała widok „Trasa”, więc jej nie ma. Na telefonie zamiast listy „Więcej” jest od razu przycisk „Podziel”. Zapisany w historii wybór Osi czasu otwiera widok „Trasa”.
 
-Laboratorium w widoku „Trasa” ma adres pod nazwą, a tekst z arkusza tylko wtedy, gdy mówi więcej niż etykieta, na przykład „wysyłka do LM Dzika”. Testy: `tests/e2e/beta-route-view.spec.mjs`. Stable zachowuje Oś czasu (`hasTimeline` w `tests/fixtures/channel.mjs`). Wycofanie: usuń `no-timeline` z `betaPatches`.
+Laboratorium w widoku „Trasa” ma adres pod nazwą, a tekst z arkusza tylko wtedy, gdy mówi więcej niż etykieta, na przykład „wysyłka do LM Dzika”. Testy: `tests/e2e/route-view.spec.mjs`.
 
 ## Podobne nazwy ulic
 
 W Becie i Stable od 27.12.2026 (Stable za zgodą Vicky na samą tę poprawkę). Dwie ulice z tym samym numerem łączą się w jeden adres tylko wtedy, gdy różni je przestawiona albo podwojona litera („Gandhi” i „Ghandi”, „Zielona” i „Zielonna”). Litera dopisana, brakująca lub zamieniona zostawia dwa adresy, bo „Zielona” i „Zielna” to różne ulice, a „Nawiguj” prowadziło pod jedną z nich (`streetTypo` w `search-engine.js`). Skutek uboczny: prawdziwa literówka tego rodzaju w arkuszu daje osobną kartę. Testy: `tests/address-cards.test.mjs` i „results: two streets that differ by one letter…” w obu kanałach. Wycofanie: `git revert` commita promocji.
 
-## Koniec przedziału godzin i odbiór tuż po północy (Beta)
+## Koniec przedziału godzin i odbiór tuż po północy
 
 Łatka `pickup-window` dotyczy kart odbiorów.
 
@@ -406,4 +402,4 @@ W Becie i Stable od 27.12.2026 (Stable za zgodą Vicky na samą tę poprawkę). 
 - Przedział przez północ („23:00-01:00”) może mieć do 8 godzin. Dłuższy („16:00-14:00”) to pomyłka w arkuszu i liczy się tylko pierwsza godzina. Tak samo przy dwóch godzinach w komórce („10:00 / 14:00”).
 - Po północy lista zagląda też do poprzedniego dnia: o 00:05 odbiór z 23:50 to „15 min temu”, z kierowcą z tamtego dnia. Trasa, która wczoraj nie kursowała, niczego nie dodaje.
 
-Testy: `tests/beta-pickup-window.test.mjs` i `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-window` z `betaPatches`.
+Testy: `tests/pickup-window.test.mjs` i `tests/e2e/visits.spec.mjs`.

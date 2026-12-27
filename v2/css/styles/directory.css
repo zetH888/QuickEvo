@@ -116,7 +116,7 @@
 .qe-map-panel .leaflet-control-zoom a { background:var(--bg-color); color:var(--text-color); border-color:var(--border-color) }
 .qe-map-panel .qe-map-number { font-size:12px; min-width:26px; height:26px; border-width:2px }
 .qe-map-panel .lab .qe-map-number { border-color:var(--state-success, #20bc91); border-radius:7px }
-.qe-map-panel .active .qe-map-number { box-shadow:0 0 0 5px #1c9df540,0 1px 5px #0006 }
+.qe-map-panel .active .qe-map-number { box-shadow:0 0 0 5px color-mix(in srgb,var(--primary-color) 40%,transparent),0 1px 5px #0006 }
 .qe-map-facility { inset-inline-start:calc(50% + var(--pin-gap)); pointer-events:none; font-size:11px }
 .qe-map-facility.name-left { inset-inline-start:auto; right:calc(50% + var(--pin-gap)) }
 .hide-names .qe-map-facility,.qe-map-pin:not(:hover,:focus,.active) .name-crowded { visibility:hidden }
@@ -129,7 +129,6 @@
 .qe-map-panel .qe-map-list > div > button:first-child { grid-template-columns:52px minmax(0,1fr); align-items:center; padding:6px; gap:2px 8px; font-size:.85rem }
 .qe-map-list button strong { grid-row:1/3; color:var(--primary-color); font-variant-numeric:tabular-nums; border-right:1px solid var(--border-color) }
 .qe-map-list button small { grid-column:2; font-size:.79rem }
-.qe-map-list .is-lab small { color:var(--state-success,var(--primary-color)) }
 .qe-map-list .is-missing { border-left:3px solid var(--state-warning) }
 .qe-map-list .map-address-options summary { justify-content:flex-start; margin:0 0 0 58px; width:auto; border:0; background:none; padding:0 8px; color:var(--secondary-text); font-size:.82rem }
 .qe-map-list .map-address-options:not([open]) { margin-block:-8px }
@@ -316,34 +315,6 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
     .qe-map-tabs .route-days { flex:0 1 auto; margin-left:auto }
     .qe-map-tabs .route-days button { min-width:52px; padding-inline:12px }
 }
-.route-timeline time { display:grid; align-content:start; justify-items:start; gap:3px; width:min-content; min-width:0; color:var(--trip-time); font-size:1rem; line-height:1.25; overflow-wrap:break-word }
-.route-timeline .trip-phone { margin-left:-6px; font-size:.75rem; white-space:nowrap }
-/* The timeline has the columns, the numbers and the labs of the route view. */
-.route-timeline { --ink:var(--primary-color); max-width:none }
-.route-timeline .is-lab { --ink:var(--state-success) }
-body.light-theme .route-timeline .is-lab { --ink:#087448 }
-.route-timeline summary { display:grid; grid-template-columns:4.6rem minmax(0,1fr) 14px; gap:10px; padding:11px 14px 11px 12px }
-.route-timeline summary::after, .route-timeline details[open] summary::after {
-    content:""; width:7px; height:7px; margin:5px 0 0 3px; border:solid var(--secondary-text); border-width:0 2px 2px 0; transform:rotate(45deg);
-}
-.route-timeline details[open] summary::after { transform:translateY(4px) rotate(225deg) }
-.route-timeline .is-lab details { background:color-mix(in srgb, var(--ink) 6%, var(--card-bg)) }
-.route-timeline .is-lab strong { color:var(--ink) }
-.route-timeline details[aria-current] { box-shadow:inset 0 0 0 .5px var(--primary-color), inset 5px 0 0 var(--primary-color) }
-.route-timeline .visit-number { left:-37px; top:7px; width:28px; height:28px; box-sizing:border-box; border-color:var(--ink); color:var(--ink); font-size:.75rem; font-weight:650; font-variant-numeric:tabular-nums }
-.route-timeline .is-lab .visit-number { background:var(--ink); color:var(--bg-color) }
-.route-timeline .visit-note { padding-left:8px; border-left:2px solid var(--trip-time); color:var(--text-color) }
-.route-timeline dl { grid-template-columns:4.6rem minmax(0,1fr); gap:6px 10px; margin:0 12px 4px; padding-top:10px; border-top:1px solid var(--border-color) }
-.route-timeline dt { font-size:.78rem; line-height:1.4 }
-.route-timeline .visit-tools { margin:10px 12px 12px }
-.route-timeline .visit-tools button { white-space:nowrap }
-@media(min-width:700px) {
-    .route-timeline summary { grid-template-columns:6.6rem minmax(0,1fr) 14px }
-    .route-timeline dl { grid-template-columns:6.6rem minmax(0,1fr) }
-    .route-timeline time { white-space:nowrap }
-    .route-timeline .visit-tools { margin-left:calc(6.6rem + 22px) }
-}
-@media(prefers-reduced-motion:no-preference) { .route-timeline summary::after { transition:transform .18s ease-out } }
 /* The link of a point without a place stands beside it, so it does not take a line of the list. */
 .qe-map-panel .qe-map-list > .has-check { grid-template-columns:minmax(0,1fr) 44px }
 .qe-map-panel .qe-map-list > .has-check > a { justify-self:stretch; justify-content:center; margin:0; padding:0; font-size:1rem }
@@ -671,6 +642,8 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
 :is(.trip-person > .trip-driver-link, #app-shell .result-driver > button.result-driver-badge):is(:hover,:focus-visible) { border-color:var(--primary-color); background:color-mix(in srgb,var(--primary-color) 10%,var(--card-bg)) }
 .driver-card .trip-person > .trip-driver-link { font-size:1.0625rem; font-weight:700 }
 #preview-filename, #preview-filename .result-driver { justify-content:flex-start; gap:6px 10px }
+.route-crew-day { color:var(--secondary-text); font:500 .9375rem/1.3 system-ui }
+.route-crew-day.is-unassigned { padding:8px 12px; border:1.5px solid var(--state-error); border-radius:10px; background:color-mix(in srgb,var(--state-error) 14%,transparent); color:var(--text-color); font-weight:700 }
 .driver-card { padding-block:10px }
 .driver-card .trip-person { justify-content:flex-start; gap:6px 10px }
 .driver-card .driver-today { margin-top:8px }
@@ -693,3 +666,12 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
     #route-category .route-category-badge::before { width:12px; height:12px }
 }
 #preview-filename:has(> .preview-filename-title.qe-spoken:only-child) { margin:0 }
+
+/* The list of routes hangs from the whole toolbar. „Wyczyść” appears beside its field while typing and would push the list off the screen. */
+@media(max-width:768px) {
+    #schedule-view .schedule-toolbar { position:relative }
+    #schedule-view #schedule-filters .schedule-filter-field:last-child .schedule-filter-dropdown { position:static }
+    #schedule-view #schedule-filters .schedule-filter-field:last-child { position:static }
+    /* A field never narrower than its text box and arrow: on the narrowest phones „Wyczyść” goes to its own line instead of under the arrow. */
+    #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { min-width:88px!important }
+}

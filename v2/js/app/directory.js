@@ -157,6 +157,8 @@ export function createDirectoryBindings(deps) {
         return ensureScheduleService().getDriverNamesForRouteOnIsoDate(routeCode, isoDate);
     }
 
+    const getRouteCrewOnIsoDate = (routeCode, isoDate) => ensureScheduleService().getRouteCrewOnIsoDate(routeCode, isoDate);
+
     /**
      * Ludzie pokazują dzisiejsze trasy, więc rejestracje też są na dziś, bez względu na dzień wybrany w grafiku.
      *
@@ -255,5 +257,5 @@ export function createDirectoryBindings(deps) {
         return routeIndex;
     }
 
-    return { ensureScheduleService, ensureDriverContactsService, ensureDriverRegistrationsService, parseScheduleFileNameYearMonth, scheduleMonthOf, isScheduleFileName, invalidateScheduleFile, loadScheduleFiles, invalidateDriverContactsFile, loadDriverContactsFiles, invalidateDriverRegistrationsFile, loadDriverRegistrationsFiles, getDriverRegistrationInfoForNameOnIsoDate, getDriverContactForName, getDriverContactsByRole, getDriverForRouteOnDate, getDriverForRouteOnIsoDate, getDriverSurname, resolveDriverRegistrationsReferenceIsoDate, buildDriverTodayScheduleIndex };
+    return { ensureScheduleService, ensureDriverContactsService, ensureDriverRegistrationsService, parseScheduleFileNameYearMonth, scheduleMonthOf, isScheduleFileName, invalidateScheduleFile, loadScheduleFiles, invalidateDriverContactsFile, loadDriverContactsFiles, invalidateDriverRegistrationsFile, loadDriverRegistrationsFiles, getDriverRegistrationInfoForNameOnIsoDate, getDriverContactForName, getDriverContactsByRole, getDriverForRouteOnDate, getDriverForRouteOnIsoDate, getRouteCrewOnIsoDate, getDriverSurname, resolveDriverRegistrationsReferenceIsoDate, buildDriverTodayScheduleIndex };
 }

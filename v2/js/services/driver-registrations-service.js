@@ -403,9 +403,9 @@ export function createDriverRegistrationsService(cfg = {}) {
         }
 
         const sheetNames = Array.isArray(workbook?.SheetNames)
-            ? workbook.SheetNames.map((name) => String(name ?? '').trim()).filter(Boolean)
+            ? workbook.SheetNames.filter((name) => String(name ?? '').trim())
             : [];
-        const lastSheetName = sheetNames.length > 0 ? sheetNames[sheetNames.length - 1] : '';
+        const lastSheetName = sheetNames.length > 0 ? String(sheetNames[sheetNames.length - 1]).trim() : '';
         if (!lastSheetName) throw new Error('Plik rejestracji nie zawiera arkusza.');
 
         const lastSheetMonthMeta = parseSheetMonthMeta(lastSheetName);
@@ -421,8 +421,10 @@ export function createDriverRegistrationsService(cfg = {}) {
         }
 
         const sheets = [];
-        for (const sheetName of sheetNames) {
-            const worksheet = workbook?.Sheets?.[sheetName];
+        for (const sourceName of sheetNames) {
+            // The workbook knows the sheet by its exact name, also with a space at the end.
+            const worksheet = workbook?.Sheets?.[sourceName];
+            const sheetName = String(sourceName).trim();
             const matrix = cfg.sheetToMatrix(worksheet);
             const headerRowIndex = findRegistrationsHeaderRowIndex(matrix);
             if (headerRowIndex < 0) {

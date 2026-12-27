@@ -1,4 +1,4 @@
-body.dark-theme #preview-table th { color:#09213a }
+body.dark-theme #preview-table th { color:var(--qe-on-primary) }
 body.light-theme #preview-table th { color:white }
 /* Route workspace. Keep the spreadsheet's cells and LAB frames intact. */
 #file-preview-view { transform:none; will-change:auto }
@@ -9,7 +9,7 @@ body.light-theme #preview-table th { color:white }
     position:sticky; top:calc(68px + 1px); z-index:8; display:flex; background:var(--bg-color);
     margin:0; padding:6px 0; flex-wrap:nowrap; gap:5px
 }
-.qe-map-tabs button,.qe-map-tabs select,.visit-tools button,.full-bar button {
+.qe-map-tabs button,.qe-map-tabs select,.full-bar button {
     background:var(--card-bg); color:var(--text-color); border:1px solid var(--border-color);
     border-radius:12px; font:600 .88rem system-ui; padding:6px 13px; min-height:var(--qe-touch); min-width:var(--qe-touch); cursor:pointer
 }
@@ -18,25 +18,7 @@ body.light-theme #preview-table th { color:white }
     color:var(--primary-color); background:var(--highlight-color); border-color:currentColor
 }
 .table-hint { color:var(--secondary-text); font-size:.8rem; padding:4px 0 }
-[data-map-mode]:not([data-map-mode=timeline])>.route-timeline,
-[data-map-mode=timeline]>:is(.qe-map-panel,.table-container,.table-hint),
 [data-map-mode=split]>.table-hint,.qe-map-panel [hidden],.map-grip,.sheet-handle { display:none!important }
-.route-timeline { margin:10px 0; padding:0; list-style:none; max-width:790px }
-.route-timeline li { position:relative; padding-bottom:7px }
-.route-timeline li:not(:last-child)::before { content:''; position:absolute; left:22px; top:24px; height:100%; width:2px; background:var(--border-color) }
-.route-timeline details { border:1px solid var(--border-color); border-radius:14px; background:var(--card-bg); margin-left:44px }
-.route-timeline details[aria-current] { border-color:var(--primary-color); background:var(--highlight-color) }
-.route-timeline summary { display:flex; position:relative; gap:12px; align-items:start; padding:13px 10px; cursor:pointer; font-size:.9rem; overflow-wrap:anywhere }
-.route-timeline summary::after { content:'＋'; margin-left:auto; color:var(--primary-color) }
-.route-timeline details[open] summary::after { content:'−' }
-.route-timeline time { color:var(--primary-color); font-weight:650; font-variant-numeric:tabular-nums; min-width:var(--qe-touch) }
-.route-timeline small { display:block; font-size:.84rem; color:var(--secondary-text); margin-top:4px }
-.visit-number { position:absolute; left:-38px; width:30px; height:30px; display:grid; place-items:center; background:var(--bg-color); border-radius:50%; border:1px solid var(--border-color); font-size:.8rem }
-.visit-number svg { width:14px; height:14px; color:var(--secondary-text) }
-.route-timeline dl { display:grid; grid-template-columns:1fr 2fr; gap:6px; margin:4px 12px; font-size:.86rem; overflow-wrap:anywhere }
-.route-timeline dt { color:var(--secondary-text) }
-.route-timeline dd { margin:0; white-space:pre-line }
-.visit-tools { display:flex; gap:8px; margin:12px }
 .full-map {
     --bar:calc(54px + var(--safe-top));
     position:fixed; inset:0; margin:0; padding:0; max-width:none; max-height:none;
@@ -94,7 +76,6 @@ body.light-theme #preview-table th { color:white }
     [data-map-mode=split] .qe-map-panel .qe-map-canvas { height:36dvh }
 }
 @media(max-width:540px) {
-    .qe-map-tabs button:is([value=timeline],[value=split]) { display:none }
     .qe-map-tabs :is(select,button) { display:flex; flex:1; text-align:center; justify-content:center; padding:6px 4px }
     .qe-map-tabs select { flex:1.15 }
 }
@@ -169,8 +150,8 @@ body.light-theme #preview-table th { color:white }
 .qe-map-panel .map-sheet .qe-map-filter-fields button { justify-content:center; color:var(--primary-color) }
 .qe-map-panel .map-sheet :is(.qe-map-list button,.qe-map-stage-links a) { border-radius:12px }
 .qe-map-panel .map-sheet .qe-map-list small { line-height:1.45 }
-.qe-map-panel .leaflet-container { background:#d8e2eb }
-.dark-theme .qe-map-panel .leaflet-container { background:#182536 }
+.qe-map-panel .leaflet-container { background:#e2e0db }
+.dark-theme .qe-map-panel .leaflet-container { background:#1e2124 }
 @media (max-height:480px) {
     .full-map .map-notice:not(:empty) { left:auto; right:max(10px,var(--safe-right)); transform:none; top:auto; bottom:calc(30px + var(--safe-bottom)); max-width:205px }
     .qe-map-panel .leaflet-popup-content { max-height:30dvh }

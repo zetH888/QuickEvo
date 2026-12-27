@@ -1,21 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
-import { betaPatches } from '../scripts/build-beta.mjs';
 
-// Beta patch pickup-window, on a copy of v2/. Synthetic data only.
-const dir = await mkdtemp(join(tmpdir(), 'qe-pickup-window-'));
-test.after(() => rm(dir, { recursive: true, force: true }));
-for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await copyFile(path, join(dir, path));
-}
-execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
-const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
+const load = path => import(new URL('../v2/js/' + path, import.meta.url).href);
 const { addressKey, buildAddressIndex } = await load('core/search-engine.js');
 const { createResultCards, parseTimeEnd } = await load('features/search/search-results-sort.js');
 const { searchVisit } = await load('core/formatters/visit-address.js');

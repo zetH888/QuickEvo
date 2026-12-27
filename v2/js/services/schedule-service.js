@@ -53,6 +53,8 @@ function getDefaultRouteScheduleConfig() {
         };
 }
 
+const SCHEDULE_COPY_WORDS = new Set(['kopia', 'copy', 'backup', 'archiwum', 'archiwalny', 'stary', 'stare', 'stara', 'old']);
+
 export function createScheduleService(cfg = {}) {
     const fuzzyNormalizeText = typeof cfg?.fuzzyNormalizeText === 'function'
         ? cfg.fuzzyNormalizeText
@@ -128,21 +130,23 @@ export function createScheduleService(cfg = {}) {
         const extMatch = name.toLowerCase().match(/\.(xlsx|xls|csv)$/);
         if (!extMatch) return null;
 
-        const base = name.replace(/\.(xlsx|xls|csv)$/i, '').trim();
-        const parts = base.split(/\s+/g).filter(Boolean);
+        const base = name.replace(/\.(xlsx|xls|csv)$/i, '').normalize('NFC');
+        const parts = base.split(/[^\p{L}\d]+/u).filter(Boolean);
         if (parts.length < 3) return null;
 
-        const year = Number(parts[parts.length - 1]);
-        const monthRaw = parts[parts.length - 2];
-        if (!Number.isInteger(year) || year < 2000 || year > 2100) return null;
-
+        // The month and the year stand side by side. A note may follow them: „… GRUDZIEŃ 2026 v2”.
         const config = getRouteScheduleConfig();
-        const monthKey = String(fuzzyNormalizeText(monthRaw) || '').toUpperCase();
-        const month = Number(config.monthsPl?.[monthKey]);
-        if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+        const monthOf = part => Number(config.monthsPl?.[String(fuzzyNormalizeText(part) || '').toUpperCase()]);
+        const yearOf = part => Number(String(part ?? '').match(/^(20\d{2}|2100)r?$/i)?.[1]);
+        const at = parts.findLastIndex((part, index) => monthOf(part) && yearOf(parts[index + 1]));
+        if (at < 0) return null;
+        const year = yearOf(parts[at + 1]);
+        const month = monthOf(parts[at]);
 
-        const displayLabel = `${String(monthRaw || '').toUpperCase()} ${String(parts[parts.length - 1] || '').trim()}`;
-        return { year, month, key: scheduleMonthKey(year, month), displayLabel, fileName: name };
+        return {
+            year, month, key: scheduleMonthKey(year, month), displayLabel: `${parts[at].toUpperCase()} ${year}`, fileName: name,
+            isCopy: parts.some(part => SCHEDULE_COPY_WORDS.has(String(fuzzyNormalizeText(part))))
+        };
     }
 
     function parseScheduleFileNameYearMonthStrictXlsx(fileName) {
@@ -437,8 +441,10 @@ export function createScheduleService(cfg = {}) {
     }
 
     function refreshScheduleMonth(key) {
+        // A copy of the schedule counts only when there is no other file for the month.
+        const isCopy = schedule => Number(Boolean(parseScheduleFileNameYearMonth(schedule.fileName)?.isCopy));
         const selected = [...schedulesByDocument.values()].filter(schedule => schedule.key === key)
-            .sort((a, b) => b.driveModifiedAt - a.driveModifiedAt ||
+            .sort((a, b) => isCopy(a) - isCopy(b) || b.driveModifiedAt - a.driveModifiedAt ||
                 a.fileName.localeCompare(b.fileName, 'pl') || a.documentKey.localeCompare(b.documentKey))[0];
         if (selected) scheduleByMonth.set(key, selected);
         else scheduleByMonth.delete(key);
@@ -526,6 +532,28 @@ export function createScheduleService(cfg = {}) {
         const names = Array.from(drivers).map(normalizeDriverDisplayName).filter(Boolean);
         names.sort((a, b) => String(a).localeCompare(String(b), 'pl', { sensitivity: 'base' }));
         return names.length > 0 ? Object.freeze(names) : null;
+    }
+
+    /**
+     * Obsada trasy w dniu odbioru. Odbiór odbywa się zawsze, więc brak kierowcy to sprawa do załatwienia,
+     * gdy tylko grafik na ten dzień jest wypełniony. Trasy nie musi być w grafiku ani razu:
+     * kierowca nieobecny cały miesiąc znika razem z numerem trasy.
+     * „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy.
+     *
+     * @param {string} routeCode
+     * @param {string} isoDate
+     * @returns {{ status: 'assigned'|'missing'|'unknown'|'not-loaded', names: string[] }}
+     *   not-loaded: nie ma pliku grafiku na ten miesiąc
+     */
+    function getRouteCrewOnIsoDate(routeCode, isoDate) {
+        const parsed = parseIsoDateStrict(isoDate);
+        const cache = parsed && getMonthCache(parsed.year, parsed.month);
+        if (!cache) return { status: 'not-loaded', names: [] };
+        const byRoute = cache.byIsoDate.get(parsed.iso);
+        const code = normalizeScheduleRouteCodeForLookup(routeCode);
+        if (!code || !byRoute?.size) return { status: 'unknown', names: [] };
+        const names = getDriverNamesForRouteOnIsoDate(routeCode, isoDate) ?? [];
+        return { status: names.length ? 'assigned' : 'missing', names };
     }
 
     function listMonthRoutes(year, month) {
@@ -657,6 +685,7 @@ export function createScheduleService(cfg = {}) {
         listDayRoutes,
         listDayAssignments,
         getDriverNamesForRouteOnIsoDate,
+        getRouteCrewOnIsoDate,
         getDriverSurname,
         getMonthScheduleTable,
         clearCache

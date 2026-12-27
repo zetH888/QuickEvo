@@ -224,7 +224,7 @@ input:checked + .slider:before {
     user-select: none;
     -webkit-tap-highlight-color: transparent;
     z-index: 5;
-    box-shadow: 0 0 0 rgba(77, 166, 255, 0);
+    box-shadow: 0 0 0 rgba(179, 199, 211, 0);
     transform: translateY(-50%);
     transition: opacity 0.22s ease-out, box-shadow 0.22s ease-out, background-color 0.22s ease-out, border-color 0.22s ease-out, color 0.22s ease-out;
 }
@@ -232,7 +232,7 @@ input:checked + .slider:before {
 .qe-ghost-hint.is-visible {
     opacity: 0.78;
     visibility: visible;
-    box-shadow: var(--ghost-hint-hover-shadow, 0 0 10px rgba(77, 166, 255, 0.10));
+    box-shadow: var(--ghost-hint-hover-shadow, 0 0 10px rgba(179, 199, 211, 0.10));
     animation: none;
 }
 
@@ -242,7 +242,7 @@ input:checked + .slider:before {
     background: var(--ghost-hint-hover-bg);
     border-color: var(--ghost-hint-hover-border);
     color: var(--ghost-hint-hover-color);
-    box-shadow: var(--ghost-hint-hover-shadow, 0 0 14px rgba(77, 166, 255, 0.18));
+    box-shadow: var(--ghost-hint-hover-shadow, 0 0 14px rgba(179, 199, 211, 0.18));
     outline: none;
 }
 

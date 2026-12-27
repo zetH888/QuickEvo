@@ -836,14 +836,12 @@ button.result-driver-badge {
 .trip-calls { display: flex; flex-wrap: wrap; gap: 8px; }
 .trip-calls .trip-call { flex: 1 1 auto; padding: 4px 12px; border: 1px solid var(--primary-color); border-radius: 12px; }
 /* Several numbers of one driver stay together, on a phone below the name and the plate. */
-.trip-numbers { display: flex; flex-wrap: wrap; gap: 0 16px; }
 /* On a phone the icon alone and the short name of the last button keep all four in one row. A screen reader still gets the full name. */
 .trip-actions .trip-call { flex: none; width: 44px; padding: 0; }
 .trip-actions .trip-call span { display: none; }
 @media (max-width: 699px) {
     .trip-calls { gap: 6px; }
     .trip-calls .trip-call { gap: 6px; padding-inline: 6px; }
-    .trip-numbers { order: 1; flex-basis: 100%; }
     /* The row may use the space below the arrow. Fonts of phones differ in width, so four buttons need some to spare. */
     .trip-foot:has(.trip-actions .trip-call) { margin-right: -10px; }
     .trip-actions:has(.trip-call) { gap: 6px; }
@@ -856,6 +854,58 @@ button.result-driver-badge {
     .trip-actions .trip-call span { display: inline; }
     .trip-calls { justify-content: flex-end; }
     .trip-calls .trip-call { flex: none; }
+}
+/* One card per pickup: the route and the hour lead, then the day, the driver and the place. The nearest one also says how soon. */
+.visit-card { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--card-bg); color: var(--text-color); font-size: 1rem; line-height: 1.35; }
+.trip-list:has(.visit-card) { gap: 10px; }
+.visit-card.has-role { border: 2px solid var(--primary-color); }
+.visit-card.is-past { border-color: var(--border-color); }
+.visit-card p, .visit-card h3 { margin: 0; }
+.visit-lead { display: grid; color: var(--secondary-text); font-size: .9375rem; font-weight: 600; }
+.visit-lead strong { color: var(--trip-time); font-size: 1.875rem; line-height: 1.15; font-weight: 750; font-variant-numeric: tabular-nums; }
+.visit-note { padding-left: 8px; border-left: 2px solid var(--trip-time); font-size: .9375rem; }
+.visit-head, .visit-driver { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-width: 0; }
+.visit-title { display: flex; flex: 1 1 8rem; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; }
+.visit-head h3 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.visit-head .trip-route { width: auto; min-width: 44px; min-height: 44px; margin: -6px 0; padding: 0; border: 0; background: none; font: 750 1.5rem/1.2 system-ui; text-align: left; text-decoration: underline 1.5px color-mix(in srgb, var(--primary-color) 45%, transparent); text-underline-offset: 5px; cursor: pointer; }
+.visit-head .trip-when { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 2px; font-size: 1.5rem; line-height: 1.2; font-weight: 750; }
+.visit-head .trip-phone { font-size: 1rem; }
+.visit-date { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; font-weight: 600; }
+.visit-date strong { padding: 3px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text-color) 14%, transparent); font-size: 1.0625rem; font-weight: 750; }
+.visit-date.is-today strong { background: color-mix(in srgb, var(--trip-time) 18%, transparent); color: var(--trip-time); }
+.visit-date.is-over { color: var(--secondary-text); }
+.visit-driver .trip-driver-link { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-color); font: 600 1rem/1.25 system-ui; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.visit-driver .trip-driver-link::before, .visit-driver .trip-driver-link::after { content: ""; flex: none; width: 16px; height: 16px; background: var(--secondary-text); -webkit-mask: var(--driver-mark) center/contain no-repeat; mask: var(--driver-mark) center/contain no-repeat; }
+.visit-driver.is-unknown { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; color: var(--secondary-text); }
+/* No driver on a day that the schedule covers: the one thing on the card that somebody has to act on now. */
+.visit-alert { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1.5px solid var(--state-error); border-radius: 10px; background: color-mix(in srgb, var(--state-error) 14%, transparent); }
+.visit-alert .trip-person-icon { width: 1.5em; height: 1.5em; color: var(--state-error); }
+.visit-driver .trip-plate-number { font-size: 1rem; }
+.visit-card .trip-person-icon { width: 1.15em; height: 1.15em; }
+.visit-place { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; color: var(--text-color); text-decoration: none; }
+.visit-where { flex: 1 1 auto; min-width: 0; }
+.visit-place .trip-address { font-size: 1rem; }
+.visit-driver { flex-wrap: nowrap; }
+.visit-driver:has(.visit-no-phone) { flex-wrap: wrap; }
+.visit-who { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-width: 0; }
+.visit-calls { display: flex; flex: none; gap: 8px; }
+.visit-calls .trip-call, .visit-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--primary-color) 16%, transparent); color: var(--primary-color); }
+.visit-habits { display: grid; gap: 10px; }
+.visit-habits p { margin: 0; color: var(--secondary-text); font-size: .9375rem; font-weight: 600; }
+.visit-previous { display: grid; gap: 4px; padding: 8px 12px; border: 1px dashed var(--border-color); border-radius: 14px; }
+.visit-previous .trip-when { flex-flow: row wrap; align-items: center; justify-content: flex-end; gap: 2px 8px; color: var(--text-color); font-size: 1.25rem; font-weight: 750; }
+.visit-previous .trip-when small { color: var(--secondary-text); font-size: .875rem; font-weight: 500; }
+.visit-previous .trip-open { justify-self: start; min-width: 44px; min-height: 44px; margin: -6px 0; padding: 0; border: 0; background: none; color: var(--primary-color); font: 700 1.125rem/1.25 system-ui; text-align: left; text-decoration: underline 1px color-mix(in srgb, var(--primary-color) 45%, transparent); text-underline-offset: 4px; overflow-wrap: anywhere; cursor: pointer; }
+.visit-week, .visit-holidays { display: grid; gap: 6px; padding-inline: 2px; }
+.visit-week > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.4375rem, 1fr)); gap: 3px; }
+.visit-week span:not(.qe-spoken) { padding: 5px 0; border-radius: 8px; color: var(--secondary-text); font-size: .875rem; text-align: center; }
+.visit-week .is-on:not(.qe-spoken) { background: color-mix(in srgb, var(--state-success) 20%, transparent); color: var(--text-color); font-weight: 750; }
+.visit-no-phone, .visit-drivers { color: var(--secondary-text); font-weight: 400; }
+.visit-driver .trip-plate { display: flex; flex-direction: column; align-items: flex-end; }
+@media (min-width: 700px) {
+    .visit-card .trip-calls { justify-content: flex-start; }
+    .trip-list:has(.visit-card) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .visit-card.has-role:not(.is-named), .trip-list > :not(.visit-card) { grid-column: 1 / -1; }
 }
 .trip-section { display: grid; gap: 6px; min-width: 0; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--primary-color) 24%, transparent); }
 .trip-stops { display: grid; gap: 6px; min-width: 0; }
@@ -913,7 +963,7 @@ button.result-driver-badge {
 /* Kompletność danych trasy, od czerwonej (arkusz spoza wzorca) do jasnozielonej (komplet). */
 :root { --route-data-0: #ef4444; --route-data-1: #f97316; --route-data-2: #facc15; --route-data-3: #b0cf2c; --route-data-4: #4ade80; }
 body.light-theme { --route-data-0: #c81e1e; --route-data-1: #d9590b; --route-data-2: #a97f00; --route-data-3: #6f8412; --route-data-4: #16a34a; }
-.trip-route .route-data, #results-list .group-link .route-data {
+.trip-route .route-data, .visit-head .route-data, #results-list .group-link .route-data {
     display: inline-block;
     width: 8px;
     height: 8px;
