@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
-index 0c5b718..22896b6 100644
+index 0c5b718..b1917be 100644
 --- a/v2/css/styles/directory.css
 +++ b/v2/css/styles/directory.css
-@@ -666,3 +666,10 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+@@ -666,3 +666,12 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
      #route-category .route-category-badge::before { width:12px; height:12px }
  }
  #preview-filename:has(> .preview-filename-title.qe-spoken:only-child) { margin:0 }
@@ -12,6 +12,8 @@ index 0c5b718..22896b6 100644
 +    #schedule-view .schedule-toolbar { position:relative }
 +    #schedule-view #schedule-filters .schedule-filter-field:last-child .schedule-filter-dropdown { position:static }
 +    #schedule-view #schedule-filters .schedule-filter-field:last-child { position:static }
++    /* A field never narrower than its text box and arrow: on the narrowest phones „Wyczyść” goes to its own line instead of under the arrow. */
++    #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { min-width:88px!important }
 +}
 diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
 index 874526f..52ff157 100644

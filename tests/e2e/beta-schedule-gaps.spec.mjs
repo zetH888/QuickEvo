@@ -67,3 +67,25 @@ for (const width of [320, 360, 390, 412]) {
         await expect(page.locator('#schedule-route-filter')).toHaveValue('2');
     });
 }
+
+test('schedule: with wider letters „Wyczyść” is never under the arrow of a filter', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site });
+    await page.locator('#nav-schedule-button').click();
+    // Phones differ in the width of their letters; the spacing stands in for a wider font.
+    await page.addStyleTag({ content: '#schedule-view .schedule-toolbar * { letter-spacing:.6px!important }' });
+    await page.locator('#schedule-driver-filter').fill('Ewa');
+    await page.keyboard.press('Escape');
+    for (const width of [290, 320, 345, 390]) {
+        await page.setViewportSize({ width, height: 700 });
+        const boxes = await page.locator('#schedule-clear-filters, #schedule-driver-filter-toggle, #schedule-route-filter, #schedule-route-filter-toggle')
+            .evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
+        expect(boxes).toHaveLength(4);
+        for (const [i, a] of boxes.entries()) {
+            expect(a.right, String(width)).toBeLessThanOrEqual(width);
+            for (const b of boxes.slice(i + 1)) {
+                const apart = a.right <= b.left + .5 || b.right <= a.left + .5 || a.bottom <= b.top + .5 || b.bottom <= a.top + .5;
+                expect(apart, width + ' ' + JSON.stringify([a, b])).toBe(true);
+            }
+        }
+    }
+});
