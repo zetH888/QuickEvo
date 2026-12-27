@@ -135,3 +135,48 @@ for (const [refusal, kept] of [['userRateLimitExceeded', true], ['insufficientFi
         }
     });
 }
+
+// Beta patch sheet-reading.
+test('sync: a schedule renamed with a note after the year is read again', async ({ page, baseURL, site }) => {
+    const drive = await openDrive(page, { baseURL, site });
+    await save(page);
+    drive.files.schedule = { ...drive.schedule('Jan', '09:00'), name: 'GRAFIK GRUDZIEŃ 2026 v2.xlsx' };
+    await save(page);
+    await page.locator('#search-input').fill('Próbna 7');
+    const card = page.locator('.trip-card').first();
+    await expect(card).toContainText('Jan');
+    await expect(card).not.toContainText('Anna');
+});
+
+test('sync: a double tap on „Zapisz zmiany” saves', async ({ page, baseURL, site }) => {
+    const drive = await openDrive(page, { baseURL, site });
+    await save(page);
+    drive.files.route = drive.route('18:15', '09:00');
+    await page.locator('#import-google-drive-button').click();
+    const approve = modal(page).getByRole('button', { name: 'Zapisz zmiany' });
+    await expect(approve).toBeVisible();
+    // The second tap lands on „Anuluj” of the next window. Its place differs with the screen, so it is hit directly.
+    await approve.evaluate(button => {
+        const overlay = document.getElementById('modal-overlay');
+        button.click();
+        [...overlay.querySelectorAll('button')].find(({ textContent }) => textContent === 'Anuluj').click();
+    });
+    await expect(modal(page)).toBeHidden();
+    await page.locator('#search-input').fill('Próbna 7');
+    await expect(page.locator('.trip-card').first()).toContainText('18:15');
+});
+
+test('sync: „Anuluj” still stops the saving', async ({ page, baseURL, site }) => {
+    await openDrive(page, { baseURL, site });
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.context().route(url => url.pathname.endsWith('/files/route') && url.searchParams.get('alt') === 'media', async handler => { await held; await handler.fallback(); });
+    await page.locator('#import-google-drive-button').click();
+    await modal(page).getByRole('button', { name: /^Pobierz \d+ plik/ }).click();
+    await expect(modal(page)).toContainText('Zapisuję w aplikacji');
+    // Longer than a double tap.
+    await page.waitForTimeout(600);
+    await modal(page).getByRole('button', { name: 'Anuluj' }).click();
+    release();
+    await expect(modal(page)).toContainText('anulowana');
+});

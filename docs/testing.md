@@ -314,7 +314,7 @@ Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, świ�
 - Każdy odbiór ma własną kartę: trasa i godzina w nagłówku, pod nimi dzień, kierowca z rejestracją, telefon i miejsce. Nic się nie rozwija. Trasa otwiera podgląd na właściwym wierszu, kierowca otwiera Ludzi, a miejsce Mapy Google.
 - Przy jednym adresie pierwsza karta mówi „Najbliższy odbiór za 50 min”, a kolejne idą według czasu, także na następne dni (`visits` w `search-results-sort.js`). Pod odpowiedzią są poprzedni odbiór, stałe dni i święta bez odbioru (`habits`), na wypadek klienta, który myli dzień. Przy wielu adresach każdy odbiór ma jeden, najbliższy termin.
 - Planowana godzina zostaje na górze przez 60 minut (`VISIT_PAST_MINUTES`) jako „32 min temu”, a pod nią stoi „Następny odbiór”. To godzina z planu, więc karta nie twierdzi, że kurier już był. Trwające okno „na telefon” zostaje dzisiejsze do swojego końca. Po powrocie do karty lista przelicza się, gdy ma więcej niż minutę.
-- Odbiór odbywa się zawsze, więc trasa bez kierowcy w wypełnionym grafiku pokazuje „Brak kierowcy, wymaga reakcji” (`getRouteCrewOnIsoDate`). „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy. Alarmu nie ma, gdy nie wczytano grafiku na ten miesiąc, dzień jest pusty albo grafik w całym miesiącu nie zna trasy: karta mówi wtedy, czego brakuje.
+- Odbiór odbywa się zawsze, więc trasa bez kierowcy w wypełnionym grafiku pokazuje „Brak kierowcy, wymaga reakcji” (`getRouteCrewOnIsoDate`). „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy. Alarmu nie ma, gdy nie wczytano grafiku na ten miesiąc albo dzień jest pusty: karta mówi wtedy, czego brakuje.
 - Dopiski są pełnymi słowami: „jutro, wtorek”, „środa, 16 grudnia”, „ostatni wpis: 10 grudnia”.
 
 Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach). Testy listy z rozwijanymi trasami działają dalej na Stable, a w Becie pomija je `groupedListOnly` z `tests/fixtures/channel.mjs`. Wycofanie: usuń `visit-cards` z `betaPatches`.
@@ -328,7 +328,7 @@ Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 6
 - Do trzech adresów w wynikach każdy ma własną odpowiedź: „Najbliższy odbiór, Lipowa 3, za 40 min” (`roleOf`, `ANSWERED_PLACES`). Przy większej liczbie czas stoi przy dniu na karcie.
 - Dwóch kierowców trasy ma nagłówek „W grafiku dwóch kierowców” i osobne numery. Kierowca bez numeru ma napis „Brak numeru telefonu”.
 - „4/Z” po wyszukaniu nazwiska to „Trasa 4” i „potem wolne”.
-- Trasa, której kierowca ma „Z” przez cały miesiąc, jest rozpoznawana po grafiku poprzedniego miesiąca i też wymaga reakcji.
+- Trasa, której kierowca ma „Z” przez cały miesiąc, też wymaga reakcji. Od łatki `schedule-gaps` nie potrzebuje do tego grafiku poprzedniego miesiąca.
 
 Testy: `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-answers` z `betaPatches` i cofnij zmiany w tym pliku testów.
 
@@ -360,6 +360,18 @@ Testy: `tests/beta-route-return.test.mjs` i `tests/e2e/beta-route-return.spec.mj
 Paleta jest w `variables.css`: bloki `body.dark-theme[class]` i `body.light-theme[class]` trzymają kolory semantyczne, a pozostałe zmienne używają tych samych wartości. Nowy kolor w arkuszu stylów bierz ze zmiennych.
 
 Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.mjs`, `results-list.spec.mjs` i testy rejestracji. Ekrany obejrzane na 390 i 1110 px w obu motywach: wyniki, trasa, Trasy, Ludzie, Grafik, Ustawienia, wybór trasy na mapie. Okno synchronizacji obejrzane tylko w ciemnym motywie, jako „Brak połączenia”. Wycofanie: usuń `calm-colours` z `betaPatches`.
+
+### Braki w grafiku i filtry (tylko Beta)
+
+Łatka `beta/schedule-gaps.patch`. Grafik mówi wprost, czego nie wie.
+
+- Bez pliku na bieżący miesiąc Grafik otwiera ten miesiąc z napisem „Nie wczytano grafiku na styczeń 2027” i przyciskiem do najbliższego wczytanego miesiąca. Wcześniej pokazywał poprzedni miesiąc bez słowa. „Dziś” wraca do tego napisu. Ekran startowy mówi to samo w miejscu przycisku „Dzisiejsza obsada”.
+- Trasa bez kierowcy w wypełnionym dniu zawsze wymaga reakcji, także gdy grafik nie wymienia jej ani razu (`getRouteCrewOnIsoDate`). Spokojny opis zostaje dla pustego dnia, miesiąca bez pliku i pliku bez numeru trasy.
+- Karta po wpisaniu „Trasa 3” ostrzega o braku kierowcy dziś albo w dniu następnego kursu.
+- Na telefonie lista filtra „Trasa” ma szerokość paska i nie wychodzi za ekran, gdy obok pojawi się „Wyczyść”.
+- Filtr kierowcy pomija polskie znaki, łącznik i kolejność: „Jan Kowal” znajduje „Kowal Jan”, a „lacka” znajduje „Łącka”.
+
+Testy: `tests/e2e/beta-schedule-gaps.spec.mjs`, `tests/e2e/beta-visits.spec.mjs` i `tests/beta-sheet-reading.test.mjs`. Wycofanie: usuń `schedule-gaps` z `betaPatches` razem z tymi testami.
 
 ## Otwarta trasa bez Osi czasu (Beta)
 

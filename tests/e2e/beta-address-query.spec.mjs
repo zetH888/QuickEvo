@@ -63,9 +63,9 @@ test('open route: the driver stands with the day of the run, and notes are not c
     await expect(day).toHaveText('Brak kierowcy na poniedziałek 14.12, wymaga reakcji');
     if (process.env.QE_SHOT) await page.screenshot({ path: process.env.QE_SHOT + '-brak.png' });
     await page.goBack();
-    // The schedule does not know this route at all, so there is nothing to react to.
+    // The schedule never names this route: its driver may be away all month, and every route always runs.
     await open('trasa 4');
-    await expect(day).toHaveText('Kurs na poniedziałek 14.12 · nie ma jeszcze grafiku tej trasy');
+    await expect(day).toHaveText('Brak kierowcy na poniedziałek 14.12, wymaga reakcji');
 });
 
 test('open route: a Saturday route opened on Monday names Saturday, and a missing schedule is no alarm', async ({ page, baseURL, site }) => {

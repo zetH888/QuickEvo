@@ -1,0 +1,444 @@
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index 0c5b718..b1917be 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -666,3 +666,12 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+     #route-category .route-category-badge::before { width:12px; height:12px }
+ }
+ #preview-filename:has(> .preview-filename-title.qe-spoken:only-child) { margin:0 }
++
++/* The list of routes hangs from the whole toolbar. „Wyczyść” appears beside its field while typing and would push the list off the screen. */
++@media(max-width:768px) {
++    #schedule-view .schedule-toolbar { position:relative }
++    #schedule-view #schedule-filters .schedule-filter-field:last-child .schedule-filter-dropdown { position:static }
++    #schedule-view #schedule-filters .schedule-filter-field:last-child { position:static }
++    /* A field never narrower than its text box and arrow: on the narrowest phones „Wyczyść” goes to its own line instead of under the arrow. */
++    #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { min-width:88px!important }
++}
+diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
+index 874526f..52ff157 100644
+--- a/v2/css/styles/header.css
++++ b/v2/css/styles/header.css
+@@ -109,3 +109,5 @@ html:has(dialog[open]) { overflow:hidden }
+     body:has(#search-input:focus) .primary-nav { display:none }
+     #results-list { scroll-padding-bottom:16px }
+ }
++
++#route-dashboard .home-no-schedule { margin:0; padding:10px 14px; border:1px solid var(--state-warning); border-radius:14px; background:color-mix(in srgb,var(--state-warning) 10%,transparent); color:var(--text-color) }
+diff --git a/v2/css/styles/schedule.css b/v2/css/styles/schedule.css
+index f4d314a..7eb4987 100644
+--- a/v2/css/styles/schedule.css
++++ b/v2/css/styles/schedule.css
+@@ -1476,3 +1476,7 @@ body.light-theme #schedule-view .schedule-day-weekday {
+     #schedule-view .schedule-table :is(td, th) { padding-block: 2px; }
+     #schedule-view .schedule-filter-list { max-height: 30dvh; }
+ }
++
++#schedule-view .schedule-table .schedule-empty-state { padding: 24px 16px; white-space: normal; }
++#schedule-view .schedule-table .schedule-empty-state :is(strong, span) { margin-inline: 0; padding-inline: 0; }
++#schedule-view .schedule-empty-state button { min-height: var(--qe-touch); margin-top: 14px; border-radius: 10px; }
+diff --git a/v2/js/app/navigation.js b/v2/js/app/navigation.js
+index 989d636..157ef12 100644
+--- a/v2/js/app/navigation.js
++++ b/v2/js/app/navigation.js
+@@ -463,9 +463,8 @@ export function createNavigationBindings(deps) {
+         const nowYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+         const requestedYm = String(ym || '').trim();
+         const restoredYm = restoreScheduleState ? String(session.lastScheduleViewState?.monthKey || '').trim() : '';
+-        const defaultYm = uniqueMonthKeys.includes(nowYm)
+-            ? nowYm
+-            : (uniqueMonthKeys.length > 0 ? uniqueMonthKeys[uniqueMonthKeys.length - 1] : '');
++        // This month also without its file: the screen says so, and an older schedule never stands in for it.
++        const defaultYm = uniqueMonthKeys.length ? nowYm : '';
+         const targetYm = uniqueMonthKeys.includes(restoredYm)
+             ? restoredYm
+             : (uniqueMonthKeys.includes(requestedYm) ? requestedYm : defaultYm);
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index 7470cf3..85519b8 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -9,7 +9,8 @@ import { setElementHtml, isEmptyCell } from './display.js';
+ import { buildAddressIndex, executeSearch, findDrivers, getLabLabel, groupSearchResults } from '../core/search-engine.js';
+ import { labAddresses, villageAddress } from '../core/formatters/visit-address.js';
+ import { navigation as mapsLink, normalize as normalizeAddress } from '../features/maps/route-model.js';
+-import { createResultCards, describeRouteData, warmSearchTexts } from '../features/search/search-results-sort.js';
++import { nextServiceIsoDate } from '../core/route-days.js';
++import { createResultCards, describeRouteData, getGroupWeekdays, warmSearchTexts } from '../features/search/search-results-sort.js';
+ import { buildDriverRegistrationDisplayModel, buildTodayIsoDate, normalizeDriverDisplayName } from './driver-model.js';
+ /** @import { createPreferencesBindings } from './preferences.js' */
+ /** @import { createNavigationBindings } from './navigation.js' */
+@@ -565,6 +566,8 @@ export function createResultsBindings(deps) {
+             formatRouteNameForResults,
+             extractRouteCodeFromFileName,
+             getDriverForRouteOnDate: deps.directory.getDriverForRouteOnDate,
++            getRouteCrew: deps.directory.getRouteCrewOnIsoDate,
++            getServiceIsoDate: fileName => nextServiceIsoDate(getGroupWeekdays({ categories: deps.routes.getRouteCategoriesForFile(fileName) })),
+             buildDriverBadgesHtml: deps.driverGrid.buildDriverBadgesHtml,
+             escapeHtml,
+             setElementHtml,
+diff --git a/v2/js/features/schedule/filters.js b/v2/js/features/schedule/filters.js
+index 5c626f8..40ebd70 100644
+--- a/v2/js/features/schedule/filters.js
++++ b/v2/js/features/schedule/filters.js
+@@ -1,4 +1,28 @@
+ import { buildDriverId, normalizeFilterValue } from './calendar.js';
++import { buildNormalizedDriverLookupKey } from '../../core/utils.js';
++
++/**
++ * Filtr kierowcy bez względu na polskie znaki, łącznik i kolejność: „Jan Kowal” znajduje wiersz „Kowal Jan”.
++ * Każde wpisane słowo ma być częścią nazwy, a przy kilku słowach początkiem osobnego członu.
++ *
++ * @param {string} filter
++ * @returns {(driverName: string) => boolean}
++ */
++function driverMatcher(filter) {
++    const needle = buildNormalizedDriverLookupKey(filter);
++    if (!needle) return () => !normalizeFilterValue(filter);
++    const words = needle.split(' ').sort((a, b) => b.length - a.length);
++    return driverName => {
++        const name = buildNormalizedDriverLookupKey(driverName);
++        if (name.includes(needle)) return true;
++        const parts = name.split(' ');
++        return words.length > 1 && words.every(word => {
++            const at = parts.findIndex(part => part.startsWith(word));
++            if (at >= 0) parts.splice(at, 1);
++            return at >= 0;
++        });
++    };
++}
+ 
+ /**
+  * Zwraca etykietę sekcji dla kategorii trasy lub kodu specjalnego.
+@@ -138,7 +162,7 @@ export function buildRouteDropdownSections(state, markerMeanings) {
+  */
+ export function buildDriverDropdownItems(state) {
+     const rows = Array.isArray(state?.viewModel?.rows) ? state.viewModel.rows : [];
+-    const needle = normalizeFilterValue(state.driverFilter);
++    const matches = driverMatcher(state.driverFilter);
+     const out = [];
+     const seen = new Set();
+ 
+@@ -146,7 +170,7 @@ export function buildDriverDropdownItems(state) {
+         const driverName = String(row?.driverName ?? '').trim();
+         const driverId = String(row?.driverId ?? '').trim() || buildDriverId(driverName);
+         if (!driverName || seen.has(driverId)) continue;
+-        if (needle && !normalizeFilterValue(driverName).includes(needle)) continue;
++        if (!matches(driverName)) continue;
+         seen.add(driverId);
+         out.push({ driverId, driverName });
+     }
+@@ -185,7 +209,7 @@ export function applyScheduleFilters(state, todayIso) {
+     const emptyView = { days: [], rows: [], totalDrivers: 0, visibleDrivers: 0 };
+     if (!monthTable || !Array.isArray(monthTable.days) || !Array.isArray(monthTable.rows)) return emptyView;
+ 
+-    const driverNeedle = normalizeFilterValue(state.driverFilter);
++    const matchesDriver = driverMatcher(state.driverFilter);
+     const routeNeedle = normalizeFilterValue(state.routeFilter);
+ 
+     const days = monthTable.days.map(day => ({
+@@ -202,9 +226,7 @@ export function applyScheduleFilters(state, todayIso) {
+         const driverId = buildDriverId(driverName);
+         if (!driverName) continue;
+ 
+-        if (driverNeedle && !normalizeFilterValue(driverName).includes(driverNeedle)) {
+-            continue;
+-        }
++        if (!matchesDriver(driverName)) continue;
+ 
+         const rawCells = Array.isArray(rawRow?.cells) ? rawRow.cells : [];
+         const cells = rawCells.map((cell, index) => {
+diff --git a/v2/js/services/schedule-service.js b/v2/js/services/schedule-service.js
+index c21b353..b73865f 100644
+--- a/v2/js/services/schedule-service.js
++++ b/v2/js/services/schedule-service.js
+@@ -530,8 +530,8 @@ export function createScheduleService(cfg = {}) {
+ 
+     /**
+      * Obsada trasy w dniu odbioru. Odbiór odbywa się zawsze, więc brak kierowcy to sprawa do załatwienia,
+-     * ale tylko wtedy, gdy grafik na ten dzień jest wypełniony i zna tę trasę z tego albo poprzedniego miesiąca
+-     * (kierowca nieobecny cały miesiąc znika razem z numerem trasy).
++     * gdy tylko grafik na ten dzień jest wypełniony. Trasy nie musi być w grafiku ani razu:
++     * kierowca nieobecny cały miesiąc znika razem z numerem trasy.
+      * „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy.
+      *
+      * @param {string} routeCode
+@@ -545,9 +545,7 @@ export function createScheduleService(cfg = {}) {
+         if (!cache) return { status: 'not-loaded', names: [] };
+         const byRoute = cache.byIsoDate.get(parsed.iso);
+         const code = normalizeScheduleRouteCodeForLookup(routeCode);
+-        const before = parsed.month > 1 ? getMonthCache(parsed.year, parsed.month - 1) : getMonthCache(parsed.year - 1, 12);
+-        const isKnown = [cache, before].some(month => month && ensureMonthDerivedIndex(month).routesSorted.some(route => normalizeScheduleRouteCodeForLookup(route) === code));
+-        if (!code || !byRoute?.size || !isKnown) return { status: 'unknown', names: [] };
++        if (!code || !byRoute?.size) return { status: 'unknown', names: [] };
+         const names = getDriverNamesForRouteOnIsoDate(routeCode, isoDate) ?? [];
+         return { status: names.length ? 'assigned' : 'missing', names };
+     }
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index 105931f..2b50466 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -1,5 +1,6 @@
+ import { groupVisits, routeVariant } from '../../core/formatters/route-variant.js';
+ import { displayVisit } from '../../core/formatters/visit-address.js';
++import { spokenDate } from '../../core/route-days.js';
+ import { createCategoryBadge } from './results-dom.js';
+ import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
+ 
+@@ -38,6 +39,13 @@ export function createResultsRenderer(cfg) {
+     /** To samo co w dymku kropki. Telefon nie ma najeżdżania, więc przy włączonej kropce pokazuje ten wiersz. */
+     const dataNote = data => data.issues.length ? '<p class="trip-note route-data-note">' + escapeHtml(dataText(data)) + '</p>' : '';
+ 
++    /** Trasa bez kierowcy dziś albo w dniu następnego kursu. Ta sama zasada co na kartach odbiorów. */
++    function routeCrewNote(code, fileName) {
++        const isoDate = cfg.getServiceIsoDate(fileName), { status } = cfg.getRouteCrew(code, isoDate);
++        if (status === 'missing') return '<div class="visit-alert">' + alertIcon + '<strong>Brak kierowcy na ' + escapeHtml(spokenDate(isoDate)) + ', wymaga reakcji</strong></div>';
++        return status === 'not-loaded' ? '<div class="visit-driver is-unknown"><span>' + notLoaded(isoDate) + '</span></div>' : '';
++    }
++
+     // One card per route: the route heads the card and each matching place follows it.
+     function appendGroup(container, group, index, query) {
+         const fileName = String(group.fileName);
+@@ -45,6 +53,7 @@ export function createResultsRenderer(cfg) {
+         const info = routeVariant(name, cfg.getModel?.(fileName));
+         const code = extractRouteCodeFromFileName(fileName);
+         const drivers = code ? buildDriverBadgesHtml(getDriverForRouteOnDate(code, new Date())) : '';
++        const crewNote = group.routeOnly && code && !drivers ? routeCrewNote(code, fileName) : '';
+         const subtitle = normalize(info.label) === normalize(info.title) ? '' : info.label;
+         if (group.routeOnly) {
+             const card = document.createElement('article');
+@@ -56,7 +65,7 @@ export function createResultsRenderer(cfg) {
+             setElementHtml(card, '<div class="result-group" data-index="' + Number(index) + '" title="' + escapeHtml(name) + '">' +
+                 '<div class="route-label"><button type="button" class="group-link">' +
+                 escapeHtml(info.title) + dataDot(data) + (subtitle ? '<span>' + escapeHtml(subtitle) + '</span>' : '') + '</button>' +
+-                (drivers ? '<div class="result-driver">' + drivers + '</div>' : '') + '</div>' + nextVisitLine(group) +
++                (drivers ? '<div class="result-driver">' + drivers + '</div>' : '') + '</div>' + nextVisitLine(group) + crewNote +
+                 '<div class="route-summary"><span class="route-stops">' + count + '</span>' +
+                 '<button type="button" class="group-link route-open">Otwórz trasę</button></div>' + dataNote(data) + '</div>');
+             container.appendChild(card);
+@@ -197,6 +206,7 @@ export function createResultsRenderer(cfg) {
+     const onDays = ['w poniedziałki', 'we wtorki', 'w środy', 'w czwartki', 'w piątki', 'w soboty', 'w niedziele'];
+     const monthNames = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+     const monthNamesFull = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
++    const notLoaded = isoDate => 'Nie wczytano grafiku na ' + monthNamesFull[Number(isoDate.slice(5, 7)) - 1];
+     const weekdayOf = isoDate => (new Date(isoDate + 'T12:00').getDay() + 6) % 7;
+     const daysAhead = isoDate => { const now = new Date(); return Math.round((new Date(isoDate + 'T12:00') - new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12)) / 86400000); };
+     const nearDay = ahead => ({ '-1': 'wczoraj', 0: 'dziś', 1: 'jutro' })[ahead];
+@@ -225,7 +235,7 @@ export function createResultsRenderer(cfg) {
+     function crewHtml({ status, drivers }, isoDate) {
+         if (drivers.length) return (drivers.length > 1 ? '<div class="visit-drivers">W grafiku ' + ({ 2: 'dwóch', 3: 'trzech' }[drivers.length] ?? drivers.length) + ' kierowców:</div> ' : '') + drivers.map(driver => '<div class="visit-driver">' + driverLink(driver.name, '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + ' ' + plate(driver) + '</div>' + callsHtml(driver)).join(' ');
+         if (status !== 'missing') return '<div class="visit-driver is-unknown"><span>' +
+-            (status === 'not-loaded' ? 'Nie wczytano grafiku na ' + monthNamesFull[Number(isoDate.slice(5, 7)) - 1] : 'Nie ma jeszcze grafiku tej trasy na ten dzień') + '</span></div>';
++            (status === 'not-loaded' ? notLoaded(isoDate) : 'Nie ma jeszcze grafiku tej trasy na ten dzień') + '</span></div>';
+         return '<div class="visit-alert">' + alertIcon + '<strong>Brak kierowcy, wymaga reakcji</strong></div>';
+     }
+ 
+diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
+index e562cb6..0e5ae39 100644
+--- a/v2/js/ui/route-dashboard.js
++++ b/v2/js/ui/route-dashboard.js
+@@ -147,6 +147,9 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
+         const shortcut = add(home, 'div', '', 'today-link');
+         hasSchedule().then(available => {
+             if (version === generation && available) add(shortcut, 'button', 'Dzisiejsza obsada').onclick = today;
++            // Not a word before the routes are here: the screen then has its own card.
++            else if (version === generation && count) add(shortcut, 'p', 'Nie wczytano grafiku na ' + date.toLocaleDateString('pl-PL', { month:'long' })
++                + '. Do tego czasu przy trasach nie ma kierowców.', 'home-no-schedule').setAttribute('role', 'note');
+         }).catch(() => {});
+         const starred = saved('stars');
+         for (const [title, files] of [['Ulubione', starred], ['Ostatnie', saved('recent').filter(f => !starred.includes(f))]]) {
+diff --git a/v2/js/ui/schedule-controller.js b/v2/js/ui/schedule-controller.js
+index aa4c766..2787e58 100644
+--- a/v2/js/ui/schedule-controller.js
++++ b/v2/js/ui/schedule-controller.js
+@@ -345,6 +345,7 @@ function createScheduleGrid(cfg = {}) {
+         const currentMonth = getCurrentMonthItem();
+         monthTriggerLabelEl.textContent = String(
+             currentMonth?.label
++            || (state.current.key && !state.monthTable ? monthLabel(state.current.key) : '')
+             || state.selectedScheduleFile
+             || 'Wybierz miesiąc'
+         ).trim();
+@@ -645,30 +646,33 @@ function createScheduleGrid(cfg = {}) {
+         setSubtitle(`Pokazano ${visibleDrivers} z ${totalDrivers} kierowców`);
+     }
+ 
++    /** „styczeń 2027”. */
++    function monthLabel(key) {
++        const { year, month } = parseYearMonth(key);
++        return new Date(year, month - 1, 1).toLocaleDateString('pl-PL', { month: 'long' }) + ' ' + year;
++    }
++
++    /** Najbliższy wczytany miesiąc przed (-1) albo po (1) bieżącym. Bieżący może nie mieć pliku. */
++    function neighbourMonthKey(direction) {
++        const keys = state.availableMonths.map(({ key }) => key).filter(key => direction < 0 ? key < state.current.key : key > state.current.key).sort();
++        return keys.at(direction < 0 ? -1 : 0) ?? '';
++    }
++
++    function lastDayOf(key) {
++        const { year, month } = parseYearMonth(key);
++        return buildIsoDate(year, month, new Date(year, month, 0).getDate());
++    }
++
+     /**
+      * Ustawia stan disabled dla przycisków nawigacji dziennej i akcji `Dziś`.
+      * Uwzględnia możliwości przełączania na sąsiednie miesiące przy granicach.
+      */
+     function updateDayNavButtons() {
+         const days = getVisibleDays();
+-        const availableKeys = state.availableMonths.map(m => String(m?.key || '')).filter(Boolean).sort();
+-        const currentMonthIdx = availableKeys.indexOf(state.current.key);
+-
+-        if (prevDayBtn) {
+-            const canGoPrev = state.selectedDayIndex > 0 || currentMonthIdx > 0;
+-            prevDayBtn.disabled = !canGoPrev || days.length === 0;
+-        }
+-        if (nextDayBtn) {
+-            const canGoNext = (state.selectedDayIndex >= 0 && state.selectedDayIndex < days.length - 1) || (currentMonthIdx >= 0 && currentMonthIdx < availableKeys.length - 1);
+-            nextDayBtn.disabled = !canGoNext || days.length === 0;
+-        }
+-
+-        if (todayBtn) {
+-            const now = new Date();
+-            const todayMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+-            const todayMonthExists = state.availableMonths.some(item => String(item?.key || '') === todayMonthKey);
+-            todayBtn.disabled = !todayMonthExists;
+-        }
++        if (prevDayBtn) prevDayBtn.disabled = !(state.selectedDayIndex > 0 || neighbourMonthKey(-1));
++        if (nextDayBtn) nextDayBtn.disabled = !((state.selectedDayIndex >= 0 && state.selectedDayIndex < days.length - 1) || neighbourMonthKey(1));
++        // Without a file for this month the button leads to the screen that says so.
++        if (todayBtn) todayBtn.disabled = !state.availableMonths.length;
+     }
+ 
+     /**
+@@ -677,14 +681,23 @@ function createScheduleGrid(cfg = {}) {
+      * @param {string} primaryText
+      * @param {string} secondaryText
+      * @param {number} colSpan
++     * @param {{ label: string, onClick: () => void }|null} [action]
+      */
+-    function renderEmptyState(primaryText, secondaryText, colSpan) {
++    function renderEmptyState(primaryText, secondaryText, colSpan, action = null) {
+         if (!tableBody) return;
+         const tr = document.createElement('tr');
+         const td = document.createElement('td');
+         td.colSpan = Math.max(1, Number(colSpan) || 1);
+         td.className = 'schedule-empty-state';
+         td.innerHTML = `<strong>${String(primaryText || '')}</strong><span>${String(secondaryText || '')}</span>`;
++        if (action) {
++            const button = document.createElement('button');
++            button.type = 'button';
++            button.className = 'btn-secondary';
++            button.textContent = action.label;
++            button.addEventListener('click', action.onClick);
++            td.append(button);
++        }
+         tr.appendChild(td);
+         tableBody.appendChild(tr);
+     }
+@@ -775,7 +788,7 @@ function createScheduleGrid(cfg = {}) {
+         const view = state.viewModel;
+         const dayCount = Array.isArray(view?.days) ? view.days.length : 0;
+ 
+-        if (tableHeaderRow) {
++        if (tableHeaderRow && state.monthTable) {
+             const driverHeader = document.createElement('th');
+             driverHeader.className = 'driver-header';
+             driverHeader.scope = 'col';
+@@ -810,10 +823,12 @@ function createScheduleGrid(cfg = {}) {
+         screen?.classList.toggle('is-empty', isEmpty);
+         if (screen && isEmpty) renderEmptyStart(screen, 'Nie ma jeszcze grafiku', 'Grafik pojawi się po wczytaniu plików z Dysku Google.');
+         if (!state.monthTable) {
++            const other = neighbourMonthKey(-1) || neighbourMonthKey(1);
+             renderEmptyState(
+-                'Brak danych grafiku dla wybranego miesiąca.',
+-                'Nie znaleziono wczytanego pliku grafiku dla tego miesiąca.',
+-                1
++                state.current.key ? 'Nie wczytano grafiku na ' + monthLabel(state.current.key) : 'Nie wybrano miesiąca',
++                'Gdy plik będzie na Dysku Google, zsynchronizuj aplikację.',
++                1,
++                other ? { label: 'Pokaż ' + monthLabel(other), onClick: () => setMonthByKey(other, { selectedIsoDate: other < state.current.key ? lastDayOf(other) : '' }) } : null
+             );
+             return;
+         }
+@@ -1052,7 +1067,7 @@ function createScheduleGrid(cfg = {}) {
+         const fallbackMonthKey = String(options?.fallbackMonthKey || '').trim();
+         const targetMonthKey = state.availableMonths.some(item => String(item?.key || '') === requestedMonthKey)
+             ? requestedMonthKey
+-            : fallbackMonthKey;
++            : fallbackMonthKey || requestedMonthKey;
+ 
+         state.driverFilter = String(safeSnapshot?.driverFilter || '').trim();
+         state.routeFilter = String(safeSnapshot?.routeFilter || '').trim();
+@@ -1158,7 +1173,7 @@ function createScheduleGrid(cfg = {}) {
+         const now = new Date();
+         const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+         const todayIso = buildIsoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+-        if (!state.availableMonths.some(item => String(item?.key || '') === monthKey)) return;
++        if (!state.availableMonths.length) return;
+ 
+         if (state.current.key !== monthKey) {
+             setMonthByKey(monthKey, { selectedIsoDate: todayIso, scrollBehavior: 'smooth' });
+@@ -1174,8 +1189,6 @@ function createScheduleGrid(cfg = {}) {
+      */
+     function navigateToPrevDay() {
+         const days = getVisibleDays();
+-        if (!days.length) return;
+-
+         const currentIndex = state.selectedDayIndex;
+         if (currentIndex > 0) {
+             const prevDay = days[currentIndex - 1];
+@@ -1183,20 +1196,8 @@ function createScheduleGrid(cfg = {}) {
+             return;
+         }
+ 
+-        const availableKeys = state.availableMonths.map(m => String(m?.key || '')).filter(Boolean).sort();
+-        const currentMonthIdx = availableKeys.indexOf(state.current.key);
+-
+-        if (currentMonthIdx > 0) {
+-            const prevMonthKey = availableKeys[currentMonthIdx - 1];
+-            const meta = parseYearMonth(prevMonthKey);
+-            if (!meta) return;
+-            const prevTable = getMonthScheduleTable(meta.year, meta.month);
+-            const lastDayIso = Array.isArray(prevTable?.days) && prevTable.days.length > 0
+-                ? String(prevTable.days[prevTable.days.length - 1]?.isoDate || '')
+-                : '';
+-
+-            setMonthByKey(prevMonthKey, { selectedIsoDate: lastDayIso, scrollBehavior: 'smooth' });
+-        }
++        const prevMonthKey = neighbourMonthKey(-1);
++        if (prevMonthKey) setMonthByKey(prevMonthKey, { selectedIsoDate: lastDayOf(prevMonthKey), scrollBehavior: 'smooth' });
+     }
+ 
+     /**
+@@ -1205,8 +1206,6 @@ function createScheduleGrid(cfg = {}) {
+      */
+     function navigateToNextDay() {
+         const days = getVisibleDays();
+-        if (!days.length) return;
+-
+         const currentIndex = state.selectedDayIndex;
+         if (currentIndex >= 0 && currentIndex < days.length - 1) {
+             const nextDay = days[currentIndex + 1];
+@@ -1214,20 +1213,8 @@ function createScheduleGrid(cfg = {}) {
+             return;
+         }
+ 
+-        const availableKeys = state.availableMonths.map(m => String(m?.key || '')).filter(Boolean).sort();
+-        const currentMonthIdx = availableKeys.indexOf(state.current.key);
+-
+-        if (currentMonthIdx >= 0 && currentMonthIdx < availableKeys.length - 1) {
+-            const nextMonthKey = availableKeys[currentMonthIdx + 1];
+-            const meta = parseYearMonth(nextMonthKey);
+-            if (!meta) return;
+-            const nextTable = getMonthScheduleTable(meta.year, meta.month);
+-            const firstDayIso = Array.isArray(nextTable?.days) && nextTable.days.length > 0
+-                ? String(nextTable.days[0]?.isoDate || '')
+-                : '';
+-
+-            setMonthByKey(nextMonthKey, { selectedIsoDate: firstDayIso, scrollBehavior: 'smooth' });
+-        }
++        const nextMonthKey = neighbourMonthKey(1);
++        if (nextMonthKey) setMonthByKey(nextMonthKey, { selectedIsoDate: nextMonthKey + '-01', scrollBehavior: 'smooth' });
+     }
+ 
+     function chooseAssignment(cell, routes) {

@@ -57,7 +57,7 @@ test('visits: a client who mixes up the days gets the previous pickup, the usual
     await open(page, { baseURL, site }, { now: at(16, '09:00'), documents: resultDocuments(extra) });
     await search(page, 'Wtorkowa 1');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór we wtorek o 10:00']);
-    await expect(habits(page)).toHaveText(['Poprzedni odbiór wczoraj, wtorek, 10:00 (według planu)Trasa 90 ', 'Stałe dni odbioru we wtorki']);
+    await expect(habits(page)).toHaveText(['Poprzedni odbiór wczoraj, wtorek, 10:00 (według planu)Trasa 90 w grafiku nie było kierowcy', 'Stałe dni odbioru we wtorki']);
     await expect(cards(page).first().locator('.visit-day')).toHaveText('Odbiór: wtorek, 22 grudnia');
     await search(page, 'Dwudniowa 1');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór w piątek o 10:00']);
@@ -83,7 +83,7 @@ test('visits: a planned pickup stays on top for an hour, then it is the previous
     await expectPast('1 godz. temu');
     await comeBack('10:01');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór jutro o 09:00']);
-    await expect(habits(page).first()).toHaveText('Poprzedni odbiór dziś, 09:00 (według planu)Trasa 90 ');
+    await expect(habits(page).first()).toHaveText('Poprzedni odbiór dziś, 09:00 (według planu)Trasa 90 w grafiku nie było kierowcy');
 });
 
 // Beta patch pickup-answers: the questions of a client on the phone.
@@ -161,7 +161,7 @@ test('visits: two drivers of one route are named as two, and time off after a ro
     await expect(page.locator('#results-list .driver-today')).toHaveText('dziśTrasa 91potem wolne');
 });
 
-test('visits: a route without a driver for the whole month is known from the month before', async ({ page, baseURL, site }) => {
+test('visits: a route without a driver for the whole month asks for a reaction, with or without the month before', async ({ page, baseURL, site }) => {
     const extra = { 'Trasa 95.xlsx': [['', '09:00', 'Pusta 5', 'Punkt Fi']], 'Wzorowo szpital.xlsx': [['', '09:00', 'Beznumerowa 1', 'Punkt Chi']] };
     const november = { ...contactsDocument([['IMIĘ I NAZWISKO', ...Array.from({ length: 30 }, (_, i) => i + 1)], row('Nieobecny Olaf', () => '95').slice(0, 31)]), name: 'GRAFIK LISTOPAD 2026.xlsx', kind: 'schedule' };
     await open(page, { baseURL, site }, { documents: [...resultDocuments(extra, { extraSchedule: [row('Nieobecny Olaf', () => 'Z')] }), november] });
@@ -202,7 +202,7 @@ test('visits: the previous pickup is found behind two holidays in a row', async 
     await open(page, { baseURL, site }, { now: new Date('2027-01-02T09:00:00'), documents: resultDocuments(extra) });
     await search(page, 'Piątkowa 1');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór w piątek o 10:00']);
-    await expect(habits(page).first()).toHaveText('Poprzedni odbiór piątek, 18 grudnia, 10:00 (według planu)Trasa 90 ');
+    await expect(habits(page).first()).toHaveText('Poprzedni odbiór piątek, 18 grudnia, 10:00 (według planu)Trasa 90 w grafiku nie było kierowcy');
 });
 
 test('visits: a route without a driver asks for a reaction, a missing schedule does not', async ({ page, baseURL, site }) => {
@@ -226,10 +226,9 @@ test('visits: a route without a driver asks for a reaction, a missing schedule d
     await show('Obsadowa 91');
     await expect(crew).toContainText('Poranny Olaf');
     await expect(alerts(page)).toHaveCount(0);
-    // The schedule never names this route, so nobody knows whether it is a gap.
+    // The schedule never names this route: its driver is away all month, and the number went with the driver.
     await show('Obsadowa 94');
-    await expect(crew).toHaveText('Nie ma jeszcze grafiku tej trasy na ten dzień');
-    await expect(alerts(page)).toHaveCount(0);
+    await expect(alerts(page).first()).toHaveText('Brak kierowcy, wymaga reakcji');
     // A month without a file is not a gap either.
     await page.clock.setFixedTime(new Date('2027-01-04T07:00:00'));
     await show('Obsadowa 92');
