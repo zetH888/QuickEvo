@@ -76,6 +76,15 @@ test('a shorter street name and a small typo join, different streets do not', ()
     assert.equal(new Set(keys).size, 3);
 });
 
+test('streets that differ by one letter stay apart, a doubled or moved letter still joins', () => {
+    for (const [a, b] of [['Zielona', 'Zielna'], ['Kwiatowa', 'Kwiatkowa'], ['Wiśniowska', 'Wiśniewska'], ['Borowicka', 'Borowiecka']]) {
+        const rows = [a, b].map(name => row('Trasa 1.xlsx', { address: name + ' 9' })), index = buildAddressIndex(rows);
+        assert.deepEqual(rows.map(item => index.get(item).label), [a + ' 9', b + ' 9']);
+        assert.deepEqual(rows.map(item => index.itemsAt(index.get(item).key).length), [1, 1]);
+    }
+    for (const [a, b] of [['gandhi', 'ghandi'], ['zielona', 'zielonna'], ['jagiellonska', 'jagielonska']]) assert.equal(sameStreet([a], [b]), true, a + ' ' + b);
+});
+
 test('other numbers, other towns and an address without a number stay separate', () => {
     const at = (address, facility = '') => row('Trasa 1.xlsx', { address, facility });
     const separate = (...rows) => assert.equal(new Set(keysOf(...rows)).size, rows.length);
