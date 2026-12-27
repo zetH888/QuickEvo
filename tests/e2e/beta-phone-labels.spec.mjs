@@ -24,6 +24,9 @@ for (const size of [100, 130]) {
             });
         });
         await expect.poll(cut).toEqual([]);
+        // The longest month name too.
+        await month.evaluate(el => { el.textContent = 'PAŹDZIERNIK 2026'; });
+        await expect.poll(cut).toEqual([]);
         for (const control of await page.locator('#schedule-filters :is(button, input):visible').all()) {
             const { x, width, height } = await control.boundingBox();
             expect(x).toBeGreaterThanOrEqual(0);

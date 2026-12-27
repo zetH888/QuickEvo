@@ -1,17 +1,22 @@
 diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
-index b1917be..a37c1b6 100644
+index b1917be..de57177 100644
 --- a/v2/css/styles/directory.css
 +++ b/v2/css/styles/directory.css
-@@ -533,6 +533,8 @@ body[class] .qe-cell-changes ins {
+@@ -533,6 +533,13 @@ body[class] .qe-cell-changes ins {
      /* The month beside the days, the filters below. 146px: the days with their gap. */
      #schedule-view #schedule-filters .schedule-filter-field--month { flex-basis:calc(100% - 146px)!important }
      #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { flex-basis:30%!important }
-+    /* In rem: with a larger font the month takes its own line instead of being cut. */
-+    #schedule-view #schedule-filters .schedule-filter-field--month { min-width:11rem!important }
++    /* A month name that does not fit beside the days (larger or wider font, a long name) takes its own line. */
++    #schedule-view #schedule-filters .schedule-filter-field--month { min-width:max-content!important }
++    /* The filters always start under the month, also when the month has a line of its own. */
++    #schedule-view .schedule-toolbar::after { content:""; order:2; flex-basis:100% }
++    #schedule-view .schedule-toolbar { row-gap:3px }
++    #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { order:3 }
++    #schedule-view #schedule-clear-filters { order:4 }
  }
  @media(max-width:345px) and (orientation:portrait) { #schedule-view #schedule-filters .schedule-filter-field--month { flex-basis:100%!important } }
  @media(max-width:540px) and (min-height:501px) { #schedule-view .schedule-table-container { max-height:calc(100dvh - 277px) } }
-@@ -672,6 +674,8 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+@@ -672,6 +679,8 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
      #schedule-view .schedule-toolbar { position:relative }
      #schedule-view #schedule-filters .schedule-filter-field:last-child .schedule-filter-dropdown { position:static }
      #schedule-view #schedule-filters .schedule-filter-field:last-child { position:static }

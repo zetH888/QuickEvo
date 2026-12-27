@@ -166,7 +166,7 @@ Testy: `tests/route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdzi
 
 Łatka `beta/phone-labels.patch`; Stable ma dawny układ i dawne nazwy.
 
-- **Filtry Grafiku.** Szerokość pól jest liczona od wielkości czcionki: przy powiększonej (130% na 360 px) miesiąc, kierowca i trasa przechodzą do osobnych wierszy, zamiast się ucinać. Przy zwykłej czcionce układ się nie zmienia.
+- **Filtry Grafiku.** Szerokość pól jest liczona od wielkości czcionki: przy powiększonej (130% na 360 px) miesiąc (tak samo długa nazwa, np. „Październik”) przechodzi do własnego wiersza, a kierowca i trasa stoją pod nim, zamiast się ucinać. Przy zwykłej czcionce na 360 px „Wyczyść” pojawia się w osobnym wierszu, żeby nie ściskać pól.
 - **Nazwy.** „Podziel” to teraz „Trasa i mapa”, „Debugger” to „Pomoc techniczna”, a „Kropka jakości danych tras na telefonie” to „Kropka braków przy trasach” z jednym zdaniem wyjaśnienia. Działanie bez zmian.
 
 Testy: `tests/e2e/beta-phone-labels.spec.mjs`. Na telefonie sprawdź filtry z własną wielkością czcionki.
