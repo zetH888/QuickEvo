@@ -1874,7 +1874,7 @@ test('v2 shows each result of a synchronisation in one look and offers another t
     await sync.click();
     await modal.getByRole('button', { name: approval }).click();
     await expect(title).toHaveText('Błąd synchronizacji');
-    await expect(modal.locator('.sync-result.is-error')).toHaveText('Pliki z błędem: 1.');
+    await expect(modal.locator('.sync-result.is-error')).toHaveText(site === 'v2/' ? 'Pliki z błędem: 1.' : /^Nie zapisano 1 pliku: „.+”\. Powód: .+\.$/);
     await modal.getByRole('button', { name: 'Spróbuj ponownie' }).click();
     await expect(modal.getByRole('button', { name: approval })).toBeVisible();
 });
