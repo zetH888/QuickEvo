@@ -279,6 +279,10 @@ Testy: `tests/e2e/quiet-screens.spec.mjs` (1110, 390 i 320 px).
 
 Łatka `logo-compass`. Logo to uproszczony kompas w roli litery „Q” i zębatka w roli „o”, bez kolców, kropek, poświaty i cieni. Litery są krzywymi, więc nie zależą od czcionek urządzenia, a kolory pochodzą z motywu (jasny i ciemny). Ikona karty ma ten sam kompas zamiast kółka „QE”. Logo pozostaje nieruchome. Test: „look: the logo…” w `tests/e2e/look.spec.mjs` (oba motywy, kontrast, szerokości od 290 do 1110 px, ikona).
 
+### Logo z zegarem (Beta)
+
+Łatka `logo-clock`. Zastępuje kompas i zębatkę: „Q” to zegar, a jego ogonek to strzałka nawigacji. Wskazówki i strzałka są bursztynowe, reszta ma kolory motywu. Ikona karty pokazuje ten sam zegar na graficie. Testy: „look: the logo…” w `tests/e2e/look.spec.mjs` (oba kanały) i `tests/e2e/beta-logo.spec.mjs` (zegar, bursztyn w obu motywach, ikona). Wycofanie: usunięcie `logo-clock` z `betaPatches`.
+
 ### Komunikat o nowej wersji
 
 Poprawka jest w `v2/js/entry/release.js`, od 26.12.2026 w obu kanałach. Pasek „Nowa wersja QuickEvo · Odśwież” porównywał otwartą stronę tylko z `release.json`. Wracał, gdy przeglądarka podała starą stronę z pamięci podręcznej (na przykład przywracając kartę po uruchomieniu) albo gdy serwer przez chwilę podawał stronę i manifest z różnych wydań. Ponowne kliknięcie prowadziło wtedy pod ten sam adres i nic nie robiło. Teraz pasek pojawia się dopiero, gdy serwer naprawdę podaje stronę innego wydania. Sprawdzenie zastępuje starą kopię w pamięci przeglądarki, a kliknięcie przeładowuje stronę bez zmiany adresu i historii. Service Worker Bety nie instaluje się ze stroną innego wydania i ponawia próbę przy następnym otwarciu. Testy: „v2 keeps an open tab on one build…” w `tests/e2e/quickevo.spec.mjs` (Stable), „update: the notice…” w `tests/e2e/look.spec.mjs` (Beta) i „the Beta service worker refuses…” w `tests/fixes.test.mjs`. Wycofanie: revert commita i poprzedni `stableBuild`.
