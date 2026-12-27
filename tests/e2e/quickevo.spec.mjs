@@ -1785,7 +1785,7 @@ test('v2 redraws an open route after a sync', async ({ page, site }) => {
     const preview = page.locator('#file-preview-view');
     await expect(preview).toContainText('Bartosz Fikcyjny');
     // The view chosen before the sync stays.
-    const tab = page.getByRole('button', { name: 'Podziel ekran na trasę i mapę', exact: true });
+    const tab = page.locator('.qe-map-tabs button[value=split]');
     await tab.click();
     drive.bulk = drive.scheduleUpdate = true;
     await page.locator('#import-google-drive-button').click();

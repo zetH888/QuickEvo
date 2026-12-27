@@ -12,16 +12,18 @@ for (const [width, height] of [[1110, 800], [390, 844], [320, 640]]) test('scree
     // On a phone the window stands at the bottom, as the window of the synchronisation.
     await expect.poll(() => settings.evaluate(el => Math.round(innerHeight - el.getBoundingClientRect().bottom) === 0)).toBe(width < 600);
     expect(await settings.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-    const dot = settings.getByRole('switch', { name: 'Kropka jakości danych tras na telefonie' });
+    // Beta says both in plain words until its promotion.
+    const stable = site === 'v2/', support = stable ? 'Debugger' : 'Pomoc techniczna';
+    const dot = settings.getByRole('switch', { name: stable ? 'Kropka jakości danych tras na telefonie' : 'Kropka braków przy trasach' });
     await dot.click();
     await expect(dot).toBeChecked();
     await expect(page.locator('body')).toHaveClass(/route-data-mobile/);
-    for (const name of site === 'v2/' ? ['Debugger'] : ['Baza lokalizacji · Beta', 'Debugger']) {
+    for (const name of stable ? [support] : ['Baza lokalizacji · Beta', support]) {
         const row = settings.locator('summary', { hasText: name });
         expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }
     // The panel of the debugger is a closed shadow root, so only its place is checked.
-    await settings.locator('summary', { hasText: 'Debugger' }).click();
+    await settings.locator('summary', { hasText: support }).click();
     await expect(settings.locator('#settings-debugger')).toHaveAttribute('open', '');
     expect(await settings.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await settings.getByRole('button', { name: 'Zamknij' }).click();
