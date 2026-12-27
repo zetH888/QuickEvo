@@ -20,11 +20,13 @@ Ten sam odczyt mają wyszukiwarka, podpowiedzi i link do Map Google. Geokodowani
 
 ## Szukanie z reszty wiersza i po nazwie placówki (Beta)
 
-Łatka `name-lookup` działa tylko na mapie, w dymku i w linku do Map Google. Wyszukiwarka czyta adresy jak dotąd.
+Łatka `name-lookup` działa tylko na mapie, w dymku i w linku do Map Google. Poza miejscowością spoza listy (niżej) wyszukiwarka czyta adresy jak dotąd.
 
 1. Bez myślnika mapa bierze ulicę stojącą po miejscowości, po „ul.” albo na początku wiersza: „Placówka Nadarzyn Próbna 3 REJESTRACJA”. Gdy nie wiadomo, gdzie kończy się nazwa, a zaczyna ulica, punkt ma dopisek „Adres niepewny, sprawdź zapis w pliku”.
 2. Skrócona nazwa ulicy pasuje do pełnej, jeśli zgadza się miejscowość i numer, a taka ulica jest jedna. Przy kilku budynkach decyduje nazwa placówki w opisie wyniku.
 3. Gdy adresu nadal brak, mapa pyta raz o nazwę placówki z miejscowością. Bez miejscowości przyjmuje Warszawę. Pokazuje tylko wyniki z tej miejscowości, a użytkownik wybiera właściwy. Wybór zostaje zapamiętany na urządzeniu.
+
+W zapisie „Miejscowość, ul. Polna 5, Placówka” miejscowość pochodzi z arkusza także wtedy, gdy nie ma jej na liście `TOWNS`. Wcześniej taki punkt trafiał do Warszawy bez ostrzeżenia. Dotyczy to też adresu w wyszukiwarce. Gdy po ulicy nic nie stoi, a pierwsze słowo może być nazwą placówki, punkt ma dopisek o przyjętej Warszawie albo o niepewnym adresie.
 
 Do geokodowania trafia wtedy nazwa placówki, takiej jak szpital, przychodnia lub centrum medyczne. Nie trafiają notatki, kody, telefony, treść nawiasów ani nazwy z „dr”, „gabinet”, „praktyka” lub popularnym imieniem. Każde takie zapytanie zużywa jeden kredyt z dziennego limitu, a wynik zostaje w pamięci przez 30 dni. Ogólna nazwa („Centrum Medyczne”) często nic nie znajduje, wtedy adres trzeba dopisać w arkuszu.
 

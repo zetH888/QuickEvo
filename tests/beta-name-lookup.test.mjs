@@ -40,6 +40,22 @@ test('the map reads a street and a town that no dash separates from the name', (
     ]) assert.deepEqual([place(facility).address, place(facility).guess], [address, guess], facility);
 });
 
+test('the town in front of a street is taken from the sheet, also when the list of towns does not know it', () => {
+    for (const [facility, address, guess] of [
+        ['Testowianka, ul. Polna 1b, Alfamed', 'Testowianka, ul. Polna 1b', ''],
+        ['Nowa Próbna, ul.Polna 6, Alfa Dent', 'Nowa Próbna, ul. Polna 6', ''],
+        ['Zagościniec, ul. Próbna 6', 'Zagościniec, ul. Próbna 6', ''],
+        ['Próbniewo, ul. Polna 6', 'Próbniewo, ul. Polna 6', 'unclear'],
+        // The name of a facility is no town. When it may be one, the row says that Warsaw is a guess.
+        ['Alfamed, ul. Polna 1b, Marki', 'Marki, ul. Polna 1b', ''],
+        ['Alfamed, ul. Polna 1b', 'Warszawa, ul. Polna 1b', 'town'],
+        ['Satin, ul. Polna 3, rejestracja', 'Warszawa, ul. Polna 3', 'town'],
+        ['Punkt, ul. Polna 3, Alfa', 'Warszawa, ul. Polna 3', ''],
+        ['Ursus, ul. Polna 3, Alfa', 'Warszawa, ul. Polna 3', '']
+    ]) assert.deepEqual([place(facility).address, place(facility).guess], [address, guess], facility);
+    assert.equal(searchVisit(['10:00', 'Testowianka, ul. Polna 1b, Alfamed'], { GODZ: 0, NAZWA_PLACOWKI: 1 }).address, 'Testowianka, ul. Polna 1b');
+});
+
 test('notes, codes, phones, floors and laboratories stay without an address', () => {
     for (const facility of ['Klucz u ochrony Polna 5', 'Alfa kod 1234', 'Alfa tel. 500 000 000', 'Kontakt 500 600 700', 'Alfa - piętro 3', 'Alfa piętro 3', 'Laboratorium Wilanów Wzorcowa 5', ''])
         assert.equal(place(facility).address, '', facility);
