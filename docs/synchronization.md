@@ -31,4 +31,17 @@ Data ostatniej próby i data ostatniej udanej synchronizacji mają różne znacz
 - Łatka `sync-tabs`. Karta pamięta wersje dokumentów, z których korzysta. Gdy inna karta tego samego profilu zakończy synchronizację, wczytuje zmienione pliki sama, bez odświeżania strony. Sprawdza to też po powrocie na ekran, przed oknem „Dane aktualne” i tuż przed zapisem. Wpisane wyszukiwanie zostaje. Otwarta mapa trasy odświeża się dopiero po ponownym otwarciu trasy.
 - Łatka `sync-rate-limit`. Dysk zgłasza przekroczony limit zapytań także kodem 403. Taka odpowiedź (`userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded`, `downloadQuotaExceeded`) jest ponawiana najwyżej dwa razy i liczona jak 429, więc kontakty i rejestracje zostają. Każde inne 403, 404, plik w koszu i brak prawa pobierania nadal je ukrywają.
 
+## Nazwy plików, zakładek i nagłówków (Beta)
+
+Łatka `sheet-reading`.
+
+- Miesiąc grafiku to nazwa miesiąca i czterocyfrowy rok obok siebie, z dopiskiem albo bez: „GRAFIK GRUDZIEŃ 2026 v2”, „GRAFIK_GRUDZIEŃ_2026”. Gdy miesiąc ma kilka plików, liczy się ostatnio zmieniony. Plik ze słowem „kopia”, „stary”, „backup” lub podobnym liczy się tylko wtedy, gdy jest jedyny.
+- Zakładka rejestracji ze spacją na początku lub końcu nazwy jest czytana.
+- Trasa może mieć dłuższe nagłówki: „Godzina odbioru”, „Adres placówki”, „Nazwa punktu”. Krótki nagłówek ma pierwszeństwo, a „Godziny otwarcia” to nie godzina odbioru. Lista jest w `LONGER_HEADERS`. Trasa zapisana wcześniej jako tabela źródłowa rozpozna je przy następnym otwarciu aplikacji.
+- Drugie stuknięcie w „Zapisz zmiany” nie trafia już w „Anuluj” następnego okna. Okno otwarte przyciskiem przyjmuje stuknięcia po pół sekundy.
+
+Testy: `tests/beta-sheet-reading.test.mjs` i `tests/e2e/beta-sync-safety.spec.mjs`.
+
+## Testy i wycofanie dwóch kart i limitu
+
 Testy: `tests/beta-sync-safety.test.mjs` i `tests/e2e/beta-sync-safety.spec.mjs`. Wycofanie: usunięcie nazwy łatki z `betaPatches` w `scripts/build-beta.mjs`. Dane zostają bez zmian.
