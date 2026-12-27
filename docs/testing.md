@@ -316,6 +316,7 @@ Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, świ�
 - Planowana godzina zostaje na górze przez 60 minut (`VISIT_PAST_MINUTES`) jako „32 min temu”, a pod nią stoi „Następny odbiór”. To godzina z planu, więc karta nie twierdzi, że kurier już był. Trwające okno „na telefon” zostaje dzisiejsze do swojego końca. Po powrocie do karty lista przelicza się, gdy ma więcej niż minutę.
 - Odbiór odbywa się zawsze, więc trasa bez kierowcy w wypełnionym grafiku pokazuje „Brak kierowcy, wymaga reakcji” (`getRouteCrewOnIsoDate`). „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy. Alarmu nie ma, gdy nie wczytano grafiku na ten miesiąc albo dzień jest pusty: karta mówi wtedy, czego brakuje.
 - Dopiski są pełnymi słowami: „Jutro wtorek”, „Środa 16 grudnia”, „ostatni wpis: 10 grudnia”.
+- W Becie (łatka `beta/plate-hint.patch`) data wpisu nie stoi już pod rejestracją. Kolor nadal ostrzega o starym wpisie, a dymek „Ostatni wpis: 10 grudnia” pokazuje dotknięcie rejestracji, najechanie myszą albo klawiatura. Ludzie i karta kierowcy bez zmian. Testy: `tests/e2e/beta-plate-hint.spec.mjs`.
 
 Testy: `tests/e2e/visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach).
 
