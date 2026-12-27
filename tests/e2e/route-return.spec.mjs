@@ -55,7 +55,7 @@ test('Back returns to the chosen day, the view and the place on the page', async
     await expect(page.locator('.stop-card').first()).toContainText('Piątkowa 1');
     await expect.poll(scrollY).toBe(700);
 
-    await page.getByRole('button', { name: 'Podziel ekran' }).click();
+    await page.locator('.qe-map-tabs button[value=split]').click();
     await page.locator('#nav-drivers-button').click();
     await expect(page).toHaveURL(/#drivers/);
     await page.goBack();

@@ -162,6 +162,15 @@ Poprawka `beta/route-data-dot.patch` (na końcu stosu) dodaje przy nazwie trasy 
 
 Testy: `tests/route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdziwych danych sprawdź, czy progi pasują do zwykłych arkuszy.
 
+### Filtry Grafiku przy dużej czcionce i proste nazwy (Beta)
+
+Łatka `beta/phone-labels.patch`; Stable ma dawny układ i dawne nazwy.
+
+- **Filtry Grafiku.** Szerokość pól jest liczona od wielkości czcionki: przy powiększonej (130% na 360 px) miesiąc, kierowca i trasa przechodzą do osobnych wierszy, zamiast się ucinać. Przy zwykłej czcionce układ się nie zmienia.
+- **Nazwy.** „Podziel” to teraz „Trasa i mapa”, „Debugger” to „Pomoc techniczna”, a „Kropka jakości danych tras na telefonie” to „Kropka braków przy trasach” z jednym zdaniem wyjaśnienia. Działanie bez zmian.
+
+Testy: `tests/e2e/beta-phone-labels.spec.mjs`. Na telefonie sprawdź filtry z własną wielkością czcionki.
+
 ### Poprawki z audytu 24.12.2026
 
 Każda łatka stoi na końcu stosu i ma testy w `tests/audit.test.mjs` albo `tests/e2e/audit.spec.mjs`.
