@@ -2,7 +2,7 @@ import { logAction } from '../../devtools/log-action.js';
 import { profileSignal } from '../../storage/profile.js';
 import { mapVisits, numberOnMap, visitCount, visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
-import { confirmPoint, resolveRoute, signedIn, signInButton, SignInRequired } from '../../services/maps-service.js';
+import { confirmPoint, placeKey, resolveRoute, signedIn, signInButton, SignInRequired } from '../../services/maps-service.js';
 import { onIdentity } from '../../services/drive-service.js';
 import { renderMap, flask } from './map-renderer.js';
 
@@ -327,7 +327,10 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
     }
 
     navigationStages.before(drawer);
-    const label = v => (v.lab || v.number) + ' – ' + (v.address || 'Brak adresu');
+    const label = v => (v.lab || v.number) + ' – ' + (v.address || (v.point ? v.facility : 'Brak adresu'));
+    /** Czego arkusz nie podał w adresie odczytanym z nazwy. */
+    const guessNote = v => !v.guess || !v.address ? ''
+        : v.guess === 'town' ? 'Brak miejscowości w pliku, przyjęto Warszawę' : 'Adres niepewny, sprawdź zapis w pliku';
     const sourceLabel = v => v.lab || 'Trasa #' + sourceNumbers.get(v);
     const visitDetails = v => [v.time, v.lab ? '' : v.facility].filter(Boolean).join(' · ');
     const countLabel = () => list.length + ' z ' + allVisits.length;
@@ -363,11 +366,13 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
                 b.setAttribute('aria-current', String(visit === v));
             }
         }
-        node(content, 'strong', label(v));
+        node(content, 'strong', v.lab || label(v));
+        if (v.lab && v.address) node(content, 'div', v.address);
         if (v.number !== sourceNumbers.get(v)) node(content, 'small', sourceLabel(v));
         const details = visitDetails(v);
         if (details) node(content, 'div', details);
         if (v.notes) node(content, 'div', v.notes);
+        if (guessNote(v)) node(content, 'small', guessNote(v));
         if (v.point || v.address) link(content, 'Nawiguj ↗', [v]);
         map.focus(v, content);
         const times = content.querySelector('.popup-times');
@@ -392,22 +397,25 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
             const item = node(items, 'div');
             const entry = button(item, '', () => select(v));
             node(entry, 'strong', v.time);
-            const copy = node(entry, 'span', v.lab ? (v.time ? label(v) : v.lab) : '');
+            const copy = node(entry, 'span', v.lab || '');
             if (v.lab) node(entry, 'i', '', 'point-lab').append(flask());
             else {
                 // The number stands in its circle, and the text stays „1 – address” for a screen reader.
                 node(copy, 'b', String(v.number));
                 node(copy, 'i', ' – ');
-                copy.append(v.address || 'Brak adresu');
+                copy.append(v.address || (v.point ? v.facility : 'Brak adresu'));
             }
             entry.classList.toggle('is-lab', !!v.lab);
             entry.classList.toggle('is-missing', !v.point);
-            const issue = v.point ? '' : !v.address ? 'Uzupełnij adres w pliku'
+            const issue = v.point ? '' : !v.address && !v.candidates?.length && !(v.place && v.lookupFailed) ? 'Uzupełnij adres w pliku'
                 : v.lookupFailed ? 'Usługa niedostępna · ponów'
                 : v.candidates?.length ? 'Wybierz lokalizację'
                 : v.candidates ? 'Brak dopasowania' : 'Sprawdzanie adresu';
-            if (v.facility && !v.lab) node(entry, 'small', v.facility);
+            // A laboratory is known by its name, so the address stands below it, as the facility does below a pickup.
+            if (v.lab && v.address) node(entry, 'small', v.address);
+            if (v.facility && !v.lab && (v.address || !v.point)) node(entry, 'small', v.facility);
             if (issue) node(entry, 'small', issue, 'point-issue');
+            if (guessNote(v)) node(entry, 'small', guessNote(v), 'point-issue');
             buttons.set(v, entry);
             if (!v.point) {
                 const candidates = v.candidates || [];
@@ -417,9 +425,9 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
                     button(options, c.label, async () => {
                         if (accountSignal.aborted) return;
                         // Without storage the choice still holds until the preview closes.
-                        await confirmPoint(v.key, c, accountSignal).catch(error => console.warn('Nie zapisano wybranej lokalizacji:', error));
+                        await confirmPoint(placeKey(v), c, accountSignal).catch(error => console.warn('Nie zapisano wybranej lokalizacji:', error));
                         if (accountSignal.aborted) return;
-                        for (const other of list) if (other.key === v.key) other.point = c.point;
+                        for (const other of list) if (placeKey(other) === placeKey(v)) other.point = c.point;
                         refresh();
                     });
                 }

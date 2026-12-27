@@ -6,6 +6,32 @@ const documentsStore = 'documents';
 const migrationStore = 'migration';
 const migrationKey = 'legacy-documents-v3';
 let connection;
+// Which version of each document this tab works with. Another tab may write to the same database.
+let loaded;
+
+const versionsOf = records => new Map(records.map(record => [record.key, Number(record.updatedAt || 0)]));
+
+/** Zapamiętuje dokumenty, z których korzysta ta karta. */
+export function docsMarkLoaded(records, profile = databaseName()) {
+    loaded = { profile, versions: versionsOf(records) };
+}
+
+/** Dokumenty dodane, zmienione lub usunięte w innej karcie od ostatniego wczytania w tej. */
+export async function docsChangedElsewhere() {
+    const profile = databaseName();
+    const records = await docsListFiles();
+    if (loaded?.profile !== profile) return { keys: [], accept() { } };
+    const versions = versionsOf(records), { versions: known } = loaded;
+    const keys = [...new Set([...known.keys(), ...versions.keys()])].filter(key => known.get(key) !== versions.get(key));
+    return { keys, accept() { if (loaded?.profile === profile) docsMarkLoaded(records, profile); } };
+}
+
+/** Własny zapis nie jest zmianą z innej karty. */
+function markOwnChange(profile, saved, removed = []) {
+    if (loaded?.profile !== profile) return;
+    for (const key of removed) loaded.versions.delete(key);
+    if (saved) loaded.versions.set(saved.key, saved.updatedAt);
+}
 
 export const driveDocumentKey = id => 'drive:' + String(id).trim();
 const legacyDocumentKey = name => 'legacy:' + name;
@@ -165,8 +191,9 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
         routeCategory: String(routeCategory ?? '').trim().toUpperCase(),
         topLevelFolderName: String(topLevelFolderName ?? '').trim()
     };
+    const profile = databaseName();
     const db = await openDocsDb();
-    return transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
+    const saved = await transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
         const store = tx.objectStore(documentsStore);
         function save(previous) {
             try {
@@ -206,6 +233,8 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
             }
         };
     });
+    markOwnChange(profile, record, adoptedLegacy && adoptedLegacy.key !== key ? [adoptedLegacy.key] : []);
+    return saved;
 }
 
 function matchesSnapshot(record, expected) {
@@ -218,8 +247,9 @@ function matchesSnapshot(record, expected) {
 export async function docsDeleteFiles(keys, { expected } = {}) {
     const list = [...new Set(keys.filter(Boolean))];
     if (!list.length) return { deleted: 0 };
+    const profile = databaseName();
     const db = await openDocsDb();
-    return transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
+    const outcome = await transaction(db, documentsStore, 'readwrite', (tx, result, fail) => {
         const store = tx.objectStore(documentsStore);
         if (expected && list.length === 1) {
             const request = store.get(list[0]);
@@ -234,10 +264,13 @@ export async function docsDeleteFiles(keys, { expected } = {}) {
         }
         result({ deleted: list.length });
     });
+    markOwnChange(profile, null, list);
+    return outcome;
 }
 
 export async function docsClearFilesStore() {
     const signal = profileSignal();
+    const profile = databaseName();
     const db = await openDocsDb();
     signal.throwIfAborted();
     const legacy = await openLegacyDocsDb();
@@ -249,4 +282,5 @@ export async function docsClearFilesStore() {
     });
     signal.throwIfAborted();
     await transaction(db, documentsStore, 'readwrite', tx => tx.objectStore(documentsStore).clear());
+    docsMarkLoaded([], profile);
 }

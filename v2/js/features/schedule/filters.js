@@ -1,4 +1,28 @@
 import { buildDriverId, normalizeFilterValue } from './calendar.js';
+import { buildNormalizedDriverLookupKey } from '../../core/utils.js';
+
+/**
+ * Filtr kierowcy bez względu na polskie znaki, łącznik i kolejność: „Jan Kowal” znajduje wiersz „Kowal Jan”.
+ * Każde wpisane słowo ma być częścią nazwy, a przy kilku słowach początkiem osobnego członu.
+ *
+ * @param {string} filter
+ * @returns {(driverName: string) => boolean}
+ */
+function driverMatcher(filter) {
+    const needle = buildNormalizedDriverLookupKey(filter);
+    if (!needle) return () => !normalizeFilterValue(filter);
+    const words = needle.split(' ').sort((a, b) => b.length - a.length);
+    return driverName => {
+        const name = buildNormalizedDriverLookupKey(driverName);
+        if (name.includes(needle)) return true;
+        const parts = name.split(' ');
+        return words.length > 1 && words.every(word => {
+            const at = parts.findIndex(part => part.startsWith(word));
+            if (at >= 0) parts.splice(at, 1);
+            return at >= 0;
+        });
+    };
+}
 
 /**
  * Zwraca etykietę sekcji dla kategorii trasy lub kodu specjalnego.
@@ -138,7 +162,7 @@ export function buildRouteDropdownSections(state, markerMeanings) {
  */
 export function buildDriverDropdownItems(state) {
     const rows = Array.isArray(state?.viewModel?.rows) ? state.viewModel.rows : [];
-    const needle = normalizeFilterValue(state.driverFilter);
+    const matches = driverMatcher(state.driverFilter);
     const out = [];
     const seen = new Set();
 
@@ -146,7 +170,7 @@ export function buildDriverDropdownItems(state) {
         const driverName = String(row?.driverName ?? '').trim();
         const driverId = String(row?.driverId ?? '').trim() || buildDriverId(driverName);
         if (!driverName || seen.has(driverId)) continue;
-        if (needle && !normalizeFilterValue(driverName).includes(needle)) continue;
+        if (!matches(driverName)) continue;
         seen.add(driverId);
         out.push({ driverId, driverName });
     }
@@ -185,7 +209,7 @@ export function applyScheduleFilters(state, todayIso) {
     const emptyView = { days: [], rows: [], totalDrivers: 0, visibleDrivers: 0 };
     if (!monthTable || !Array.isArray(monthTable.days) || !Array.isArray(monthTable.rows)) return emptyView;
 
-    const driverNeedle = normalizeFilterValue(state.driverFilter);
+    const matchesDriver = driverMatcher(state.driverFilter);
     const routeNeedle = normalizeFilterValue(state.routeFilter);
 
     const days = monthTable.days.map(day => ({
@@ -202,9 +226,7 @@ export function applyScheduleFilters(state, todayIso) {
         const driverId = buildDriverId(driverName);
         if (!driverName) continue;
 
-        if (driverNeedle && !normalizeFilterValue(driverName).includes(driverNeedle)) {
-            continue;
-        }
+        if (!matchesDriver(driverName)) continue;
 
         const rawCells = Array.isArray(rawRow?.cells) ? rawRow.cells : [];
         const cells = rawCells.map((cell, index) => {

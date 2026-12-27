@@ -136,7 +136,7 @@ for (const [refusal, kept] of [['userRateLimitExceeded', true], ['insufficientFi
     });
 }
 
-// Beta patch sheet-reading.
+// Names of files.
 test('sync: a schedule renamed with a note after the year is read again', async ({ page, baseURL, site }) => {
     const drive = await openDrive(page, { baseURL, site });
     await save(page);

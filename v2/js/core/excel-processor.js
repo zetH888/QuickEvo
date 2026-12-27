@@ -255,9 +255,10 @@ function dayLabels(row = []) {
 function findDayBlocks(dayRow, headers) {
     const days = dayLabels(dayRow);
     const starts = [];
+    const exactOnly = mapRequiredHeaders(headers, { exactOnly: true }).GODZ != null;
     let shelf;
     headers.forEach((value, index) => {
-        const field = mapRequiredHeaders([value]);
+        const field = mapRequiredHeaders([value], { exactOnly });
         if (field.NR_POL != null) shelf = index;
         if (field.GODZ != null) {
             starts.push(shelf ?? index);
@@ -393,7 +394,7 @@ function cellToHeaderText(cell) {
  * @param {string[]} rawHeaders
  * @returns {Record<string, number>}
  */
-function mapRequiredHeaders(rawHeaders) {
+function mapRequiredHeaders(rawHeaders, { exactOnly = false } = {}) {
     const requiredHeaders = {
         'NR_POL': ['NR PÓŁ.', 'NR. PÓŁ', 'NR PÓŁ', 'NR. POL', 'NR POL', 'NR PÓŁ', 'PÓŁKA', 'POLKA', 'NR'],
         'GODZ': ['GODZ', 'GODZINA', 'GODZ.'],
@@ -409,8 +410,28 @@ function mapRequiredHeaders(rawHeaders) {
         });
         if (index >= 0) headerMap[key] = index;
     });
+    if (exactOnly) return headerMap;
+    // A longer header, such as „Godzina odbioru”, only where no column has the plain one.
+    const used = new Set(Object.values(headerMap));
+    const names = rawHeaders.map(header => fuzzyNormalizeText(header).replace(/\s+/g, ' '));
+    for (const [key, pattern] of Object.entries(LONGER_HEADERS)) {
+        if (headerMap[key] != null) continue;
+        const index = names.findIndex((name, at) => !used.has(at) && pattern.test(name));
+        if (index < 0) continue;
+        headerMap[key] = index;
+        used.add(index);
+    }
     return headerMap;
 }
+
+/** Nagłówki z dopiskiem. Dwukropek i cyfry oznaczają treść komórki, a „godziny otwarcia” to nie godzina odbioru. */
+const LONGER_HEADERS = {
+    NR_POL: /^(?:nr|numer)\.? pol(?:ki|ka)?\.?$/,
+    GODZ: /^godz(?:\.|ina|iny)? ?\(?(?:odbioru|odbiorow|odb\.?|wizyty|przyjazdu|podjazdu)\)?$/,
+    ADRES: /^(?:adres|ulica|lokalizacja) ?\(?(?:placowki|odbioru|punktu|wizyty|i (?:nr|numer)(?: domu| budynku)?)\)?$/,
+    NAZWA_PLACOWKI: /^(?:(?:nazwa )?(?:placowka|placowki|punktu|punkt)|miejsce) ?\(?(?:odbioru|medyczna|medycznej)?\)?$/,
+    UWAGI: /^uwagi [\p{L} ]+$/u
+};
 
 /**
  * Wyodrębnia linie metadanych znajdujące się nad nagłówkiem.
@@ -463,9 +484,18 @@ function formatCellContent(cell, idx, headerMap) {
     const formatted = formatCellValue(cell);
     if (idx === headerMap.GODZ) {
         if (cell === 0) return '00:00';
-        return hourFromNumber(formatted) || formatted || '-';
+        return hourFromNumber(formatted) || hoursWithoutMinutes(formatted) || formatted || '-';
     }
     return formatted;
+}
+
+/** Godziny bez minut: „8-10” to 08:00-10:00, „po 14” to po 14:00. Inny tekst, także „10-8”, daje pusty wynik. */
+function hoursWithoutMinutes(text) {
+    const hour = part => parseTimeString(/^\d{1,2}$/.test(part) ? part + ':00' : part);
+    const [, from, to] = text.match(/^(\d{1,2}(?:[:.]\d{2})?)\s*[-–—]\s*(\d{1,2}(?:[:.]\d{2})?)$/) ?? [];
+    if (from) return hour(from) && hour(to) && hour(from) < hour(to) ? hour(from) + '-' + hour(to) : '';
+    const [, word, single] = text.match(/^(od|do|po|przed|ok\.?|około)\s*(\d{1,2})$/i) ?? [];
+    return single && hour(single) ? word + ' ' + hour(single) : '';
 }
 
 /** Godzina zapisana jako liczba: „10,3” to 10:30, „7” to 07:00. Inny tekst daje pusty wynik. */

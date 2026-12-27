@@ -1,23 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import 'fake-indexeddb/auto';
-import { betaPatches } from '../scripts/build-beta.mjs';
 
-// Apply the Beta patches to a copy of v2/ and import the result.
-const dir = await mkdtemp(join(tmpdir(), 'qe-sync-safety-'));
-test.after(() => rm(dir, { recursive: true, force: true }));
-for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await copyFile(path, join(dir, path));
-}
-execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
 // `copy` gives a separate instance of the module, like another browser tab.
-const load = (path, copy = '') => import(pathToFileURL(join(dir, 'v2/js', path)).href + copy);
+const load = (path, copy = '') => import(new URL('../v2/js/' + path, import.meta.url).href + copy);
 const drive = await load('services/drive-service.js');
 
 const denial = body => () => Response.json({ error: { code: 403, ...body } }, { status: 403 });

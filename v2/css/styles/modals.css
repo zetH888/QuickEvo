@@ -114,7 +114,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(6, 12, 24, 0.56);
+    background: rgba(10, 11, 12, 0.56);
     backdrop-filter: blur(6px);
     z-index: 3;
 }
@@ -124,7 +124,7 @@
     height: min(80vh, 860px);
     max-width: calc(100vw - 32px);
     max-height: calc(100vh - 32px);
-    background: linear-gradient(180deg, rgba(24, 30, 45, 0.96) 0%, rgba(17, 22, 34, 0.98) 100%);
+    background: linear-gradient(180deg, rgba(35, 39, 42, 0.96) 0%, rgba(26, 29, 32, 0.98) 100%);
     border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 20px;
     box-shadow: 0 28px 70px rgba(0, 0, 0, 0.44);
@@ -381,10 +381,6 @@
 
 /* Automatyczne porównanie wersji */
 .modal-overlay--drive .modal-content{ height: auto; }
-@media (prefers-reduced-motion: no-preference) {
-    .route-timeline details[open] > :is(dl, .visit-tools) { animation: qe-arrive .18s ease-out; }
-    @keyframes qe-arrive { from { opacity: 0; transform: translateY(4px); } }
-}
 
 .qe-cell-changes { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .qe-cell-changes + .qe-cell-changes { margin-top: 14px; }
@@ -402,10 +398,10 @@
 
 /* Preview of the changes from the Drive: a sheet at the bottom of a phone, a dialog on a computer. */
 body[class] :is(.modal-card, .sync-card) {
-    --sync-row: #1b2740; --sync-add: #123f3a; --sync-add-ink: #6ee7b7; --sync-gone: #4a2530; --sync-gone-ink: #ffb9c1; --sync-away: #46371a; --sync-away-ink: #fcd070;
+    --sync-row: #282c30; --sync-add: #123f3a; --sync-add-ink: #6ee7b7; --sync-gone: #4a2530; --sync-gone-ink: #ffb9c1; --sync-away: #46371a; --sync-away-ink: #fcd070;
 }
 body.light-theme :is(.modal-card, .sync-card) {
-    --sync-row: #f6f8fc; --sync-add: #d9f5e8; --sync-add-ink: #05603f; --sync-gone: #fde4e7; --sync-gone-ink: #9b1c31; --sync-away: #fdf0cf; --sync-away-ink: #7a4b00;
+    --sync-row: #f7f6f3; --sync-add: #d9f5e8; --sync-add-ink: #05603f; --sync-gone: #fde4e7; --sync-gone-ink: #9b1c31; --sync-away: #fdf0cf; --sync-away-ink: #7a4b00;
 }
 .modal-card { box-sizing: border-box; width: min(548px, calc(100vw - 24px)); }
 .modal-btn--primary { color: var(--qe-on-primary, var(--bg-color)); }

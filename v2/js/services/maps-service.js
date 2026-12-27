@@ -2,7 +2,7 @@ import { endpoint } from '../config/maps.js';
 import { driveEmail, profileKey, profileSignal } from '../storage/profile.js';
 import { currentIdentity, forgetIdentity, identityToken, onIdentity, showIdentityButton } from './drive-service.js';
 import { cache } from '../storage/maps-db.js';
-import { exactMatch, segments } from '../features/maps/route-model.js';
+import { exactMatch, likelyMatch, namedCandidates, segments } from '../features/maps/route-model.js';
 
 const version = 'geoapify:drive:v1:';
 export const confirmPoint = (key, candidate, scope = profileSignal()) => cache(version + key, { selected: candidate }, scope);
@@ -84,6 +84,9 @@ const post = async (path, data, signal) => (await request(path, {
 
 export const fetchTile = async ({ z, x, y }, signal) => (await request(`/tile/${z}/${x}/${y}.png`, {}, signal)).blob();
 
+/** Klucz ręcznego wyboru: adres, a bez niego nazwa placówki z miejscowością. */
+export const placeKey = v => v.key || (v.place ? 'nazwa:' + v.place.name + ', ' + v.place.town : '');
+
 export async function resolveRoute(list, routeSignal, progress, { groups = [{ visits: list }], read = cache, call = post } = {}) {
     const signal = AbortSignal.any([routeSignal, profileSignal()]);
     const locations = new Map();
@@ -113,12 +116,17 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
     for (const [index, v] of list.entries()) {
         signal.throwIfAborted();
         progress('Geokodowanie ' + (index + 1) + '/' + list.length + ' · ' + (v.lab || 'punkt nr ' + v.number));
-        if (!v.key || v.point) continue;
-        if (!locations.has(v.key)) {
+        if ((!v.key && !v.place) || v.point) continue;
+        // Rows of one address can name different facilities.
+        const spot = [v.key, v.words?.join(' '), v.place?.name].filter(Boolean).join('\n');
+        if (!locations.has(spot)) {
             const query = searchAddress(v.key);
-            const found = await lookup('/address', { address: query }, v.key, 86400000 * 30);
+            const chosen = v.key ? null : await read(version + placeKey(v), undefined, signal);
+            const found = v.key ? await lookup('/address', { address: query }, v.key, 86400000 * 30) : { selected: chosen?.selected, candidates: [] };
             const parts = addressParts(query);
-            const local = rows => parts ? rows.filter(c => cityKey(c.city) === parts.city &&
+            const local = rows => parts ? rows.filter(c =>
+                // A village may come back under the name of its municipality.
+                (cityKey(c.city) === parts.city || (c.label ?? '').split(',').some(part => cityKey(part.replace(/\d{2}-\d{3}/, '')) === parts.city)) &&
                 (!parts.postcode || c.label?.includes(parts.postcode))) : rows;
             let candidates = local(found.candidates || []);
             let selected = found.selected || exactMatch(query, candidates);
@@ -132,13 +140,24 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
                     selected = exactMatch(query, candidates);
                 }
             }
-            locations.set(v.key, { candidates, point: selected?.point, lookupFailed: !found.candidates && !selected && !!failure });
+            const likely = !selected && v.key ? likelyMatch(query, candidates, v.words) : null;
+            selected ||= likely;
+            // Without a match, look for the facility itself. The user confirms such a place on the list.
+            if (!selected && !failure && v.place) {
+                const text = (v.place.name + ' ' + v.place.town).toLocaleLowerCase('pl');
+                const byName = await lookup('/address', { address: text }, 'retry:' + text, 86400000 * 30);
+                const known = new Set(candidates.map(c => c.label));
+                candidates = namedCandidates(v.place, byName.candidates || []).filter(c => !known.has(c.label)).concat(candidates);
+            }
+            locations.set(spot, { likely: !!likely, candidates, point: selected?.point, lookupFailed: !(v.key ? found.candidates : candidates.length) && !selected && !!failure });
         }
         signal.throwIfAborted();
-        Object.assign(v, locations.get(v.key));
+        const { likely, ...location } = locations.get(spot);
+        Object.assign(v, location);
         // A lab may share its street number with several unrelated entrances.
         // Never reuse this visit-specific choice for another facility.
-        if (v.lab && !v.point) {
+        // Its own entrance comes before a likely one nearby.
+        if (v.lab && (!v.point || likely)) {
             const labs = v.candidates.filter(c => /^(?:Synevo|Laboratorium|Punkt pobrań)(?:[ ,.-]|$)/i.test(c.label)
                 && exactMatch(searchAddress(v.key), [c]));
             if (labs.length === 1) v.point = labs[0].point;

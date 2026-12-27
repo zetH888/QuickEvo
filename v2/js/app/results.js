@@ -7,9 +7,10 @@ import { debounce, escapeHtml } from '../core/utils.js';
 import { profileSignal } from '../storage/profile.js';
 import { setElementHtml, isEmptyCell } from './display.js';
 import { buildAddressIndex, executeSearch, findDrivers, getLabLabel, groupSearchResults } from '../core/search-engine.js';
-import { labAddresses } from '../core/formatters/visit-address.js';
+import { labAddresses, villageAddress } from '../core/formatters/visit-address.js';
 import { navigation as mapsLink, normalize as normalizeAddress } from '../features/maps/route-model.js';
-import { createResultCards, describeRouteData, warmSearchTexts } from '../features/search/search-results-sort.js';
+import { nextServiceIsoDate } from '../core/route-days.js';
+import { createResultCards, describeRouteData, getGroupWeekdays, warmSearchTexts } from '../features/search/search-results-sort.js';
 import { buildDriverRegistrationDisplayModel, buildTodayIsoDate, normalizeDriverDisplayName } from './driver-model.js';
 /** @import { createPreferencesBindings } from './preferences.js' */
 /** @import { createNavigationBindings } from './navigation.js' */
@@ -22,6 +23,7 @@ import { buildDriverRegistrationDisplayModel, buildTodayIsoDate, normalizeDriver
 
 // Cards drawn at once; „Pokaż kolejne” adds the next ones.
 const CARDS_PER_PAGE = 20;
+const VISITS_OF_ONE_PLACE = 4;
 const MAX_DRIVER_CARDS = 5;
 
 /**
@@ -346,7 +348,7 @@ export function createResultsBindings(deps) {
         await pause();
         if (signal.aborted) return;
         searchDrivers(query, true);
-        for (const card of model.nearest.slice(0, CARDS_PER_PAGE)) ensureResultsRenderer().createAddressCard([model.withDrivers(card)], query);
+        for (const visit of model.visits('').slice(0, CARDS_PER_PAGE)) ensureResultsRenderer().createVisitCard({ ...visit, crew: model.crewOn(visit.route, visit.isoDate) }, query);
     }
 
     /** Przygotowuje indeks, rejestracje i telefony. Lista na nie nie czeka: dochodzą do kart, gdy się wczytają. */
@@ -363,7 +365,7 @@ export function createResultsBindings(deps) {
 
     /**
      * Stan listy dla jednego zapytania. Zostaje przy powrocie z trasy i przy odświeżeniu danych.
-     * @type {{ query: string, highlight: string, day: string, limit: number, open: Set<string>, extra: Map<string, string[]>, autoOpened: string|null, model: any, drivers: any[] }|null}
+     * @type {{ query: string, highlight: string, day: string, limit: number, model: any, drivers: any[] }|null}
      */
     let view = null;
 
@@ -373,6 +375,7 @@ export function createResultsBindings(deps) {
         getRouteName: routeName,
         getRows: fileName => fullFileData[fileName]?.rows || null,
         getDrivers: deps.directory.getDriverForRouteOnIsoDate,
+        getCrew: deps.directory.getRouteCrewOnIsoDate,
         getRegistration: deps.directory.getDriverRegistrationInfoForNameOnIsoDate
     });
 
@@ -398,57 +401,35 @@ export function createResultsBindings(deps) {
 
     /** Pozycje listy w kolejności: kierowca o tym nazwisku, trasy po kodzie, trafienia w adres, trasy po nazwie, reszta odbiorów, pozostali kierowcy. */
     function listEntries() {
-        const { model, day, drivers, extra } = view;
-        const cards = day ? model.forDay(day) : model.nearest;
+        const { model, day, drivers } = view;
+        const visits = model.visits(day);
         const named = day ? [] : currentResults.flatMap((group, index) => group.routeOnly ? [{ kind: 'route', group, index }] : []);
         const ranks = [[], [], [], [], [], []];
-        for (const driver of drivers) ranks[driver.surname || !cards.length ? 0 : 5].push({ kind: 'driver', driver });
+        for (const driver of drivers) ranks[driver.surname || !visits.length ? 0 : 5].push({ kind: 'driver', driver });
         for (const entry of named) ranks[entry.group.rank < 2 ? 1 : 3].push(entry);
-        // One entry per address, in the place of its nearest pickup. Its routes follow in the same order.
-        const places = new Map();
-        for (const card of cards) {
-            let place = places.get(card.addressKey);
-            if (!place) {
-                places.set(card.addressKey, place = { kind: 'place', cards: [] });
-                ranks[card.addressHit ? 2 : 4].push(place);
-            }
-            place.cards.push(card);
-            // A card added after another one keeps its place next to it.
-            for (const key of extra.get(card.key) || []) {
-                const other = model.routesAt(card.address.key).find(route => route.key === key);
-                if (other) place.cards.push({ ...other, address: other.address, days: other.days, added: true });
-            }
-        }
+        for (const visit of visits) ranks[visit.hit ? 2 : 4].push({ kind: 'visit', visit });
         return ranks.flat();
     }
 
     const plural = (count, one, few, many) => count + ' ' + (count === 1 ? one : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? few : many);
 
-    const placeCards = entries => entries.flatMap(({ kind, cards }) => kind === 'place' ? cards : []);
+    const visitsOf = entries => entries.flatMap(({ kind, visit }) => kind === 'visit' ? [visit] : []);
 
     function describeCount(entries) {
-        const cards = placeCards(entries).filter(card => !card.added);
+        const visits = visitsOf(entries);
         const files = entries.filter(({ kind }) => kind === 'route').map(({ group }) => 'file ' + group.fileName);
-        const routes = new Set([...cards.map(card => card.route.key), ...files]).size;
-        const addresses = new Set(cards.map(card => card.addressKey)).size;
+        const routes = new Set([...visits.map(({ route }) => route.key), ...files]).size;
+        const addresses = new Set(visits.map(({ place }) => place.key)).size;
         const drivers = entries.filter(({ kind }) => kind === 'driver').length;
         return [drivers && plural(drivers, 'kierowca', 'kierowców', 'kierowców'), routes && plural(routes, 'trasa', 'trasy', 'tras'),
             addresses && plural(addresses, 'adres', 'adresy', 'adresów')].filter(Boolean).join(' · ');
     }
 
-    function tripDetails(card) {
-        const { address } = card;
-        const item = getAddressIndex().itemsAt(address.key)[0];
-        let destination = address.exact ? (address.city || 'Warszawa') + ', ' + address.label : item?.visit?.address || '';
-        if (address.isLab) destination = labAddresses(Object.values(fullFileData), text => getLabLabel(text), normalizeAddress).get(address.label) || '';
-        // The routes that are on the list already stand on the same card.
-        const listed = new Set(placeCards(listEntries()).map(({ key }) => key));
-        const others = view.model.routesAt(address.key).filter(({ key }) => key !== card.key && !listed.has(key));
-        return {
-            card, query: view.highlight, repeats: view.model.repeats(card),
-            mapUrl: destination ? mapsLink([{ address: destination }]) : '',
-            others: others.map(({ key, route, days: [day] }) => ({ key, title: route.title, day: day.day, pickup: day.pickups[day.lead] }))
-        };
+    function mapUrlOf(place) {
+        const item = getAddressIndex().itemsAt(place.key)[0];
+        let destination = place.exact ? (place.city ? place.city + ', ' : villageAddress(place.label) ? '' : 'Warszawa, ') + place.label : item?.visit?.address || '';
+        if (place.isLab) destination = labAddresses(Object.values(fullFileData), text => getLabLabel(text), normalizeAddress).get(place.label) || '';
+        return destination ? mapsLink([{ address: destination }]) : '';
     }
 
     function createEntryElement(entry) {
@@ -459,12 +440,12 @@ export function createResultsBindings(deps) {
             renderer.appendGroup(holder, entry.group, entry.index, view.highlight);
             return holder;
         }
-        const cards = entry.cards.map(view.model.withDrivers);
-        const element = renderer.createAddressCard(cards, view.highlight);
-        const rows = element.querySelectorAll('.trip-card');
-        cards.forEach((card, i) => { if (view.open.has(card.key)) renderer.setTripOpen(rows[i], tripDetails(card)); });
-        return element;
+        const { visit } = entry, { model } = view;
+        return renderer.createVisitCard({ ...visit, crew: model.crewOn(visit.route, visit.isoDate) }, view.highlight, { role: view.day ? '' : model.roleOf(visit), named: !model.single, mapUrl: mapUrlOf(visit.place) });
     }
+
+    /** Jeden adres zaczyna od kilku odbiorów, bo jego lista ciągnie się tygodniami. */
+    const firstLimit = (model, day) => model.single && !day ? VISITS_OF_ONE_PLACE : CARDS_PER_PAGE;
 
     /**
      * Rysuje listę: licznik, filtr dni i pierwsze karty.
@@ -477,8 +458,8 @@ export function createResultsBindings(deps) {
         const sameQuery = view?.query === query;
         const model = createResultCards(currentResults, { ...cardOptions(), query: refresh ? view.highlight : highlight, now: new Date() });
         view = {
-            query, highlight: refresh ? view.highlight : highlight, day: '', limit: CARDS_PER_PAGE, open: new Set(), extra: new Map(), autoOpened: null,
-            ...(sameQuery ? { day: view.day, limit: view.limit, open: view.open, extra: view.extra, autoOpened: view.autoOpened } : {}),
+            query, highlight: refresh ? view.highlight : highlight, day: '', limit: firstLimit(model, ''),
+            ...(sameQuery ? { day: view.day, limit: view.limit } : {}),
             model, drivers: searchDrivers(query, currentResults.length > 0)
         };
         // A suggestion belongs to the query it was made for.
@@ -493,13 +474,6 @@ export function createResultsBindings(deps) {
         const focusedCard = focused?.closest('.trip-card')?.dataset.cardKey, focusedDay = focused?.dataset.day;
         const suggestion = dom.resultsList.querySelector('.search-suggestion');
         const entries = listEntries();
-        const trips = placeCards(entries);
-        // A single result opens by itself, once: the person may close it again.
-        if (entries.length === 1 && trips.length === 1 && view.autoOpened !== view.day) {
-            view.autoOpened = view.day;
-            view.open.clear();
-            view.open.add(trips[0].key);
-        }
         const list = document.createElement('div');
         list.className = 'trip-list';
         const end = pageEnd(entries);
@@ -507,22 +481,19 @@ export function createResultsBindings(deps) {
         const { days } = view.model;
         dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day) : null, entries.length ? list : null].filter(Boolean));
         appendMoreButton(list, entries.length - end);
-        markOpenTrip();
+        const bar = view.day ? dom.resultsList.querySelector('.day-filter') : null, chosen = bar?.querySelector('[aria-pressed="true"]');
+        // A later day would sit outside a narrow screen, because the bar is drawn anew. Without a chosen day, measuring would only slow the list down.
+        if (chosen) bar.scrollLeft += chosen.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - chosen.offsetWidth) / 2;
+        const habits = view.day ? null : view.model.habits();
+        // Right below the answer: a client who mixes up the days asks about it next.
+        if (habits) [...list.querySelectorAll('.visit-card.has-role')].at(-1)?.after(ensureResultsRenderer().createHabits({ ...habits, previous: habits.previous && { ...habits.previous, crew: view.model.crewOn(habits.previous.route, habits.previous.isoDate) } }));
         dom.resultsInfo.setAttribute('role', 'status');
         dom.resultsInfo.textContent = describeCount(entries);
-        if (focusedCard) findTripCard(focusedCard)?.querySelector('.trip-toggle')?.focus({ preventScroll: true });
+        if (focusedCard) findTripCard(focusedCard)?.querySelector('.trip-open')?.focus({ preventScroll: true });
         else if (focusedDay != null) dom.resultsList.querySelector('.day-filter [aria-pressed="true"]')?.focus({ preventScroll: true });
     }
 
-    /** Wiersze (trasy) wpisów. Karta kierowcy albo trasy liczy się jako jeden. */
-    const countRows = entries => entries.reduce((sum, { cards }) => sum + (cards?.length ?? 1), 0);
-
-    /** Ile wpisów mieści się w limicie wierszy. Karta adresu nie jest dzielona, więc ostatnia może go przekroczyć. */
-    function pageEnd(entries) {
-        let end = 0;
-        for (let rows = 0; end < entries.length && rows < view.limit; end++) rows += entries[end].cards?.length ?? 1;
-        return end;
-    }
+    const pageEnd = entries => Math.min(entries.length, view.limit);
 
     function appendMoreButton(list, left) {
         dom.resultsList.querySelector('.trip-show-more')?.remove();
@@ -530,7 +501,7 @@ export function createResultsBindings(deps) {
         const more = document.createElement('button');
         more.type = 'button';
         more.className = 'trip-show-more';
-        more.textContent = 'Pokaż kolejne (' + left + ')';
+        more.textContent = view.model.single && !view.day ? 'Pokaż kolejne odbiory' : 'Pokaż kolejne (' + left + ')';
         list.after(more);
     }
 
@@ -538,7 +509,7 @@ export function createResultsBindings(deps) {
         const list = dom.resultsList.querySelector('.trip-list');
         const entries = listEntries();
         const start = pageEnd(entries);
-        view.limit = countRows(entries.slice(0, start)) + CARDS_PER_PAGE;
+        view.limit = start + (view.model.single ? VISITS_OF_ONE_PLACE : CARDS_PER_PAGE);
         const end = pageEnd(entries);
         const before = list.childElementCount;
         list.append(...entries.slice(start, end).map(createEntryElement));
@@ -546,64 +517,12 @@ export function createResultsBindings(deps) {
         list.children[before]?.querySelector('button')?.focus({ preventScroll: true });
     }
 
-    const findCard = key => placeCards(listEntries()).find(card => card.key === key);
-
-    function toggleTripCard(element) {
-        const key = element.dataset.cardKey;
-        const card = findCard(key);
-        if (!card) return;
-        const renderer = ensureResultsRenderer(), animate = !deps.navigation.prefersReducedMotion();
-        const open = !view.open.has(key);
-        const previous = dom.resultsList.querySelector('.trip-card.is-open');
-        const height = previous?.querySelector('.trip-details').offsetHeight ?? 0;
-        view.open.clear();
-        if (open) {
-            view.open.add(key);
-            renderer.setTripOpen(element, tripDetails(view.model.withDrivers(card)), { animate });
-        }
-        if (previous) {
-            // A route that closes above the tapped one must not pull it away. The page gives back as much height as it has
-            // scrolled, and only the rest folds in view.
-            const above = element.compareDocumentPosition(previous) & Node.DOCUMENT_POSITION_PRECEDING;
-            const held = above ? Math.min(height, Math.max(0, window.scrollY)) : 0;
-            renderer.setTripOpen(previous, null, { animate, from: height - held });
-            if (held) window.scrollBy({ top: -held, behavior: 'instant' });
-        }
-        markOpenTrip();
-    }
-
-    /** Pozostałe trasy przygasają, gdy jedna jest otwarta. */
-    function markOpenTrip() {
-        const list = dom.resultsList.querySelector('.trip-list');
-        list?.classList.toggle('has-open', Boolean(list.querySelector('.trip-card.is-open')));
-    }
-
-    /** Przełącza na kartę innej trasy pod tym adresem. Karta spoza wyników albo wybranego dnia dochodzi obok bieżącej. */
-    function switchToRoute(fromElement, key) {
-        const fromKey = fromElement.dataset.cardKey;
-        const current = findCard(fromKey);
-        if (!current) return;
-        view.open.clear();
-        view.open.add(key);
-        if (!findCard(key)) {
-            const anchor = [...view.extra].find(([, keys]) => keys.includes(fromKey))?.[0] ?? fromKey;
-            view.extra.set(anchor, [...(view.extra.get(anchor) || []), key]);
-        }
-        const entries = listEntries();
-        const position = entries.findIndex(({ cards }) => cards?.some(card => card.key === key));
-        while (pageEnd(entries) <= position) view.limit += CARDS_PER_PAGE;
-        drawResultCards();
-        const target = findTripCard(key);
-        target?.scrollIntoView({ block: 'nearest' });
-        target?.querySelector('.trip-toggle').focus({ preventScroll: true });
-    }
-
-    /** Przelicza widoczną listę na bieżącą godzinę. Dzień i otwarte karty zostają. */
+    /** Przelicza widoczną listę na bieżącą godzinę. Dzień i długość listy zostają. */
     function refreshResultCards() {
         if (view && dom.resultsList.childElementCount > 0) renderResultCards(view.query, { refresh: true });
     }
 
-    /** Zapomina otwarte karty i dzień, gdy pole wyszukiwania zostaje wyczyszczone. */
+    /** Zapomina dzień i długość listy, gdy pole wyszukiwania zostaje wyczyszczone. */
     function resetResultCards() { view = null; }
 
     function openPickup(button) {
@@ -647,6 +566,8 @@ export function createResultsBindings(deps) {
             formatRouteNameForResults,
             extractRouteCodeFromFileName,
             getDriverForRouteOnDate: deps.directory.getDriverForRouteOnDate,
+            getRouteCrew: deps.directory.getRouteCrewOnIsoDate,
+            getServiceIsoDate: fileName => nextServiceIsoDate(getGroupWeekdays({ categories: deps.routes.getRouteCategoriesForFile(fileName) })),
             buildDriverBadgesHtml: deps.driverGrid.buildDriverBadgesHtml,
             escapeHtml,
             setElementHtml,
@@ -688,7 +609,6 @@ export function createResultsBindings(deps) {
             return;
         }
         const button = e.target.closest('button');
-        const card = e.target.closest('.trip-card');
         if (button?.dataset.driverName) {
             deps.people.openDriverFromPreviewBadge(button.dataset.driverName).catch(() => { });
             return;
@@ -702,13 +622,10 @@ export function createResultsBindings(deps) {
             return;
         }
         if (view && button) {
-            if (button.classList.contains('trip-toggle')) return toggleTripCard(card);
-            if (button.classList.contains('trip-other')) return switchToRoute(card, button.dataset.cardKey);
             if (button.classList.contains('trip-show-more')) return showMoreCards();
             if (button.dataset.day != null) {
                 view.day = button.dataset.day;
-                view.limit = CARDS_PER_PAGE;
-                view.extra.clear();
+                view.limit = firstLimit(view.model, view.day);
                 drawResultCards();
                 return;
             }

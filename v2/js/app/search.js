@@ -248,6 +248,7 @@ export function createSearchBindings(deps) {
             setLastQuery: (q) => { dataStore.setLastQuery(q); },
             setMatchedResults: (results) => {
                 session.searchSuggestion = String(results?.suggestion || '');
+                session.searchMissing = String(results?.missing || '');
                 dataStore.setMatchedResults(results);
             },
             setCurrentResults: (results) => {
@@ -324,8 +325,9 @@ export function createSearchBindings(deps) {
             deps.results.requestResultsScrollRestore({ reason: 'render_results_empty' });
             return;
         }
-        deps.results.renderResultCards(query, { highlight: session.searchSuggestion || query });
+        deps.results.renderResultCards(query, { highlight: searchEngine.cleanQuery(session.searchSuggestion || query) });
         appendSuggestion();
+        appendMissingNumber(query);
         dataStore.setLastRenderedSearch(query, dataStore.getRevision());
         window.requestAnimationFrame(() => {
             if (signal.aborted) return;
@@ -359,7 +361,7 @@ export function createSearchBindings(deps) {
         dataStore.clearMatchedResults();
         dataStore.clearCurrentResults();
         dataStore.resetLastRenderedSearch();
-        session.searchSuggestion = '';
+        session.searchSuggestion = session.searchMissing = '';
         clearElement(dom.resultsList);
         dom.resultsInfo.textContent = '';
         deps.results.clearActiveResultRow();
@@ -372,7 +374,7 @@ export function createSearchBindings(deps) {
      * Obsługuje brak wyników wyszukiwania.
      */
     function handleNoSearchResults() {
-        const suggestion = session.searchSuggestion;
+        const suggestion = session.searchSuggestion, missing = session.searchMissing;
         clearResults({ preserveQuery: true });
         // Nobody and nothing on the routes matches, but the query may name a driver from the schedule.
         if (deps.results.renderResultCards(String(dataStore.getLastQuery() || ''))) {
@@ -381,6 +383,8 @@ export function createSearchBindings(deps) {
         }
         dom.resultsInfo.textContent = 'Brak wyników.'; dom.statusIndicator.textContent = 'Dane gotowe.';
         session.searchSuggestion = suggestion;
+        session.searchMissing = missing;
+        if (missing) return appendMissingNumber(String(dataStore.getLastQuery() || ''));
         const note = document.createElement('p');
         note.className = 'empty-note';
         note.textContent = 'Wpisz numer trasy, ulicę, placówkę albo nazwisko kierowcy.';
@@ -397,16 +401,32 @@ export function createSearchBindings(deps) {
         if (!suggestion || !dom.resultsList) return;
         const box = document.createElement('p');
         box.className = 'search-suggestion';
-        box.append('Czy chodziło o: ');
+        box.append('Czy chodziło o: ', createQueryButton(suggestion, suggestion), '?');
+        dom.resultsList.prepend(box);
+    }
+
+    /** Przycisk, który podstawia zapytanie do pola i wyszukuje je. */
+    function createQueryButton(text, query) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'search-suggestion-button';
-        button.textContent = suggestion;
+        button.textContent = text;
         button.addEventListener('click', () => {
-            dom.searchInput.value = suggestion;
+            dom.searchInput.value = query;
             dom.searchInput.dispatchEvent(new Event('input', { bubbles: true }));
         });
-        box.append(button, '?');
+        return button;
+    }
+
+    /** Mówi wprost, że wpisanego numeru nie ma w trasach, i daje wyszukanie bez numeru. */
+    function appendMissingNumber(query) {
+        const words = String(session.searchMissing || '');
+        if (!words || !dom.resultsList) return;
+        const box = document.createElement('p');
+        box.className = 'search-suggestion search-missing';
+        const text = document.createElement('strong');
+        text.textContent = 'W trasach nie ma „' + searchEngine.cleanQuery(query) + '”.';
+        box.append(text, dom.resultsList.childElementCount ? ' Poniżej podobne numery. ' : ' ', createQueryButton('Pokaż wszystko dla „' + words + '”', words));
         dom.resultsList.prepend(box);
     }
 

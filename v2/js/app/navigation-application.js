@@ -41,7 +41,7 @@ export function createNavigationApplication(cfg) {
         return {
             onLog: cfg.onLog,
             onShowHome: ({ source }) => cfg.resetToInitialState({ source: source || 'navigation_home' }),
-            onShowPreview: ({ fileName, rowIndex, contextIsoDate, skipPush }) => cfg.showFilePreview(fileName, rowIndex, { contextIsoDate: contextIsoDate ?? null, skipPush: Boolean(skipPush) }),
+            onShowPreview: ({ fileName, rowIndex, contextIsoDate, skipPush, back }) => cfg.showFilePreview(fileName, rowIndex, { contextIsoDate: contextIsoDate ?? null, skipPush: Boolean(skipPush), back }),
             onShowSchedule: ({ ym, selectedIsoDate, skipPush, source }) => cfg.showScheduleView({ ym: String(ym || ''), selectedIsoDate: selectedIsoDate ?? null, skipPush: Boolean(skipPush), source: String(source || '') }),
             onShowSearchView: ({ source }) => cfg.showSearchView({ source: String(source || '') }),
             onShowRoutes: ({ skipPush, source }) => cfg.showRoutesView({ skipPush: Boolean(skipPush), source: String(source || '') }),

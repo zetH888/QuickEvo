@@ -1,4 +1,4 @@
-import { test, expect, groupedListOnly, hasVisitCards } from '../fixtures/channel.mjs';
+import { test, expect } from '../fixtures/channel.mjs';
 import { openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
 // The dot beside a route in the results tells how complete its sheet is. Synthetic data only.
@@ -29,8 +29,7 @@ for (const theme of ['dark', 'light']) {
         await open(page, { baseURL, site }, 1110);
         await page.evaluate(light => { document.body.classList.toggle('light-theme', light); document.body.classList.toggle('dark-theme', !light); }, theme === 'light');
         await search(page, 'Kropkowa 1');
-        if (hasVisitCards(site)) await page.locator('.trip-show-more').click();
-        else await expect(page.locator('.trip-card')).toHaveCount(5);
+        await page.locator('.trip-show-more').click();
         const colours = [];
         for (const [title, level] of levels) {
             await expect(dot(page, title)).toBeVisible();
@@ -53,34 +52,3 @@ for (const theme of ['dark', 'light']) {
         await expect(hint).toBeHidden();
     });
 }
-
-test('route data: on a phone the dot is off until switched on in the settings, and the rows keep their size', async ({ page, baseURL, site }) => {
-    groupedListOnly(site);
-    await open(page, { baseURL, site }, 375);
-    await search(page, 'Kropkowa 1');
-    await expect(page.locator('.trip-card')).toHaveCount(5);
-    const heights = () => page.locator('.trip-card').evaluateAll(cards => cards.map(el => el.getBoundingClientRect().height));
-    await expect(page.locator('.route-data:visible')).toHaveCount(0);
-    const before = await heights();
-    const toggle = page.getByLabel('Kropka jakości danych tras na telefonie');
-    await page.locator('#settings-open').click();
-    await expect(toggle).not.toBeChecked();
-    await toggle.check();
-    await page.locator('#settings [aria-label="Zamknij"]').click();
-    await expect(page.locator('.route-data:visible')).toHaveCount(5);
-    expect(await heights()).toEqual(before);
-    // No hovering on a phone: the open row says what is missing. A complete route has nothing to explain.
-    await card(page, 'Trasa 83').locator('.trip-toggle').click();
-    await expect(card(page, 'Trasa 83').locator('.route-data-note')).toHaveText('Dane trasy: brakuje adres: 5 z 10 odbiorów');
-    await card(page, 'Trasa 81').locator('.trip-toggle').click();
-    await expect(card(page, 'Trasa 81').locator('.trip-details')).toBeVisible();
-    await expect(card(page, 'Trasa 81').locator('.route-data-note')).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    // The choice stays after a restart. A route found by its number has the dot too.
-    await page.reload();
-    await page.waitForSelector('#search-input:enabled');
-    await search(page, 'trasa 85');
-    const route = page.locator('.route-card--compact').filter({ hasText: 'Trasa 85' });
-    await expect(route.locator('.route-data')).toBeVisible();
-    await expect(route.locator('.route-data')).toHaveAttribute('data-level', '0');
-});

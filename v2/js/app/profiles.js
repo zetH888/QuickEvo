@@ -1,7 +1,7 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { logAction } from '../devtools/log-action.js';
 import { driveProfile, activateProfile } from '../storage/profile.js';
-import { docsListFiles } from '../storage/docs-db.js';
+import { docsChangedElsewhere, docsListFiles } from '../storage/docs-db.js';
 import { SEARCH_RESULTS_SORT_MODE_ALPHANUM, SEARCH_RESULTS_SORT_MODE_TIME } from '../features/search/search-results-sort.js';
 import { isSearchQuery } from '../core/search-engine.js';
 import { buildTodayIsoDate } from './driver-model.js';
@@ -95,7 +95,44 @@ export function createProfilesBindings(deps) {
         }
     }
 
-    const RESULTS_MAX_AGE = 5 * 60_000;
+    let otherTabCheck = Promise.resolve();
+
+    /**
+     * Wczytuje dokumenty zapisane w innej karcie. Bez tego ta karta pokazywałaby stare godziny i kierowców,
+     * a synchronizacja porównana z bazą odpowiadałaby „Dane aktualne”. Sprawdzenia idą po kolei.
+     */
+    function loadChangesFromOtherTabs() {
+        return otherTabCheck = otherTabCheck.catch(() => { }).then(async () => {
+            // The first load reads the whole database anyway.
+            if (session.isLoading || !session.loadingProgressDone) return;
+            const { keys, accept } = await docsChangedElsewhere();
+            if (!keys.length) return;
+            for (const key of keys) if (dataStore.hasLoadedFile(key)) deps.search.removeFileData(key);
+            // Files that failed to load are read once more below.
+            session.loadErrors = [];
+            await deps.imports.loadAllFiles({ fullReload: false, showProgress: true });
+            await deps.directory.loadScheduleFiles({ fullReload: true, showProgress: false });
+            deps.directory.ensureDriverRegistrationsService().clearCache();
+            await deps.directory.loadDriverContactsFiles({ fullReload: true });
+            await deps.directory.loadDriverRegistrationsFiles({ fullReload: true });
+            accept();
+            deps.search.setSearchEnabled(allData.length > 0);
+            await refreshAppDataAndActiveViewInPlace();
+            deps.navigation.refreshDashboard();
+            logAction('sync', { phase: 'other_tab', count: keys.length }, 'INFO');
+        });
+    }
+
+    /** Zmiana z innej karty w tle: błąd nie przerywa pracy, następne sprawdzenie spróbuje ponownie. */
+    function checkOtherTabs() {
+        if (document.hidden) return;
+        if (session.isLoading) return void setTimeout(checkOtherTabs, 1000);
+        loadChangesFromOtherTabs().catch(error =>
+            logAction('sync', { phase: 'other_tab_error', message: error?.message }, 'WARN'));
+    }
+
+    // „za 5 min” is wrong a few minutes later.
+    const RESULTS_MAX_AGE = 60_000;
     let shownDay = buildTodayIsoDate(), refreshedAt = Date.now(), lastInputAt = 0;
 
     /** Po zmianie dnia odświeża cały ekran, a po dłuższej przerwie godziny „dziś” i „jutro” w wynikach. */
@@ -115,6 +152,8 @@ export function createProfilesBindings(deps) {
 
     function setupFreshnessListeners() {
         document.addEventListener('visibilitychange', refreshOutdatedView);
+        document.addEventListener('visibilitychange', checkOtherTabs);
+        window.addEventListener('pageshow', checkOtherTabs);
         window.addEventListener('pageshow', refreshOutdatedView);
         window.addEventListener('focus', refreshOutdatedView);
         for (const type of ['pointerdown', 'keydown', 'scroll']) {
@@ -190,6 +229,13 @@ export function createProfilesBindings(deps) {
         deps.navigation.resetToInitialState({ source: 'drive_access' });
     }
 
+    // Another tab saves the state of its synchronisation after its documents.
+    window.addEventListener('storage', event => {
+        if (event.key !== deps.preferences.settingKey('syncAttempt') || !event.newValue || event.newValue.includes('IN_PROGRESS')) return;
+        deps.navigation.refreshDashboard();
+        checkOtherTabs();
+    });
+
     window.addEventListener('storage', event => {
         if (event.newValue !== 'denied') return;
         const kind = ['driver_contacts', 'driver_registrations'].find(source =>
@@ -197,5 +243,5 @@ export function createProfilesBindings(deps) {
         if (kind && isDriveSourceHidden(kind)) hideDriveSourceView(kind);
     });
 
-    return { refreshAppDataAndActiveViewInPlace, setupFreshnessListeners, switchDriveProfile, isDriveSourceHidden, setDriveSourceAccess };
+    return { loadChangesFromOtherTabs, refreshAppDataAndActiveViewInPlace, setupFreshnessListeners, switchDriveProfile, isDriveSourceHidden, setDriveSourceAccess };
 }

@@ -1,4 +1,4 @@
-import { channelName, test, expect, groupedListOnly, hasVisitCards } from '../fixtures/channel.mjs';
+import { channelName, test, expect } from '../fixtures/channel.mjs';
 import { contactsDocument, openResults, resultDocuments } from '../fixtures/results-list.mjs';
 
 // Readability on a phone. Synthetic data only, Monday 14 December 2026, 07:00.
@@ -60,34 +60,6 @@ test('look: closed drivers stand close together and an open one still shows its 
     await expect.poll(async () => { const [a, b] = await boxes(); return b.top - a.bottom; }).toBeLessThan(10);
 });
 
-test('look: a given name stands whole beside the surname at any text size of the phone', async ({ browser, baseURL, site }) => {
-    groupedListOnly(site);
-    // The phone enlarges the text itself, so em and rem sizes of boxes stay as they were.
-    const context = await browser.newContext({ viewport: { width: 430, height: 812 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-    try {
-        const page = await context.newPage();
-        await openResults(page, { baseURL, site });
-        await page.locator('#search-input').fill('Wzorcowa 3');
-        const line = page.locator('.trip-driver', { hasText: 'Testowska' });
-        for (const size of [100, 130, 150]) {
-            await page.evaluate(value => document.documentElement.style.setProperty('-webkit-text-size-adjust', value + '%'), size);
-            await expect(line).toBeVisible();
-            const text = await line.evaluate(el => {
-                const surname = el.querySelector('.trip-surname'), box = el.querySelector('.trip-given').getBoundingClientRect();
-                const word = [...el.querySelectorAll('.trip-given span')].find(span => span.textContent === 'Anna' && !span.children.length);
-                const rect = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
-                const [a, b] = [rect(surname), rect(word)];
-                return { shift: Math.abs(a.top - b.top), cut: Math.max(box.top - b.top, b.bottom - box.bottom, b.right - box.right), height: b.height };
-            });
-            expect(text.shift, 'baseline at ' + size + '%').toBeLessThanOrEqual(1);
-            expect(text.cut, 'cut at ' + size + '%').toBeLessThanOrEqual(1);
-            if (size > 100) expect(text.height).toBeGreaterThan(20);
-        }
-    } finally {
-        await context.close();
-    }
-});
-
 test('look: the search field clears with one tap and keeps its text clear of the buttons', async ({ page, baseURL, site }) => {
     await open(page, { baseURL, site });
     const input = page.locator('#search-input'), clear = page.locator('#search-clear'), hint = page.locator('#qe-ghost-hint');
@@ -122,22 +94,10 @@ test('look: views share one column and use a wide window', async ({ page, baseUR
     await expect(page.locator('.trip-card').first()).toBeVisible();
     const list = await box(page.locator('#results-list'));
     expect([Math.round(list.left), Math.round(list.right)]).toEqual([Math.round(header.left), Math.round(header.right)]);
-    if (hasVisitCards(site)) {
-        // Visit cards stand in two columns.
-        const tops = await page.locator('.visit-card').evaluateAll(all => all.slice(0, 2).map(card => card.getBoundingClientRect().toJSON()));
-        expect(tops[0].top).toBe(tops[1].top);
-        expect(tops[1].left).toBeGreaterThan(tops[0].right);
-    } else {
-        const rows = page.locator('.trip-toggle');
-        await expect(rows).toHaveCount(5);
-        // Route, driver and time stand in one line, and drivers start at the same place on every card.
-        const lines = await rows.evaluateAll(all => all.map(row => ['.trip-route', '.trip-driver', '.trip-when'].map(part => {
-            const { left, top, height } = row.querySelector(part).getBoundingClientRect();
-            return { left: Math.round(left), middle: top + height / 2 };
-        })));
-        for (const line of lines) expect(Math.max(...line.map(part => part.middle)) - Math.min(...line.map(part => part.middle))).toBeLessThan(6);
-        expect(new Set(lines.map(line => line[1].left)).size).toBe(1);
-    }
+    // Visit cards stand in two columns.
+    const tops = await page.locator('.visit-card').evaluateAll(all => all.slice(0, 2).map(card => card.getBoundingClientRect().toJSON()));
+    expect(tops[0].top).toBe(tops[1].top);
+    expect(tops[1].left).toBeGreaterThan(tops[0].right);
 
     await page.locator('#search-input').blur();
     await page.locator('#nav-drivers-button').click();
@@ -171,8 +131,8 @@ test('look: nothing sticks out at phone, tablet and desktop widths', async ({ pa
         await page.locator('#nav-' + view + '-button').click();
         for (const width of [290, 375, 599, 600, 699, 700, 768, 900, 1110, 1440]) {
             await page.setViewportSize({ width, height: 800 });
-            const faults = await page.locator('main :is(.trip-toggle > *, .trip-line > *, .trip-plate, .qe-driver-tile, .qe-tile):visible').evaluateAll(all => all.filter(el => {
-                const { left, right } = el.getBoundingClientRect(), row = el.closest('.trip-toggle')?.getBoundingClientRect() ?? { left: 0, right: innerWidth };
+            const faults = await page.locator('main :is(.visit-card > *, .trip-plate, .qe-driver-tile, .qe-tile):visible').evaluateAll(all => all.filter(el => {
+                const { left, right } = el.getBoundingClientRect(), row = el.closest('.visit-card')?.getBoundingClientRect() ?? { left: 0, right: innerWidth };
                 return el.getClientRects().length && (left < row.left - 1 || right > row.right + 1);
             }).map(el => el.className));
             expect(faults, view + ' at ' + width).toEqual([]);

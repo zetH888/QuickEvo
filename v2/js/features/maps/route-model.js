@@ -1,4 +1,4 @@
-import { visitFields } from '../../core/formatters/visit-address.js';
+import { visitFields, visitPlace } from '../../core/formatters/visit-address.js';
 import { parseTimeString } from '../../core/utils.js';
 
 export const normalize = value => String(value ?? '').normalize('NFC').trim()
@@ -10,8 +10,13 @@ export function visits({ headerMap: h, rows }, lab) {
     for (const { cells, originalRowIndex: row } of rows) {
         const { address, facility, time, notes } = visitFields(cells, h);
         if (!address && !facility && !time) continue;
+        const label = lab(facility, row);
+        // A note of the sheet is no visit. Without an hour a shelf or „na telefon” still tells a pickup on call from a note.
+        const onCall = /(?<!\p{L})tel/iu.test(time) || /^(?:odbiór\s+)?na\s+tel/iu.test(notes);
+        const shelf = Number.isInteger(Number.parseInt(cells[h.NR_POL], 10));
+        if (!label && !onCall && !shelf && !/\d/.test(time) && (address || facility) && !visitPlace({ cells, headerMap: h })) continue;
         result.push({ row, number: result.length + 1, address, key: normalize(address),
-            time, facility, notes, lab: lab(facility, row) });
+            time, facility, notes, lab: label });
     }
     return result;
 }
@@ -150,6 +155,37 @@ export function exactMatch(key, candidates) {
     // Pick an actual result near the centre, never invent a coordinate.
     const score = a => matches.reduce((sum, b) => sum + distance(a, b), 0);
     return matches.sort((a, b) => score(a) - score(b))[0];
+}
+
+const plain = text => normalize(text).replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\d/]+/gu, ' ').trim();
+
+/**
+ * Budynek dla skróconej nazwy ulicy („Sobieskiego 49” to „Jana III Sobieskiego 49”) albo wskazany przez nazwę placówki.
+ * Miejscowość i numer muszą się zgadzać, a ulica musi być jedna. W innym razie wybiera użytkownik.
+ */
+export function likelyMatch(key, candidates, words = []) {
+    const parts = key.split(',').map(plain).filter(Boolean);
+    const [, street, house] = (parts.at(-1) ?? '').match(/^(?:(?:ul|al|pl|os) )?(.+?) (\d+ ?[a-z]?(?:\/\d+[a-z]?)?)$/) ?? [];
+    if (!street) return null;
+    const town = parts.length > 1 ? parts[0] : street;
+    const same = candidates.filter(c => c.point && plain(c.city) === town && plain(c.house).replace(' ', '') === house.replace(' ', ''));
+    const streets = same.filter(c => c.street && (' ' + plain(c.street)).endsWith(' ' + street) && c.confidence >= 0.8);
+    const named = same.filter(c => words.some(word => plain(c.label).split(' ').includes(plain(word))) &&
+        (parts.length < 2 || (' ' + plain(c.street)).endsWith(' ' + street)));
+    const near = list => list.length && list.every(c => plain(c.street) === plain(list[0].street) &&
+        Math.hypot(c.point[0] - list[0].point[0], (c.point[1] - list[0].point[1]) * 0.6) < 0.001) ? list[0] : null;
+    return near(named) ?? near(streets);
+}
+
+/** Wyniki wyszukiwania po nazwie, które leżą w tej miejscowości i mają w opisie słowo z nazwy placówki. Budynki przed przystankami. */
+export function namedCandidates({ name, town }, candidates) {
+    const words = plain(name).split(' ').filter(word => word.length > 3 || word === 'cmp');
+    const fits = candidates.filter(c => c.point && plain(c.city) === plain(town) && words.length &&
+        words.every(word => plain(c.label).includes(word)));
+    const some = fits.length ? fits : candidates.filter(c => c.point && plain(c.city) === plain(town) && c.house &&
+        words.some(word => plain(c.label.split(',')[0]).split(' ').includes(word)));
+    const buildings = some.filter(c => c.house);
+    return buildings.length ? buildings : some;
 }
 
 // Split at unknown visits. Preserve repeated visits even when no drive is needed.

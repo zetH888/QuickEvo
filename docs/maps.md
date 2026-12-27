@@ -8,17 +8,17 @@ Jeśli w trasie brakuje adresu laboratorium, mapa używa odpowiednio ul. Dzikiej
 
 Przy wyszukiwaniu „CMP Wilanów” wskazuje Warszawę, „Konstancin Jeziorna” odpowiada miejscowości Konstancin-Jeziorna, a „Konstancin Jeziorna (Bielawa)” wskazuje Bielawę 05-520. Przy znanym kodzie pocztowym mapa odrzuca propozycje bez zgodnego kodu. Ręczne przypisania mają pierwszeństwo. W przypadku wielu obiektów mapa może ponowić zapytanie z ulicą przed miastem i porównuje oba zestawy wyników.
 
-## Adres po myślniku w nazwie placówki (Beta)
+## Adres po myślniku w nazwie placówki
 
-Łatka `dash-address`. Gdy kolumna adresu jest pusta, Beta czyta adres z zapisu „Placówka Miejscowość - Ulica 4”. Wcześniej ulicę po myślniku rozpoznawała tylko przy „CMP” i „PP Synevo”, więc pozostałe punkty miały na mapie „Brak adresu”. Myślnik może też stać w nazwie placówki lub ulicy: liczy się ostatnia część z ulicą i numerem. Miejscowość pochodzi z tekstu przy ulicy albo z nazwy placówki, jeśli jest na liście `TOWNS` w `visit-address.js`.
+Łatka `dash-address`. Gdy kolumna adresu jest pusta, aplikacja czyta adres z zapisu „Placówka Miejscowość - Ulica 4”. Wcześniej ulicę po myślniku rozpoznawała tylko przy „CMP” i „PP Synevo”, więc pozostałe punkty miały na mapie „Brak adresu”. Myślnik może też stać w nazwie placówki lub ulicy: liczy się ostatnia część z ulicą i numerem. Miejscowość pochodzi z tekstu przy ulicy albo z nazwy placówki, jeśli jest na liście `TOWNS` w `visit-address.js`.
 
 Miejscowość liczy się też w zapisie „Miejscowość ul. Polna 4 - Placówka”, który wcześniej dostawał Warszawę bez ostrzeżenia.
 
 Lista punktów i dymek na mapie oznaczają to, czego plik nie mówi. „Brak miejscowości w pliku, przyjęto Warszawę” znaczy, że punkt może leżeć w innym mieście. „Adres niepewny, sprawdź zapis w pliku” dotyczy miejscowości z numerem domu bez ulicy (bez dopisywania Warszawy) oraz dwóch możliwych ulic. Pewny adres powstaje po dopisaniu miejscowości w arkuszu. Kody, telefony, piętra i laboratoria nie są czytane jako adres po myślniku.
 
-Ten sam odczyt mają wyszukiwarka, podpowiedzi i link do Map Google. Geokodowanie i Worker bez zmian. Testy: `tests/beta-dash-address.test.mjs` i `tests/e2e/beta-dash-address.spec.mjs`. Wycofanie: usuń `dash-address` z `betaPatches`.
+Ten sam odczyt mają wyszukiwarka, podpowiedzi i link do Map Google. Geokodowanie i Worker bez zmian. Testy: `tests/dash-address.test.mjs` i `tests/e2e/dash-address.spec.mjs`.
 
-## Szukanie z reszty wiersza i po nazwie placówki (Beta)
+## Szukanie z reszty wiersza i po nazwie placówki
 
 Łatka `name-lookup` działa tylko na mapie, w dymku i w linku do Map Google. Poza miejscowością spoza listy (niżej) wyszukiwarka czyta adresy jak dotąd.
 
@@ -30,13 +30,13 @@ W zapisie „Miejscowość, ul. Polna 5, Placówka” miejscowość pochodzi z a
 
 Do geokodowania trafia wtedy nazwa placówki, takiej jak szpital, przychodnia lub centrum medyczne. Nie trafiają notatki, kody, telefony, treść nawiasów ani nazwy z „dr”, „gabinet”, „praktyka” lub popularnym imieniem. Każde takie zapytanie zużywa jeden kredyt z dziennego limitu, a wynik zostaje w pamięci przez 30 dni. Ogólna nazwa („Centrum Medyczne”) często nic nie znajduje, wtedy adres trzeba dopisać w arkuszu.
 
-Testy: `tests/beta-name-lookup.test.mjs` i „Beta map: a point without an address…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usuń `name-lookup` z `betaPatches`.
+Testy: `tests/name-lookup.test.mjs` i „v2 map: a point without an address…” w `tests/e2e/quickevo.spec.mjs`.
 
-## Szpital w Wołominie (Beta)
+## Szpital w Wołominie
 
-Łatka `hospital-lab`. Wiersz „Wołomin Szpital” to laboratorium w Wołominie, tak jak „Laboratorium Dzika”, więc ma etykietę LAB WOŁOMIN, adres ul. Gdyńska 1/3 i liczy się jako wizyta w laboratorium. Wiersz z adresem lub oddziałem pozostaje odbiorem. Test: `tests/beta-name-lookup.test.mjs`. Wycofanie: usuń `hospital-lab` z `betaPatches`.
+Łatka `hospital-lab`. Wiersz „Wołomin Szpital” to laboratorium w Wołominie, tak jak „Laboratorium Dzika”, więc ma etykietę LAB WOŁOMIN, adres ul. Gdyńska 1/3 i liczy się jako wizyta w laboratorium. Wiersz z adresem lub oddziałem pozostaje odbiorem. Test: `tests/name-lookup.test.mjs`.
 
-Łatka `lab-address-line`: na liście punktów i w dymku adres laboratorium stoi pod jego nazwą, bez myślnika. Wycofanie: usuń ją z `betaPatches`.
+Łatka `lab-address-line`: na liście punktów i w dymku adres laboratorium stoi pod jego nazwą, bez myślnika. Wizyta w laboratorium wybiera najpierw jego własne wejście, a dopiero potem inny wynik z tego budynku.
 
 ## Trasy w v2
 

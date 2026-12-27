@@ -8,7 +8,7 @@ import { compareSchedules, contactEntries, registrationEntries, routeEntries, sc
 import { formatFileName as formatDocumentName } from '../core/formatters/file-name.js';
 import { getGroupWeekdays, noteWeekdays } from '../features/search/search-results-sort.js';
 import { fuzzyNormalizeText } from '../core/utils.js';
-import { docsGetBlob, docsGetRouteSource } from '../storage/docs-db.js';
+import { docsGetBlob, docsGetRouteSource, docsListFiles, docsMarkLoaded } from '../storage/docs-db.js';
 import { isSearchQuery } from '../core/search-engine.js';
 /** @import { createDirectoryBindings } from './directory.js' */
 /** @import { createRoutesBindings } from './routes.js' */
@@ -53,6 +53,8 @@ export function createImportsBindings(deps) {
         const loadStart = performance.now();
 
         try {
+            // Taken before the reading: a document that changes meanwhile will count as changed.
+            const records = fullReload && await docsListFiles();
             await deps.directory.loadScheduleFiles({ fullReload, showProgress });
             const routeRecords = await deps.routes.getRouteFileRecords();
             deps.routes.refreshRouteMetaIndex(routeRecords);
@@ -63,6 +65,7 @@ export function createImportsBindings(deps) {
             const filesToLoad = fullReload ? spreadsheetFiles : spreadsheetFiles.filter((fileName) => !dataStore.hasLoadedFile(fileName));
             if (showProgress) deps.boot.updateLoadingProgressStart(filesToLoad.length);
 
+            if (records) docsMarkLoaded(records);
             if (filesToLoad.length > 0) {
                 await processFilesWithConcurrency(filesToLoad, showProgress);
                 dom.statusIndicator.textContent = session.loadErrors.length > 0 ? `Dane gotowe (błędy: ${session.loadErrors.length}).` : 'Dane gotowe.';

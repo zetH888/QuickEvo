@@ -81,7 +81,7 @@ test('preview separates inline street addresses without replacing explicit data 
 
 test('lab labels follow the current stop, not the shipment destination', () => {
     assert.equal(getLabLabel('Laboratorium Wilanów (WYSYŁKA NA DZIKĄ)'), 'LAB WILANÓW');
-    assert.equal(getLabLabel('Wołomin Szpital (wysyłka do LM Dzika)'), '');
+    assert.equal(getLabLabel('Wołomin Szpital (wysyłka do LM Dzika)'), 'LAB WOŁOMIN');
     assert.equal(getLabLabel('LAB. DZIKA'), 'LAB DZIKA');
     assert.equal(getLabLabel('Piaseczno Laboratorium'), 'LAB PIASECZNO');
     assert.equal(getLabLabel('Wołomin Laboratorium'), 'LAB WOŁOMIN');

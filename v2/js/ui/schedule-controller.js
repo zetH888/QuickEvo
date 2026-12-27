@@ -345,6 +345,7 @@ function createScheduleGrid(cfg = {}) {
         const currentMonth = getCurrentMonthItem();
         monthTriggerLabelEl.textContent = String(
             currentMonth?.label
+            || (state.current.key && !state.monthTable ? monthLabel(state.current.key) : '')
             || state.selectedScheduleFile
             || 'Wybierz miesiąc'
         ).trim();
@@ -645,30 +646,33 @@ function createScheduleGrid(cfg = {}) {
         setSubtitle(`Pokazano ${visibleDrivers} z ${totalDrivers} kierowców`);
     }
 
+    /** „styczeń 2027”. */
+    function monthLabel(key) {
+        const { year, month } = parseYearMonth(key);
+        return new Date(year, month - 1, 1).toLocaleDateString('pl-PL', { month: 'long' }) + ' ' + year;
+    }
+
+    /** Najbliższy wczytany miesiąc przed (-1) albo po (1) bieżącym. Bieżący może nie mieć pliku. */
+    function neighbourMonthKey(direction) {
+        const keys = state.availableMonths.map(({ key }) => key).filter(key => direction < 0 ? key < state.current.key : key > state.current.key).sort();
+        return keys.at(direction < 0 ? -1 : 0) ?? '';
+    }
+
+    function lastDayOf(key) {
+        const { year, month } = parseYearMonth(key);
+        return buildIsoDate(year, month, new Date(year, month, 0).getDate());
+    }
+
     /**
      * Ustawia stan disabled dla przycisków nawigacji dziennej i akcji `Dziś`.
      * Uwzględnia możliwości przełączania na sąsiednie miesiące przy granicach.
      */
     function updateDayNavButtons() {
         const days = getVisibleDays();
-        const availableKeys = state.availableMonths.map(m => String(m?.key || '')).filter(Boolean).sort();
-        const currentMonthIdx = availableKeys.indexOf(state.current.key);
-
-        if (prevDayBtn) {
-            const canGoPrev = state.selectedDayIndex > 0 || currentMonthIdx > 0;
-            prevDayBtn.disabled = !canGoPrev || days.length === 0;
-        }
-        if (nextDayBtn) {
-            const canGoNext = (state.selectedDayIndex >= 0 && state.selectedDayIndex < days.length - 1) || (currentMonthIdx >= 0 && currentMonthIdx < availableKeys.length - 1);
-            nextDayBtn.disabled = !canGoNext || days.length === 0;
-        }
-
-        if (todayBtn) {
-            const now = new Date();
-            const todayMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-            const todayMonthExists = state.availableMonths.some(item => String(item?.key || '') === todayMonthKey);
-            todayBtn.disabled = !todayMonthExists;
-        }
+        if (prevDayBtn) prevDayBtn.disabled = !(state.selectedDayIndex > 0 || neighbourMonthKey(-1));
+        if (nextDayBtn) nextDayBtn.disabled = !((state.selectedDayIndex >= 0 && state.selectedDayIndex < days.length - 1) || neighbourMonthKey(1));
+        // Without a file for this month the button leads to the screen that says so.
+        if (todayBtn) todayBtn.disabled = !state.availableMonths.length;
     }
 
     /**
@@ -677,14 +681,23 @@ function createScheduleGrid(cfg = {}) {
      * @param {string} primaryText
      * @param {string} secondaryText
      * @param {number} colSpan
+     * @param {{ label: string, onClick: () => void }|null} [action]
      */
-    function renderEmptyState(primaryText, secondaryText, colSpan) {
+    function renderEmptyState(primaryText, secondaryText, colSpan, action = null) {
         if (!tableBody) return;
         const tr = document.createElement('tr');
         const td = document.createElement('td');
         td.colSpan = Math.max(1, Number(colSpan) || 1);
         td.className = 'schedule-empty-state';
         td.innerHTML = `<strong>${String(primaryText || '')}</strong><span>${String(secondaryText || '')}</span>`;
+        if (action) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn-secondary';
+            button.textContent = action.label;
+            button.addEventListener('click', action.onClick);
+            td.append(button);
+        }
         tr.appendChild(td);
         tableBody.appendChild(tr);
     }
@@ -775,7 +788,7 @@ function createScheduleGrid(cfg = {}) {
         const view = state.viewModel;
         const dayCount = Array.isArray(view?.days) ? view.days.length : 0;
 
-        if (tableHeaderRow) {
+        if (tableHeaderRow && state.monthTable) {
             const driverHeader = document.createElement('th');
             driverHeader.className = 'driver-header';
             driverHeader.scope = 'col';
@@ -810,10 +823,12 @@ function createScheduleGrid(cfg = {}) {
         screen?.classList.toggle('is-empty', isEmpty);
         if (screen && isEmpty) renderEmptyStart(screen, 'Nie ma jeszcze grafiku', 'Grafik pojawi się po wczytaniu plików z Dysku Google.');
         if (!state.monthTable) {
+            const other = neighbourMonthKey(-1) || neighbourMonthKey(1);
             renderEmptyState(
-                'Brak danych grafiku dla wybranego miesiąca.',
-                'Nie znaleziono wczytanego pliku grafiku dla tego miesiąca.',
-                1
+                state.current.key ? 'Nie wczytano grafiku na ' + monthLabel(state.current.key) : 'Nie wybrano miesiąca',
+                'Gdy plik będzie na Dysku Google, zsynchronizuj aplikację.',
+                1,
+                other ? { label: 'Pokaż ' + monthLabel(other), onClick: () => setMonthByKey(other, { selectedIsoDate: other < state.current.key ? lastDayOf(other) : '' }) } : null
             );
             return;
         }
@@ -1052,7 +1067,7 @@ function createScheduleGrid(cfg = {}) {
         const fallbackMonthKey = String(options?.fallbackMonthKey || '').trim();
         const targetMonthKey = state.availableMonths.some(item => String(item?.key || '') === requestedMonthKey)
             ? requestedMonthKey
-            : fallbackMonthKey;
+            : fallbackMonthKey || requestedMonthKey;
 
         state.driverFilter = String(safeSnapshot?.driverFilter || '').trim();
         state.routeFilter = String(safeSnapshot?.routeFilter || '').trim();
@@ -1158,7 +1173,7 @@ function createScheduleGrid(cfg = {}) {
         const now = new Date();
         const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const todayIso = buildIsoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
-        if (!state.availableMonths.some(item => String(item?.key || '') === monthKey)) return;
+        if (!state.availableMonths.length) return;
 
         if (state.current.key !== monthKey) {
             setMonthByKey(monthKey, { selectedIsoDate: todayIso, scrollBehavior: 'smooth' });
@@ -1174,8 +1189,6 @@ function createScheduleGrid(cfg = {}) {
      */
     function navigateToPrevDay() {
         const days = getVisibleDays();
-        if (!days.length) return;
-
         const currentIndex = state.selectedDayIndex;
         if (currentIndex > 0) {
             const prevDay = days[currentIndex - 1];
@@ -1183,20 +1196,8 @@ function createScheduleGrid(cfg = {}) {
             return;
         }
 
-        const availableKeys = state.availableMonths.map(m => String(m?.key || '')).filter(Boolean).sort();
-        const currentMonthIdx = availableKeys.indexOf(state.current.key);
-
-        if (currentMonthIdx > 0) {
-            const prevMonthKey = availableKeys[currentMonthIdx - 1];
-            const meta = parseYearMonth(prevMonthKey);
-            if (!meta) return;
-            const prevTable = getMonthScheduleTable(meta.year, meta.month);
-            const lastDayIso = Array.isArray(prevTable?.days) && prevTable.days.length > 0
-                ? String(prevTable.days[prevTable.days.length - 1]?.isoDate || '')
-                : '';
-
-            setMonthByKey(prevMonthKey, { selectedIsoDate: lastDayIso, scrollBehavior: 'smooth' });
-        }
+        const prevMonthKey = neighbourMonthKey(-1);
+        if (prevMonthKey) setMonthByKey(prevMonthKey, { selectedIsoDate: lastDayOf(prevMonthKey), scrollBehavior: 'smooth' });
     }
 
     /**
@@ -1205,8 +1206,6 @@ function createScheduleGrid(cfg = {}) {
      */
     function navigateToNextDay() {
         const days = getVisibleDays();
-        if (!days.length) return;
-
         const currentIndex = state.selectedDayIndex;
         if (currentIndex >= 0 && currentIndex < days.length - 1) {
             const nextDay = days[currentIndex + 1];
@@ -1214,20 +1213,8 @@ function createScheduleGrid(cfg = {}) {
             return;
         }
 
-        const availableKeys = state.availableMonths.map(m => String(m?.key || '')).filter(Boolean).sort();
-        const currentMonthIdx = availableKeys.indexOf(state.current.key);
-
-        if (currentMonthIdx >= 0 && currentMonthIdx < availableKeys.length - 1) {
-            const nextMonthKey = availableKeys[currentMonthIdx + 1];
-            const meta = parseYearMonth(nextMonthKey);
-            if (!meta) return;
-            const nextTable = getMonthScheduleTable(meta.year, meta.month);
-            const firstDayIso = Array.isArray(nextTable?.days) && nextTable.days.length > 0
-                ? String(nextTable.days[0]?.isoDate || '')
-                : '';
-
-            setMonthByKey(nextMonthKey, { selectedIsoDate: firstDayIso, scrollBehavior: 'smooth' });
-        }
+        const nextMonthKey = neighbourMonthKey(1);
+        if (nextMonthKey) setMonthByKey(nextMonthKey, { selectedIsoDate: nextMonthKey + '-01', scrollBehavior: 'smooth' });
     }
 
     function chooseAssignment(cell, routes) {

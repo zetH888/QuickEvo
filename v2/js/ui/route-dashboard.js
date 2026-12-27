@@ -145,6 +145,9 @@ export function createDashboard({ getRoutes, getRouteName, getRouteFolder, resol
         const shortcut = add(home, 'div', '', 'today-link');
         hasSchedule().then(available => {
             if (version === generation && available) add(shortcut, 'button', 'Dzisiejsza obsada').onclick = today;
+            // Not a word before the routes are here: the screen then has its own card.
+            else if (version === generation && count) add(shortcut, 'p', 'Nie wczytano grafiku na ' + date.toLocaleDateString('pl-PL', { month:'long' })
+                + '. Do tego czasu przy trasach nie ma kierowców.', 'home-no-schedule').setAttribute('role', 'note');
         }).catch(() => {});
         const starred = saved('stars');
         for (const [title, files] of [['Ulubione', starred], ['Ostatnie', saved('recent').filter(f => !starred.includes(f))]]) {

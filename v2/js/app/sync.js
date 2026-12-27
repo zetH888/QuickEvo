@@ -92,6 +92,7 @@ export function createSyncBindings(deps) {
             toTitleCase,
             maxImportBytes: MAX_IMPORT_BYTES,
             listDbFiles: () => docsListFiles(),
+            loadChangesFromOtherTabs: deps.profiles.loadChangesFromOtherTabs,
             deleteDbFiles: (names, options) => docsDeleteFiles(names, options),
             putDbBlob: (name, blob, meta) => docsPutBlob(name, blob, {
                 driveModifiedAt: meta?.driveModifiedAt ?? null,

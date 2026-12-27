@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { test, expect, hasVisitCards, unfold } from '../fixtures/channel.mjs';
+import { test, expect } from '../fixtures/channel.mjs';
 import { openResults } from '../fixtures/results-list.mjs';
 
 // Fixes from the review of 23.12.2026 on synthetic data. Fixes that need Google Drive are tested in quickevo.spec.mjs.
@@ -21,12 +21,12 @@ test('fixes: a screen left open overnight shows the new day when the person retu
     await openResults(page, { baseURL, site, now: new Date('2026-12-14T07:00:00'), documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']),
         file('GRAFIK GRUDZIEŃ 2026.xlsx', month('Grafik', [['Testowska Anna', day => day === 14 ? '2' : ''], ['Wzorowicz Jan', day => day === 16 ? '2' : '']]), 'schedule')] });
     await search(page, 'próbna');
-    const visits = hasVisitCards(site), card = cards(page).first();
-    const shows = (day, driver) => new RegExp((visits ? (day === 'dziś' ? 'odbiór\\s*za\\s3\\sgodz' : 'odbiór\\s*jutro\\so\\s10:00.*Jutro') + '.*10:00' : day + ' 10:00') + '.*' + driver, 's');
+    const card = cards(page).first();
+    const shows = (day, driver) => new RegExp((day === 'dziś' ? 'odbiór\\s*za\\s3\\sgodz' : 'odbiór\\s*jutro\\so\\s10:00.*Jutro') + '.*10:00.*' + driver, 's');
     await expect(card).toContainText(shows('dziś', 'Testowska'));
-    // Within five minutes nothing is redrawn. Visit cards count the minutes, so they wait only one.
+    // The cards count the minutes. Within one minute nothing is redrawn.
     await page.evaluate(() => { document.querySelector('.trip-card').dataset.same = '1'; });
-    await page.clock.setFixedTime(new Date(visits ? '2026-12-14T07:00:50' : '2026-12-14T07:03:00'));
+    await page.clock.setFixedTime(new Date('2026-12-14T07:00:50'));
     await comeBack(page);
     await expect(card).toHaveAttribute('data-same', '1');
     await page.clock.setFixedTime(new Date('2026-12-14T11:01:00'));
@@ -50,8 +50,8 @@ test('fixes: on a holiday only Sunday routes have pickups', async ({ page, baseU
     const sunday = { ...route('Trasa N-1.xlsx', [1, '09:00', 'Próbna 1', 'Punkt Alfa']), folder: 'NIEDZIELE' };
     await openResults(page, { baseURL, site, now: new Date('2026-12-24T20:00:00'), documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']), sunday] });
     await search(page, 'próbna');
-    await expect(cards(page).filter({ hasText: 'Trasa N-1' }).first()).toContainText(hasVisitCards(site) ? 'Jutro piątek 09:00' : 'jutro 09:00');
-    await expect(cards(page).filter({ hasText: 'Trasa 2' }).first()).toContainText(hasVisitCards(site) ? 'Poniedziałek 28 grudnia 10:00' : 'Pn 10:00');
+    await expect(cards(page).filter({ hasText: 'Trasa N-1' }).first()).toContainText('Jutro piątek 09:00');
+    await expect(cards(page).filter({ hasText: 'Trasa 2' }).first()).toContainText('Poniedziałek 28 grudnia 10:00');
     await page.locator('.day-filter button', { hasText: 'Jutro' }).click();
     await expect(cards(page)).toHaveCount(1);
 });
@@ -64,13 +64,11 @@ test('fixes: sheets named after weekdays make one route and other sheets are nam
     await search(page, 'zakładkowa');
     await expect(cards(page)).toHaveCount(3);
     await expect(cards(page).filter({ hasText: 'jutro' })).toContainText('11:00');
-    await unfold(cards(page).filter({ hasText: 'jutro' }), site);
     await cards(page).filter({ hasText: 'jutro' }).locator('.trip-open').click();
     await expect(page.locator('.route-days [aria-pressed="true"]')).toHaveText('Wt');
     await expect(page.locator('#file-preview-view')).toContainText('Zakładkowa 2');
     await expect(page.locator('#file-preview-view')).not.toContainText('Niewczytane');
     await page.goBack();
-    await unfold(cards(page).filter({ hasText: 'Trasa 3' }), site);
     await cards(page).filter({ hasText: 'Trasa 3' }).locator('.trip-open').click();
     await expect(page.locator('#file-preview-view')).toContainText('Niewczytane zakładki z adresami: Stara wersja');
 });

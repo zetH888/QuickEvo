@@ -1,6 +1,19 @@
 import { getLabLabel } from '../lab-rules.js';
 import { formatCellValue, fuzzyNormalizeText } from '../utils.js';
 
+// Localities outside Warsaw that the sheets may name. A district is still Warsaw.
+export const TOWNS = ['Białystok', 'Błonie', 'Brwinów', 'Ciechanów', 'Garwolin', 'Góra Kalwaria', 'Grodzisk Mazowiecki', 'Grójec', 'Halinów',
+    'Izabelin', 'Jabłonna', 'Józefów', 'Karczew', 'Katowice', 'Kobyłka', 'Konstancin-Jeziorna', 'Konstancin', 'Kraków', 'Legionowo',
+    'Lublin', 'Łomianki', 'Łódź', 'Marki', 'Michałowice', 'Milanówek', 'Mińsk Mazowiecki', 'Mława', 'Mszczonów', 'Nadarzyn',
+    'Nowy Dwór Mazowiecki', 'Ostrołęka', 'Ostrów Mazowiecka', 'Otwock', 'Ożarów Mazowiecki', 'Piaseczno', 'Piastów', 'Płock', 'Płońsk',
+    'Podkowa Leśna', 'Pruszków', 'Pułtusk', 'Radom', 'Radzymin', 'Raszyn', 'Siedlce', 'Serock', 'Skierniewice', 'Sochaczew',
+    'Stare Babice', 'Sulejówek', 'Tłuszcz', 'Warka', 'Warszawa', 'Wołomin', 'Wyszków', 'Ząbki', 'Zielonka', 'Żyrardów',
+    'Celestynów', 'Chotomów', 'Czosnów', 'Józefosław', 'Kampinos', 'Klembów', 'Kołbiel', 'Komorów', 'Kozienice', 'Leoncin', 'Lesznowola',
+    'Łajski', 'Łochów', 'Łowicz', 'Maków Mazowiecki', 'Mysiadło', 'Nasielsk', 'Nieporęt', 'Nowa Iwiczna', 'Nowy Dwór', 'Pomiechówek',
+    'Prażmów', 'Przasnysz', 'Sokołów Podlaski', 'Tarczyn', 'Teresin', 'Węgrów', 'Wiązowna', 'Wieliszew', 'Zakroczym', 'Zegrze',
+    'Brańszczyk', 'Długosiodło', 'Gzy', 'Krasne', 'Michałów-Reginów', 'Obryte', 'Pokrzywnica', 'Rząśnik', 'Somianka', 'Świercze', 'Winnica', 'Zabrodzie', 'Zatory', 'Laski', 'Łazy',
+    'Duczki', 'Leśniakowizna', 'Nowe Lipiny', 'Ossów', 'Stare Lipiny', 'Zagościniec'];
+
 // Display only. The original worksheet text remains available in the details.
 export function displayVisit(visit) {
     if (visit.address || !visit.facility.includes(',')) return visit;
@@ -30,12 +43,142 @@ export function displayVisit(visit) {
 function building(value) {
     const street = value.trim().replace(/^ul\.\s*/iu, 'ul. ')
         .replace(/\s*(?:\/\s*)?(?:lok\.?\s*U?|\/\s*U)\d+$/iu, '').trim();
-    if (/^(?:tel|telefon|lok|gabinet|kod|piętro|pokój|punkt|sala|oddział|wejście|recepcja|CMP|PP|LAB|laboratorium)\b/iu.test(street)) return '';
-    return /^[\p{L}][\p{L} ."’'–-]*(?:\s\d{1,2}\s[\p{L} .-]+)?\s\d{1,4}\p{L}?(?:[/-]\d{1,4}\p{L}?)?$/u.test(street) ? street : '';
+    if (/^(?:tel|telefon|lok|gabinet|kod|piętro|pokój|punkt|sala|oddział|wejście|recepcja|CMP|PP|LAB|laboratorium)(?!\p{L})/iu.test(street)) return '';
+    return /^(?:ul\. )?(?:\d{1,2}\s(?=\p{Lu}))?[\p{L}][\p{L} ."’'–-]*(?:\s\d{1,2}\s[\p{L} .-]+)?\s\d{1,4}(?:\p{L}|\s[A-H])?(?:[/-]\d{1,4}\p{L}?)?$/u.test(street) ? street : '';
+}
+
+const byLength = [...TOWNS].sort((a, b) => b.length - a.length);
+const townKeys = new Map(TOWNS.map(name => [name.toLocaleLowerCase('pl').replace('-', ' '), name]));
+const townPattern = '(?:' + byLength.join('|').replaceAll('-', '[ -]') + ')';
+const TOWN_FIRST = new RegExp('^(?:\\d{2}-\\d{3}\\s+)?(' + townPattern + ')(?![\\p{L}-])[\\s,.]*', 'iu');
+const TOWN_LAST = new RegExp('(?<![\\p{L}-])(' + townPattern + ')$', 'iu');
+// „Punkt Legionowo, Polna 4”: the town closes the name of the facility.
+const TOWN_HINT = new RegExp('(?<![\\p{L}-])(' + townPattern + ')(?=\\s*(?:,|$))', 'iu');
+const TOWN_ANYWHERE_ONCE = new RegExp('(?<![\\p{L}-])' + townPattern + '(?![\\p{L}-])', 'iu');
+const DISTRICT = /(?<!\p{L})(?:Bemowo|Białołęka|Bielany|Mokotów|Ochota|Praga|Rembertów|Śródmieście|Targówek|Ursus|Ursynów|Wawer|Wesoła|Wilanów|Włochy|Wola|Żoliborz)(?!\p{L})/iu;
+// Words that may precede a number after a dash without being a street.
+const NOT_STREET = /^(?:n?zoz|spzoz|poz|cm|przychodnia|poradnia|szpital|centrum|klinika|apteka|gab|pok|budynek|bud|blok|klatka|brama|poziom|pawilon|parter|winda|box|sektor|magazyn|filia|oddz|trasa|nr|numer|godz|godzina|do|od|ok|po|co|odbiór|odbiory|półka|torba|osoba|kontakt)(?!\p{L})/iu;
+const STREET_ENDING = /(?:a|ej|ego|ich|ych|ów|i|y)\s+\d\S*$/u;
+// „Boya - Żeleńskiego 4”: a dash inside a street name.
+const HALF_STREET = /(?:^|\s)(?:Bora|Boya|Grota|Rydza|Kadena?|Skłodowskiej)$/iu;
+
+const townName = text => townKeys.get(text.toLocaleLowerCase('pl').replace('-', ' '));
+function townOf(text) {
+    const clean = text.replace(/["„”()]/g, ' ').trim();
+    const found = clean.match(TOWN_LAST) ?? clean.match(TOWN_FIRST);
+    return found ? townName(found[1]) : DISTRICT.test(clean) ? 'Warszawa' : '';
+}
+
+/** „Dzierzba 101” to miejscowość z numerem domu, bez ulicy. Poznajemy ją po końcówce jednego słowa albo z listy miejscowości. */
+export function villageAddress(text) {
+    const name = String(text ?? '').match(/^([\p{L} -]+?)\s+\d+\s?\p{L}?(?:\/\d+)?$/u)?.[1];
+    return Boolean(name) && (Boolean(townName(name)) || /^\p{Lu}\p{L}+(?:in|yn|ew|wo|ice|sk)$/u.test(name));
+}
+
+/** Ulica i numer w jednej części opisu po myślniku, z miastem obok nich. */
+function streetPiece(text) {
+    const piece = text.replace(/(?<=\d\p{L}?)\s+(?:(?:[IVX]+|\d+)\s+)?(?:piętro|parter|pok(?:ój)?|gab(?:inet)?|wejście|m)(?!\p{L}).*$/iu, '').trim();
+    if (firstSecret(foldInPlace(piece)) >= 0 || withoutNote(piece) !== piece) return null;
+    const first = piece.match(TOWN_FIRST);
+    // A town followed directly by a number has no street.
+    const rest = first && /\p{L}/u.test(piece.slice(first[0].length)) ? piece.slice(first[0].length) : piece;
+    let town = rest === piece ? '' : townName(first[1]);
+    let street = rest;
+    const last = rest.match(TOWN_LAST);
+    if (last && /\d/.test(rest.slice(0, last.index))) {
+        town ||= townName(last[1]);
+        street = rest.slice(0, last.index).replace(/[\s,]+(?:\d{2}-\d{3}\s*)?$/u, '');
+    }
+    street = building(street);
+    return street && !NOT_STREET.test(street) ? { street, town } : null;
+}
+
+/**
+ * Adres po myślniku: „Placówka Miejscowość - Ulica 4”. Sam myślnik bywa też w nazwie placówki, dlatego liczy się ostatnia część
+ * z ulicą i numerem. `guess` mówi, czego arkusz nie podaje: `town` = brak miejscowości, `unclear` = zapis można odczytać inaczej.
+ *
+ * @param {unknown} facility
+ * @returns {{ address: string, guess: ''|'town'|'unclear' }|null}
+ */
+function dashAddress(facility) {
+    const line = String(facility ?? '').split(/\r?\n/)[0].replace(/\(([^()]*)\)/g, (whole, inner) => townOf(inner) ? whole : ' ').trim();
+    const parts = line.split(/\s+[-–—]\s*|\s*[-–—]\s+/u).map(part => part.trim()).filter(Boolean);
+    if (parts.length < 2 || getLabLabel(line) || !withoutNote(parts[0])) return null;
+    for (let i = parts.length - 1; i > 0; i--) {
+        if (HALF_STREET.test(parts[i - 1]) && /\d/.test(parts[i])) parts.splice(i - 1, 2, parts[i - 1] + '-' + parts[i]);
+    }
+    const pieces = parts.flatMap((part, i) => part.split(',').map(text => ({ text: text.trim(), after: i > 0 }))).filter(({ text }) => text);
+    const found = pieces.map((piece, i) => piece.after ? { ...streetPiece(piece.text), i } : {}).filter(({ street }) => street);
+    const marked = found.filter(({ street }) => /^(?:ul|al|pl|os)\.?\s/iu.test(street));
+    const hit = (marked.length ? marked : found).at(-1);
+    if (!hit) return null;
+    const other = marked.length > 1 || (!marked.length && (found.length > 1 || Boolean(streetPiece(pieces[0].text))));
+    // The town next to the street counts first, then the one in the name of the facility.
+    const near = [pieces[hit.i + 1], pieces[hit.i - 1]].map(piece => {
+        const first = piece?.text.match(TOWN_FIRST);
+        return first && first[0].length === piece.text.length ? townName(first[1]) : '';
+    }).find(Boolean);
+    const town = hit.town || near || pieces.slice(0, hit.i).map(({ text }) => townOf(text)).filter(Boolean).at(-1) || '';
+    const village = !town && !marked.length && villageAddress(hit.street);
+    const known = village && Boolean(townName(hit.street.replace(/\s+\d.*$/u, '')));
+    return { address: town ? town + ', ' + hit.street : hit.street, guess: other || (village && !known) ? 'unclear' : town || known ? '' : 'town' };
+}
+
+/** Adres odczytany po myślniku albo `null`, gdy wiersz ma już pewniejszy zapis: kolumnę adresu, przecinek lub ulicę przed nazwą. */
+function addressAfterDash(facility) {
+    const line = String(facility ?? '').split(/\r?\n/)[0].trim();
+    if (!/\s[-–—]|[-–—]\s/u.test(line)) return null;
+    const found = dashAddress(facility);
+    if (!found) return null;
+    const [left, right = ''] = line.split(/\s+[-–—]\s*|\s*[-–—]\s+/u);
+    if (/(?:^|\s)ul\.\s*\p{L}.*\d/iu.test(left)) return null;
+    const street = building(left);
+    // „Polna 4 - Zdrowie 24”: the part that reads like a street wins.
+    if (street && !NOT_STREET.test(street) && STREET_ENDING.test(street) && !STREET_ENDING.test(right)) return null;
+    return found;
 }
 
 export function inlineAddress(facility) {
     const line = String(facility ?? '').split(/\r?\n/)[0].trim();
+    return addressAfterDash(facility)?.address ?? listedAddress(line);
+}
+
+/** Czego brakuje w adresie odczytanym z nazwy: `town`, `unclear` albo pusty tekst, gdy nic nie zgadujemy. */
+export function addressGuess(visit) {
+    if (visit.address) return '';
+    const dashed = addressAfterDash(visit.facility);
+    // „Dekamed, ul. Polna 5”: one word before the street may be a name or a town the list does not know.
+    if (!dashed && maybeTown(visit.facility) && /^Warszawa, /u.test(mapAddress(visit))) return 'town';
+    // „Próbniewo, ul. Polna 5”: the ending of the word is all that points to a town.
+    if (!dashed && !String(visit.facility).split(',')[2] && maybeTown(visit.facility)) return 'unclear';
+    const { guess = '' } = dashed ?? {};
+    // These facilities have always been in Warsaw unless their name says otherwise.
+    return guess === 'town' && /^(?:CMP|PP\s+Synevo)(?!\p{L})/iu.test(visit.facility.trim()) ? '' : guess;
+}
+
+/** Pierwsza część wiersza „X, ul. Polna 5, Y”, gdy wygląda na nazwę własną, a nie na znaną placówkę, osobę lub dzielnicę. */
+function maybeTown(facility) {
+    const [first, street = ''] = String(facility ?? '').split(/\r?\n/)[0].split(',').map(part => part.trim());
+    return /^\p{Lu}\p{Ll}+(?:[ -]\p{Lu}\p{Ll}+){0,2}$/u.test(first) && /^ul\.? /iu.test(street.replace(/^(ul\.)(?=\S)/iu, '$1 ')) && building(street) &&
+        !townName(first) && !DISTRICT.test(first) && !FACILITY_WORD.test(foldInPlace(first)) && !NAMED_PLACE.test(first) && !PERSON.test(first) && !NOT_STREET.test(first) ? first : '';
+}
+
+/**
+ * Miejscowość spoza listy. Arkusze piszą „Miejscowość, ul. Polna 5, Placówka”, więc gdy po ulicy stoi nazwa placówki,
+ * pierwsza część jest miejscowością. Bez niej rozstrzyga końcówka nazwy.
+ */
+const TOWN_ENDING = /(?:iec|yn|ew|wo|ice|sk|ów)$/u;
+function unlistedTown(line) {
+    const first = maybeTown(line);
+    if (!first || /(?:med|dent|lab|medica|diag|vita)$/iu.test(first)) return '';
+    const after = line.split(',').slice(2).join(',').trim();
+    if (TOWN_ANYWHERE_ONCE.test(after)) return '';
+    const names = /\p{L}{2}/u.test(after) && withoutNote(after) === after &&
+        !/^(?:pi[eę]tro|parter|gab|lok|pok|wej|tel|recep|rejestr|oddzia|budyn|klatk|sala|brama|poziom|pawilon|winda|\d)/iu.test(after);
+    return names || (!after && TOWN_ENDING.test(first)) ? first : '';
+}
+
+function listedAddress(line) {
     const parts = line.split(',').map(p => p.trim());
     if (parts.length > 1) {
         const second = parts[1].split(/\s+[-–—]\s*/u);
@@ -43,7 +186,7 @@ export function inlineAddress(facility) {
         if (street) {
             const city = (/^(?:Warszawa|Piaseczno|Ząbki|Wołomin)$/iu.test(parts[0]) ||
                 (second.length > 1 && /^[A-ZĄĆĘŁŃÓŚŹŻ][\p{L} -]*$/u.test(parts[0]) && !/^(?:CMP|PP|LAB|Punkt|Placówka)\b/iu.test(parts[0]))) ? parts[0]
-                : /^CMP\s+Ząbki$/iu.test(parts[0]) ? 'Ząbki' : '';
+                : /^CMP\s+Ząbki$/iu.test(parts[0]) ? 'Ząbki' : unlistedTown(line);
             return city ? city + ', ' + street : street;
         }
         const third = parts[2] && building(parts[2]);
@@ -51,7 +194,11 @@ export function inlineAddress(facility) {
     }
     const [left, right] = line.split(/\s+[-–—]\s*|(?<=Synevo)-/iu);
     const marked = left.match(/(?:^|\s)(ul\.\s*.+)$/iu);
-    if (marked) return building(marked[1]);
+    if (marked) {
+        // „Wyszków ul. Polna 4 - Punkt”: the town stands right before the street.
+        const street = building(marked[1]), town = street && left.slice(0, marked.index).trim().match(TOWN_LAST);
+        return town ? townName(town[1]) + ', ' + street : street;
+    }
     if (right && building(left)) return building(left);
     if (right && /^(?:CMP|PP\s+Synevo)$/iu.test(left)) return building(right);
     if (/^CMP\s+/iu.test(left)) return building(left.replace(/^CMP\s+(?:Wola\s+)?/iu, ''));
@@ -62,7 +209,7 @@ export function supportsMap(model) {
     const h = model?.headerMap;
     if (!model?.rows?.length || !h) return false;
     return h.ADRES != null || (h.NAZWA_PLACOWKI != null &&
-        model.rows.some(row => inlineAddress(row.cells[h.NAZWA_PLACOWKI]) || getLabLabel(row.cells[h.NAZWA_PLACOWKI])));
+        model.rows.some(row => mapPlace({ address: '', facility: String(row.cells[h.NAZWA_PLACOWKI] ?? '') }).address || getLabLabel(row.cells[h.NAZWA_PLACOWKI])));
 }
 
 // Apply only to an isolated street and house number. Preserve qualified addresses.
@@ -70,8 +217,91 @@ export function mapAddress(visit) {
     const address = visit.address || inlineAddress(visit.facility);
     if (!address || !building(address)) return address;
     if (/^(?:Warszawa|Piaseczno|Wołomin|Ząbki|Pruszków|Łomianki|Legionowo|Otwock|Marki|Zielonka|Józefów)\s+/iu.test(address)) return address;
-    const hint = visit.facility?.match(/\b(Piaseczno|Wołomin|Ząbki|Pruszków|Łomianki|Legionowo|Otwock|Marki|Zielonka|Józefów)(?=,|$)/iu);
+    if (!visit.address && villageAddress(address)) return address;
+    const hint = visit.facility?.match(TOWN_HINT);
     return (hint?.[1] || 'Warszawa') + ', ' + address;
+}
+
+const TOWN_ANYWHERE = new RegExp('(?<![\\p{L}-])' + townPattern + '(?![\\p{L}-])', 'giu');
+const HOUSE = /(?<![\p{L}\d/:.+-])\d{1,4}\p{L}?(?:\/\d{1,4}\p{L}?)?(?![\p{L}\d/:]|[.-]\d)/gu;
+const STREET_MARK = /(?:^|[\s,])(?:ulica|ul|aleja|aleje|al|plac|pl|osiedle|os)(?:\.\s*|\s+)/giu;
+
+// „w Piasecznie”: the inflected town, matched by its stem.
+function plainTown(text) {
+    return text.replace(/(?<!\p{L})we?\s+(\p{Lu}\p{L}{4,})/gu, (match, word) =>
+        TOWNS.find(town => !town.includes(' ') && town.length > 5 && Math.abs(town.length - word.length) < 3 &&
+            word.toLowerCase().startsWith(town.slice(0, -2).toLowerCase())) ?? match);
+}
+
+/**
+ * Ulica i miejscowość z opisu bez myślnika i przecinka: „Placówka Miejscowość Ulica 5 REJESTRACJA”.
+ * Nic nie oddziela nazwy od ulicy, więc pewna jest tylko ulica po miejscowości, po „ul.” albo na początku wiersza.
+ */
+function looseAddress(facility) {
+    const line = plainTown(String(facility ?? '').split(/\r?\n/)[0].replace(/\([^()]*\)/g, ' ').replace(/Nowy Dwór Maz\./giu, 'Nowy Dwór Mazowiecki'))
+        .replace(/(\p{L}{4,})(?=\d)/gu, '$1 ').replace(/(\d)\s*\/\s*(?=\d)/g, '$1/').replace(/(\d)-(?=\p{L}{4})/gu, '$1 ').replace(/["„”]/g, '').replace(/\s+/g, ' ').trim();
+    if (getLabLabel(facility) || !withoutNote(line)) return null;
+    const towns = [...line.matchAll(TOWN_ANYWHERE)].map(match => ({ name: townName(match[0]), start: match.index, end: match.index + match[0].length }));
+    for (const house of line.matchAll(HOUSE)) {
+        const before = line.slice(0, house.index).trimEnd();
+        const mark = [...before.matchAll(STREET_MARK)].at(-1);
+        const town = towns.filter(({ end }) => end <= before.length).at(-1);
+        const comma = before.lastIndexOf(',') + 1;
+        const from = Math.max(mark ? mark.index + mark[0].length : 0, town?.end ?? 0, comma);
+        const words = before.slice(from).replace(/^[\s,.]+/, '').split(' ').filter(Boolean);
+        const last = words.at(-1) ?? '';
+        if (!/^\p{L}{3,}(?:-\p{L}{3,})?$/u.test(last) || NOT_STREET.test(last) || /^(?:PŁN|PŁD|piętro|pietro|sala|tel|lok|kod|dzw)$/iu.test(last)) continue;
+        // „3 maja 43”: the first number belongs to the street.
+        const dated = /^\d{1,2}$/.test(words.at(-2) ?? '') && /^(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)$/iu.test(last);
+        if (words.slice(0, dated ? -2 : -1).some(word => /\d/.test(word)) && from > 0) continue;
+        const size = dated ? 2 : /^(?:z|ze|na|pod|nad|od)$/iu.test(words.at(-2) ?? '') ? 3 : 1;
+        const alone = from > 0 ? words.length <= 4 : words.length === size;
+        const street = (alone ? words : words.slice(-size)).join(' ') + ' ' + house[0];
+        if (firstSecret(foldInPlace(street)) >= 0) continue;
+        const name = (town ?? towns[0])?.name || (DISTRICT.test(line) ? 'Warszawa' : '');
+        return { address: (name || 'Warszawa') + ', ' + street, guess: alone ? name ? '' : 'town' : 'unclear' };
+    }
+    return null;
+}
+
+// Names of facilities and brands may go to the maps service. The name of a person may not.
+const NAMED_PLACE = /(?<!\p{L})(?:szpital|instytut|przychodni|klinik|centrum|clinic|medic|hospicj|sanatori|cmp(?!\p{L})|zoz(?!\p{L})|nzoz|spzoz)/iu;
+const PERSON = /(?<!\p{L})(?:gabinet|praktyk|Adam|Agata|Agnieszka|Aleksandra|Alicja|Andrzej|Anna|Barbara|Beata|Bożena|Dariusz|Dorota|Elżbieta|Ewa|Grażyna|Grzegorz|Halina|Hanna|Irena|Iwona|Jacek|Jadwiga|Jan|Janusz|Jerzy|Joanna|Jolanta|Józef|Justyna|Karolina|Katarzyna|Krystyna|Krzysztof|Maciej|Magdalena|Małgorzata|Marcin|Marek|Maria|Mariusz|Marta|Michał|Monika|Natalia|Paweł|Piotr|Renata|Robert|Ryszard|Stanisław|Sylwia|Teresa|Tomasz|Urszula|Wojciech|Zbigniew|Zofia)(?!\p{L})|(?<!\p{L})gabinet|(?<!\p{L})praktyk/iu;
+const GENERIC = /^(?:szpital|instytut|przychodni|poradni|klinik|centrum|medyczn|clinic|medic|dental|stomatolog|praktyk|lekarsk|rodzinn|specjalist|punkt|nzoz|spzoz|rejestracj|gabinet|zakład)/iu;
+
+/** Słowa z nazwy, które odróżniają tę placówkę od innych, bez miejscowości i słów ogólnych. */
+function ownWords(name) {
+    return name.replace(TOWN_ANYWHERE, ' ').split(/[^\p{L}\d]+/u).filter(word => word.length > 3 && !GENERIC.test(word));
+}
+
+/** Nazwa i miejscowość do wyszukania na mapie, gdy sam adres nie wystarcza. `null`, gdy nazwa może być osobą albo jest zbyt ogólna. */
+function placeName(facility, town, street) {
+    const line = placeText(plainTown(String(facility ?? '').split(/\r?\n/)[0]).replace(/\([^()]*\)/g, ' '));
+    const full = line.split(/,|\s[-–—]|[-–—]\s|\d|(?<!\p{L})(?:ul|al|dr|lek|prof)(?:\.|\s)/iu)[0].replace(/["„”]/g, '').replace(/\s+/g, ' ').trim();
+    const name = street && full.toLowerCase().endsWith(street.toLowerCase()) ? full.slice(0, -street.length).trim() : full;
+    const words = ownWords(name);
+    if (!NAMED_PLACE.test(name) || PERSON.test(name) || getLabLabel(facility)) return null;
+    // „Centrum Medyczne Wieliszew”: a general name still helps when the sheet names the town.
+    if (!words.length && !(town && /szpital|hospicj|sanatori|centrum medyczne|przychodni/iu.test(name))) return null;
+    return { name: name.replace(TOWN_ANYWHERE, ' ').replace(/\s+/g, ' ').trim(), town: town || 'Warszawa' };
+}
+
+/**
+ * Miejsce na mapie: adres jak w `mapAddress`, a gdy go brak, ulica z reszty wiersza. Wyszukiwarka i rozpoznawanie notatek
+ * z tego nie korzystają. `words` i `place` pomagają wybrać właściwy budynek po nazwie placówki.
+ */
+export function mapPlace(visit) {
+    const known = mapAddress(visit);
+    const loose = known || visit.address ? null : looseAddress(visit.facility);
+    const address = known || loose?.address || '';
+    const guess = loose ? loose.guess : addressGuess(visit);
+    const towns = [...plainTown(String(visit.facility ?? '').split(/\r?\n/)[0]).matchAll(TOWN_ANYWHERE)];
+    const town = guess === 'town' || !address ? towns.length ? townName(towns.at(-1)[0]) : '' : address.includes(',') ? townOf(address.split(',')[0]) : '';
+    const street = address.split(',').at(-1).replace(/\s+\d\S*$/u, '').trim();
+    const place = placeName(visit.facility, town, street);
+    const inStreet = new Set(street.toLowerCase().split(/[^\p{L}\d]+/u));
+    const words = ownWords(place?.name ?? String(visit.facility ?? '').split(/\s[-–—]|,|\d/u)[0]).filter(word => !inStreet.has(word.toLowerCase()));
+    return { address, guess, words, place };
 }
 
 // Restrict fallback to explicit address cells of the currently loaded profile.

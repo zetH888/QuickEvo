@@ -1,4 +1,4 @@
-import { channelName, test, expect, groupedListOnly, hasTimeline, hasVisitCards } from '../fixtures/channel.mjs';
+import { channelName, test, expect } from '../fixtures/channel.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -104,14 +104,9 @@ async function enterApp(page) {
 }
 
 /** Opens the route of a result: its card first, if it folds, then „Otwórz trasę”. */
-async function openResult(page, card = page.locator('.trip-card').first()) {
-    // Results drawn again right after the import start closed.
-    await expect(async () => {
-        const toggle = card.locator('.trip-toggle');
-        if (await toggle.count() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click({ timeout: 1000 });
-        await card.locator('.trip-open').click({ timeout: 1000 });
-    }).toPass({ timeout: 15_000 });
-}
+const openResult = (page, card = page.locator('.trip-card').first()) => card.locator('.trip-open').click();
+/** Routes on the visit cards, each once. */
+const routesFound = page => page.locator('.trip-card .trip-open').evaluateAll(all => [...new Set(all.map(el => el.dataset.fileName))].sort());
 
 function idToken(claims) {
     const now = Math.floor(Date.now() / 1000);
@@ -360,7 +355,7 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     const findBothRoutes = async () => {
         await expect(input).toBeEnabled();
         await input.fill('Placówka Testowa Alfa');
-        await expect(results).toHaveCount(2);
+        await expect.poll(() => routesFound(page)).toEqual(['drive:test-route', 'drive:test-route-copy']);
     };
 
     await sync.click();
@@ -371,12 +366,6 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     await enterApp(page);
     await findBothRoutes();
 
-    const references = [];
-    for (const card of await results.all()) {
-        await card.locator('.trip-toggle').click();
-        references.push(await card.locator('.trip-open').getAttribute('data-file-name'));
-    }
-    expect(references.sort()).toEqual(['drive:test-route', 'drive:test-route-copy']);
     await page.getByRole('button', { name: 'Trasy', exact: true }).click();
     await page.getByRole('button', { name: 'Trasa 1 · liczba wariantów 2', exact: true }).click();
     await expect(page.locator('#route-picker').getByText('Wariant 1', { exact: true })).toBeVisible();
@@ -388,9 +377,8 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     await approve();
     await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
     await findBothRoutes();
-    await expect(results.filter({ hasText: 'Trasa 8' })).toHaveCount(1);
-    await expect(results.filter({ hasText: 'Trasa 1' })).toHaveCount(1);
-    await openResult(page, results.filter({ hasText: 'Trasa 8' }));
+    await expect(results.filter({ hasText: 'Trasa 1' }).first()).toBeVisible();
+    await openResult(page, results.filter({ hasText: 'Trasa 8' }).first());
     await expect(page).toHaveURL(/#preview\/drive%3Atest-route$/i);
 
     drive.removeOriginal = true;
@@ -405,8 +393,8 @@ test('v2 keeps same-name routes separate after reload, rename and deletion by Dr
     await modal.getByRole('button', { name: 'Usuń 1 plik' }).click();
     await page.getByRole('button', { name: 'Szukaj', exact: true }).click();
     await input.fill('Placówka Testowa Alfa');
-    await expect(results).toHaveCount(1);
-    await expect(results).toContainText('Trasa 1');
+    await expect.poll(() => routesFound(page)).toEqual(['drive:test-route-copy']);
+    await expect(results.first()).toContainText('Trasa 1');
     const downloads = drive.downloads;
     await sync.click();
     await expect(modal.locator('#modal-title')).toHaveText('Dane aktualne');
@@ -459,7 +447,7 @@ test('v2 keeps committed files and the previous replacement if the importing tab
     });
     expect(attempt.status).toBe('IN_PROGRESS');
     await reopened.locator('#search-input').fill('Placówka Testowa Alfa');
-    await expect(reopened.locator('.trip-card')).toHaveCount(2);
+    await expect.poll(() => routesFound(reopened)).toHaveLength(2);
 });
 
 test('v2: cancelling authorization prevents a late Drive session', { tag: '@stable' }, async ({ page }) => {
@@ -671,197 +659,9 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await expect(lab.locator('.stop-copy strong')).toHaveText('LAB DZIKA');
     const color = await lab.locator('.stop-copy strong').evaluate(el => getComputedStyle(el).color);
     await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
-    if (hasTimeline(site)) await tabs.locator('select').selectOption('timeline');
-    else await expect(tabs.locator('button[value=split]')).toBeVisible();
+    await expect(tabs.locator('button[value=split]')).toBeVisible();
     await tabs.getByRole('button', { name: 'Wtorek' }).click();
     await expect(lab).toHaveCount(0);
-    if (!hasTimeline(site)) return;
-    await expect(page.locator('.route-timeline li')).toHaveCount(1);
-    await expect(page.locator('.route-timeline time')).toHaveText('07:00');
-    await expect(page.locator('.route-timeline')).toBeVisible();
-});
-
-test('v2 groups search results by route and leads places and stops with the address', async ({ page, site }) => {
-    groupedListOnly(site);
-    test.setTimeout(75_000);
-    await page.setViewportSize({ width: 360, height: 800 });
-    const drive = await mockDrive(page);
-    drive.renamedRoute = 'Trasa 18 (CMP).xlsx';
-    const x = require('xlsx');
-    const book = x.utils.book_new();
-    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
-        ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA', 'UWAGI'],
-        [1, '08:00', 'Testowo, Polna 49', 'Punkt Alfa', 'Brama od podwórza'],
-        [2, '-', '', 'Punkt Beta, Lipowa 7', ''],
-        [3, '09:30', 'Testowo, Leśna 4', 'Laboratorium Dzika', ''],
-        [4, '-', '', 'Punkt Beta, Lipowa 7', '']
-    ]), 'Plan');
-    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
-        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto(site);
-    await enterApp(page);
-    await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: approval }).click();
-    const input = page.locator('#search-input');
-    await expect(input).toBeEnabled({ timeout: 20_000 });
-    await input.fill('Testowo');
-    // One card per route and address, nearest pickup first (Monday 12:00 → tomorrow).
-    const cards = page.locator('#results-list .trip-card');
-    await expect(cards).toHaveCount(2);
-    const card = cards.first();
-    await expect(card.locator('.trip-route')).toHaveText('Trasa 18');
-    const place = page.locator('#results-list .address-card');
-    await expect(place.first().locator('.trip-address')).toHaveText('Polna 49, Testowo');
-    await expect(place.first().locator('.trip-facilities')).toHaveText('Punkt Alfa');
-    await expect(card.locator('.trip-when')).toHaveText('jutro 08:00');
-    // A recognised lab shows its label instead of the address.
-    await expect(place.nth(1).locator('.address-head > *')).toHaveText(['LAB DZIKA']);
-    await expect(cards.nth(1).locator('.trip-when')).toHaveText('jutro 09:30');
-    // A one-line place has no address cell. Its street still leads and the facility follows.
-    await input.fill('Punkt Beta');
-    await expect(cards).toHaveCount(1);
-    await expect(place.locator('.trip-address')).toHaveText('Lipowa 7');
-    await expect(place.locator('.trip-facilities')).toHaveText('Punkt Beta');
-    // Each word of the query is highlighted on its own.
-    await expect(place.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Beta']);
-    // Visits on call take the window between their neighbours on the route.
-    await expect(card.locator('.trip-pickup-time')).toHaveText(['na telefon 08:00–09:30', 'na telefon po 09:30']);
-    await page.locator('#results-list .result-row').first().click();
-    const stops = page.locator('#preview-table .stop-card');
-    await expect(stops).toHaveCount(4);
-    await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
-    await expect(stops.nth(0).locator('.stop-copy strong')).toHaveText('Testowo, Polna 49');
-    await expect(stops.nth(0).locator('.stop-copy span')).toHaveText('Punkt Alfa');
-    await expect(stops.nth(0).locator('.stop-copy small')).toHaveText('Brama od podwórza');
-    await expect(stops.nth(1).locator('.stop-copy strong')).toHaveText('Lipowa 7');
-    await expect(stops.nth(1).locator('.stop-copy span')).toHaveText('Punkt Beta');
-    const lab = page.locator('#table-body tr.highlight-lab');
-    await expect(lab.locator('.stop-copy strong')).toHaveText('LAB DZIKA');
-    await expect(lab.locator('.stop-copy span')).toHaveCount(0);
-    await expect(lab.locator('.stop-copy')).not.toContainText('Leśna');
-    const color = await lab.locator('.stop-copy strong').evaluate(el => getComputedStyle(el).color);
-    await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
-});
-
-test('v2 shortens visit labels and merges repeated visits of one day', async ({ page, site }) => {
-    groupedListOnly(site);
-    test.setTimeout(75_000);
-    await page.setViewportSize({ width: 360, height: 800 });
-    const drive = await mockDrive(page);
-    drive.renamedRoute = 'Trasa 18 (CMP).xlsx';
-    const x = require('xlsx');
-    const book = x.utils.book_new();
-    const headers = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA'];
-    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
-        ['PONIEDZIAŁEK', '', '', 'WTOREK'], [...headers, ...headers],
-        [1, '-', 'Punkt Gamma, Lipowa 7', 1, '-', 'Punkt Gamma, Lipowa 7'],
-        [2, '08:00', 'Punkt Delta, Polna 3'],
-        [3, '-', 'Punkt Gamma, Lipowa 7']
-    ]), 'Plan');
-    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
-        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto(site);
-    await enterApp(page);
-    await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: approval }).click();
-    const input = page.locator('#search-input');
-    await expect(input).toBeEnabled({ timeout: 20_000 });
-    await input.fill('Punkt Delta');
-    const card = page.locator('#results-list .trip-card');
-    // Monday 12:00: the Monday 08:00 visit is next week, shown by its weekday.
-    await expect(card.locator('.trip-when')).toHaveText('Pn 08:00');
-    await input.fill('Punkt Gamma');
-    // On call: Tuesday has no neighbours, so it counts for the whole day; Monday sits around the 08:00 visit.
-    await expect(card).toHaveCount(1);
-    await expect(card.locator('.trip-when')).toHaveText('jutro na telefon');
-    await expect(card.locator('.trip-section h4')).toHaveText(['jutro 15.12', 'Pn 21.12']);
-    const pickups = card.locator('.result-row');
-    await expect(pickups.locator('.trip-pickup-time')).toHaveText(['na telefon', 'na telefon przed 08:00', 'na telefon po 08:00']);
-    await expect(pickups.locator('.trip-phone')).toHaveCount(3);
-    await pickups.nth(1).click();
-    await expect(page.locator('.qe-map-tabs .route-days [aria-pressed=true]')).toHaveText('Pn');
-    await expect(page.locator('#table-body tr.highlighted-row')).toHaveCount(1);
-});
-
-test('v2 lists places with their next pickups across routes and days', async ({ page, site }) => {
-    groupedListOnly(site);
-    test.setTimeout(75_000);
-    await page.setViewportSize({ width: 360, height: 800 });
-    const drive = await mockDrive(page);
-    drive.renamedRoute = 'Trasa 18 (CMP).xlsx';
-    const x = require('xlsx');
-    const book = x.utils.book_new();
-    const headers = ['NR PÓŁ.', 'GODZ', 'PLACÓWKA'];
-    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
-        ['PONIEDZIAŁEK', '', '', 'WTOREK'], [...headers, ...headers],
-        [1, '08:00', 'Punkt Delta, Polna 3', 1, '08:00', 'Punkt Delta, Polna 3']
-    ]), 'Plan');
-    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
-        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto(site);
-    await enterApp(page);
-    await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: approval }).click();
-    const input = page.locator('#search-input');
-    await expect(input).toBeEnabled({ timeout: 20_000 });
-    await input.fill('Punkt Delta');
-    const list = page.locator('#results-list');
-    // Beta has no sort switch: one card per route and address, its days from the nearest.
-    await expect(page.locator('#search-sort-toggle')).toHaveCount(0);
-    await expect(list.locator('.results-category')).toHaveCount(0);
-    await expect(list.locator('.trip-card')).toHaveCount(1);
-    await expect(list.locator('.trip-when')).toHaveText('jutro 08:00');
-    // The same pickup on both days is one line with both days.
-    await expect(list.locator('.trip-section h4')).toHaveText(['Pn, Wt najbliżej jutro 15.12']);
-    // A digit in the query does not mark part of a time.
-    await input.fill('Punkt Delta 0');
-    await expect(list.locator('.trip-card')).toHaveCount(1);
-    await expect(list.locator('.trip-hour .highlight')).toHaveCount(0);
-});
-
-test('v2 keeps notes out of the results, drops reversed hours and merges route variants', async ({ page, site }) => {
-    groupedListOnly(site);
-    test.setTimeout(75_000);
-    await page.setViewportSize({ width: 320, height: 800 });
-    const drive = await mockDrive(page);
-    // The copy is „Trasa 1 poniedziałek” with the same 09:00 visit.
-    drive.duplicateRoute = true;
-    drive.renamedRoute = 'Trasa 1 wtorek.xlsx';
-    const x = require('xlsx');
-    const book = x.utils.book_new();
-    x.utils.book_append_sheet(book, x.utils.aoa_to_sheet([
-        ['NR PÓŁ.', 'GODZ', 'ADRES', 'PLACÓWKA', 'UWAGI'],
-        ['', '09:00', 'ul. Fikcyjna 9', 'Placówka Testowa Alfa', ''],
-        [2, '10:50', 'Polna 49', 'Laboratorium Dzika', 'materiał z Wzorcowej'],
-        [3, '-', 'Wzorcowa 7', 'Punkt Beta, kod do bramy 0000', ''],
-        [4, '10:30', 'Polna 3', 'Punkt Gamma', ''],
-        ['', '-', '', 'UWAGA: klucz do szafki przy Wzorcowej', '']
-    ]), 'Plan');
-    drive.pauseOriginal = route => route.fulfill({ headers, contentType: workbookType,
-        body: x.write(book, { type: 'buffer', bookType: 'xlsx' }) });
-    await page.goto(site);
-    await enterApp(page);
-    await page.locator('#import-google-drive-button').click();
-    await page.getByRole('button', { name: approval }).click();
-    const input = page.locator('#search-input');
-    await expect(input).toBeEnabled({ timeout: 20_000 });
-    const list = page.locator('#results-list');
-    await input.fill('Wzorcow');
-    // Neither the laboratory with the word in its notes nor the instruction below the table is a hit.
-    await expect(list.locator('.trip-card')).toHaveCount(1);
-    await expect(list.locator('.address-head > *')).toHaveText(['Wzorcowa 7', 'Punkt Beta']);
-    // Between 10:50 and 10:30: no hours, only „na telefon”, open until the end of the day.
-    await expect(list.locator('.trip-when')).toHaveText('dziś na telefon');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    await input.fill('klucz do szafki');
-    await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
-    await input.fill('Testowa Alfa');
-    await expect(list.locator('.trip-when')).toHaveText('jutro 09:00');
-    // Tuesday: the variant named after that day opens.
-    await expect(list.locator('.trip-open')).toHaveAttribute('data-file-name', 'drive:test-route');
-    // The note stays in the route itself.
-    await list.locator('.trip-open').click();
-    await expect(page.locator('#table-body')).toContainText('klucz do szafki');
 });
 
 test('v2 search finds routes by code as compact cards, joins words of a row and offers a fix for a typo', async ({ page, site }) => {
@@ -894,20 +694,19 @@ test('v2 search finds routes by code as compact cards, joins words of a row and 
     await expect(cards).toHaveCount(0);
 
     // Words from the address and the facility of one row, in any order, list the stops. One address starts with four visit cards.
-    const found = hasVisitCards(site) ? 4 : 12;
     await input.fill('dodatkowa inna1');
-    await expect(trips).toHaveCount(found);
+    await expect(trips).toHaveCount(4);
     await expect(compact).toHaveCount(0);
     await expect(page.locator('#results-list .highlight').first()).toBeVisible();
 
     // A typo in a long word finds the place and offers the corrected query.
     await input.fill('Placówka Dodatkowo');
     await expect(suggestion).toHaveText('placowka dodatkowa');
-    await expect(trips).toHaveCount(found);
+    await expect(trips).toHaveCount(4);
     await suggestion.click();
     await expect(input).toHaveValue('placowka dodatkowa');
     await expect(suggestion).toHaveCount(0);
-    await expect(trips).toHaveCount(found);
+    await expect(trips).toHaveCount(4);
     await input.fill('zzzxq');
     await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
     await expect(suggestion).toHaveCount(0);
@@ -947,12 +746,9 @@ test('v2 Back returns to the same place in results and routes, and a new screen 
     await input.fill('Testowo');
     await page.locator('.trip-show-more').click();
     const card = page.locator('#results-list .trip-card').nth(24);
-    if (!hasVisitCards(site)) await card.locator('.trip-toggle').click();
     const row = card.locator('.trip-open');
     await expect(row).toBeAttached();
     await input.blur();
-    // The place on the screen counts once the details have unfolded.
-    if (!hasVisitCards(site)) await expect.poll(() => card.locator('.trip-details').evaluate(el => el.getAnimations().length)).toBe(0);
     await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
     const rowTop = await top(row);
     for (const goBack of [() => back.click(), () => page.goBack()]) {
@@ -1088,7 +884,8 @@ for (const delayed of [false, true]) test(delayed
     const tabs = page.locator('.qe-map-tabs');
     const stops = page.locator('#preview-table .stop-card');
     await expect(tabs.locator('.route-days [aria-pressed=true]')).toHaveText('Wt');
-    await tabs.locator('select').selectOption('split');
+    const split = tabs.locator('button[value=split]');
+    await split.click();
     const list = page.locator('.qe-map-list');
     if (!delayed) await expect(list).toContainText('Punkt Beta');
     await expect.poll(() => addresses.length).toBe(1);
@@ -1096,7 +893,7 @@ for (const delayed of [false, true]) test(delayed
     const cancelled = delayed && page.waitForEvent('requestfailed', request =>
         request.url().includes('quickevo-maps.') && /polna 49/i.test(request.postData()));
     await tabs.getByRole('button', { name: 'Poniedziałek' }).click();
-    await expect(tabs.locator('select')).toHaveValue('split');
+    await expect(split).toHaveAttribute('aria-pressed', 'true');
     await expect(list).toHaveCount(1);
     await expect(list).toContainText('Punkt Alfa');
     await expect(list).not.toContainText('Punkt Beta');
@@ -1161,7 +958,7 @@ for (const fromSearch of [false, true]) test(fromSearch
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 20_000 });
     if (fromSearch) {
         await page.locator('#search-input').fill('Warszawa Fikcyjna 7');
-        await expect(page.locator('.trip-card')).toHaveCount(1);
+        await expect.poll(() => routesFound(page)).toHaveLength(1);
         await openResult(page);
         await expect(page.locator('.route-days [aria-pressed=true]')).toHaveText('Pn');
         await expect(page.locator('#preview-table .highlighted-row')).toContainText('Fikcyjna 7');
@@ -1276,7 +1073,7 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
     await page.goto('v2/');
     await page.waitForSelector('#search-input:enabled');
     await page.locator('#search-input').fill('Punkt Migracja');
-    await expect(page.locator('.trip-card')).toHaveCount(1);
+    await expect.poll(() => routesFound(page)).toHaveLength(1);
     await page.evaluate(async () => {
         const db = await import(window.qeModuleURL('../storage/docs-db.js'));
         const blob = new Blob(['GODZ,ADRES,NAZWA PLACÓWKI\n07:25,Testowa 1,Punkt Aktualny']);
@@ -1285,7 +1082,7 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
     await page.reload();
     await page.waitForSelector('#search-input:enabled');
     await page.locator('#search-input').fill('Punkt Aktualny');
-    await expect(page.locator('.trip-card')).toHaveCount(1);
+    await expect.poll(() => routesFound(page)).toHaveLength(1);
     const snapshot = await page.evaluate(async () => {
         const { openLegacyDocsDb } = await import(window.qeModuleURL('../storage/legacy-docs-db.js'));
         const { profileKey } = await import(window.qeModuleURL('../storage/profile.js'));
@@ -1597,8 +1394,7 @@ test('v2 keeps missing map controls separate from the empty message', async ({ p
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 15000 });
     await page.locator('#search-input').fill('Testowa Alfa');
     await page.locator('.result-row, .visit-card .trip-open').first().click();
-    if (hasTimeline(site)) await page.locator('.qe-map-tabs select').selectOption('split');
-    else await page.locator('.qe-map-tabs button[value=split]').click();
+    await page.locator('.qe-map-tabs button[value=split]').click();
     await expect(page.locator('.map-empty')).toBeVisible();
     await expect(page.locator('.map-retry')).toBeHidden();
     await expect(page.locator('.map-empty').getByText('Ponów')).toBeVisible();
@@ -1799,10 +1595,9 @@ for (const [label, fixed] of [['v2'], ['the test panel', 'tests/maps.html?live']
             } finally { map.destroy(); host.remove(); }
         });
         expect(result.sent).toEqual(['warszawa, dzika 4','adres 1','adres 3','warszawa, dzika 4']);
-        // Beta keeps the address of a laboratory on its own line.
-        const beta = !fixed && hasVisitCards(site);
-        expect(result.labels).toEqual(['LAB DZIKA','1 – Adres 1','2 – Adres 3', beta ? 'LAB DZIKA' : 'LAB DZIKA – Warszawa, ul. Dzika 4']);
-        if (beta) expect(result.labAddress).toBe('Warszawa, ul. Dzika 4');
+        // v2 keeps the address of a laboratory on its own line.
+        expect(result.labels).toEqual(['LAB DZIKA','1 – Adres 1','2 – Adres 3', !fixed ? 'LAB DZIKA' : 'LAB DZIKA – Warszawa, ul. Dzika 4']);
+        if (!fixed) expect(result.labAddress).toBe('Warszawa, ul. Dzika 4');
         expect(result.flasks).toBe(1);
         expect(result.pins).toEqual(['','1','2']);
     });
@@ -1887,7 +1682,7 @@ test('v2 loads the map with the Google account and no extra click', async ({ pag
     expect(stored).not.toContain('beta@example.test');
 });
 
-test('Beta map: a point without an address is found by the name of the facility and confirmed by hand', { tag: '@beta' }, async ({ page, site }) => {
+test('v2 map: a point without an address is found by the name of the facility and confirmed by hand', async ({ page, site }) => {
     const drive = await mockDrive(page);
     await mockMaps(page);
     const asked = [];
@@ -1990,7 +1785,7 @@ test('v2 redraws an open route after a sync', async ({ page, site }) => {
     const preview = page.locator('#file-preview-view');
     await expect(preview).toContainText('Bartosz Fikcyjny');
     // The view chosen before the sync stays.
-    const tab = page.getByRole('button', { name: hasTimeline(site) ? 'Oś czasu' : 'Podziel ekran na trasę i mapę', exact: true });
+    const tab = page.getByRole('button', { name: 'Podziel ekran na trasę i mapę', exact: true });
     await tab.click();
     drive.bulk = drive.scheduleUpdate = true;
     await page.locator('#import-google-drive-button').click();

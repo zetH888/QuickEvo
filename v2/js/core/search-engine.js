@@ -19,7 +19,7 @@
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from './lab-rules.js';
 import { fuzzyNormalizeText, normalizeText } from './utils.js';
 import { extractRouteCodeFromFileName } from './data-store.js';
-import { visitPlace } from './formatters/visit-address.js';
+import { TOWNS, visitPlace } from './formatters/visit-address.js';
 
 export { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS, rowMatchesKeyLab } from './lab-rules.js';
  
@@ -130,18 +130,34 @@ export async function executeSearch(args) {
 
     // Each word must occur somewhere in the row: address, facility and notes together, in any order.
     // A word of five or more letters found nowhere in the data may match with one typo, ranked below exact hits.
-    const terms = queryTerms(query);
+    const terms = queryTerms(cleanQuery(query));
     const nameTerms = terms.filter(term => term !== 'trasa');
+    // „Wilcza 45”: a number next to a word is a building number, so it is checked apart from the hour of the pickup.
+    const numbers = terms.filter(term => houseNumberTerm.test(term));
+    const words = numbers.length < terms.length ? terms.filter(term => !numbers.includes(term)) : terms;
+    const inside = words.some(word => insideWord.test(word));
     // Notes and instructions are no places, so they are neither matched nor offered as a correction.
     const visitRows = allData.filter(isVisitRow);
     const rowText = visitRows.map(rowSearchText);
-    const matcher = createTermMatcher(terms, [...rowText, ...routes.map(route => route.text)]);
+    const matcher = createTermMatcher(words, [...rowText, ...routes.map(route => route.text)]);
     const levels = new Map();
-    const filtered = visitRows.filter((item, idx) => {
+    let filtered = visitRows.filter((item, idx) => {
         const level = matcher.match(rowText[idx]);
         if (level) levels.set(item, level);
         return level > 0;
     });
+    let suggestion = matcher.suggest([...rowText, ...routes.map(route => route.text)]);
+    let missing = null;
+    if (words !== terms) {
+        const withNumbers = pattern => filtered.filter(item => numbers.every(number => pattern(number).test(placeSearchText(item, inside))));
+        const exact = withNumbers(exactNumber);
+        if (!exact.length && filtered.length) missing = suggestion || queryWithoutNumbers(query);
+        // The corrected words go back to their places between the numbers.
+        const corrected = matcher.suggest(exact.map(rowSearchText)).split(' ').filter(Boolean);
+        suggestion = corrected.length ? terms.map(term => numbers.includes(term) ? term : corrected.shift()).join(' ') : '';
+        // No such building: offer only the numbers that may still be typed, „Wilcza 4” to „Wilcza 45”, and say so.
+        filtered = exact.length ? exact : withNumbers(startOfNumber);
+    }
     const grouped = groupSearchResults(filtered, { getRouteCategoriesFromFileName });
     for (const group of grouped) group.rank = group.items.some(item => levels.get(item) === 1) ? 2 : 3;
     // The route name, its variant and the file name are searchable too.
@@ -154,7 +170,9 @@ export async function executeSearch(args) {
         }
     }
     // Only fuzzy hits, or none: offer the corrected query.
-    if (matcher.suggestion && !grouped.some(group => group.rank < 3)) grouped.suggestion = matcher.suggestion;
+    if (suggestion && !grouped.some(group => group.rank < 3)) grouped.suggestion = suggestion;
+    // „38 medicover” is a route, not a building that is missing.
+    if (missing && !grouped.some(group => group.routeOnly)) grouped.missing = missing;
     updateSearchCache(searchCache, query, grouped);
     return grouped;
 }
@@ -267,6 +285,38 @@ export function queryTerms(query) {
     return terms;
 }
 
+const houseNumberTerm = /^\d{1,4}\p{L}?$/u;
+// Words before a number inside a building: „piętro 2” is no building number unless the query asks for it.
+const insideWord = /^(?:pietro|pok|pokoj|gab|gabinet|sala|lok|lokal|klatka|wejscie|budynek|bud)$/;
+const insideNumber = /(?<!\p{L})(?:pietro|pok|pokoj|gab|gabinet|sala|lok|lokal|klatka|wejscie|m)\.?\s*(?:nr\.?\s*)?\d+\p{L}?(?!\p{L})|(?<=\d\p{L}?[\s,]+)\d+\s*pietro/gu;
+const joinHouseLetter = text => text.replace(/(\d)\s+([a-h])(?![\p{L}\d.])/giu, '$1$2');
+const exactNumber = number => new RegExp('(?<![\\p{L}\\d])' + number + '(?![\\p{L}\\d])', 'u');
+const startOfNumber = number => new RegExp('(?<![\\p{L}\\d])' + number, 'u');
+
+/**
+ * Zapytanie bez słów, których arkusz może nie mieć: „ul.”, „aleja”, kod pocztowy i numer lokalu.
+ * „ul. Krótka 5/12, 00-001 Warszawa” → „Krótka 5, Warszawa”. Gdy nic by nie zostało, zwraca zapytanie bez zmian.
+ *
+ * @param {unknown} query
+ * @returns {string}
+ */
+export function cleanQuery(query) {
+    const source = String(query ?? '').normalize('NFC').trim();
+    if (parseRouteQuery(source)) return source;
+    const text = joinHouseLetter(source
+        .replace(/(?<![\p{L}\d])(?:ulica|ulicy|ul|aleje|aleja|alei|al|plac|pl|osiedle|os)(?:\.\s*|\s+)(?=[\p{L}\d])/giu, ' ')
+        .replace(/(?<![\p{L}\d/-])\d{2}-\d{3}(?![\p{L}\d])/gu, ' ')
+        .replace(/(?<=\d\p{L}?)\s*[,/]?\s*(?<!\p{L})(?:lok(?:al)?|mieszkani[ea]|m)\.?\s*(?:nr\.?\s*)?(?:u[\s-]?)?\d+\p{L}?(?![\p{L}\d])/giu, '')
+        .replace(/(?<=\d\p{L}?)\s*\/\s*(?:u[\s-]?)?\d+\p{L}?(?![\p{L}\d])/giu, ''))
+        .replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
+    return (text.match(/\p{L}/gu) || []).length >= 3 ? text : source;
+}
+
+/** „Wilcza 45” → „Wilcza”, w pisowni z zapytania. */
+function queryWithoutNumbers(query) {
+    return cleanQuery(query).split(/[\s,]+/).filter(word => !houseNumberTerm.test(fuzzyNormalizeText(word))).join(' ');
+}
+
 /** „jerozolimskie96” → „jerozolimskie 96”. Krótkie kody jak „ł1” lub „s1” zostają bez zmian. */
 export function splitLettersAndDigits(text) {
     return String(text ?? '').replace(/(\p{L}{3,})(?=\p{N})/gu, '$1 ');
@@ -301,6 +351,20 @@ export function rowSearchText(item) {
     return text;
 }
 
+const placeRowTexts = new WeakMap();
+
+/** Adres i nazwa placówki bez dnia i godziny, do szukania numeru budynku. `inside` zostawia numery pięter i gabinetów. */
+function placeSearchText(item, inside) {
+    let texts = placeRowTexts.get(item);
+    if (!texts) {
+        const place = visitPlace(item);
+        const source = Array.isArray(item.cells) ? [place?.address, place?.facility, item.visit?.address] : [item.displayText];
+        const whole = joinHouseLetter(splitLettersAndDigits(fuzzyNormalizeText(source.map(value => value ?? '').join(' , '))));
+        placeRowTexts.set(item, texts = { whole, building: whole.replace(insideNumber, ' ') });
+    }
+    return inside ? texts.whole : texts.building;
+}
+
 /** Odległość Levenshteina co najwyżej 1. */
 export function withinOneEdit(a, b) {
     if (a === b) return true;
@@ -321,7 +385,7 @@ const letterCount = term => (term.match(/\p{L}/gu) || []).length;
  *
  * @param {string[]} terms
  * @param {string[]} texts wszystkie przeszukiwane teksty (wiersze i nazwy tras)
- * @returns {{ match: (text: string) => 0|1|2, suggestion: string }} 0 brak, 1 dokładne, 2 rozmyte
+ * @returns {{ match: (text: string) => 0|1|2, suggest: (rows: string[]) => string }} 0 brak, 1 dokładne, 2 rozmyte; suggest: poprawione zapytanie z podanych wierszy
  */
 export function createTermMatcher(terms, texts) {
     const fuzzy = new Map();
@@ -353,16 +417,18 @@ export function createTermMatcher(terms, texts) {
         return alternatives.every(words => words.some(word => text.includes(word))) ? 2 : 0;
     }
     // Whole words from a row which has all of them: „jerozolimska 12” gives „jerozolimskie 12”, not a cut „jerozolimsk 12”.
-    const offers = new Map();
-    for (const text of fuzzy.size > 0 ? texts : []) {
-        if (match(text) !== 2) continue;
-        const words = [...text.matchAll(wordPattern)].map(([word]) => word);
-        const offer = terms.map(term => !fuzzy.has(term) ? term
-            : words.find(word => fuzzy.get(term).has(word)) ?? words.find(word => [...fuzzy.get(term).keys()].some(start => word.startsWith(start)))).join(' ');
-        offers.set(offer, (offers.get(offer) || 0) + 1);
+    function suggest(rows) {
+        const offers = new Map();
+        for (const text of fuzzy.size > 0 ? rows : []) {
+            if (match(text) !== 2) continue;
+            const words = [...text.matchAll(wordPattern)].map(([word]) => word);
+            const offer = terms.map(term => !fuzzy.has(term) ? term
+                : words.find(word => fuzzy.get(term).has(word)) ?? words.find(word => [...fuzzy.get(term).keys()].some(start => word.startsWith(start)))).join(' ');
+            offers.set(offer, (offers.get(offer) || 0) + 1);
+        }
+        return [...offers].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
     }
-    const suggestion = [...offers].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
-    return { match, suggestion };
+    return { match, suggest };
 }
 
 /**
@@ -385,13 +451,6 @@ export function findDrivers(query, names, { fuzzy = true } = {}) {
 
 // Jeden budynek mimo różnych zapisów adresu. Czyste funkcje, bez DOM.
 
-// Localities outside Warsaw that the sheets may name. A district is still Warsaw.
-const TOWNS = ['Białystok', 'Błonie', 'Brwinów', 'Ciechanów', 'Garwolin', 'Góra Kalwaria', 'Grodzisk Mazowiecki', 'Grójec', 'Halinów',
-    'Izabelin', 'Jabłonna', 'Józefów', 'Karczew', 'Katowice', 'Kobyłka', 'Konstancin-Jeziorna', 'Konstancin', 'Kraków', 'Legionowo',
-    'Lublin', 'Łomianki', 'Łódź', 'Marki', 'Michałowice', 'Milanówek', 'Mińsk Mazowiecki', 'Mława', 'Mszczonów', 'Nadarzyn',
-    'Nowy Dwór Mazowiecki', 'Ostrołęka', 'Ostrów Mazowiecka', 'Otwock', 'Ożarów Mazowiecki', 'Piaseczno', 'Piastów', 'Płock', 'Płońsk',
-    'Podkowa Leśna', 'Pruszków', 'Pułtusk', 'Radom', 'Radzymin', 'Raszyn', 'Siedlce', 'Serock', 'Skierniewice', 'Sochaczew',
-    'Stare Babice', 'Sulejówek', 'Tłuszcz', 'Warka', 'Warszawa', 'Wołomin', 'Wyszków', 'Ząbki', 'Zielonka', 'Żyrardów'];
 const townNames = new Map(TOWNS.map(name => [addressWords(name).join(' '), name]));
 const districts = new Set(('bemowo bialoleka bielany mokotow ochota poludnie polnoc praga rembertow srodmiescie targowek ursus ursynow wawer ' +
     'wesola wilanow wlochy wola zoliborz').split(' '));
