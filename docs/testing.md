@@ -366,3 +366,17 @@ Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.m
 Łatka `no-timeline`. Decyzja Vicky z 27.12.2026: „Oś czasu” powtarzała widok „Trasa”, więc w Becie jej nie ma. Na telefonie zamiast listy „Więcej” jest od razu przycisk „Podziel”. Zapisany w historii wybór Osi czasu otwiera widok „Trasa”.
 
 Laboratorium w widoku „Trasa” ma adres pod nazwą, a tekst z arkusza tylko wtedy, gdy mówi więcej niż etykieta, na przykład „wysyłka do LM Dzika”. Testy: `tests/e2e/beta-route-view.spec.mjs`. Stable zachowuje Oś czasu (`hasTimeline` w `tests/fixtures/channel.mjs`). Wycofanie: usuń `no-timeline` z `betaPatches`.
+
+## Podobne nazwy ulic (Beta)
+
+Łatka `similar-streets`. Dwie ulice z tym samym numerem łączą się w jeden adres tylko wtedy, gdy różni je przestawiona albo podwojona litera („Gandhi” i „Ghandi”, „Zielona” i „Zielonna”). Litera dopisana, brakująca lub zamieniona zostawia dwa adresy, bo „Zielona” i „Zielna” to różne ulice, a „Nawiguj” prowadziło pod jedną z nich (`streetTypo` w `search-engine.js`). Skutek uboczny: prawdziwa literówka tego rodzaju w arkuszu daje osobną kartę. Wycofanie: usuń `similar-streets` z `betaPatches`.
+
+## Koniec przedziału godzin i odbiór tuż po północy (Beta)
+
+Łatka `pickup-window` dotyczy kart odbiorów.
+
+- „14:00–16:00” jest na karcie w całości. W trakcie przedziału odpowiedź brzmi „dziś do 16:00”, a 60 minut „temu” liczy się od jego końca. Przedział dłuższy niż 120 minut stoi w trakcie trwania według swojego końca, za odbiorami z bliższą godziną. „do 17:00” ma zapis „do 17:00” i liczy się o tej godzinie.
+- Przedział przez północ („23:00-01:00”) może mieć do 8 godzin. Dłuższy („16:00-14:00”) to pomyłka w arkuszu i liczy się tylko pierwsza godzina. Tak samo przy dwóch godzinach w komórce („10:00 / 14:00”).
+- Po północy lista zagląda też do poprzedniego dnia: o 00:05 odbiór z 23:50 to „15 min temu”, z kierowcą z tamtego dnia. Trasa, która wczoraj nie kursowała, niczego nie dodaje.
+
+Testy obu łatek: `tests/beta-pickup-window.test.mjs` i `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-window` z `betaPatches`.

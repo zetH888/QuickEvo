@@ -1,0 +1,29 @@
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index 9296744..f5960e2 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -595,17 +595,20 @@ function withoutPlaces(text) {
+     return /^dzielnica$/i.test(name) ? '' : name;
+ }
+ 
++/** Słowo bez podwojonych liter: „zielonna” → „zielona”. */
++const singleLetters = word => word.replace(/(\p{L})\1+/gu, '$1');
++
+ /** „J” lub „gen” to skrót słowa, które się tak zaczyna. */
+ const abbreviates = (short, word) => short.length <= 3 && short.length < word.length && !/\d/.test(short) && word.startsWith(short);
+ 
+ /**
+- * Drobna literówka w nazwie ulicy: brakująca, dodana albo przestawiona litera („Gandhi” i „Ghandi”).
+- * Zamiana litery liczy się dopiero w długim słowie, bo „Lipowa” i „Lisowa” to różne ulice.
++ * Drobna literówka w nazwie ulicy: przestawiona albo podwojona litera („Gandhi” i „Ghandi”, „Zielona” i „Zielonna”).
++ * Dopisana, brakująca lub zamieniona litera to nie literówka, bo „Zielona” i „Zielna” albo „Wiśniowska” i „Wiśniewska”
++ * to różne ulice. Osobna karta przy literówce szkodzi mniej niż droga pod zły adres.
+  */
+ function streetTypo(a, b) {
+     if (Math.min(a.length, b.length) < 6 || a[0] !== b[0] || /\d/.test(a + b)) return false;
+-    if (a.length !== b.length) return withinOneEdit(a, b);
+-    if (a.length >= 9 && withinOneEdit(a, b)) return true;
++    if (a.length !== b.length) return singleLetters(a) === singleLetters(b);
+     // One letter moved: taking it out of both words leaves the same rest.
+     for (let i = 0; i < a.length; i++) {
+         const rest = a.slice(0, i) + a.slice(i + 1);
