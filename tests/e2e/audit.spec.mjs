@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { test, expect, groupedListOnly } from '../fixtures/channel.mjs';
+import { test, expect, groupedListOnly, hasTimeline } from '../fixtures/channel.mjs';
 import { openResults } from '../fixtures/results-list.mjs';
 
 // Fixes from the audit of 24.12.2026 on synthetic data.
@@ -249,6 +249,7 @@ for (const width of [1110, 390]) test('audit: the stops show a range of hours an
     // The label stands beside the hour or under it, never on it.
     const [tag, hour] = await clocks.nth(2).evaluate(clock => ['.trip-phone', 'strong'].map(part => clock.querySelector(part).getBoundingClientRect().toJSON()));
     expect(tag.left >= hour.right || tag.top >= hour.bottom - 1).toBe(true);
+    if (!hasTimeline(site)) return;
     if (width < 700) await page.locator('.qe-map-tabs select').selectOption('timeline');
     else await page.locator('.qe-map-tabs button[value=timeline]').click();
     await expect(page.locator('.route-timeline time')).toHaveText(['08:00', '08:30–10:00', '10:15na telefon', 'na telefon', '12:00']);
@@ -354,16 +355,18 @@ for (const width of [1110, 390, 320]) test('timeline and points of the map: colu
     await page.setViewportSize({ width, height: 900 });
     await page.locator('#search-input').fill('18');
     await page.locator('#results-list .group-link').first().click();
-    if (width < 700) await page.locator('.qe-map-tabs select').selectOption('timeline');
-    else await page.locator('.qe-map-tabs button[value=timeline]').click();
-    const stops = page.locator('.route-timeline li');
-    await expect(stops.locator('.visit-number')).toHaveText(['01', '02', '', 'LAB']);
-    const places = await stops.locator('summary > span:not(.visit-number)').evaluateAll(all => new Set(all.map(el => Math.round(el.getBoundingClientRect().left))).size);
-    expect(places).toBe(1);
-    // An hour takes one line, and only a range may take two.
-    expect((await stops.first().locator('time').boundingBox()).height).toBeLessThan(26);
-    await stops.nth(1).locator('summary').click();
-    await expect(stops.nth(1).locator('dd')).toHaveText(['5', '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', 'wejście od podwórza']);
+    if (hasTimeline(site)) {
+        if (width < 700) await page.locator('.qe-map-tabs select').selectOption('timeline');
+        else await page.locator('.qe-map-tabs button[value=timeline]').click();
+        const stops = page.locator('.route-timeline li');
+        await expect(stops.locator('.visit-number')).toHaveText(['01', '02', '', 'LAB']);
+        const places = await stops.locator('summary > span:not(.visit-number)').evaluateAll(all => new Set(all.map(el => Math.round(el.getBoundingClientRect().left))).size);
+        expect(places).toBe(1);
+        // An hour takes one line, and only a range may take two.
+        expect((await stops.first().locator('time').boundingBox()).height).toBeLessThan(26);
+        await stops.nth(1).locator('summary').click();
+        await expect(stops.nth(1).locator('dd')).toHaveText(['5', '08:30-10:00', 'Testowo, Polna 2', 'Punkt Beta', 'wejście od podwórza']);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
     // Without a sign-in no address is found, so each point has the link for checking it.
