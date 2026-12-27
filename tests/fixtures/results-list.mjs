@@ -93,6 +93,10 @@ export const contactsDocument = rows => ({ name: 'Kontakty.xlsx', kind: 'driver_
 export const manyRoutes = Object.fromEntries(Array.from({ length: 75 }, (_, i) => ['Trasa ' + (100 + i) + '.xlsx', Array.from({ length: 24 }, (_, j) =>
     [j + 1, String(6 + (j >> 1)).padStart(2, '0') + ':' + (j % 2 ? '30' : '00'), 'Warszawa, Masowa' + String.fromCharCode(97 + j) + ' ' + (i + 1), 'Punkt Masowy ' + (j + 1)])]));
 
+/** Pole szukania działa też przed wczytaniem tras, więc na dane czekamy przez wiersz statusu. */
+export const waitForData = page => page.waitForFunction(() => /^(Pliki tras|Brak wczytanych|Dane gotowe|Błąd)/
+    .test(document.querySelector('#status-indicator')?.textContent) && document.querySelector('#app-header-logo svg'), null, { timeout: 45_000 });
+
 /**
  * Otwiera wybrany kanał z danymi syntetycznymi. Ruch poza stronę testową jest blokowany.
  *
@@ -117,5 +121,5 @@ export async function openResults(page, { baseURL, documents = resultDocuments()
         }
     }, { list: documents, module: '../storage/docs-db.js' });
     await page.reload();
-    await page.waitForSelector('#search-input:enabled', { timeout: 45_000 });
+    await waitForData(page);
 }

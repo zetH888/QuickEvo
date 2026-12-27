@@ -1,5 +1,5 @@
 import { channelName, test, expect } from '../fixtures/channel.mjs';
-import { contactsDocument, openResults, resultDocuments } from '../fixtures/results-list.mjs';
+import { contactsDocument, openResults, resultDocuments, waitForData } from '../fixtures/results-list.mjs';
 
 // Readability on a phone. Synthetic data only, Monday 14 December 2026, 07:00.
 async function open(page, { baseURL, site }, { width = 375, height = 812, ...opts } = {}) {
@@ -268,7 +268,7 @@ test('update: the notice appears only for a page the server already gives, and o
     const before = { url: page.url(), length: await page.evaluate(() => history.length) };
     await notice.click();
     await expect(build).toHaveAttribute('content', next);
-    await page.waitForSelector('#search-input:enabled');
+    await waitForData(page);
     await expect(notice).toHaveCount(0);
     expect({ url: page.url(), length: await page.evaluate(() => history.length) }).toEqual(before);
 });

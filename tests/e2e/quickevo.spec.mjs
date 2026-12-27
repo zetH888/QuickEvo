@@ -1,4 +1,5 @@
 import { channelName, test, expect } from '../fixtures/channel.mjs';
+import { waitForData } from '../fixtures/results-list.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -1071,7 +1072,7 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
         });
     });
     await page.goto('v2/');
-    await page.waitForSelector('#search-input:enabled');
+    await waitForData(page);
     await page.locator('#search-input').fill('Punkt Migracja');
     await expect.poll(() => routesFound(page)).toHaveLength(1);
     await page.evaluate(async () => {
@@ -1080,7 +1081,7 @@ test('v2 migrates a browser profile and retains its rollback snapshot, settings 
         await db.docsPutBlob('Trasa 1.csv', blob, { driveFileId:'demo', sourceKind:'route', driveModifiedAt:2 });
     });
     await page.reload();
-    await page.waitForSelector('#search-input:enabled');
+    await waitForData(page);
     await page.locator('#search-input').fill('Punkt Aktualny');
     await expect.poll(() => routesFound(page)).toHaveLength(1);
     const snapshot = await page.evaluate(async () => {
