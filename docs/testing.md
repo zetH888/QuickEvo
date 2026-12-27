@@ -404,3 +404,15 @@ W Becie i Stable od 27.12.2026 (Stable za zgodą Vicky na samą tę poprawkę). 
 - Po północy lista zagląda też do poprzedniego dnia: o 00:05 odbiór z 23:50 to „15 min temu”, z kierowcą z tamtego dnia. Trasa, która wczoraj nie kursowała, niczego nie dodaje.
 
 Testy: `tests/pickup-window.test.mjs` i `tests/e2e/visits.spec.mjs`.
+
+## Odmienione nazwy ulic i pełne tytuły
+
+Łatka `beta/inflected-streets.patch`, tylko Beta. Wyszukiwarka rozumie nazwę ulicy tak, jak podaje ją dzwoniący.
+
+- „Różanej 5” znajduje „Różana 5”, „Alejach Jerozolimskich 96” znajduje „Al. Jerozolimskie 96”, a „Nowym Świecie 6” znajduje „Nowy Świat 6”. Reguły końcówek są w `termForms` (`search-engine.js`).
+- „generała Andersa 8” znajduje „gen. Andersa 8”, a „świętego Wincentego 30” znajduje „św. Wincentego 30”. Lista tytułów (`titles`) działa w obie strony.
+- Przyimek na początku zapytania („na Cichej 7”) jest pomijany.
+- Inna forma musi być w arkuszu całym słowem, bez literówki. „Zielnej 9” nie pokaże „Zielona 9”, a „Nowej 2” nie pokaże „Klonowa 2”. Końcówka „-ego” nie jest zmieniana, bo „Wolskiego” to nie „Wolska”.
+- Nieobsługiwane: rzadsze odmiany rzeczowników („na Tamce”), „Krótka nr 5” i pełne imię zamiast inicjału („Jerzego Popiełuszki” przy „J. Popiełuszki”).
+
+Testy: `tests/beta-inflected-streets.test.mjs` i `tests/e2e/beta-inflected-streets.spec.mjs`. Wycofanie: usuń nazwę łatki z `betaPatches` w `scripts/build-beta.mjs`.
