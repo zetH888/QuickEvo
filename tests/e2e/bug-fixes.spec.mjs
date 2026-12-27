@@ -22,7 +22,7 @@ test('fixes: a screen left open overnight shows the new day when the person retu
         file('GRAFIK GRUDZIEŃ 2026.xlsx', month('Grafik', [['Testowska Anna', day => day === 14 ? '2' : ''], ['Wzorowicz Jan', day => day === 16 ? '2' : '']]), 'schedule')] });
     await search(page, 'próbna');
     const visits = hasVisitCards(site), card = cards(page).first();
-    const shows = (day, driver) => new RegExp((visits ? '10:00\\s*Odbiór: ' + day : day + ' 10:00') + '.*' + driver, 's');
+    const shows = (day, driver) => new RegExp((visits ? (day === 'dziś' ? 'odbiór\\s*za\\s3\\sgodz' : 'odbiór\\s*jutro\\so\\s10:00.*Jutro') + '.*10:00' : day + ' 10:00') + '.*' + driver, 's');
     await expect(card).toContainText(shows('dziś', 'Testowska'));
     // Within five minutes nothing is redrawn. Visit cards count the minutes, so they wait only one.
     await page.evaluate(() => { document.querySelector('.trip-card').dataset.same = '1'; });
@@ -50,8 +50,8 @@ test('fixes: on a holiday only Sunday routes have pickups', async ({ page, baseU
     const sunday = { ...route('Trasa N-1.xlsx', [1, '09:00', 'Próbna 1', 'Punkt Alfa']), folder: 'NIEDZIELE' };
     await openResults(page, { baseURL, site, now: new Date('2026-12-24T20:00:00'), documents: [route('Trasa 2.xlsx', [1, '10:00', 'Próbna 1', 'Punkt Alfa']), sunday] });
     await search(page, 'próbna');
-    await expect(cards(page).filter({ hasText: 'Trasa N-1' }).first()).toContainText(hasVisitCards(site) ? 'Odbiór: jutro, piątek' : 'jutro 09:00');
-    await expect(cards(page).filter({ hasText: 'Trasa 2' }).first()).toContainText(hasVisitCards(site) ? 'Odbiór: poniedziałek, 28 grudnia' : 'Pn 10:00');
+    await expect(cards(page).filter({ hasText: 'Trasa N-1' }).first()).toContainText(hasVisitCards(site) ? 'Jutro piątek 09:00' : 'jutro 09:00');
+    await expect(cards(page).filter({ hasText: 'Trasa 2' }).first()).toContainText(hasVisitCards(site) ? 'Poniedziałek 28 grudnia 10:00' : 'Pn 10:00');
     await page.locator('.day-filter button', { hasText: 'Jutro' }).click();
     await expect(cards(page)).toHaveCount(1);
 });

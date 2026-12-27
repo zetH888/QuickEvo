@@ -311,11 +311,11 @@ Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, świ�
 
 Łatka `beta/visit-cards.patch` zmienia listę wyników tak, żeby dyspozytor od razu odpowiedział klientowi na pytanie „za ile kurier?”. Stable zachowuje listę adresów z rozwijanymi trasami.
 
-- Każdy odbiór ma własną kartę: trasa i godzina w nagłówku, pod nimi dzień, kierowca z rejestracją, telefon i miejsce. Nic się nie rozwija. Trasa otwiera podgląd na właściwym wierszu, kierowca otwiera Ludzi, a miejsce Mapy Google.
+- Każdy odbiór ma własną kartę z trasą, godziną, dniem, kierowcą, rejestracją, telefonem i miejscem (układ opisuje „Zwarte karty”). Nic się nie rozwija. Trasa otwiera podgląd na właściwym wierszu, kierowca otwiera Ludzi, a miejsce Mapy Google.
 - Przy jednym adresie pierwsza karta mówi „Najbliższy odbiór za 50 min”, a kolejne idą według czasu, także na następne dni (`visits` w `search-results-sort.js`). Pod odpowiedzią są poprzedni odbiór, stałe dni i święta bez odbioru (`habits`), na wypadek klienta, który myli dzień. Przy wielu adresach każdy odbiór ma jeden, najbliższy termin.
 - Planowana godzina zostaje na górze przez 60 minut (`VISIT_PAST_MINUTES`) jako „32 min temu”, a pod nią stoi „Następny odbiór”. To godzina z planu, więc karta nie twierdzi, że kurier już był. Trwające okno „na telefon” zostaje dzisiejsze do swojego końca. Po powrocie do karty lista przelicza się, gdy ma więcej niż minutę.
 - Odbiór odbywa się zawsze, więc trasa bez kierowcy w wypełnionym grafiku pokazuje „Brak kierowcy, wymaga reakcji” (`getRouteCrewOnIsoDate`). „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy. Alarmu nie ma, gdy nie wczytano grafiku na ten miesiąc albo dzień jest pusty: karta mówi wtedy, czego brakuje.
-- Dopiski są pełnymi słowami: „jutro, wtorek”, „środa, 16 grudnia”, „ostatni wpis: 10 grudnia”.
+- Dopiski są pełnymi słowami: „Jutro wtorek”, „Środa 16 grudnia”, „ostatni wpis: 10 grudnia”.
 
 Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach). Testy listy z rozwijanymi trasami działają dalej na Stable, a w Becie pomija je `groupedListOnly` z `tests/fixtures/channel.mjs`. Wycofanie: usuń `visit-cards` z `betaPatches`.
 
@@ -324,13 +324,24 @@ Testy: `tests/e2e/beta-visits.spec.mjs` (kolejność, pomylony dzień, granica 6
 Łatka `beta/pickup-answers.patch` uzupełnia karty odbiorów po testach rozmowy z klientem.
 
 - „Poprzedni odbiór” podaje też trasę, kierowcę i numer, bo to o niego pyta klient, u którego kuriera nie było.
-- Wybrany dzień jest cały. Odbiory po planowanej godzinie stoją na końcu z opisem „Według planu: dziś, 2 godz. temu”. „Dziś” zostaje w filtrze także po ostatnim odbiorze, a wybrany dzień jest zawsze widoczny na pasku.
+- Wybrany dzień jest cały. Odbiory po planowanej godzinie stoją na końcu z opisem „Dziś 2 godz. temu według planu”. „Dziś” zostaje w filtrze także po ostatnim odbiorze, a wybrany dzień jest zawsze widoczny na pasku.
 - Do trzech adresów w wynikach każdy ma własną odpowiedź: „Najbliższy odbiór, Lipowa 3, za 40 min” (`roleOf`, `ANSWERED_PLACES`). Przy większej liczbie czas stoi przy dniu na karcie.
 - Dwóch kierowców trasy ma nagłówek „W grafiku dwóch kierowców” i osobne numery. Kierowca bez numeru ma napis „Brak numeru telefonu”.
 - „4/Z” po wyszukaniu nazwiska to „Trasa 4” i „potem wolne”.
 - Trasa, której kierowca ma „Z” przez cały miesiąc, też wymaga reakcji. Od łatki `schedule-gaps` nie potrzebuje do tego grafiku poprzedniego miesiąca.
 
 Testy: `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-answers` z `betaPatches` i cofnij zmiany w tym pliku testów.
+
+### Zwarte karty i małe przyciski (tylko Beta)
+
+Łatka `beta/visit-glance.patch` układa kartę odbioru w trzy wiersze i zamienia zdania pod odpowiedzią na elementy do odczytania jednym spojrzeniem.
+
+- Wiersze karty: trasa, dzień i godzina; kierowca i rejestracja; miejsce i półka. Przyciski dzwonienia i nawigacji (44 px) stoją przy prawej krawędzi, pod kciukiem.
+- Telefon to kafelek ze słuchawką, który otwiera aplikację do dzwonienia. Numer jest w podpowiedzi i w nazwie dla czytnika ekranu. Dwa numery to kafelki 1 i 2.
+- Dzień jest kafelkiem („Jutro” i obok „środa”). Karta z odpowiedzią „za 48 min” nie powtarza słowa „dziś”.
+- „Poprzedni odbiór” ma własną małą kartę, a stałe dni to pasek tygodnia z zaznaczonymi dniami. Czytnik ekranu dostaje dni słowami.
+
+Testy: `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `visit-glance` z `betaPatches` i cofnij zmiany w testach z tego samego PR.
 
 ### Numer budynku, „ul.”, dzień kierowcy i notatki (tylko Beta)
 
