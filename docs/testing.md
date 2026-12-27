@@ -182,6 +182,15 @@ Testy: `tests/e2e/beta-phone-labels.spec.mjs`. Na telefonie sprawdź filtry z w�
 
 Testy: `tests/e2e/beta-motion.spec.mjs`. Na telefonie sprawdź płynność przełączania widoków i powrót z trasy.
 
+### Punkty na telefon w cieniu (Beta)
+
+Łatka `beta/quiet-on-call.patch`; Stable nie ma tej zmiany.
+
+- **Otwarta trasa („Trasa” i „Trasa i mapa”).** Punkt na telefon ma cieńszy, szary adres, etykietę „na telefon” bez bursztynowego tła, szarą kreskę przy uwadze i szarą strzałkę. Godziny stałe i laboratoria wyglądają jak dotąd. Niczego nie ukryto ani nie przesunięto.
+- **Punkt wybrany.** Punkt na telefon otwarty z wyszukiwarki lub zaznaczony na mapie ma pełny wygląd.
+
+Testy: `tests/e2e/beta-quiet-on-call.spec.mjs` (360 i 1110 px, ciemny i jasny motyw, kontrast co najmniej 4,5 do 1). Na telefonie sprawdź czytelność w słońcu.
+
 ### Poprawki z audytu 24.12.2026
 
 Każda łatka stoi na końcu stosu i ma testy w `tests/audit.test.mjs` albo `tests/e2e/audit.spec.mjs`.
