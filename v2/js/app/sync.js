@@ -123,6 +123,13 @@ export function createSyncBindings(deps) {
             logAction,
             escapeHtml,
             buildConnectingModalHtml: buildDriveConnectingModalHtml,
+            onRetry: () => setStepNote('Próbuję połączyć się ponownie…'),
+            isSameContent: async (key, sha256) => {
+                const blob = sha256 && await docsGetBlob(key);
+                if (!blob) return false;
+                const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+                return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') === sha256.toLowerCase();
+            },
             onFilesListed: count => setStepNote('Pliki tras na Dysku: ' + count),
             onFileSaved: (saved, total) => setStepNote(saved + ' z ' + countPl(total, 'pliku', 'plików', 'plików')),
             takeChanges: () => ensureDriveChangesModalController().takeChanges(),

@@ -236,3 +236,15 @@ body.light-theme #preview-table th { color:white }
 .qe-map-panel .map-login { position:absolute; z-index:2; top:50%; left:50%; transform:translate(-50%,-50%); width:min(300px,82%); text-align:center; background:var(--bg-color); color:var(--text-color); border:1px solid var(--border-color); border-radius:16px; padding:14px; box-sizing:border-box; box-shadow:0 6px 30px #0003 }
 .map-login p { font-size:.9rem; line-height:1.4; margin:0 0 10px }
 .map-login > div { display:flex; justify-content:center; min-height:44px; color-scheme:light }
+
+/* Light motion: opacity and transform only, at most 0.2 s, nothing runs on its own. */
+@media (prefers-reduced-motion:no-preference) {
+    /* A view fades in when it is shown. No movement, so a restored scroll position stays. */
+    .view-transition:not(.view-hidden) { animation:qe-soft-in .18s ease-out }
+    #app-shell :is(button,summary,a.trip-call,a.trip-navigate,a.stop-pin,a.qe-driver-tile__call):not(:disabled):active { scale:.97 }
+    details[open] > :not(summary) { animation:qe-soft-in .16s ease-out }
+    @keyframes qe-soft-in { from { opacity:.3 } }
+}
+@media (min-width:601px) and (prefers-reduced-motion:no-preference) {
+    .v2-dialog[open] { animation:qe-soft-in .16s ease-out }
+}

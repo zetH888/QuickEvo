@@ -3,6 +3,7 @@ import { visits, numberOnMap, visitTime, mapVisits, navigation } from '../../fea
 import { noteWeekdays } from '../../features/search/search-results-sort.js';
 import { routeServiceDay } from '../../core/route-days.js';
 import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
+import { riseIn } from '../results/results-dom.js';
 
 const labWords = new Set(['laboratorium', 'lab', 'lm', 'szpital', 'medicover']);
 const labs = compileKeyLabTokenSets(KEY_LAB_TOKEN_SETS);
@@ -294,11 +295,10 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         }
         selectionChanged = false;
     }
-    for (const [key,label] of [['table',stopCount ? 'Trasa · ' + stopCount : 'Tabela'],['map','Mapa'],['split','Podziel']]) {
+    for (const [key,label] of [['table',stopCount ? 'Trasa · ' + stopCount : 'Tabela'],['map','Mapa'],['split','Trasa i mapa']]) {
         if (!canMap && ['map','split'].includes(key)) continue;
         const b = action(tabs,label,() => switchMode(key));
         b.value = key;
-        if (key === 'split') b.setAttribute('aria-label','Podziel ekran na trasę i mapę');
     }
     if (days?.length) {
         const picker = add(tabs, 'div', '', 'route-days');
@@ -316,5 +316,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true, 
         }
     }
     switchMode(canMap && initialMode === 'split' ? initialMode : 'table');
+    // The next frame, after the route has scrolled to the chosen stop.
+    requestAnimationFrame(() => riseIn(body.querySelectorAll('.stop-card')));
     return dispose;
 }

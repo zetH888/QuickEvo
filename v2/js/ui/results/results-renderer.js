@@ -168,8 +168,11 @@ export function createResultsRenderer(cfg) {
         const { registration, sourceIsoDate, tooltipTone, age = null } = cfg.describePlate(info);
         if (!registration) return '';
         const stale = tooltipTone === 'stale';
-        return '<span class="trip-plate' + (stale ? ' is-stale' : '') + '">' + spoken('rejestracja ') + '<span class="trip-plate-number' + (age == null ? '' : ' qe-plate-age" data-age="' + Number(age)) + '">' + escapeHtml(registration) + '</span>' +
-            (stale ? ' <small>ostatni wpis: ' + longDate(sourceIsoDate) + '</small>' : '') + '</span>';
+        const number = '<span class="trip-plate-number' + (age == null ? '' : ' qe-plate-age" data-age="' + Number(age)) + '">' + escapeHtml(registration) + '</span>';
+        // An old plate says from when it is only on request: a tap, the pointer or the keyboard. The colour is the warning.
+        const hinted = stale ? '<button type="button" class="trip-plate-hint" data-hint="Ostatni wpis: ' + longDate(sourceIsoDate) +
+            '" aria-label="' + escapeHtml('Rejestracja ' + registration + ', ostatni wpis: ' + longDate(sourceIsoDate)) + '">' + number + '</button>' : number;
+        return '<span class="trip-plate' + (stale ? ' is-stale' : '') + '">' + spoken('rejestracja ') + hinted + '</span>';
     }
     function facilityText(facilities, query, limit = facilities.length) {
         const rest = facilities.length - limit;

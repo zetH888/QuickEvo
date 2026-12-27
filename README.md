@@ -38,7 +38,7 @@ Ta część jest dla osób, które rozwijają aplikację lub się nią opiekują
 
 [Wersja klasyczna](https://zeth888.github.io/QuickEvo/) · [Wydanie na serwerze](https://zeth888.github.io/QuickEvo/release.json) · [Historia zmian](CHANGELOG.md) · [Dane i ograniczenia dostępu](SECURITY.md)
 
-Wersja v2 ma status **Stable**. Numer otwartej wersji znajdziesz w Ustawieniach, a skrót commita w Debuggerze. Aplikacja odczytuje pliki z Dysku Google i przechowuje ich kopie w przeglądarce. Otwarcie mapy korzysta z zewnętrznej usługi.
+Wersja v2 ma status **Stable**. Numer otwartej wersji znajdziesz w Ustawieniach, a skrót commita w Ustawieniach pod „Pomoc techniczna”. Aplikacja odczytuje pliki z Dysku Google i przechowuje ich kopie w przeglądarce. Otwarcie mapy korzysta z zewnętrznej usługi.
 
 ### Uruchomienie lokalne
 

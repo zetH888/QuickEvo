@@ -21,7 +21,7 @@ const look = locator => locator.evaluate(el => {
 });
 
 for (const [width, theme] of [[360, 'dark'], [360, 'light'], [1110, 'dark'], [1110, 'light']]) {
-    test(`@beta quiet on call: fixed hours lead and pickups on call stay readable, ${width} px ${theme}`, async ({ page, baseURL, site }) => {
+    test(`quiet on call: fixed hours lead and pickups on call stay readable, ${width} px ${theme}`, async ({ page, baseURL, site }) => {
         await openResults(page, { baseURL, site, documents: documents() });
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate(value => document.querySelector(`fieldset input[value="${value}"]`).click(), theme);
@@ -46,7 +46,7 @@ for (const [width, theme] of [[360, 'dark'], [360, 'light'], [1110, 'dark'], [11
     });
 }
 
-test('@beta quiet on call: the pickup on call chosen from a search keeps its full strength', async ({ page, baseURL, site }) => {
+test('quiet on call: the pickup on call chosen from a search keeps its full strength', async ({ page, baseURL, site }) => {
     await openResults(page, { baseURL, site, documents: documents() });
     await page.locator('#search-input').fill('polna 2');
     await page.locator('#results-list .trip-head, #results-list .trip-card button').first().click();

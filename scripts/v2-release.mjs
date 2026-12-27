@@ -12,7 +12,7 @@ export const sheetJsSourcePin = 'https://esm.sh/xlsx@0.18.5';
 
 // Relative imports, workers and Leaflet URLs all stay in one immutable namespace.
 export async function buildV2(output, files, sha, {
-    source: sourceDir = '.', destination = join(output, 'v2'), metadata = release, fastStart = false
+    source: sourceDir = '.', destination = join(output, 'v2'), metadata = release
 } = {}) {
     const hash = createHash('sha256').update(JSON.stringify(metadata));
     const assets = new Map();
@@ -47,13 +47,13 @@ export async function buildV2(output, files, sha, {
     const version = hash.digest('hex').slice(0, 20);
     const prefix = 'build/' + version + '/';
     // Without the list the browser finds modules one level at a time, and each level waits for the network.
-    // `async`: the update check must not hold back the application. Beta only; Stable keeps its page unchanged.
-    const preloads = fastStart ? staticImports(assets, 'js/entry/app.js')
-        .map(file => `    <link rel="modulepreload" href="${prefix}${file}">\n`).join('') : '';
+    // `async`: the update check must not hold back the application.
+    const preloads = staticImports(assets, 'js/entry/app.js')
+        .map(file => `    <link rel="modulepreload" href="${prefix}${file}">\n`).join('');
     const html = assets.get('index.html').toString()
         .replace(/(src|href)="(js|css|assets|vendor)\//g, '$1="' + prefix + '$2/')
         .replace('data-qe-release>QuickEvo v2', 'data-qe-release>QuickEvo ' + metadata.version + ' · ' + metadata.channel)
-        .replace('<title>', '<meta name="qe-build" content="' + version + '">\n    <meta name="qe-commit" content="' + sha + '">\n    <script ' + (fastStart ? 'async' : 'defer') + ' src="js/entry/release.js"></script>\n    <title>')
+        .replace('<title>', '<meta name="qe-build" content="' + version + '">\n    <meta name="qe-commit" content="' + sha + '">\n    <script async src="js/entry/release.js"></script>\n    <title>')
         // After the styles, so the page itself does not wait behind the modules.
         .replace('</head>', preloads + '</head>');
     await writeFile(join(destination,'index.html'), html);

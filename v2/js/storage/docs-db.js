@@ -215,7 +215,8 @@ export async function docsPutBlob(name, blob, { driveFileId, adoptedLegacy, expe
             if (id && previous?.sourceKind && previous.sourceKind !== record.sourceKind) {
                 return fail(new Error('Dokument należy do innego źródła'));
             }
-            if (previous?.driveModifiedAt && record.driveModifiedAt && previous.driveModifiedAt > record.driveModifiedAt) {
+            // An older date is fine when the person approved exactly this replacement.
+            if (!expected && previous?.driveModifiedAt && record.driveModifiedAt && previous.driveModifiedAt > record.driveModifiedAt) {
                 return fail(new Error('W bazie jest już nowsza wersja dokumentu'));
             }
             if (adoptedLegacy && adoptedLegacy.key !== key) {

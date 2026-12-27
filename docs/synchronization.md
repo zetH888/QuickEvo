@@ -42,18 +42,18 @@ Data ostatniej próby i data ostatniej udanej synchronizacji mają różne znacz
 
 Testy: `tests/sheet-reading.test.mjs` i `tests/e2e/sync-safety.spec.mjs`.
 
-## Pewniejsza synchronizacja (Beta)
+## Pewniejsza synchronizacja
 
-Łatka `beta/sync-reliability.patch`, tylko Beta. Stable działa po staremu.
+W Becie i Stable od 2.41.0 (dawna łatka `sync-reliability`).
 
 - **Zerwane połączenie.** Sprawdzenie konta, listy plików i pobieranie mają limit 20 sekund na próbę. Zerwane połączenie jest ponawiane po 0,5 s, 1,5 s i 4 s, a powrót internetu skraca czekanie. Brak odpowiedzi jest ponawiany dwa razy. Okno pisze wtedy „Próbuję połączyć się ponownie…”. „Anuluj” działa od razu.
 - **Powód błędu.** Okno po zapisie podaje nazwy niezapisanych plików i przyczynę, np. „brak połączenia z internetem” albo „logowanie do Google wygasło”. Po utracie sieci lub logowania następne pobrania nie czekają osobno. Gdy ponowienie ma sens, jest przycisk „Spróbuj ponownie”.
 - **Grafik bez miesiąca w nazwie.** Arkusz z folderu grafików bez miesiąca i roku w nazwie jest wymieniony w podglądzie zmian i w oknie „Dane aktualne”. Nie zmienia to wyniku synchronizacji. Pliki blokady Excela (`~$…`) są pomijane.
 - **Starsza data, inna treść.** Plik ze starszą datą niż kopia w aplikacji jest porównywany po sumie `sha256Checksum` z Dysku. Ta sama treść to „Dane aktualne”. Inna treść trafia do podglądu, a zapis wymaga zatwierdzenia. Arkusze Google nie mają sumy, więc przy starszej dacie zawsze trafiają do podglądu.
 
-Wycofanie: usuń `sync-reliability` z `betaPatches` w `scripts/build-beta.mjs`. Dane zostają bez zmian.
+Wycofanie: osobny commit w `v2/` z nowym `stableBuild`. Dane zostają bez zmian.
 
-Testy: `tests/beta-sync-reliability.test.mjs` i `tests/e2e/beta-sync-reliability.spec.mjs`. Niesprawdzone: prawdziwy Dysk Google oraz iPhone i Safari.
+Testy: `tests/sync-reliability.test.mjs` i `tests/e2e/sync-reliability.spec.mjs`. Niesprawdzone: prawdziwy Dysk Google oraz iPhone i Safari.
 
 ## Testy dwóch kart i limitu
 

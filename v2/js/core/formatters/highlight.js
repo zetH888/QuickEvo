@@ -6,6 +6,7 @@
  */
  
 import { escapeHtml, fuzzyNormalizeText } from '../utils.js';
+import { termForms } from '../search-engine.js';
  
 /**
  * Podświetla w tekście każde słowo zapytania osobno (bez polskich znaków i wielkości liter).
@@ -26,6 +27,12 @@ export function highlightText(text, query) {
     for (const word of words) {
         for (let idx = normText.indexOf(word); idx !== -1; idx = normText.indexOf(word, idx + 1)) {
             marked.fill(true, idx, idx + word.length);
+        }
+        // „Różanej” marks „Różana”, only as a whole word.
+        for (const form of termForms(word)) {
+            for (const match of normText.matchAll(new RegExp('(?<![\\p{L}\\d])' + form + '(?![\\p{L}\\d])', 'gu'))) {
+                marked.fill(true, match.index, match.index + form.length);
+            }
         }
     }
     let result = '';

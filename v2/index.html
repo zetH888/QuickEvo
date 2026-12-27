@@ -73,7 +73,8 @@
                     <label><input name="theme" type="radio" value="light"><span>Jasny</span></label>
                     <label><input name="theme" type="radio" value="system"><span>Systemowy</span></label>
                 </fieldset>
-                <label class="settings-check"><span>Kropka jakości danych tras na telefonie</span><input id="route-data-mobile" type="checkbox" role="switch"></label>
+                <label class="settings-check"><span>Kropka braków przy trasach</span><input id="route-data-mobile" type="checkbox" role="switch" aria-describedby="route-data-about"></label>
+                <p id="route-data-about" class="v2-caption">Kolorowa kropka w wynikach. Im bliżej czerwonej, tym więcej brakuje w arkuszu trasy, np. adresów lub godzin.</p>
                 <section class="settings-group" aria-labelledby="settings-data">
                     <h3 id="settings-data">Dane z Dysku Google</h3>
                     <p id="sync-date" class="v2-caption"></p>
@@ -81,7 +82,7 @@
                 </section>
                 <div id="settings-more" class="settings-more">
                     <details id="settings-debugger">
-                        <summary>Debugger</summary>
+                        <summary>Pomoc techniczna</summary>
                         <div id="qe-debugger"></div>
                     </details>
                 </div>

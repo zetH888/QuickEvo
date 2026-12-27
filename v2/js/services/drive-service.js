@@ -328,18 +328,20 @@ const googleSheets = new Set();
 
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
 
+/** Powrót internetu kończy czekanie wcześniej. */
 function waitForRetry(delay, signal) {
     return new Promise((resolve, reject) => {
         signal?.throwIfAborted();
-        const timer = setTimeout(() => {
-            signal?.removeEventListener('abort', abort);
-            resolve();
-        }, delay);
-        function abort() {
+        const timer = setTimeout(proceed, delay);
+        function stop() {
             clearTimeout(timer);
-            reject(signal.reason);
+            signal?.removeEventListener('abort', abort);
+            globalThis.removeEventListener?.('online', proceed);
         }
+        function proceed() { stop(); resolve(); }
+        function abort() { stop(); reject(signal.reason); }
         signal?.addEventListener('abort', abort, { once: true });
+        globalThis.addEventListener?.('online', proceed, { once: true });
     });
 }
 
@@ -357,7 +359,14 @@ async function markExceededLimit(response) {
     return new Response(body, { status: limited ? 429 : 403, headers: response.headers });
 }
 
-async function fetchDrive(url, options) {
+// A phone that changes its network is offline for a few seconds.
+const offlineDelays = [500, 1500, 4000];
+
+/**
+ * Zapytanie do Dysku z limitem czasu i ponawianiem. Odpowiedź jest odczytana w całości, więc zerwanie
+ * w jej trakcie też się ponawia. `stream` zostawia odczyt temu, kto pyta.
+ */
+export async function fetchDrive(url, { onRetry, stream = false, ...options }) {
     const { signal } = options;
     for (let attempt = 0; ; attempt++) {
         signal?.throwIfAborted();
@@ -367,9 +376,14 @@ async function fetchDrive(url, options) {
         let response;
         try {
             response = await markExceededLimit(await fetch(url, { ...options, signal: requestSignal }));
+            if (!stream && response.ok) response = new Response(await response.text(), { status: response.status, headers: response.headers });
         } catch (error) {
             signal?.throwIfAborted();
-            if (attempt >= 2 || !(error instanceof TypeError || error?.name === 'TimeoutError')) throw error;
+            // Each silent attempt takes 20 seconds, a broken connection fails at once.
+            const timedOut = error?.name === 'TimeoutError';
+            if (attempt >= (timedOut ? 2 : offlineDelays.length) || !(timedOut || error instanceof TypeError)) throw error;
+            response = undefined;
+            delay = offlineDelays[attempt];
         }
         if (response) {
             if (attempt >= 2 || !transientStatuses.has(response.status)) return response;
@@ -382,6 +396,7 @@ async function fetchDrive(url, options) {
             }
             await response.body?.cancel().catch(() => {});
         }
+        onRetry?.();
         await waitForRetry(delay, signal);
     }
 }
@@ -394,7 +409,7 @@ async function fetchDrive(url, options) {
  * @param {{ signal?: AbortSignal }} [opts]
  * @returns {Promise<ArrayBuffer>}
  */
-export async function downloadFileArrayBuffer(fileId, token, { signal, maxBytes = Infinity } = {}) {
+export async function downloadFileArrayBuffer(fileId, token, { signal, onRetry, maxBytes = Infinity } = {}) {
     const safeId = String(fileId || '').trim();
     if (!safeId) throw new Error('Brak fileId');
     if (sessionToken !== token) { sessionToken = token; downloads = new Map(); }
@@ -409,7 +424,7 @@ export async function downloadFileArrayBuffer(fileId, token, { signal, maxBytes 
     let ab;
     for (let attempt = 0; ; attempt++) {
         try {
-            ab = await downloadOnce(safeId, token, { signal, maxBytes });
+            ab = await downloadOnce(safeId, token, { signal, onRetry, maxBytes });
             break;
         } catch (error) {
             signal?.throwIfAborted();
@@ -423,14 +438,16 @@ export async function downloadFileArrayBuffer(fileId, token, { signal, maxBytes 
     return ab;
 }
 
-async function downloadOnce(safeId, token, { signal, maxBytes }) {
+async function downloadOnce(safeId, token, { signal, onRetry, maxBytes }) {
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}` + (googleSheets.has(safeId)
         ? '/export?mimeType=application%2Fvnd.openxmlformats-officedocument.spreadsheetml.sheet' : '?alt=media');
     const res = await fetchDrive(url, {
         method: 'GET',
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
-        signal
+        stream: true,
+        signal,
+        onRetry
     });
     if (!res.ok) {
         let details = '';
@@ -503,7 +520,7 @@ export async function getFileMetadata(fileId, token, { signal } = {}) {
     if (!safeToken) throw new Error('Brak access token');
 
     const params = new URLSearchParams();
-    params.set('fields', 'id,name,mimeType,modifiedTime,size,trashed,capabilities(canDownload)');
+    params.set('fields', 'id,name,mimeType,modifiedTime,size,sha256Checksum,trashed,capabilities(canDownload)');
 
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeFileId)}?${params.toString()}`;
     const res = await fetchDrive(url, {
@@ -532,6 +549,7 @@ export async function getFileMetadata(fileId, token, { signal } = {}) {
         name,
         mimeType: String(file?.mimeType || ''),
         size: Number(file?.size) || null,
+        sha256: file.sha256Checksum,
         trashed: file.trashed === true,
         canDownload: file.capabilities?.canDownload !== false,
         driveModifiedAt: parseDriveModifiedAt(file?.modifiedTime)
@@ -569,7 +587,7 @@ async function readFolderPage(response, seenTokens) {
  * @param {{ signal?: AbortSignal }} [opts]
  * @returns {Promise<Array<{id:string,name:string,mimeType:string,driveModifiedAt:(number|null),topLevelFolderName:string}>>}
  */
-export async function crawlFolder(folderId, token, { signal, onProgress } = {}) {
+export async function crawlFolder(folderId, token, { signal, onProgress, onRetry } = {}) {
     const files = [];
     const rootFolderId = String(folderId || '').trim();
     const queue = rootFolderId ? [{ id: rootFolderId, topLevelFolderName: '' }] : [];
@@ -588,11 +606,11 @@ export async function crawlFolder(folderId, token, { signal, onProgress } = {}) 
             const params = new URLSearchParams();
             params.set('q', q);
             params.set('pageSize', '1000');
-            params.set('fields', 'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size)');
+            params.set('fields', 'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size,sha256Checksum)');
             if (pageToken) params.set('pageToken', pageToken);
             const url = `https://www.googleapis.com/drive/v3/files?${params.toString()}`;
 
-            const res = await fetchDrive(url, { headers: authHeader, cache: 'no-store', signal });
+            const res = await fetchDrive(url, { headers: authHeader, cache: 'no-store', signal, onRetry });
             const { files: list, next } = await readFolderPage(res, seenTokens);
             for (const file of list) {
                 if (file?.mimeType === 'application/vnd.google-apps.folder' && file?.id) {
@@ -613,6 +631,7 @@ export async function crawlFolder(folderId, token, { signal, onProgress } = {}) 
                     name,
                     mimeType: String(file?.mimeType || ''),
                     size: Number(file?.size) || null,
+                    sha256: file.sha256Checksum,
                     driveModifiedAt: parseDriveModifiedAt(file?.modifiedTime),
                     topLevelFolderName: currentTopLevelFolderName
                 });
@@ -636,7 +655,7 @@ export async function crawlFolder(folderId, token, { signal, onProgress } = {}) 
  * @param {{ signal?: AbortSignal }} [opts]
  * @returns {Promise<Array<{id:string,name:string,mimeType:string,driveModifiedAt:(number|null)}>>}
  */
-export async function listFolderFilesShallow(folderId, token, { signal } = {}) {
+export async function listFolderFilesShallow(folderId, token, { signal, onRetry } = {}) {
     const safeFolderId = String(folderId || '').trim();
     const safeToken = String(token || '').trim();
     if (!safeFolderId) throw new Error('Brak folderId');
@@ -652,11 +671,11 @@ export async function listFolderFilesShallow(folderId, token, { signal } = {}) {
         const params = new URLSearchParams();
         params.set('q', q);
         params.set('pageSize', '1000');
-        params.set('fields', 'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size)');
+        params.set('fields', 'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size,sha256Checksum)');
         if (pageToken) params.set('pageToken', pageToken);
 
         const url = `https://www.googleapis.com/drive/v3/files?${params.toString()}`;
-        const res = await fetchDrive(url, { headers: authHeader, cache: 'no-store', signal });
+        const res = await fetchDrive(url, { headers: authHeader, cache: 'no-store', signal, onRetry });
         const { files: list, next } = await readFolderPage(res, seenTokens);
         for (const file of list) {
             if (file?.mimeType === 'application/vnd.google-apps.folder') continue;
@@ -672,6 +691,7 @@ export async function listFolderFilesShallow(folderId, token, { signal } = {}) {
                 name,
                 mimeType: String(file?.mimeType || ''),
                 size: Number(file?.size) || null,
+                sha256: file.sha256Checksum,
                 driveModifiedAt: parseDriveModifiedAt(file?.modifiedTime)
             });
         }

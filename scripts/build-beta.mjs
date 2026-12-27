@@ -5,11 +5,11 @@ import { dirname, join, resolve } from 'node:path';
 import { buildV2, release, writeServiceWorker } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
-export const stableBuild = '335f5cc464ada206482e';
+export const stableBuild = 'PENDING';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
 // Everything accepted by 27.12.2026 is in v2/ itself; Beta adds only the location catalog, still in preparation.
-export const betaPatches = ['location-catalog', 'plate-hint', 'sync-reliability', 'inflected-streets', 'phone-labels', 'motion', 'early-search', 'quiet-on-call'];
+export const betaPatches = ['location-catalog'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
@@ -37,7 +37,7 @@ export async function buildBeta(output, files, sha, dirty) {
         const metadata = { ...release, channel: 'Beta' };
         await mkdir(join(destination, 'js/entry'), { recursive: true });
         await copyFile(join(source, 'v2/js/entry/release.js'), join(destination, 'js/entry/release.js'));
-        const v2Build = await buildV2(output, inputs, sha, { source, destination, metadata, fastStart: true });
+        const v2Build = await buildV2(output, inputs, sha, { source, destination, metadata });
         await writeServiceWorker(destination, v2Build, 'beta');
         await writeFile(join(destination, 'release.json'), JSON.stringify({ sha, dirty, v2Build, ...metadata, stableBuild }) + '\n');
         console.log('QuickEvo Beta', v2Build);

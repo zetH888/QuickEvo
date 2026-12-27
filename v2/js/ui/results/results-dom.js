@@ -29,3 +29,21 @@ export function createCategoryBadge(category) {
     badge.textContent = CATEGORY_NAMES[category] ?? category;
     return badge;
 }
+
+// iOS shows the pressed state of a button only when something listens for touches.
+globalThis.document?.addEventListener('touchstart', () => {}, { passive: true });
+
+/** New cards rise once. Only those on the screen move, and they are readable from the first frame. */
+export function riseIn(cards) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const seen = [];
+    for (const card of cards) {
+        const { top, bottom, height } = card.getBoundingClientRect();
+        if (top >= innerHeight) break;
+        if (height && bottom > 0) seen.push(card);
+    }
+    for (const card of seen) {
+        card.animate([{ opacity: .35, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+            { duration: 180, easing: 'ease-out' });
+    }
+}

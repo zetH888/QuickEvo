@@ -75,6 +75,14 @@ html:has(dialog[open]) { overflow:hidden }
     .header-top { height:56px; gap:3px }
     .header-top .v2-icon { padding:0 }
     .app-header-logo svg { width:clamp(92px,30vw,124px) }
+    /* With a larger font the logo gets smaller first, then the button text is cut, so the badge covers neither. */
+    .logo { flex-shrink:1000 }
+    .logo,.home-link { min-width:auto }
+    .app-header-logo { min-width:76px }
+    .app-header-logo svg { max-width:100% }
+    .version-mark { flex:none }
+    #app-shell:not([data-view=preview]) .toolbar { min-width:0 }
+    #sync-state { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
     .primary-nav {
         position:fixed; z-index:21; inset:auto 0 0; height:var(--nav-height); box-sizing:border-box;
         padding:4px max(6px,var(--safe-right)) calc(4px + var(--safe-bottom)) max(6px,var(--safe-left));
