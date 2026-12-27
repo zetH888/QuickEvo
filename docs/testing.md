@@ -436,3 +436,15 @@ Testy: `tests/pickup-window.test.mjs` i `tests/e2e/visits.spec.mjs`.
 - Nieobsługiwane: rzadsze odmiany rzeczowników („na Tamce”), „Krótka nr 5” i pełne imię zamiast inicjału („Jerzego Popiełuszki” przy „J. Popiełuszki”).
 
 Testy: `tests/beta-inflected-streets.test.mjs` i `tests/e2e/beta-inflected-streets.spec.mjs`. Wycofanie: usuń nazwę łatki z `betaPatches` w `scripts/build-beta.mjs`.
+
+## Wyszukiwanie zaraz po odświeżeniu
+
+Łatka `beta/early-search.patch` i `fastStart` w `scripts/v2-release.mjs`, tylko Beta. Stable nadal ma opisane błędy.
+
+- Pole szukania przyjmuje tekst, zanim aplikacja wystartuje. Wcześniej taki tekst zostawał w polu bez wyszukania, a wiersz statusu mówił „Dane gotowe.” nad pustym ekranem. Teraz wyszukiwanie rusza samo po wczytaniu tras (`searchTypedEarly`), a do tego czasu status mówi „Wczytuję trasy, wyniki pokażą się same.”.
+- Podczas startu pole nie jest blokowane, bo to zamykało klawiaturę w połowie słowa. Test, który potrzebuje danych, czeka więc na `waitForData`, nie na `#search-input:enabled`.
+- Przerwany odczyt jednego pliku z bazy ukrywał trasę do następnego odświeżenia i dawał „Brak wyników.”. Teraz plik jest czytany drugi raz. Gdy i to się nie uda, „Brak wyników.” wymienia niewczytane trasy.
+- Sprawdzanie aktualizacji (`release.js`) ma w Becie `async`, więc wolna odpowiedź serwera (do 5 s) nie wstrzymuje logo i wyszukiwarki. Lista `modulepreload` pozwala pobrać moduły naraz.
+- Nagłówek telefonu przy dużej czcionce: najpierw zmniejsza się logo, potem skraca się napis „Synchronizuj”. „BETA” nie nachodzi na żadne z nich.
+
+Testy: `tests/e2e/beta-early-search.spec.mjs` i `tests/v2-release.test.mjs`. Przerwy w sieci i bazie są w nich wywołane sztucznie. Wycofanie: usuń `early-search` z `betaPatches` i `fastStart: true` w `scripts/build-beta.mjs`.

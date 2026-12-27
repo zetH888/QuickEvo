@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { test, expect } from '../fixtures/channel.mjs';
-import { openResults } from '../fixtures/results-list.mjs';
+import { openResults, waitForData } from '../fixtures/results-list.mjs';
 
 // Fixes from the review of 23.12.2026 on synthetic data. Fixes that need Google Drive are tested in quickevo.spec.mjs.
 const xlsx = createRequire(import.meta.url)('xlsx');
@@ -109,13 +109,13 @@ test.describe('without a network', () => {
         }, 'qe-' + (site === 'v2/' ? 'stable' : 'beta') + '-shell-');
         await context.setOffline(true);
         await page.reload();
-        await page.waitForSelector('#search-input:enabled');
+        await waitForData(page);
         await search(page, 'próbna');
         await expect(cards(page).first()).toContainText('10:00');
         // A fresh tab with the update link's address opens as well.
         const tab = await context.newPage();
         await tab.goto(new URL(site + '?release=test', baseURL).href);
-        await tab.waitForSelector('#search-input:enabled');
+        await waitForData(tab);
         // Neither site serves the other one.
         await expect(tab.goto(new URL(site === 'v2/' ? 'v2/beta/' : 'v2/', baseURL).href)).rejects.toThrow();
     });

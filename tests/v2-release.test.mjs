@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { buildV2 } from '../scripts/v2-release.mjs';
+import { buildV2, staticImports } from '../scripts/v2-release.mjs';
 
 test('Pages builds pin all v2 modules, CSS and SheetJS with a deterministic content ID', async t => {
     const dir = await mkdtemp(join(tmpdir(), 'qe-pages-'));
@@ -60,4 +60,16 @@ test('empty profiles release the suggestion worker and can rebuild on the next i
     assert.equal(started, 2);
     profile.abort();
     assert.equal(stopped, 2);
+});
+
+test('the list of modules to load early follows static imports only', () => {
+    const assets = new Map(Object.entries({
+        'js/entry/app.js': "import { a } from '../core/a.js';\nimport '../core/side.js';\n/** @import { x } from '../core/types.js' */\nconst later = () => import('LATER');".replace('LATER', '../core/' + 'later.js'),
+        'js/core/a.js': "import {\n    b,\n    c\n} from './b.js';\nexport { d } from './d.js';",
+        'js/core/b.js': "import { a } from './a.js';", 'js/core/d.js': '', 'js/core/side.js': '', 'js/core/later.js': '', 'js/core/types.js': ''
+    }));
+    assert.deepEqual(staticImports(assets, 'js/entry/app.js').sort(),
+        ['js/core/a.js', 'js/core/b.js', 'js/core/d.js', 'js/core/side.js', 'js/entry/app.js']);
+    assets.delete('js/core/d.js');
+    assert.throws(() => staticImports(assets, 'js/entry/app.js'), /Unknown module/);
 });
