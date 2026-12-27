@@ -1,4 +1,4 @@
-import { channelName, test, expect, groupedListOnly, hasVisitCards } from '../fixtures/channel.mjs';
+import { channelName, test, expect, groupedListOnly, hasTimeline, hasVisitCards } from '../fixtures/channel.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -671,9 +671,11 @@ test('v2 opens the matched weekday and renumbers both views on a phone', async (
     await expect(lab.locator('.stop-copy strong')).toHaveText('LAB DZIKA');
     const color = await lab.locator('.stop-copy strong').evaluate(el => getComputedStyle(el).color);
     await expect(lab.locator('.stop-clock small')).toHaveCSS('background-color', color);
-    await tabs.locator('select').selectOption('timeline');
+    if (hasTimeline(site)) await tabs.locator('select').selectOption('timeline');
+    else await expect(tabs.locator('button[value=split]')).toBeVisible();
     await tabs.getByRole('button', { name: 'Wtorek' }).click();
     await expect(lab).toHaveCount(0);
+    if (!hasTimeline(site)) return;
     await expect(page.locator('.route-timeline li')).toHaveCount(1);
     await expect(page.locator('.route-timeline time')).toHaveText('07:00');
     await expect(page.locator('.route-timeline')).toBeVisible();
@@ -1595,7 +1597,8 @@ test('v2 keeps missing map controls separate from the empty message', async ({ p
     await expect(page.locator('#search-input')).toBeEnabled({ timeout: 15000 });
     await page.locator('#search-input').fill('Testowa Alfa');
     await page.locator('.result-row, .visit-card .trip-open').first().click();
-    await page.locator('.qe-map-tabs select').selectOption('split');
+    if (hasTimeline(site)) await page.locator('.qe-map-tabs select').selectOption('split');
+    else await page.locator('.qe-map-tabs button[value=split]').click();
     await expect(page.locator('.map-empty')).toBeVisible();
     await expect(page.locator('.map-retry')).toBeHidden();
     await expect(page.locator('.map-empty').getByText('Ponów')).toBeVisible();
@@ -1986,13 +1989,15 @@ test('v2 redraws an open route after a sync', async ({ page, site }) => {
     await page.locator('.trip-open').first().click();
     const preview = page.locator('#file-preview-view');
     await expect(preview).toContainText('Bartosz Fikcyjny');
-    await page.getByRole('button', { name: 'Oś czasu', exact: true }).click();
+    // The view chosen before the sync stays.
+    const tab = page.getByRole('button', { name: hasTimeline(site) ? 'Oś czasu' : 'Podziel ekran na trasę i mapę', exact: true });
+    await tab.click();
     drive.bulk = drive.scheduleUpdate = true;
     await page.locator('#import-google-drive-button').click();
     await page.getByRole('button', { name: approval }).click();
     await expect(preview).not.toContainText('Bartosz Fikcyjny');
     await expect(preview).toContainText('TestTestTest');
-    await expect(page.getByRole('button', { name: 'Oś czasu', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(tab).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('v2 removes a route that left the Drive folder only when asked', async ({ page, site }) => {

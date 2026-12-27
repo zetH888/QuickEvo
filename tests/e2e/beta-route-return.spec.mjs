@@ -55,15 +55,13 @@ test('Back returns to the chosen day, the view and the place on the page', async
     await expect(page.locator('.stop-card').first()).toContainText('Piątkowa 1');
     await expect.poll(scrollY).toBe(700);
 
-    await page.getByLabel('Pozostałe widoki').selectOption('timeline');
-    await page.evaluate(() => scrollTo({ top: 500, behavior: 'instant' }));
+    await page.getByRole('button', { name: 'Podziel ekran' }).click();
     await page.locator('#nav-drivers-button').click();
     await expect(page).toHaveURL(/#drivers/);
     await page.goBack();
-    await expect(mode).toHaveAttribute('data-map-mode', 'timeline');
+    await expect(mode).toHaveAttribute('data-map-mode', 'split');
     await expect(pressed()).toHaveAccessibleName('Piątek');
-    await expect(page.locator('.route-timeline')).toContainText('Piątkowa 1');
-    await expect.poll(scrollY).toBe(500);
+    await expect(page.locator('.stop-card').first()).toContainText('Piątkowa 1');
 
     // The same route opened anew starts from today, at the top.
     await openRoute(page, '5');

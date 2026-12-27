@@ -360,3 +360,9 @@ Testy: `tests/beta-route-return.test.mjs` i `tests/e2e/beta-route-return.spec.mj
 Paleta jest w `variables.css`: bloki `body.dark-theme[class]` i `body.light-theme[class]` trzymają kolory semantyczne, a pozostałe zmienne używają tych samych wartości. Nowy kolor w arkuszu stylów bierz ze zmiennych.
 
 Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.mjs`, `results-list.spec.mjs` i testy rejestracji. Ekrany obejrzane na 390 i 1110 px w obu motywach: wyniki, trasa, Trasy, Ludzie, Grafik, Ustawienia, wybór trasy na mapie. Okno synchronizacji obejrzane tylko w ciemnym motywie, jako „Brak połączenia”. Wycofanie: usuń `calm-colours` z `betaPatches`.
+
+## Otwarta trasa bez Osi czasu (Beta)
+
+Łatka `no-timeline`. Decyzja Vicky z 27.12.2026: „Oś czasu” powtarzała widok „Trasa”, więc w Becie jej nie ma. Na telefonie zamiast listy „Więcej” jest od razu przycisk „Podziel”. Zapisany w historii wybór Osi czasu otwiera widok „Trasa”.
+
+Laboratorium w widoku „Trasa” ma adres pod nazwą, a tekst z arkusza tylko wtedy, gdy mówi więcej niż etykieta, na przykład „wysyłka do LM Dzika”. Testy: `tests/e2e/beta-route-view.spec.mjs`. Stable zachowuje Oś czasu (`hasTimeline` w `tests/fixtures/channel.mjs`). Wycofanie: usuń `no-timeline` z `betaPatches`.
