@@ -367,9 +367,9 @@ Testy: kontrast co najmniej 4,5:1 w obu motywach sprawdzają `beta-visits.spec.m
 
 Laboratorium w widoku „Trasa” ma adres pod nazwą, a tekst z arkusza tylko wtedy, gdy mówi więcej niż etykieta, na przykład „wysyłka do LM Dzika”. Testy: `tests/e2e/beta-route-view.spec.mjs`. Stable zachowuje Oś czasu (`hasTimeline` w `tests/fixtures/channel.mjs`). Wycofanie: usuń `no-timeline` z `betaPatches`.
 
-## Podobne nazwy ulic (Beta)
+## Podobne nazwy ulic
 
-Łatka `similar-streets`. Dwie ulice z tym samym numerem łączą się w jeden adres tylko wtedy, gdy różni je przestawiona albo podwojona litera („Gandhi” i „Ghandi”, „Zielona” i „Zielonna”). Litera dopisana, brakująca lub zamieniona zostawia dwa adresy, bo „Zielona” i „Zielna” to różne ulice, a „Nawiguj” prowadziło pod jedną z nich (`streetTypo` w `search-engine.js`). Skutek uboczny: prawdziwa literówka tego rodzaju w arkuszu daje osobną kartę. Wycofanie: usuń `similar-streets` z `betaPatches`.
+W Becie i Stable od 27.12.2026 (Stable za zgodą Vicky na samą tę poprawkę). Dwie ulice z tym samym numerem łączą się w jeden adres tylko wtedy, gdy różni je przestawiona albo podwojona litera („Gandhi” i „Ghandi”, „Zielona” i „Zielonna”). Litera dopisana, brakująca lub zamieniona zostawia dwa adresy, bo „Zielona” i „Zielna” to różne ulice, a „Nawiguj” prowadziło pod jedną z nich (`streetTypo` w `search-engine.js`). Skutek uboczny: prawdziwa literówka tego rodzaju w arkuszu daje osobną kartę. Testy: `tests/address-cards.test.mjs` i „results: two streets that differ by one letter…” w obu kanałach. Wycofanie: `git revert` commita promocji.
 
 ## Koniec przedziału godzin i odbiór tuż po północy (Beta)
 
@@ -379,4 +379,4 @@ Laboratorium w widoku „Trasa” ma adres pod nazwą, a tekst z arkusza tylko w
 - Przedział przez północ („23:00-01:00”) może mieć do 8 godzin. Dłuższy („16:00-14:00”) to pomyłka w arkuszu i liczy się tylko pierwsza godzina. Tak samo przy dwóch godzinach w komórce („10:00 / 14:00”).
 - Po północy lista zagląda też do poprzedniego dnia: o 00:05 odbiór z 23:50 to „15 min temu”, z kierowcą z tamtego dnia. Trasa, która wczoraj nie kursowała, niczego nie dodaje.
 
-Testy obu łatek: `tests/beta-pickup-window.test.mjs` i `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-window` z `betaPatches`.
+Testy: `tests/beta-pickup-window.test.mjs` i `tests/e2e/beta-visits.spec.mjs`. Wycofanie: usuń `pickup-window` z `betaPatches`.
