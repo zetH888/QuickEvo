@@ -95,6 +95,8 @@ test('motion: the dot of a route grows under the mouse and its description slide
     const dot = page.locator('.trip-card .route-data').first();
     const size = () => dot.evaluate(el => el.getBoundingClientRect().width);
     expect(await size()).toBe(8);
+    // A hover on a card that still rises makes Playwright scroll, and a scroll closes the description.
+    await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
     await dot.hover();
     await expect.poll(size).toBeCloseTo(12.8, 1);
     await expect(page.locator('#route-data-hint')).toBeVisible();

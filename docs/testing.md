@@ -171,6 +171,17 @@ Testy: `tests/route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdzi
 
 Testy: `tests/e2e/beta-phone-labels.spec.mjs`. Na telefonie sprawdź filtry z własną wielkością czcionki.
 
+### Lekkie animacje (Beta)
+
+Łatka `beta/motion.patch`; Stable nie ma tych zmian.
+
+- **Widoki.** Szukaj, Grafik, Ludzie i trasa pojawiają się przez 0,18 s samą przezroczystością, więc przywrócone przewinięcie się nie zmienia.
+- **Karty.** Nowa lista wyników i punkty otwartej trasy wjeżdżają raz (0,18 s), tylko te widoczne na ekranie. Dopisywanie liter nie porusza listy.
+- **Dotyk i rozwijanie.** Naciśnięty przycisk lekko się zmniejsza; rozwijane części i okna na komputerze pojawiają się miękko.
+- **Ograniczenia.** Animowane są tylko przezroczystość i przesunięcie, nic nie działa w pętli, a przy wyłączonych animacjach w systemie nie rusza się nic.
+
+Testy: `tests/e2e/beta-motion.spec.mjs`. Na telefonie sprawdź płynność przełączania widoków i powrót z trasy.
+
 ### Poprawki z audytu 24.12.2026
 
 Każda łatka stoi na końcu stosu i ma testy w `tests/audit.test.mjs` albo `tests/e2e/audit.spec.mjs`.
