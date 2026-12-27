@@ -1,0 +1,84 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index d08c317..5743ebc 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -787,6 +787,8 @@ button.result-driver-badge {
+ .trip-plate { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+ .trip-plate-number { display: inline-block; padding: 0 6px; border: 1.5px solid currentColor; border-radius: 5px; font-size: .875rem; line-height: 1.4; font-weight: 700; }
+ .trip-plate small { margin-left: 4px; color: var(--secondary-text); font-size: .8125rem; font-weight: 500; }
++/* The button of an old plate is a full touch target; the negative margin keeps the card as low as without it. */
++.trip-plate-hint { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+ 
+ /* A shelf, the phone label and a window still fit beside the route. */
+ @media (max-width: 699px) {
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index 85519b8..e1253fa 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -579,16 +579,14 @@ export function createResultsBindings(deps) {
+         return resultsRenderer;
+     }
+ 
+-    // One hint for every dot, outside the list, because a card cuts off whatever sticks out of it.
++    // One hint for every dot and old plate, outside the list, because a card cuts off whatever sticks out of it.
+     const dataHint = document.createElement('div');
+     dataHint.id = 'route-data-hint';
+     dataHint.setAttribute('aria-hidden', 'true');
+     dataHint.hidden = true;
+     document.body.append(dataHint);
+     const hideDataHint = () => { dataHint.hidden = true; };
+-    dom.resultsList.addEventListener('pointerover', event => {
+-        const dot = event.pointerType === 'mouse' && event.target.closest('.route-data');
+-        if (!dot) return hideDataHint();
++    const showDataHint = dot => {
+         dataHint.textContent = dot.dataset.hint;
+         dataHint.hidden = false;
+         const at = dot.getBoundingClientRect(), box = dataHint.getBoundingClientRect();
+@@ -596,9 +594,19 @@ export function createResultsBindings(deps) {
+         dataHint.style.left = Math.max(8, Math.min(at.left - 12, innerWidth - box.width - 8)) + 'px';
+         dataHint.style.top = (above ? at.top - box.height - 8 : below) + 'px';
+         dataHint.style.setProperty('--hint-from', above ? '6px' : '-6px');
++    };
++    dom.resultsList.addEventListener('pointerover', event => {
++        const dot = event.pointerType === 'mouse' && event.target.closest('.route-data, .trip-plate-hint');
++        if (dot) showDataHint(dot);
++        else hideDataHint();
++    });
++    dom.resultsList.addEventListener('focusin', event => {
++        if (event.target.matches('.trip-plate-hint:focus-visible')) showDataHint(event.target);
+     });
++    dom.resultsList.addEventListener('focusout', hideDataHint);
+     dom.resultsList.addEventListener('pointerleave', hideDataHint);
+-    dom.resultsList.addEventListener('pointerdown', hideDataHint);
++    document.addEventListener('pointerdown', hideDataHint);
++    window.addEventListener('popstate', hideDataHint);
+     window.addEventListener('scroll', hideDataHint, { passive: true, capture: true });
+     window.addEventListener('keydown', hideDataHint);
+ 
+@@ -609,6 +617,8 @@ export function createResultsBindings(deps) {
+             return;
+         }
+         const button = e.target.closest('button');
++        // A phone has no pointer to rest on the plate, so a tap shows the hint.
++        if (button?.classList.contains('trip-plate-hint')) return showDataHint(button);
+         if (button?.dataset.driverName) {
+             deps.people.openDriverFromPreviewBadge(button.dataset.driverName).catch(() => { });
+             return;
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index d9c63a9..ce3dce6 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -168,8 +168,11 @@ export function createResultsRenderer(cfg) {
+         const { registration, sourceIsoDate, tooltipTone, age = null } = cfg.describePlate(info);
+         if (!registration) return '';
+         const stale = tooltipTone === 'stale';
+-        return '<span class="trip-plate' + (stale ? ' is-stale' : '') + '">' + spoken('rejestracja ') + '<span class="trip-plate-number' + (age == null ? '' : ' qe-plate-age" data-age="' + Number(age)) + '">' + escapeHtml(registration) + '</span>' +
+-            (stale ? ' <small>ostatni wpis: ' + longDate(sourceIsoDate) + '</small>' : '') + '</span>';
++        const number = '<span class="trip-plate-number' + (age == null ? '' : ' qe-plate-age" data-age="' + Number(age)) + '">' + escapeHtml(registration) + '</span>';
++        // An old plate says from when it is only on request: a tap, the pointer or the keyboard. The colour is the warning.
++        const hinted = stale ? '<button type="button" class="trip-plate-hint" data-hint="Ostatni wpis: ' + longDate(sourceIsoDate) +
++            '" aria-label="' + escapeHtml('Rejestracja ' + registration + ', ostatni wpis: ' + longDate(sourceIsoDate)) + '">' + number + '</button>' : number;
++        return '<span class="trip-plate' + (stale ? ' is-stale' : '') + '">' + spoken('rejestracja ') + hinted + '</span>';
+     }
+     function facilityText(facilities, query, limit = facilities.length) {
+         const rest = facilities.length - limit;
