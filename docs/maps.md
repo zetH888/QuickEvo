@@ -32,6 +32,10 @@ Do geokodowania trafia wtedy nazwa placówki, takiej jak szpital, przychodnia lu
 
 Testy: `tests/beta-name-lookup.test.mjs` i „Beta map: a point without an address…” w `tests/e2e/quickevo.spec.mjs`. Wycofanie: usuń `name-lookup` z `betaPatches`.
 
+## Szpital w Wołominie (Beta)
+
+Łatka `hospital-lab`. Wiersz „Wołomin Szpital” to laboratorium w Wołominie, tak jak „Laboratorium Dzika”, więc ma etykietę LAB WOŁOMIN, adres ul. Gdyńska 1/3 i liczy się jako wizyta w laboratorium. Wiersz z adresem lub oddziałem pozostaje odbiorem. Test: `tests/beta-name-lookup.test.mjs`. Wycofanie: usuń `hospital-lab` z `betaPatches`.
+
 ## Trasy w v2
 
 Dla trasy z podziałem na dni mapa korzysta z wybranego wariantu. W razie braku miejscowości aplikacja przyjmuje Warszawę. Powrót do laboratorium początkowego zamyka kółko. Przejazd Dzika → Wilanów → Dzika to jedno kółko. Odcinki przed i po kółkach można sprawdzić w widoku całej trasy.

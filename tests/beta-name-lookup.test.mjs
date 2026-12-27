@@ -17,7 +17,8 @@ for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' })
 execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
 const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
 const { mapPlace, searchVisit, supportsMap } = await load('core/formatters/visit-address.js');
-const { likelyMatch, namedCandidates } = await load('features/maps/route-model.js');
+const { likelyMatch, namedCandidates, visitCount, visits } = await load('features/maps/route-model.js');
+const { getLabLabel } = await load('core/lab-rules.js');
 const place = facility => mapPlace({ address: '', facility });
 const found = (label, city, street, house, confidence = 1, point = [52, 21]) => ({ label, city, street, house, confidence, point });
 
@@ -93,4 +94,11 @@ test('places found by name must lie in the stated town, and buildings come befor
     assert.deepEqual(namedCandidates(query, [found('Szpital Wzorcowy 01', 'Wieliszew', 'Polna'), building,
         found('Szpital Wzorcowy, Leśna 2', 'Wyszków', 'Leśna', '2'), found('Wieliszew', 'Wieliszew')]), [building]);
     assert.deepEqual(namedCandidates(query, [found('Wieliszew', 'Wieliszew')]), []);
+});
+
+test('the hospital in Wołomin is the laboratory there, unless the row names an address or a ward', () => {
+    for (const text of ['Wołomin Szpital', 'Szpital Wołomin', 'Wołomin Szpital (wysyłka do LM Dzika )', 'Wołomin Laboratorium']) assert.equal(getLabLabel(text), 'LAB WOŁOMIN', text);
+    for (const text of ['Wołomin, ul. Polna 2, Szpital', 'Wołomin Szpital oddział 3', 'Szpital Ostrołęka', 'Wołomin']) assert.equal(getLabLabel(text), '', text);
+    const rows = [['7:45', 'Laboratorium Dzika'], ['8:25', 'Ząbki, ul. Polna 2, Alfa'], ['9:45', 'Wołomin Szpital'], ['14:00', 'Laboratorium Dzika']].map(cells => ({ cells }));
+    assert.equal(visitCount(visits({ headerMap: { GODZ: 0, NAZWA_PLACOWKI: 1 }, rows }, text => getLabLabel(text))), 'Odbiory: 1 · Wizyty w lab.: 3');
 });
