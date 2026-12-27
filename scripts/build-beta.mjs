@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { buildV2, release, writeServiceWorker } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
-export const stableBuild = 'fd024421b5105210641d';
+export const stableBuild = '335f5cc464ada206482e';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
 // Everything accepted by 27.12.2026 is in v2/ itself; Beta adds only the location catalog, still in preparation.

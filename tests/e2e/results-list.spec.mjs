@@ -52,4 +52,3 @@ test('results: 1800 pickups in one town show the first twenty cards quickly', { 
     await expect(cards(page)).toHaveCount(20);
     expect(Math.min(...times)).toBeLessThan(250);
 });
-
