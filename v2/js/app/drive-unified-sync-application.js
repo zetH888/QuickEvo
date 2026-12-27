@@ -1,4 +1,5 @@
 import { driveDocumentKey } from '../storage/docs-db.js';
+import { countPl } from '../core/schedule-changes.js';
 
 export function createDriveUnifiedSyncApplication(cfg) {
     if (!cfg || typeof cfg.getApi !== 'function') throw new Error('drive-unified-sync-application: brak getApi');
@@ -84,6 +85,35 @@ export function createDriveUnifiedSyncApplication(cfg) {
         return candidates;
     }
 
+    /** Arkusze z folderu grafików, których nazwa nie mówi, na jaki są miesiąc. */
+    function listUnnamedSchedules(all, recognized) {
+        const known = new Set(recognized.map(({ id }) => id));
+        // Excel keeps a „~$” lock file next to a sheet that someone has open.
+        return all.filter(({ id, name }) => !known.has(id) && /\.xlsx?$/i.test(name) && !name.startsWith('~$')).map(({ name }) => name);
+    }
+
+    function describeUnnamed(names) {
+        if (!names?.length) return '';
+        const one = names.length === 1;
+        return `<p>${one ? 'Pominięto plik z folderu grafików, bo jego nazwa nie zawiera' : 'Pominięto pliki z folderu grafików, bo ich nazwy nie zawierają'} miesiąca i roku: ${
+            nameList(names)}. Przykład dobrej nazwy: „GRAFIK GRUDZIEŃ 2026”.</p>`;
+    }
+
+    function nameList(names, limit = 5) {
+        const escape = cfg.escapeHtml ?? (() => '');
+        const format = cfg.formatFileName ?? (name => name);
+        const rest = names.length - limit;
+        return names.slice(0, limit).map(name => '„' + escape(format(name)) + '”').join(', ') + (rest > 0 ? ` i jeszcze ${rest}` : '');
+    }
+
+    /** Jedno zdanie na przyczynę, z nazwami plików. */
+    function describeFailed(failedFiles) {
+        const byReason = new Map();
+        for (const { name, reason } of failedFiles) byReason.set(reason, [...byReason.get(reason) ?? [], name]);
+        return [...byReason].map(([reason, names]) => `Nie zapisano ${countPl(names.length, 'pliku', 'plików', 'plików')}: ${nameList(names)}. Powód: ${
+            (cfg.escapeHtml ?? (() => ''))(reason.replace(/\.$/, ''))}.`);
+    }
+
     /**
      * Sprawdza, czy wpis reprezentuje lokalne usunięcie pliku,
      * bo plik zniknął już z Google Drive.
@@ -104,14 +134,15 @@ export function createDriveUnifiedSyncApplication(cfg) {
      * @returns {void}
      */
     function showChangesModal(files, token, context = {}) {
-        const { unavailableSources = [], conflicts = 0, uncertain = 0, source } = context;
+        const { unavailableSources = [], conflicts = 0, uncertain = 0, unnamedSchedules, source } = context;
         const list = Array.isArray(files) ? files : [];
         let removeDeleted = true;
 
         const notice = [
             unavailableSources.length ? '<p>Nie odczytano wszystkich źródeł. Ich lokalne pliki zostaną zachowane.</p>' : '',
             conflicts ? `<p>Pominięto dokumenty z konfliktem źródła: ${conflicts}.</p>` : '',
-            uncertain ? `<p>Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.</p>` : ''
+            uncertain ? `<p>Zachowano dokumenty bez potwierdzonego usunięcia: ${uncertain}.</p>` : '',
+            describeUnnamed(unnamedSchedules)
         ].join('');
         cfg.showModal('Zmiany na Dysku', notice + cfg.buildChangesModalHtml(list), [
             {
@@ -151,6 +182,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
         if (isOffline(error)) {
             cfg.showModal('Brak połączenia', resultHtml('error', ['Nie udało się połączyć z Dyskiem Google.',
                 'Sprawdź internet i spróbuj ponownie.']), actions);
+            return;
+        }
+        if (error?.status === 401) {
+            cfg.showModal('Logowanie wygasło', resultHtml('warn', 'Google zakończył logowanie. Zaloguj się ponownie.'), actions);
             return;
         }
         const message = String(error?.message || '');
@@ -197,8 +232,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
         }
 
         const [routes, scheduleAll, driverContacts, driverRegistrations] = await Promise.all([
-            api.crawlFolder(folderIdRoutes, token, { signal, onProgress: count => cfg.onFilesListed?.(count) }),
-            api.listFolderFilesShallow(folderIdSchedule, token, { signal }),
+            api.crawlFolder(folderIdRoutes, token, { signal, onRetry: cfg.onRetry, onProgress: count => cfg.onFilesListed?.(count) }),
+            api.listFolderFilesShallow(folderIdSchedule, token, { signal, onRetry: cfg.onRetry }),
             readMetadata(driverContactsFileId, 'driver_contacts'),
             readMetadata(driverRegistrationsFileId, 'driver_registrations')
         ]);
@@ -261,8 +296,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
             const renamed = previous && previous.name !== name;
             const moved = qeKind === 'route' && previous?.driveFileId &&
                 String(previous.topLevelFolderName || '') !== String(file.topLevelFolderName || '');
+            // A file replaced from someone's computer keeps the date it had there, so a newer content can have an older date.
+            const older = Boolean(previous?.driveFileId && prev && next && prev > next);
             if (previous?.driveFileId && !renamed && !moved && prev && next && prev >= next &&
-                !cfg.requiresSourceRefresh?.(qeKind)) {
+                !cfg.requiresSourceRefresh?.(qeKind) && (!older || await cfg.isSameContent?.(previous.key, file.sha256))) {
                 skippedFiles.push({ name, reason: 'Dane aktualne' });
                 continue;
             }
@@ -275,7 +312,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
             else if (qeKind === 'schedule') {
                 const label = file._scheduleMeta ? formatMonthYearLabel(file._scheduleMeta) : '';
                 reason = label ? `Zmiany w grafiku na ${label}` : 'Zmiany w grafiku';
-            } else if (previous) reason = previous.driveFileId ? 'Nowsza wersja na Google Drive' : 'Powiązanie z dokumentem Google Drive';
+            } else if (older) reason = 'Inna wersja na Google Drive, ze starszą datą';
+            else if (previous) reason = previous.driveFileId ? 'Nowsza wersja na Google Drive' : 'Powiązanie z dokumentem Google Drive';
 
             changed.push({
                 ...file,
@@ -345,7 +383,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
         return { changed, conflicts: conflicts.size, uncertain, absent, skippedFiles };
     }
 
-    async function applyFiles(files, token, { source, unavailableSources = [], conflicts = 0, uncertain = 0, absent = [], skippedFiles = [], changes = null, kept = false, profile, sessionId } = {}) {
+    async function applyFiles(files, token, { source, unavailableSources = [], conflicts = 0, uncertain = 0, absent = [], unnamedSchedules = [], skippedFiles = [], changes = null, kept = false, profile, sessionId } = {}) {
         const api = cfg.getApi();
         const list = Array.isArray(files) ? files : [];
         if (!api) throw new Error('Moduł Google Drive jest niedostępny');
@@ -404,6 +442,8 @@ export function createDriveUnifiedSyncApplication(cfg) {
             }
 
             let processed = 0;
+            // Without a connection or a sign-in every next download would wait and fail the same way.
+            let lost = null;
             let indexNeedsRebuild = false;
 
             const importFiles = async () => {
@@ -462,7 +502,11 @@ export function createDriveUnifiedSyncApplication(cfg) {
                         cfg.setLoadingStatusText(`Pobieranie: ${displayName}...`);
                         cfg.setUploadStatusText({ prefix: 'Pobieram: ', content: `${displayName}...` });
                         if (Number(file.size) > cfg.maxImportBytes) throw new Error('Plik przekracza limit 5MB');
-                        const buffer = await api.downloadFileArrayBuffer(id, token, { maxBytes: cfg.maxImportBytes, signal });
+                        if (lost) throw lost;
+                        const buffer = await api.downloadFileArrayBuffer(id, token, { maxBytes: cfg.maxImportBytes, signal, onRetry: cfg.onRetry }).catch(error => {
+                            if (!signal.aborted && (error?.status === 401 || isOffline(error) && !error.interrupted)) lost = error;
+                            throw error;
+                        });
                         if (!buffer?.byteLength) throw new Error('Pusty plik z Google Drive');
                         if (buffer.byteLength > cfg.maxImportBytes) throw new Error('Plik przekracza limit 5MB');
 
@@ -514,7 +558,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
                     if (signal.aborted) return;
                     if ([403, 404].includes(err?.status)) cfg.onSourceAccess?.(file.qeKind, false);
                     summary.errors += 1;
-                    summary.failedFiles.push({ name, reason: err?.message || 'Błąd synchronizacji' });
+                    summary.failedFiles.push({ name, reason: failureReason(err), retry: canRetry(err) });
                     try { cfg.logAction?.('sync', { fileName: name, message: err?.message ? String(err.message) : 'Błąd' }, 'ERROR'); } catch { }
                     if (progressItem) {
                         const defer = Boolean(cfg.shouldDeferWelcomeUpdates?.());
@@ -564,17 +608,18 @@ export function createDriveUnifiedSyncApplication(cfg) {
             // The changes were on the screen before the approval, so a complete import does not list them again.
             if (summary.status !== 'SUCCESS') {
                 const details = [
-                    summary.errors ? `Pliki z błędem: ${summary.errors}.` : '',
+                    ...describeFailed(summary.failedFiles),
                     unavailableSources.length ? `Źródła bez odczytu: ${unavailableSources.length}.` : '',
                     conflicts ? `Pominięte konflikty: ${conflicts}.` : '',
                     uncertain ? `Zachowane dokumenty bez potwierdzonego usunięcia: ${uncertain}.` : '',
                     summary.status === 'CANCELLED' ? `Zakończone operacje: ${summary.files.length}.` : ''
                 ];
                 const failed = summary.status === 'FAILED';
+                const retry = failed || summary.status === 'PARTIAL' && summary.failedFiles.some(file => file.retry);
                 cfg.showModal(message, resultHtml(failed ? 'error' : 'warn', details) + describeAbsent(absent), [
-                    ...(failed ? [{ label: 'Spróbuj ponownie', class: 'modal-btn--primary', onClick: () => start({ source }) }] : []),
+                    ...(retry ? [{ label: 'Spróbuj ponownie', class: 'modal-btn--primary', onClick: () => start({ source }) }] : []),
                     ...absentActions(absent, token, { source, unavailableSources, conflicts, uncertain, skippedFiles, profile, sessionId }),
-                    failed ? { label: 'Zamknij', onClick: () => {} } : { label: 'OK', class: 'modal-btn--primary', onClick: () => {} }
+                    retry ? { label: 'Zamknij', onClick: () => {} } : { label: 'OK', class: 'modal-btn--primary', onClick: () => {} }
                 ]);
             }
         } catch (err) {
@@ -656,7 +701,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             if (!folderIdRoutes) throw new Error('drive-unified-sync-application: brak folderIdRoutes');
             if (!folderIdSchedule) throw new Error('drive-unified-sync-application: brak folderIdSchedule');
 
-            await cfg.selectProfile?.(token, abortController.signal);
+            await cfg.selectProfile?.(token, abortController.signal, cfg.onRetry);
             if (session.cancelled) return;
             profile = cfg.getProfile?.();
             const signal = profile ? AbortSignal.any([abortController.signal, profile.signal]) : abortController.signal;
@@ -683,6 +728,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
             signal.throwIfAborted();
 
             const { unavailableSources } = allFiles;
+            const unnamedSchedules = listUnnamedSchedules(allFiles.scheduleAll, allFiles.scheduleFiles);
             if (changed.length === 0) {
                 const incomplete = unavailableSources.length > 0 || conflicts > 0 || uncertain > 0;
                 cfg.logAction?.('sync', { phase: incomplete ? 'PARTIAL' : 'UP_TO_DATE',
@@ -699,14 +745,14 @@ export function createDriveUnifiedSyncApplication(cfg) {
                 const checkedAt = 'Sprawdzono o ' + new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
                 const context = { source, unavailableSources, conflicts, uncertain, absent, skippedFiles, profile, sessionId };
                 cfg.showModal(incomplete ? 'Niepełna synchronizacja' : 'Dane aktualne',
-                    resultHtml(incomplete ? 'warn' : 'ok', content, checkedAt) + describeAbsent(absent), [
+                    resultHtml(incomplete || unnamedSchedules.length ? 'warn' : 'ok', content, checkedAt) + describeUnnamed(unnamedSchedules) + describeAbsent(absent), [
                     ...absentActions(absent, token, context),
                     { label: 'OK', class: 'modal-btn--primary', onClick: () => { } }
                 ]);
                 return;
             }
 
-            showChangesModal(changed, token, { source, unavailableSources, conflicts, uncertain, absent, skippedFiles, profile, sessionId });
+            showChangesModal(changed, token, { source, unavailableSources, conflicts, uncertain, absent, unnamedSchedules, skippedFiles, profile, sessionId });
         } catch (err) {
             if (session.cancelled || err?.name === 'AbortError') {
                 if (profile && !profile.signal.aborted) cfg.onSyncAttempt?.('CANCELLED');
@@ -757,6 +803,22 @@ function isOffline(error) {
         || (error instanceof TypeError && /fetch|network|load failed/i.test(error.message))
         || /^Nie udało się załadować skryptu/.test(error?.message);
 }
+
+/** Przyczyna błędu jednego pliku, słowami dla dyspozytora. */
+function failureReason(error) {
+    if (error?.name === 'TimeoutError') return 'Dysk Google nie odpowiada albo internet jest bardzo wolny';
+    if (isOffline(error)) return 'brak połączenia z internetem';
+    if (error?.name === 'QuotaExceededError') return 'brak wolnego miejsca w pamięci urządzenia';
+    const { status } = error ?? {};
+    if (status === 401) return 'logowanie do Google wygasło';
+    if (status === 403) return 'brak dostępu do pliku na Dysku';
+    if (status === 404) return 'pliku nie ma już na Dysku';
+    if (status === 429) return 'Google chwilowo ogranicza liczbę pobrań, spróbuj za kilka minut';
+    if (status >= 500) return 'chwilowa awaria Dysku Google';
+    return error?.message || 'nieznany błąd';
+}
+
+const canRetry = error => isOffline(error) || [401, 408, 429].includes(error?.status) || error?.status >= 500;
 
 function safeCall(fn, fallback) {
     try { return fn(); } catch { return fallback; }

@@ -1,3 +1,5 @@
+import { fetchDrive } from '../services/drive-service.js';
+
 // Pin each tab to its own account. A later selection in another tab only
 // affects new tabs. No OAuth tokens or e-mail addresses are persisted.
 // The Google account number used for maps is kept per profile, as a sign-in hint only.
@@ -30,13 +32,17 @@ export function driveEmail() {
     return lastDrive?.profile === current ? lastDrive.email : '';
 }
 
-export async function driveProfile(token, signal) {
-    const response = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)', {
-        headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal
+export async function driveProfile(token, signal, onRetry) {
+    const response = await fetchDrive('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)', {
+        headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal, onRetry
     });
     const user = response.ok && (await response.json()).user;
     const id = user?.permissionId;
-    if (!id) throw new Error('Nie udało się potwierdzić konta Dysku. Ponów synchronizację.');
+    if (!id) {
+        const error = new Error('Nie udało się potwierdzić konta Dysku. Ponów synchronizację.');
+        if (!response.ok) error.status = response.status;
+        throw error;
+    }
     const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
     const profile = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
     signal?.throwIfAborted();

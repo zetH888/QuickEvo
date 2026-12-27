@@ -1,5 +1,6 @@
 /** @import { getAppDomRefs } from '../core/dom-refs.js' */
 import { createResultsCategoryController, createResultsRenderer } from '../ui/ui-components.js';
+import { riseIn } from '../ui/results/results-dom.js';
 import { highlightText } from '../core/formatters/highlight.js';
 import { toTitleCase } from '../core/formatters/title-case.js';
 import { ROUTE_CATEGORIES_ORDER, ROUTE_CATEGORY_STORAGE_PREFIX } from '../config/constants.js';
@@ -479,6 +480,8 @@ export function createResultsBindings(deps) {
         const end = pageEnd(entries);
         list.append(...entries.slice(0, end).map(createEntryElement));
         const { days } = view.model;
+        // Typing further letters redraws the list; it stays still then.
+        const fresh = !dom.resultsList.querySelector('.trip-list');
         dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day) : null, entries.length ? list : null].filter(Boolean));
         appendMoreButton(list, entries.length - end);
         const bar = view.day ? dom.resultsList.querySelector('.day-filter') : null, chosen = bar?.querySelector('[aria-pressed="true"]');
@@ -489,6 +492,7 @@ export function createResultsBindings(deps) {
         if (habits) [...list.querySelectorAll('.visit-card.has-role')].at(-1)?.after(ensureResultsRenderer().createHabits({ ...habits, previous: habits.previous && { ...habits.previous, crew: view.model.crewOn(habits.previous.route, habits.previous.isoDate) } }));
         dom.resultsInfo.setAttribute('role', 'status');
         dom.resultsInfo.textContent = describeCount(entries);
+        if (fresh) riseIn(list.children);
         if (focusedCard) findTripCard(focusedCard)?.querySelector('.trip-open')?.focus({ preventScroll: true });
         else if (focusedDay != null) dom.resultsList.querySelector('.day-filter [aria-pressed="true"]')?.focus({ preventScroll: true });
     }
@@ -579,16 +583,14 @@ export function createResultsBindings(deps) {
         return resultsRenderer;
     }
 
-    // One hint for every dot, outside the list, because a card cuts off whatever sticks out of it.
+    // One hint for every dot and old plate, outside the list, because a card cuts off whatever sticks out of it.
     const dataHint = document.createElement('div');
     dataHint.id = 'route-data-hint';
     dataHint.setAttribute('aria-hidden', 'true');
     dataHint.hidden = true;
     document.body.append(dataHint);
     const hideDataHint = () => { dataHint.hidden = true; };
-    dom.resultsList.addEventListener('pointerover', event => {
-        const dot = event.pointerType === 'mouse' && event.target.closest('.route-data');
-        if (!dot) return hideDataHint();
+    const showDataHint = dot => {
         dataHint.textContent = dot.dataset.hint;
         dataHint.hidden = false;
         const at = dot.getBoundingClientRect(), box = dataHint.getBoundingClientRect();
@@ -596,9 +598,19 @@ export function createResultsBindings(deps) {
         dataHint.style.left = Math.max(8, Math.min(at.left - 12, innerWidth - box.width - 8)) + 'px';
         dataHint.style.top = (above ? at.top - box.height - 8 : below) + 'px';
         dataHint.style.setProperty('--hint-from', above ? '6px' : '-6px');
+    };
+    dom.resultsList.addEventListener('pointerover', event => {
+        const dot = event.pointerType === 'mouse' && event.target.closest('.route-data, .trip-plate-hint');
+        if (dot) showDataHint(dot);
+        else hideDataHint();
     });
+    dom.resultsList.addEventListener('focusin', event => {
+        if (event.target.matches('.trip-plate-hint:focus-visible')) showDataHint(event.target);
+    });
+    dom.resultsList.addEventListener('focusout', hideDataHint);
     dom.resultsList.addEventListener('pointerleave', hideDataHint);
-    dom.resultsList.addEventListener('pointerdown', hideDataHint);
+    document.addEventListener('pointerdown', hideDataHint);
+    window.addEventListener('popstate', hideDataHint);
     window.addEventListener('scroll', hideDataHint, { passive: true, capture: true });
     window.addEventListener('keydown', hideDataHint);
 
@@ -609,6 +621,8 @@ export function createResultsBindings(deps) {
             return;
         }
         const button = e.target.closest('button');
+        // A phone has no pointer to rest on the plate, so a tap shows the hint.
+        if (button?.classList.contains('trip-plate-hint')) return showDataHint(button);
         if (button?.dataset.driverName) {
             deps.people.openDriverFromPreviewBadge(button.dataset.driverName).catch(() => { });
             return;

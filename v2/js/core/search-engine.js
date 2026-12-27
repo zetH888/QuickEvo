@@ -295,6 +295,7 @@ const startOfNumber = number => new RegExp('(?<![\\p{L}\\d])' + number, 'u');
 
 /**
  * Zapytanie bez słów, których arkusz może nie mieć: „ul.”, „aleja”, kod pocztowy i numer lokalu.
+ * Znika też przyimek na początku: „na ulicy Cichej 7” → „Cichej 7”.
  * „ul. Krótka 5/12, 00-001 Warszawa” → „Krótka 5, Warszawa”. Gdy nic by nie zostało, zwraca zapytanie bez zmian.
  *
  * @param {unknown} query
@@ -304,7 +305,8 @@ export function cleanQuery(query) {
     const source = String(query ?? '').normalize('NFC').trim();
     if (parseRouteQuery(source)) return source;
     const text = joinHouseLetter(source
-        .replace(/(?<![\p{L}\d])(?:ulica|ulicy|ul|aleje|aleja|alei|al|plac|pl|osiedle|os)(?:\.\s*|\s+)(?=[\p{L}\d])/giu, ' ')
+        .replace(/(?<![\p{L}\d])(?:ulic[ayeęą]|ul|alejach|alej[aeęą]|alei|al|placu?|pl|osiedl[eua]|os)(?:\.\s*|\s+)(?=[\p{L}\d])/giu, ' ')
+        .replace(/^\s*(?:na|przy|do|od|we?|ze?)\s+/iu, '')
         .replace(/(?<![\p{L}\d/-])\d{2}-\d{3}(?![\p{L}\d])/gu, ' ')
         .replace(/(?<=\d\p{L}?)\s*[,/]?\s*(?<!\p{L})(?:lok(?:al)?|mieszkani[ea]|m)\.?\s*(?:nr\.?\s*)?(?:u[\s-]?)?\d+\p{L}?(?![\p{L}\d])/giu, '')
         .replace(/(?<=\d\p{L}?)\s*\/\s*(?:u[\s-]?)?\d+\p{L}?(?![\p{L}\d])/giu, ''))
@@ -379,8 +381,50 @@ export function withinOneEdit(a, b) {
 const wordPattern = /[\p{L}\p{N}]+(?:[-:.][\p{L}\p{N}]+)*/gu;
 const letterCount = term => (term.match(/\p{L}/gu) || []).length;
 
+// Titles in street names: the abbreviation, then the full forms without Polish letters.
+const titles = [
+    ['gen', 'general', 'generala'], ['sw', 'swiety', 'swieta', 'swietego', 'swietej', 'swietych'], ['bl', 'blogoslawiony', 'blogoslawiona', 'blogoslawionego', 'blogoslawionej'],
+    ['ks', 'ksiadz', 'ksiedza'], ['bp', 'biskup', 'biskupa'], ['abp', 'arcybiskup', 'arcybiskupa'], ['kard', 'kardynal', 'kardynala'],
+    ['marsz', 'marszalek', 'marszalka'], ['plk', 'pulkownik', 'pulkownika'], ['pplk', 'podpulkownik', 'podpulkownika'], ['mjr', 'major', 'majora'],
+    ['kpt', 'kapitan', 'kapitana'], ['rtm', 'rotmistrz', 'rotmistrza'], ['por', 'porucznik', 'porucznika'],
+    ['dr', 'doktor', 'doktora'], ['prof', 'profesor', 'profesora'], ['inz', 'inzynier', 'inzyniera']
+];
+
 /**
- * Dopasowanie słów: dokładne (podciąg) albo rozmyte dla słowa od 5 liter, którego nie ma nigdzie w danych.
+ * Inne zapisy słowa z zapytania, które mogą stać w arkuszu: „rozanej” → „rozana”, „jerozolimskich” → „jerozolimskie”,
+ * „generala” → „gen”. Końcówka „-ego” zostaje bez zmian, bo to zwykle nazwisko patrona, a „Wolskiego” to nie „Wolska”.
+ *
+ * @param {string} term słowo bez polskich znaków, małymi literami
+ * @returns {string[]}
+ */
+export function termForms(term) {
+    const title = titles.find(forms => forms.includes(term));
+    if (title) return title.filter(form => form !== term);
+    if (term === 'swiecie') return ['swiat'];
+    if (term.length < 5) return [];
+    if (term.endsWith('ej')) return [term.slice(0, -2).replace(/(?<=[kg])i$/, '') + 'a'];
+    const plural = term.match(/^(\p{L}+)([iy])(?:ch|mi?)$/u);
+    if (plural) return plural[2] === 'i' ? [plural[1] + 'ie', plural[1] + 'i'] : [plural[1] + 'e', plural[1] + 'y'];
+    // „na Krakowskim Przedmieściu”, „na Podwalu”
+    return term.endsWith('u') ? [term.slice(0, -1) + 'e'] : [];
+}
+
+/**
+ * Sprawdza słowo zapytania w tekście: podciąg albo inna forma jako całe słowo.
+ * Całe słowo, bo „Nowej 5” to „Nowa 5”, a nie „Klonowa 5”.
+ *
+ * @param {string} term
+ * @returns {(text: string) => boolean}
+ */
+export function termTest(term) {
+    const forms = termForms(term);
+    if (!forms.length) return text => text.includes(term);
+    const other = new RegExp('(?<![\\p{L}\\d])(?:' + forms.join('|') + ')(?![\\p{L}\\d])', 'u');
+    return text => text.includes(term) || other.test(text);
+}
+
+/**
+ * Dopasowanie słów: dokładne (podciąg lub inna forma słowa) albo rozmyte dla słowa od 5 liter, którego nie ma nigdzie w danych.
  * Rozmyte dopuszcza jedną literówkę względem słowa w danych lub jego początku.
  *
  * @param {string[]} terms
@@ -389,8 +433,9 @@ const letterCount = term => (term.match(/\p{L}/gu) || []).length;
  */
 export function createTermMatcher(terms, texts) {
     const fuzzy = new Map();
+    const tests = new Map(terms.map(term => [term, termTest(term)]));
     for (const term of terms) {
-        if (letterCount(term) < 5 || texts.some(text => text.includes(term))) continue;
+        if (letterCount(term) < 5 || texts.some(tests.get(term))) continue;
         fuzzy.set(term, new Map());
     }
     if (fuzzy.size > 0) {
@@ -409,10 +454,10 @@ export function createTermMatcher(terms, texts) {
             if (close.size === 0) fuzzy.delete(term);
         }
     }
-    const exact = terms.filter(term => !fuzzy.has(term));
+    const exact = terms.filter(term => !fuzzy.has(term)).map(term => tests.get(term));
     const alternatives = [...fuzzy.values()].map(close => [...close.keys()]);
     function match(text) {
-        if (!exact.every(term => text.includes(term))) return 0;
+        if (!exact.every(test => test(text))) return 0;
         if (alternatives.length === 0) return terms.length > 0 ? 1 : 0;
         return alternatives.every(words => words.some(word => text.includes(word))) ? 2 : 0;
     }

@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/channel.mjs';
 import { openResults } from '../fixtures/results-list.mjs';
 
-// Light motion of the Beta channel. Synthetic data only.
+// Light motion of views, cards and stops. Synthetic data only.
 /** Notes every element that a script animates. */
 const record = page => page.addInitScript(() => {
     window.moved = [];
@@ -14,7 +14,7 @@ const record = page => page.addInitScript(() => {
 const moved = page => page.evaluate(() => window.moved);
 const motionOf = locator => locator.evaluate(el => ({ name: getComputedStyle(el).animationName, seconds: parseFloat(getComputedStyle(el).animationDuration) }));
 
-test('@beta motion: new cards on the screen rise once, typing on does not move them', async ({ page, baseURL, site }) => {
+test('motion: new cards on the screen rise once, typing on does not move them', async ({ page, baseURL, site }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await record(page);
     await openResults(page, { baseURL, site });
@@ -31,7 +31,7 @@ test('@beta motion: new cards on the screen rise once, typing on does not move t
     expect(await moved(page)).toHaveLength(first.length);
 });
 
-test('@beta motion: views fade in without moving and the stops of an opened route rise', async ({ page, baseURL, site }) => {
+test('motion: views fade in without moving and the stops of an opened route rise', async ({ page, baseURL, site }) => {
     await record(page);
     await openResults(page, { baseURL, site });
     await page.locator('#nav-schedule-button').click();
@@ -44,7 +44,7 @@ test('@beta motion: views fade in without moving and the stops of an opened rout
     await expect.poll(async () => (await moved(page)).filter(card => card.stop).length).toBeGreaterThan(0);
 });
 
-test('@beta motion: nothing moves when the system asks for less motion', async ({ page, baseURL, site }) => {
+test('motion: nothing moves when the system asks for less motion', async ({ page, baseURL, site }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await record(page);
     await openResults(page, { baseURL, site });

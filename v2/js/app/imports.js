@@ -106,6 +106,12 @@ export function createImportsBindings(deps) {
         const concurrency = Math.max(1, Math.min(6, (navigator?.hardwareConcurrency ? Math.floor(navigator.hardwareConcurrency / 2) : 4)));
         let cursor = 0;
 
+        const failed = [];
+        const read = async file => {
+            await processFile(file);
+            dataStore.addLoadedFile(file);
+        };
+
         const workers = new Array(Math.min(concurrency, total)).fill(0).map(async () => {
             while (true) {
                 const i = cursor++;
@@ -114,11 +120,9 @@ export function createImportsBindings(deps) {
                 const displayName = formatFileName(file);
                 if (showProgress) deps.welcome.setLoadingStatusText(`Wczytuję: ${displayName}`);
                 try {
-                    await processFile(file);
-                    dataStore.addLoadedFile(file);
-                } catch (err) {
-                    session.loadErrors.push({ fileName: String(file), message: err?.message ? String(err.message) : 'Błąd pliku' });
-                    logAction('load_file', { fileName: String(file), message: err?.message ? String(err.message) : 'Błąd pliku' }, 'WARN');
+                    await read(file);
+                } catch {
+                    failed.push(file);
                 } finally {
                     done += 1;
                     if (showProgress) deps.welcome.setLoadingProgressPercent((done / total) * 100);
@@ -126,6 +130,15 @@ export function createImportsBindings(deps) {
             }
         });
         await Promise.all(workers);
+        // One interrupted read must not hide a route until the next reload.
+        for (const file of failed) {
+            try {
+                await read(file);
+            } catch (err) {
+                session.loadErrors.push({ fileName: String(file), message: err?.message ? String(err.message) : 'Błąd pliku' });
+                logAction('load_file', { fileName: String(file), message: err?.message ? String(err.message) : 'Błąd pliku' }, 'WARN');
+            }
+        }
     }
 
     /**

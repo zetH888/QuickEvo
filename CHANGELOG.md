@@ -1,5 +1,23 @@
 # Historia zmian
 
+## 2.41.0 · Stable · 27 grudnia 2026
+
+Stable dostaje wszystko, co było w Becie od wydania 2.40.0, poza bazą lokalizacji.
+
+### Dla dyspozytora
+
+- Wyszukiwanie działa zaraz po odświeżeniu. Tekst wpisany przed wczytaniem tras czeka i wyniki pokazują się same, bez fałszywego „Brak wyników”.
+- Wyszukiwarka rozumie odmienione nazwy ulic i pełne tytuły: „Różanej 5” znajduje „Różana 5”, a „generała Andersa 8” znajduje „gen. Andersa 8”.
+- Synchronizacja sama ponawia zerwane połączenie, a przy błędzie podaje nazwę pliku i powód.
+- Data starego wpisu rejestracji jest w dymku po dotknięciu numeru.
+- Punkty „na telefon” na otwartej trasie są spokojniejsze, więc stałe godziny widać od razu.
+- Filtry Grafiku mieszczą się przy dużej czcionce. „Podziel” to teraz „Trasa i mapa”, a „Debugger” to „Pomoc techniczna”.
+- Krótkie, lekkie animacje. Przy wyłączonych animacjach w systemie nic się nie rusza.
+
+### Dane i zgodność
+
+- Bazy, profile i ustawienia zostają bez zmian. [Powrót do 2.40.0](docs/deployment.md).
+
 ## 2.40.0 · Stable · 27 grudnia 2026
 
 Stable dostaje wszystko, co było w Becie od wydania 2.39.0, poza bazą lokalizacji.

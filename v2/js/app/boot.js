@@ -103,7 +103,11 @@ export function createBootBindings(deps) {
         } catch (err) {
             handleInitialLoadError(err);
         } finally {
+            const typed = dom.searchInput.value;
             finalizeBoot();
+            // Until now the field stayed open for typing even without data.
+            deps.search.setSearchEnabled(session.isSearchEnabled);
+            deps.search.searchTypedEarly(typed);
         }
     }
 

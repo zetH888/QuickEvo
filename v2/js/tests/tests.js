@@ -511,17 +511,12 @@ const QuickEvoTests = {
                 }
 
                 if (raw.startsWith('https://www.googleapis.com/drive/v3/files/contacts-file?')) {
-                    return {
-                        ok: true,
-                        status: 200,
-                        json: async () => ({
-                            id: 'contacts-file',
-                            name: 'kontakty.xlsx',
-                            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                            modifiedTime: '2026-05-17T12:34:56Z'
-                        }),
-                        text: async () => ''
-                    };
+                    return Response.json({
+                        id: 'contacts-file',
+                        name: 'kontakty.xlsx',
+                        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        modifiedTime: '2026-05-17T12:34:56Z'
+                    });
                 }
 
                 if (raw.startsWith('https://www.googleapis.com/drive/v3/files?')) {
@@ -532,41 +527,26 @@ const QuickEvoTests = {
                     const isSub = q.includes("'sub' in parents");
 
                     if (isRoot) {
-                        return {
-                            ok: true,
-                            status: 200,
-                            json: async () => ({
-                                nextPageToken: '',
-                                files: [
-                                    { id: 'sub', name: 'SubFolder', mimeType: 'application/vnd.google-apps.folder', modifiedTime: '2026-05-16T00:00:00Z' },
-                                    { id: 'a', name: 'a.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', modifiedTime: '2026-05-16T00:00:00Z' },
-                                    { id: 'x', name: 'ignore.txt', mimeType: 'text/plain', modifiedTime: '2026-05-16T00:00:00Z' }
-                                ]
-                            }),
-                            text: async () => ''
-                        };
+                        return Response.json({
+                            nextPageToken: '',
+                            files: [
+                                { id: 'sub', name: 'SubFolder', mimeType: 'application/vnd.google-apps.folder', modifiedTime: '2026-05-16T00:00:00Z' },
+                                { id: 'a', name: 'a.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', modifiedTime: '2026-05-16T00:00:00Z' },
+                                { id: 'x', name: 'ignore.txt', mimeType: 'text/plain', modifiedTime: '2026-05-16T00:00:00Z' }
+                            ]
+                        });
                     }
 
                     if (isSub) {
-                        return {
-                            ok: true,
-                            status: 200,
-                            json: async () => ({
-                                nextPageToken: '',
-                                files: [
-                                    { id: 'b', name: 'b.xls', mimeType: 'application/vnd.ms-excel', modifiedTime: '2026-05-15T00:00:00Z' }
-                                ]
-                            }),
-                            text: async () => ''
-                        };
+                        return Response.json({
+                            nextPageToken: '',
+                            files: [
+                                { id: 'b', name: 'b.xls', mimeType: 'application/vnd.ms-excel', modifiedTime: '2026-05-15T00:00:00Z' }
+                            ]
+                        });
                     }
 
-                    return {
-                        ok: true,
-                        status: 200,
-                        json: async () => ({ nextPageToken: '', files: [] }),
-                        text: async () => ''
-                    };
+                    return Response.json({ nextPageToken: '', files: [] });
                 }
 
                 return {

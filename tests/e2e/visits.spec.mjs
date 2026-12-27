@@ -258,8 +258,8 @@ test('visits: small notes are whole words, and an old plate says from when it is
     await expect(titles(page)).toHaveText(['Trasa 8', 'Trasa 9', 'Trasa 10', 'Trasa 8']);
     const plate = i => cards(page).nth(i).locator('.trip-plate');
     await expect(plate(0)).toHaveText('rejestracja XX 00002');
-    // Beta keeps the date in a hint, see beta-plate-hint.spec.mjs.
-    await expect(plate(1)).toHaveText(site === 'v2/' ? 'rejestracja XX 00003 ostatni wpis: 10 grudnia' : 'rejestracja XX 00003');
+    // The date is in a hint, see plate-hint.spec.mjs.
+    await expect(plate(1)).toHaveText('rejestracja XX 00003');
     await expect(plate(1)).toHaveClass(/is-stale/);
     await expect(plate(2)).toHaveCount(0);
     // No short weekday and no date in digits anywhere on the list.

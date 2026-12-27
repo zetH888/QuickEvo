@@ -282,6 +282,13 @@ body.light-theme .stop-list #table-body tr.highlight-lab { --ink:#087448 }
     color:var(--secondary-text); font-size:.8125rem; line-height:1.5; white-space:nowrap;
 }
 .is-off .stop-copy > :last-child { padding-right:3.4rem }
+/* A pickup on call stands back, so the fixed hours and the labs lead. The stop chosen from a search keeps its full strength. */
+.stop-list #table-body tr.on-call:not(.highlighted-row,.map-active) { --trip-time:var(--secondary-text) }
+.on-call:not(.highlighted-row,.map-active) .stop-copy :is(strong,small) { color:var(--secondary-text); font-weight:500 }
+.on-call:not(.highlighted-row,.map-active) .stop-copy small { font-weight:400 }
+.on-call:not(.highlighted-row,.map-active) .stop-clock strong { font-weight:500 }
+.on-call:not(.highlighted-row,.map-active) .trip-phone { background:none; font-weight:500 }
+.on-call:not(.highlighted-row,.map-active) .stop-pin { color:var(--secondary-text) }
 @container (max-width:679px) {
     .stop-clock .trip-phone { font-size:0 }
     /* An hour and one line of text stand in the middle of the row. */
@@ -533,6 +540,13 @@ body[class] .qe-cell-changes ins {
     /* The month beside the days, the filters below. 146px: the days with their gap. */
     #schedule-view #schedule-filters .schedule-filter-field--month { flex-basis:calc(100% - 146px)!important }
     #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { flex-basis:30%!important }
+    /* A month name that does not fit beside the days (larger or wider font, a long name) takes its own line. */
+    #schedule-view #schedule-filters .schedule-filter-field--month { min-width:max-content!important }
+    /* The filters always start under the month, also when the month has a line of its own. */
+    #schedule-view .schedule-toolbar::after { content:""; order:2; flex-basis:100% }
+    #schedule-view .schedule-toolbar { row-gap:3px }
+    #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { order:3 }
+    #schedule-view #schedule-clear-filters { order:4 }
 }
 @media(max-width:345px) and (orientation:portrait) { #schedule-view #schedule-filters .schedule-filter-field--month { flex-basis:100%!important } }
 @media(max-width:540px) and (min-height:501px) { #schedule-view .schedule-table-container { max-height:calc(100dvh - 277px) } }
@@ -672,6 +686,8 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
     #schedule-view .schedule-toolbar { position:relative }
     #schedule-view #schedule-filters .schedule-filter-field:last-child .schedule-filter-dropdown { position:static }
     #schedule-view #schedule-filters .schedule-filter-field:last-child { position:static }
-    /* A field never narrower than its text box and arrow: on the narrowest phones „Wyczyść” goes to its own line instead of under the arrow. */
-    #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { min-width:88px!important }
+    /* A field never narrower than its word and arrow, in rem so that a larger font counts: „Wyczyść” or the next field goes to its own line. */
+    #schedule-view #schedule-filters .schedule-filter-field:not(.schedule-filter-field--month) { min-width:7.25rem!important }
+    #schedule-view #schedule-filters .schedule-filter-input { padding-inline:8px }
 }
+#settings #route-data-about { margin:-4px 0 10px }

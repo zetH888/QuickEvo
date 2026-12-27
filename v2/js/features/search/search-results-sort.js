@@ -7,7 +7,7 @@
  */
 
 import { extractRouteCodeFromFileName } from '../../core/data-store.js';
-import { addressKey, queryTerms, rowSearchText, splitLettersAndDigits } from '../../core/search-engine.js';
+import { addressKey, queryTerms, termTest, rowSearchText, splitLettersAndDigits } from '../../core/search-engine.js';
 import { placeText, visitPlace } from '../../core/formatters/visit-address.js';
 import { serviceDay } from '../../core/route-days.js';
 
@@ -612,14 +612,14 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
         return [...files.values()];
     }
 
-    const terms = queryTerms(query);
+    const terms = queryTerms(query), termTests = terms.map(termTest);
     // A bare number is a building number. „7” in „Próbna 7” ranks above „Próbna 70” and is not found in an hour.
     const numbers = terms.filter(term => /^\d{1,3}\p{L}?$/u.test(term));
     const hasNumber = (text, number) => new RegExp('(?<![\\p{L}\\d])' + number + '(?![\\p{L}\\d])', 'u').test(text);
     /** 0 = trafienie poza adresem, 1 = w adres, 2 = w adres z dokładnym numerem. */
     const matchAddress = (place, item) => {
         const text = addressText(place, item);
-        if (!terms.length || !terms.every(term => text.includes(term))) return 0;
+        if (!terms.length || !termTests.every(test => test(text))) return 0;
         return numbers.every(number => hasNumber(text, number)) ? 2 : 1;
     };
     const hits = groups.filter(group => !group.routeOnly).flatMap(group => group.items);

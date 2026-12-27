@@ -20,6 +20,10 @@ Punktem odniesienia przed 2.38.0 jest [5485023](https://github.com/zetH888/Quick
 3. W razie regresji ustal zakres wadliwej zmiany i utwórz commit odwracający ją przez `git revert <SHA>`. Zachowaj niezwiązane zmiany. Uruchom pełną weryfikację i standardową publikację. Nowy commit będzie miał własny SHA.
 4. Nie usuwaj IndexedDB. Przy powrocie do kodu sprzed migracji dokumentów stary magazyn może pokazywać starszy stan. Przed ponowną synchronizacją sprawdź [schemat i retencję](storage.md).
 
+### Powrót z 2.41.0 do 2.40.0
+
+Baza przed promocją to `5757a15`, `stableBuild` = `335f5cc464ada206482e`. Odwróć commit promocji (`git revert <SHA>`) i opublikuj zwykłą drogą. Łatki Bety i poprzedni identyfikator wrócą razem z nim, więc Beta zachowa swoje funkcje. Schemat baz jest ten sam, dane i ustawienia zostają. Worker map nie wymaga zmian.
+
 ### Powrót z 2.40.0 do 2.39.0
 
 Baza przed promocją to `e1d2e53`, `stableBuild` = `fd024421b5105210641d`. Odwróć commit promocji (`git revert <SHA>`) i opublikuj zwykłą drogą. Łatki Bety i poprzedni identyfikator wrócą razem z nim, więc Beta się nie zmieni. Schemat baz jest ten sam, dane i ustawienia zostają. Worker map nie wymaga zmian.
@@ -44,7 +48,7 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 
 ## Kanał Beta od 17.12.2026
 
-- Stable pozostaje pod /QuickEvo/v2/. Jej identyfikator jest przypięty jako stableBuild w scripts/build-beta.mjs. Wydania 2.39.0 i 2.40.0 przeniosły do niej całą Betę poza bazą lokalizacji. SHA publikacji Pages zmienia się przy wdrożeniach obu kanałów. Za rozpoznanie zmiany aplikacji odpowiada v2Build.
+- Stable pozostaje pod /QuickEvo/v2/. Jej identyfikator jest przypięty jako stableBuild w scripts/build-beta.mjs. Wydania 2.39.0, 2.40.0 i 2.41.0 przeniosły do niej całą Betę poza bazą lokalizacji. SHA publikacji Pages zmienia się przy wdrożeniach obu kanałów. Za rozpoznanie zmiany aplikacji odpowiada v2Build.
 - /QuickEvo/v2/beta/ korzysta z osobnego katalogu build, lokalnego release.json, prefiksu qe.mobile.beta: i baz quickevo_mobile_beta_*. Przy pierwszym użyciu zsynchronizuj Dysk osobno. Obie wersje mają ten sam origin, logowanie Google i limit Workera. Rozdzielenie pamięci jest logiczne i nie stanowi granicy bezpieczeństwa.
 - W celu zmiany Beta przygotuj kopię źródeł Stable i zastosuj kolejno poprawki z scripts/build-beta.mjs. Zapisz kolejny etap jako diff względem poprzedniego stanu Beta ze ścieżkami a/v2/ i b/v2/. Dodaj go do procesu budowania. Żaden plik poprawki nie trafia do publicznego katalogu Pages.
 - Testuj npm run check i sprawdź na Pages stronę główną, v2/, v2/beta/ oraz oba manifesty. Łatkę Bety wycofuje usunięcie jej nazwy z `betaPatches` i dostosowanie testów. Nie czyść baz.

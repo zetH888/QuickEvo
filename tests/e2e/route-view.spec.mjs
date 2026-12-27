@@ -13,7 +13,7 @@ for (const width of [1110, 390, 320]) test('open route: no timeline, and a labor
     await page.setViewportSize({ width, height: 844 });
     await page.locator('#search-input').fill('18');
     await page.locator('#results-list .group-link').first().click();
-    await expect(page.locator('.qe-map-tabs > :is(button, select)')).toHaveText(['Trasa · 3', 'Mapa', site === 'v2/' ? 'Podziel' : 'Trasa i mapa']);
+    await expect(page.locator('.qe-map-tabs > :is(button, select)')).toHaveText(['Trasa · 3', 'Mapa', 'Trasa i mapa']);
     for (const tab of await page.locator('.qe-map-tabs > button').all()) await expect(tab).toBeVisible();
     const copies = page.locator('.stop-card .stop-copy');
     await expect(copies.nth(0).locator('> *')).toHaveText(['LAB DZIKA', 'Warszawa, ul. Dzika 4']);

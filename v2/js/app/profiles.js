@@ -163,8 +163,8 @@ export function createProfilesBindings(deps) {
         setInterval(() => { if (performance.now() - lastInputAt > 60_000) refreshOutdatedView(); }, 60_000);
     }
 
-    async function switchDriveProfile(token, signal) {
-        const id = await driveProfile(token, signal);
+    async function switchDriveProfile(token, signal, onRetry) {
+        const id = await driveProfile(token, signal, onRetry);
         signal.throwIfAborted();
         if (session.isLoading) throw new Error('Zaczekaj na zakończenie wczytywania plików.');
         if (!activateProfile(id)) return;

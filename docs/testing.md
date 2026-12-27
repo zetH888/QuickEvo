@@ -162,34 +162,34 @@ Poprawka `beta/route-data-dot.patch` (na końcu stosu) dodaje przy nazwie trasy 
 
 Testy: `tests/route-data.test.mjs` i `tests/e2e/route-data.spec.mjs`. Na prawdziwych danych sprawdź, czy progi pasują do zwykłych arkuszy.
 
-### Filtry Grafiku przy dużej czcionce i proste nazwy (Beta)
+### Filtry Grafiku przy dużej czcionce i proste nazwy
 
-Łatka `beta/phone-labels.patch`; Stable ma dawny układ i dawne nazwy.
+W Becie i Stable od 2.41.0 (dawna łatka `phone-labels`).
 
 - **Filtry Grafiku.** Szerokość pól jest liczona od wielkości czcionki: przy powiększonej (130% na 360 px) miesiąc (tak samo długa nazwa, np. „Październik”) przechodzi do własnego wiersza, a kierowca i trasa stoją pod nim, zamiast się ucinać. Przy zwykłej czcionce na 360 px „Wyczyść” pojawia się w osobnym wierszu, żeby nie ściskać pól.
 - **Nazwy.** „Podziel” to teraz „Trasa i mapa”, „Debugger” to „Pomoc techniczna”, a „Kropka jakości danych tras na telefonie” to „Kropka braków przy trasach” z jednym zdaniem wyjaśnienia. Działanie bez zmian.
 
-Testy: `tests/e2e/beta-phone-labels.spec.mjs`. Na telefonie sprawdź filtry z własną wielkością czcionki.
+Testy: `tests/e2e/phone-labels.spec.mjs`. Na telefonie sprawdź filtry z własną wielkością czcionki.
 
-### Lekkie animacje (Beta)
+### Lekkie animacje
 
-Łatka `beta/motion.patch`; Stable nie ma tych zmian.
+W Becie i Stable od 2.41.0 (dawna łatka `motion`).
 
 - **Widoki.** Szukaj, Grafik, Ludzie i trasa pojawiają się przez 0,18 s samą przezroczystością, więc przywrócone przewinięcie się nie zmienia.
 - **Karty.** Nowa lista wyników i punkty otwartej trasy wjeżdżają raz (0,18 s), tylko te widoczne na ekranie. Dopisywanie liter nie porusza listy.
 - **Dotyk i rozwijanie.** Naciśnięty przycisk lekko się zmniejsza; rozwijane części i okna na komputerze pojawiają się miękko.
 - **Ograniczenia.** Animowane są tylko przezroczystość i przesunięcie, nic nie działa w pętli, a przy wyłączonych animacjach w systemie nie rusza się nic.
 
-Testy: `tests/e2e/beta-motion.spec.mjs`. Na telefonie sprawdź płynność przełączania widoków i powrót z trasy.
+Testy: `tests/e2e/motion.spec.mjs`. Na telefonie sprawdź płynność przełączania widoków i powrót z trasy.
 
-### Punkty na telefon w cieniu (Beta)
+### Punkty na telefon w cieniu
 
-Łatka `beta/quiet-on-call.patch`; Stable nie ma tej zmiany.
+W Becie i Stable od 2.41.0 (dawna łatka `quiet-on-call`).
 
 - **Otwarta trasa („Trasa” i „Trasa i mapa”).** Punkt na telefon ma cieńszy, szary adres, etykietę „na telefon” bez bursztynowego tła, szarą kreskę przy uwadze i szarą strzałkę. Godziny stałe i laboratoria wyglądają jak dotąd. Niczego nie ukryto ani nie przesunięto.
 - **Punkt wybrany.** Punkt na telefon otwarty z wyszukiwarki lub zaznaczony na mapie ma pełny wygląd.
 
-Testy: `tests/e2e/beta-quiet-on-call.spec.mjs` (360 i 1110 px, ciemny i jasny motyw, kontrast co najmniej 4,5 do 1). Na telefonie sprawdź czytelność w słońcu.
+Testy: `tests/e2e/quiet-on-call.spec.mjs` (360 i 1110 px, ciemny i jasny motyw, kontrast co najmniej 4,5 do 1). Na telefonie sprawdź czytelność w słońcu.
 
 ### Poprawki z audytu 24.12.2026
 
@@ -345,7 +345,7 @@ Testy: `tests/registrations.test.mjs` (przełom roku, kolejność arkuszy, świ�
 - Planowana godzina zostaje na górze przez 60 minut (`VISIT_PAST_MINUTES`) jako „32 min temu”, a pod nią stoi „Następny odbiór”. To godzina z planu, więc karta nie twierdzi, że kurier już był. Trwające okno „na telefon” zostaje dzisiejsze do swojego końca. Po powrocie do karty lista przelicza się, gdy ma więcej niż minutę.
 - Odbiór odbywa się zawsze, więc trasa bez kierowcy w wypełnionym grafiku pokazuje „Brak kierowcy, wymaga reakcji” (`getRouteCrewOnIsoDate`). „2/Z” to poranna trasa 2 i wolne po niej, więc kierowca zostaje przy trasie. Samo „Z” nie daje trasy. Alarmu nie ma, gdy nie wczytano grafiku na ten miesiąc albo dzień jest pusty: karta mówi wtedy, czego brakuje.
 - Dopiski są pełnymi słowami: „Jutro wtorek”, „Środa 16 grudnia”, „ostatni wpis: 10 grudnia”.
-- W Becie (łatka `beta/plate-hint.patch`) data wpisu nie stoi już pod rejestracją. Kolor nadal ostrzega o starym wpisie, a dymek „Ostatni wpis: 10 grudnia” pokazuje dotknięcie rejestracji, najechanie myszą albo klawiatura. Ludzie i karta kierowcy bez zmian. Testy: `tests/e2e/beta-plate-hint.spec.mjs`.
+- Od 2.41.0 (dawna łatka `plate-hint`) data wpisu nie stoi już pod rejestracją. Kolor nadal ostrzega o starym wpisie, a dymek „Ostatni wpis: 10 grudnia” pokazuje dotknięcie rejestracji, najechanie myszą albo klawiatura. Ludzie i karta kierowcy bez zmian. Testy: `tests/e2e/plate-hint.spec.mjs`.
 
 Testy: `tests/e2e/visits.spec.mjs` (kolejność, pomylony dzień, granica 60 minut, święta, okno na telefon, brak kierowcy i brak grafiku, stronicowanie i Wstecz, szerokości 320–1110 px, tekst 150%, kontrast w obu motywach).
 
@@ -436,7 +436,7 @@ Testy: `tests/pickup-window.test.mjs` i `tests/e2e/visits.spec.mjs`.
 
 ## Odmienione nazwy ulic i pełne tytuły
 
-Łatka `beta/inflected-streets.patch`, tylko Beta. Wyszukiwarka rozumie nazwę ulicy tak, jak podaje ją dzwoniący.
+W Becie i Stable od 2.41.0 (dawna łatka `inflected-streets`). Wyszukiwarka rozumie nazwę ulicy tak, jak podaje ją dzwoniący.
 
 - „Różanej 5” znajduje „Różana 5”, „Alejach Jerozolimskich 96” znajduje „Al. Jerozolimskie 96”, a „Nowym Świecie 6” znajduje „Nowy Świat 6”. Reguły końcówek są w `termForms` (`search-engine.js`).
 - „generała Andersa 8” znajduje „gen. Andersa 8”, a „świętego Wincentego 30” znajduje „św. Wincentego 30”. Lista tytułów (`titles`) działa w obie strony.
@@ -444,16 +444,16 @@ Testy: `tests/pickup-window.test.mjs` i `tests/e2e/visits.spec.mjs`.
 - Inna forma musi być w arkuszu całym słowem, bez literówki. „Zielnej 9” nie pokaże „Zielona 9”, a „Nowej 2” nie pokaże „Klonowa 2”. Końcówka „-ego” nie jest zmieniana, bo „Wolskiego” to nie „Wolska”.
 - Nieobsługiwane: rzadsze odmiany rzeczowników („na Tamce”), „Krótka nr 5” i pełne imię zamiast inicjału („Jerzego Popiełuszki” przy „J. Popiełuszki”).
 
-Testy: `tests/beta-inflected-streets.test.mjs` i `tests/e2e/beta-inflected-streets.spec.mjs`. Wycofanie: usuń nazwę łatki z `betaPatches` w `scripts/build-beta.mjs`.
+Testy: `tests/inflected-streets.test.mjs` i `tests/e2e/inflected-streets.spec.mjs`. Wycofanie: osobny commit w `v2/` z nowym `stableBuild`.
 
 ## Wyszukiwanie zaraz po odświeżeniu
 
-Łatka `beta/early-search.patch` i `fastStart` w `scripts/v2-release.mjs`, tylko Beta. Stable nadal ma opisane błędy.
+W Becie i Stable od 2.41.0 (dawna łatka `early-search` i `buildV2` w `scripts/v2-release.mjs`).
 
 - Pole szukania przyjmuje tekst, zanim aplikacja wystartuje. Wcześniej taki tekst zostawał w polu bez wyszukania, a wiersz statusu mówił „Dane gotowe.” nad pustym ekranem. Teraz wyszukiwanie rusza samo po wczytaniu tras (`searchTypedEarly`), a do tego czasu status mówi „Wczytuję trasy, wyniki pokażą się same.”.
 - Podczas startu pole nie jest blokowane, bo to zamykało klawiaturę w połowie słowa. Test, który potrzebuje danych, czeka więc na `waitForData`, nie na `#search-input:enabled`.
 - Przerwany odczyt jednego pliku z bazy ukrywał trasę do następnego odświeżenia i dawał „Brak wyników.”. Teraz plik jest czytany drugi raz. Gdy i to się nie uda, „Brak wyników.” wymienia niewczytane trasy.
-- Sprawdzanie aktualizacji (`release.js`) ma w Becie `async`, więc wolna odpowiedź serwera (do 5 s) nie wstrzymuje logo i wyszukiwarki. Lista `modulepreload` pozwala pobrać moduły naraz.
+- Sprawdzanie aktualizacji (`release.js`) ma `async`, więc wolna odpowiedź serwera (do 5 s) nie wstrzymuje logo i wyszukiwarki. Lista `modulepreload` pozwala pobrać moduły naraz.
 - Nagłówek telefonu przy dużej czcionce: najpierw zmniejsza się logo, potem skraca się napis „Synchronizuj”. „BETA” nie nachodzi na żadne z nich.
 
-Testy: `tests/e2e/beta-early-search.spec.mjs` i `tests/v2-release.test.mjs`. Przerwy w sieci i bazie są w nich wywołane sztucznie. Wycofanie: usuń `early-search` z `betaPatches` i `fastStart: true` w `scripts/build-beta.mjs`.
+Testy: `tests/e2e/early-search.spec.mjs` i `tests/v2-release.test.mjs`. Przerwy w sieci i bazie są w nich wywołane sztucznie. Wycofanie: osobny commit w `v2/` i `scripts/v2-release.mjs` z nowym `stableBuild`.

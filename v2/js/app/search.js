@@ -112,7 +112,7 @@ export function createSearchBindings(deps) {
         session.debouncedPredictiveRef = debouncedPredictive;
 
         dom.searchInput.addEventListener('input', (e) => {
-            if (!session.isSearchEnabled) return;
+            if (!session.isSearchEnabled) return showTypedEarly();
             const query = e.target.value.trim();
             ensurePredictiveGhostController().follow(e.target.value);
             debouncedPredictive(query, 'input');
@@ -125,11 +125,33 @@ export function createSearchBindings(deps) {
             dom.searchInput.focus({ preventScroll: true });
         });
 
+        // The field works before this module starts, so the query may already be there.
+        showTypedEarly();
+
         dom.searchInput.addEventListener('keydown', (e) => ensurePredictiveGhostController().onKeydown(e));
         dom.searchInput.addEventListener('scroll', () => ensurePredictiveGhostController().onScroll(), { passive: true });
         dom.searchInput.addEventListener('blur', () => ensurePredictiveGhostController().onBlur(), { passive: true });
         dom.searchInput.addEventListener('compositionstart', () => ensurePredictiveGhostController().onCompositionStart(), { passive: true });
         dom.searchInput.addEventListener('compositionend', () => ensurePredictiveGhostController().onCompositionEnd(dom.searchInput.value), { passive: true });
+    }
+
+    /** Tekst wpisany przed końcem wczytywania nie przepada: mówi o tym wiersz statusu. */
+    function showTypedEarly() {
+        if (session.loadingProgressDone) return;
+        dom.statusIndicator.textContent = dom.searchInput.value.trim() ? 'Wczytuję trasy, wyniki pokażą się same.' : 'Ładowanie...';
+    }
+
+    /**
+     * Po wczytaniu tras szuka tego, co zostało wpisane wcześniej. Bez tego ekran był pusty aż do kolejnej litery.
+     *
+     * @param {string} typed
+     */
+    function searchTypedEarly(typed) {
+        if (!typed.trim() || deps.navigation.getCurrentViewKey() !== 'search') return;
+        // Without data the start screen explains what to do, and it shows only with an empty field.
+        dom.searchInput.value = session.isSearchEnabled ? typed : '';
+        if (session.isSearchEnabled) dom.searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        else if (!session.loadingFailed) deps.navigation.refreshDashboard();
     }
 
     /**
@@ -340,8 +362,11 @@ export function createSearchBindings(deps) {
      * Gdy wyszukiwarka zostaje wyłączona, czyści stan predykcyjnych podpowiedzi ghost.
      */
     function setSearchEnabled(enabled) {
-        session.isSearchEnabled = enabled; dom.searchInput.disabled = !enabled;
-        dom.searchInput.setAttribute('aria-disabled', (!enabled).toString());
+        session.isSearchEnabled = enabled;
+        // Blocking the field during the start would close the keyboard in the middle of a word.
+        const blocked = !enabled && session.loadingProgressDone;
+        dom.searchInput.disabled = blocked;
+        dom.searchInput.setAttribute('aria-disabled', String(blocked));
         if (!enabled) {
             if (session.debouncedPredictiveRef?.cancel) session.debouncedPredictiveRef.cancel();
             try { ensurePredictiveGhostController().reset(); } catch { }
@@ -388,6 +413,11 @@ export function createSearchBindings(deps) {
         const note = document.createElement('p');
         note.className = 'empty-note';
         note.textContent = 'Wpisz numer trasy, ulicę, placówkę albo nazwisko kierowcy.';
+        if (session.loadErrors.length) {
+            const names = [...new Set(session.loadErrors.map(error => formatRouteNameForResults(error.fileName)))];
+            note.textContent = 'Nie wczytano: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' i ' + (names.length - 3) + ' więcej' : '')
+                + '. Szukane miejsce może być właśnie tam. Odśwież aplikację albo zsynchronizuj ją z Dyskiem.';
+        }
         dom.resultsList.append(note);
         appendSuggestion();
     }
@@ -475,5 +505,5 @@ export function createSearchBindings(deps) {
         deps.results.prepareResults().catch(err => logAction('search', { phase: 'prepare_results', message: err?.message }, 'WARN'));
     }
 
-    return { prepareResults, ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
+    return { searchTypedEarly, prepareResults, ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
 }
