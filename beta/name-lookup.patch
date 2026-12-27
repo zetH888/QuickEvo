@@ -1,17 +1,75 @@
 diff --git a/v2/js/core/formatters/visit-address.js b/v2/js/core/formatters/visit-address.js
-index b786123..5c88712 100644
+index b786123..63a27c6 100644
 --- a/v2/js/core/formatters/visit-address.js
 +++ b/v2/js/core/formatters/visit-address.js
-@@ -11,7 +11,7 @@ export const TOWNS = ['Białystok', 'Błonie', 'Brwinów', 'Ciechanów', 'Garwol
+@@ -11,7 +11,8 @@ export const TOWNS = ['Białystok', 'Błonie', 'Brwinów', 'Ciechanów', 'Garwol
      'Celestynów', 'Chotomów', 'Czosnów', 'Józefosław', 'Kampinos', 'Klembów', 'Kołbiel', 'Komorów', 'Kozienice', 'Leoncin', 'Lesznowola',
      'Łajski', 'Łochów', 'Łowicz', 'Maków Mazowiecki', 'Mysiadło', 'Nasielsk', 'Nieporęt', 'Nowa Iwiczna', 'Nowy Dwór', 'Pomiechówek',
      'Prażmów', 'Przasnysz', 'Sokołów Podlaski', 'Tarczyn', 'Teresin', 'Węgrów', 'Wiązowna', 'Wieliszew', 'Zakroczym', 'Zegrze',
 -    'Brańszczyk', 'Długosiodło', 'Gzy', 'Krasne', 'Michałów-Reginów', 'Obryte', 'Pokrzywnica', 'Rząśnik', 'Somianka', 'Świercze', 'Winnica', 'Zabrodzie', 'Zatory'];
-+    'Brańszczyk', 'Długosiodło', 'Gzy', 'Krasne', 'Michałów-Reginów', 'Obryte', 'Pokrzywnica', 'Rząśnik', 'Somianka', 'Świercze', 'Winnica', 'Zabrodzie', 'Zatory', 'Laski', 'Łazy'];
++    'Brańszczyk', 'Długosiodło', 'Gzy', 'Krasne', 'Michałów-Reginów', 'Obryte', 'Pokrzywnica', 'Rząśnik', 'Somianka', 'Świercze', 'Winnica', 'Zabrodzie', 'Zatory', 'Laski', 'Łazy',
++    'Duczki', 'Leśniakowizna', 'Nowe Lipiny', 'Ossów', 'Stare Lipiny', 'Zagościniec'];
  
  // Display only. The original worksheet text remains available in the details.
  export function displayVisit(visit) {
-@@ -180,7 +180,7 @@ export function supportsMap(model) {
+@@ -53,6 +54,7 @@ const TOWN_FIRST = new RegExp('^(?:\\d{2}-\\d{3}\\s+)?(' + townPattern + ')(?![\
+ const TOWN_LAST = new RegExp('(?<![\\p{L}-])(' + townPattern + ')$', 'iu');
+ // „Punkt Legionowo, Polna 4”: the town closes the name of the facility.
+ const TOWN_HINT = new RegExp('(?<![\\p{L}-])(' + townPattern + ')(?=\\s*(?:,|$))', 'iu');
++const TOWN_ANYWHERE_ONCE = new RegExp('(?<![\\p{L}-])' + townPattern + '(?![\\p{L}-])', 'iu');
+ const DISTRICT = /(?<!\p{L})(?:Bemowo|Białołęka|Bielany|Mokotów|Ochota|Praga|Rembertów|Śródmieście|Targówek|Ursus|Ursynów|Wawer|Wesoła|Wilanów|Włochy|Wola|Żoliborz)(?!\p{L})/iu;
+ // Words that may precede a number after a dash without being a street.
+ const NOT_STREET = /^(?:n?zoz|spzoz|poz|cm|przychodnia|poradnia|szpital|centrum|klinika|apteka|gab|pok|budynek|bud|blok|klatka|brama|poziom|pawilon|parter|winda|box|sektor|magazyn|filia|oddz|trasa|nr|numer|godz|godzina|do|od|ok|po|co|odbiór|odbiory|półka|torba|osoba|kontakt)(?!\p{L})/iu;
+@@ -144,11 +146,38 @@ export function inlineAddress(facility) {
+ /** Czego brakuje w adresie odczytanym z nazwy: `town`, `unclear` albo pusty tekst, gdy nic nie zgadujemy. */
+ export function addressGuess(visit) {
+     if (visit.address) return '';
+-    const { guess = '' } = addressAfterDash(visit.facility) ?? {};
++    const dashed = addressAfterDash(visit.facility);
++    // „Dekamed, ul. Polna 5”: one word before the street may be a name or a town the list does not know.
++    if (!dashed && maybeTown(visit.facility) && /^Warszawa, /u.test(mapAddress(visit))) return 'town';
++    // „Próbniewo, ul. Polna 5”: the ending of the word is all that points to a town.
++    if (!dashed && !String(visit.facility).split(',')[2] && maybeTown(visit.facility)) return 'unclear';
++    const { guess = '' } = dashed ?? {};
+     // These facilities have always been in Warsaw unless their name says otherwise.
+     return guess === 'town' && /^(?:CMP|PP\s+Synevo)(?!\p{L})/iu.test(visit.facility.trim()) ? '' : guess;
+ }
+ 
++/** Pierwsza część wiersza „X, ul. Polna 5, Y”, gdy wygląda na nazwę własną, a nie na znaną placówkę, osobę lub dzielnicę. */
++function maybeTown(facility) {
++    const [first, street = ''] = String(facility ?? '').split(/\r?\n/)[0].split(',').map(part => part.trim());
++    return /^\p{Lu}\p{Ll}+(?:[ -]\p{Lu}\p{Ll}+){0,2}$/u.test(first) && /^ul\.? /iu.test(street.replace(/^(ul\.)(?=\S)/iu, '$1 ')) && building(street) &&
++        !townName(first) && !DISTRICT.test(first) && !FACILITY_WORD.test(foldInPlace(first)) && !NAMED_PLACE.test(first) && !PERSON.test(first) && !NOT_STREET.test(first) ? first : '';
++}
++
++/**
++ * Miejscowość spoza listy. Arkusze piszą „Miejscowość, ul. Polna 5, Placówka”, więc gdy po ulicy stoi nazwa placówki,
++ * pierwsza część jest miejscowością. Bez niej rozstrzyga końcówka nazwy.
++ */
++const TOWN_ENDING = /(?:iec|yn|ew|wo|ice|sk|ów)$/u;
++function unlistedTown(line) {
++    const first = maybeTown(line);
++    if (!first || /(?:med|dent|lab|medica|diag|vita)$/iu.test(first)) return '';
++    const after = line.split(',').slice(2).join(',').trim();
++    if (TOWN_ANYWHERE_ONCE.test(after)) return '';
++    const names = /\p{L}{2}/u.test(after) && withoutNote(after) === after &&
++        !/^(?:pi[eę]tro|parter|gab|lok|pok|wej|tel|recep|rejestr|oddzia|budyn|klatk|sala|brama|poziom|pawilon|winda|\d)/iu.test(after);
++    return names || (!after && TOWN_ENDING.test(first)) ? first : '';
++}
++
+ function listedAddress(line) {
+     const parts = line.split(',').map(p => p.trim());
+     if (parts.length > 1) {
+@@ -157,7 +186,7 @@ function listedAddress(line) {
+         if (street) {
+             const city = (/^(?:Warszawa|Piaseczno|Ząbki|Wołomin)$/iu.test(parts[0]) ||
+                 (second.length > 1 && /^[A-ZĄĆĘŁŃÓŚŹŻ][\p{L} -]*$/u.test(parts[0]) && !/^(?:CMP|PP|LAB|Punkt|Placówka)\b/iu.test(parts[0]))) ? parts[0]
+-                : /^CMP\s+Ząbki$/iu.test(parts[0]) ? 'Ząbki' : '';
++                : /^CMP\s+Ząbki$/iu.test(parts[0]) ? 'Ząbki' : unlistedTown(line);
+             return city ? city + ', ' + street : street;
+         }
+         const third = parts[2] && building(parts[2]);
+@@ -180,7 +209,7 @@ export function supportsMap(model) {
      const h = model?.headerMap;
      if (!model?.rows?.length || !h) return false;
      return h.ADRES != null || (h.NAZWA_PLACOWKI != null &&
@@ -20,7 +78,7 @@ index b786123..5c88712 100644
  }
  
  // Apply only to an isolated street and house number. Preserve qualified addresses.
-@@ -193,6 +193,88 @@ export function mapAddress(visit) {
+@@ -193,6 +222,88 @@ export function mapAddress(visit) {
      return (hint?.[1] || 'Warszawa') + ', ' + address;
  }
  
@@ -205,7 +263,7 @@ index 074ee8b..5a1afb2 100644
  export function segments(list) {
      const parts = [];
 diff --git a/v2/js/services/maps-service.js b/v2/js/services/maps-service.js
-index f80fb35..deb9592 100644
+index f80fb35..b8dbcdf 100644
 --- a/v2/js/services/maps-service.js
 +++ b/v2/js/services/maps-service.js
 @@ -2,7 +2,7 @@ import { endpoint } from '../config/maps.js';
@@ -227,7 +285,7 @@ index f80fb35..deb9592 100644
  export async function resolveRoute(list, routeSignal, progress, { groups = [{ visits: list }], read = cache, call = post } = {}) {
      const signal = AbortSignal.any([routeSignal, profileSignal()]);
      const locations = new Map();
-@@ -113,10 +116,13 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
+@@ -113,12 +116,17 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
      for (const [index, v] of list.entries()) {
          signal.throwIfAborted();
          progress('Geokodowanie ' + (index + 1) + '/' + list.length + ' · ' + (v.lab || 'punkt nr ' + v.number));
@@ -242,9 +300,14 @@ index f80fb35..deb9592 100644
 +            const chosen = v.key ? null : await read(version + placeKey(v), undefined, signal);
 +            const found = v.key ? await lookup('/address', { address: query }, v.key, 86400000 * 30) : { selected: chosen?.selected, candidates: [] };
              const parts = addressParts(query);
-             const local = rows => parts ? rows.filter(c => cityKey(c.city) === parts.city &&
+-            const local = rows => parts ? rows.filter(c => cityKey(c.city) === parts.city &&
++            const local = rows => parts ? rows.filter(c =>
++                // A village may come back under the name of its municipality.
++                (cityKey(c.city) === parts.city || (c.label ?? '').split(',').some(part => cityKey(part.replace(/\d{2}-\d{3}/, '')) === parts.city)) &&
                  (!parts.postcode || c.label?.includes(parts.postcode))) : rows;
-@@ -132,10 +138,18 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
+             let candidates = local(found.candidates || []);
+             let selected = found.selected || exactMatch(query, candidates);
+@@ -132,10 +140,18 @@ export async function resolveRoute(list, routeSignal, progress, { groups = [{ vi
                      selected = exactMatch(query, candidates);
                  }
              }
