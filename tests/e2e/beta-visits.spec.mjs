@@ -409,3 +409,46 @@ test('visits: labs, open windows and reversed hours keep their plain form', asyn
     await search(page, 'punkt gamma');
     await expect(first.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Gamma']);
 });
+
+// Beta patches similar-streets and pickup-window.
+test('visits: two streets that differ by one letter are two places, each with its own directions', async ({ page, baseURL, site }) => {
+    const documents = resultDocuments({ 'Trasa 90.xlsx': [['', '09:00', 'Zielona 9', 'Punkt Rho'], ['', '10:00', 'Zielna 9', 'Punkt Tau']] });
+    await open(page, { baseURL, site }, { now: at(14, '08:00'), documents });
+    for (const [query, other, hour] of [['Zielona 9', 'Zielna', '09:00'], ['Zielna 9', 'Zielona', '10:00']]) {
+        await search(page, query);
+        await expect(hours(page).first()).toHaveText(hour);
+        await expect(page.locator('#results-list')).not.toContainText(other);
+        const href = decodeURIComponent(await cards(page).first().locator('a.visit-place').getAttribute('href')).replaceAll('+', ' ');
+        expect(href).toContain(query);
+        expect(href).not.toContain(other);
+    }
+});
+
+test('visits: a range is shown whole and lasts until its end', async ({ page, baseURL, site }) => {
+    const documents = resultDocuments({ 'Trasa 90.xlsx': [['', '14:00–16:00', 'Przedziałowa 4', 'Punkt Rho'], ['', 'do 17:00', 'Końcowa 8', 'Punkt Tau']] });
+    await open(page, { baseURL, site }, { now: at(14, '13:20'), documents, width: 320 });
+    const expectAt = async (time, query, leads, hour) => {
+        await page.clock.setFixedTime(at(14, time));
+        await search(page, query);
+        // The list follows the clock when the person returns to it.
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(lead(page)).toHaveText(leads);
+        await expect(hours(page).first()).toHaveText(hour);
+        expect(await overflow(page)).toBe(0);
+    };
+    await expectAt('13:20', 'Przedziałowa 4', ['Najbliższy odbiór za 40 min'], '14:00–16:00');
+    await expectAt('15:20', 'Przedziałowa 4', ['Najbliższy odbiór dziś do 16:00'], '14:00–16:00');
+    await expectAt('16:20', 'Przedziałowa 4', ['Według planu odbiór miał być 20 min temu', 'Następny odbiór jutro 14:00–16:00'], '14:00–16:00');
+    await expectAt('17:01', 'Przedziałowa 4', ['Najbliższy odbiór jutro 14:00–16:00'], '14:00–16:00');
+    await expectAt('09:00', 'Końcowa 8', ['Najbliższy odbiór dziś do 17:00'], 'do 17:00');
+    await expectAt('18:01', 'Końcowa 8', ['Najbliższy odbiór jutro do 17:00'], 'do 17:00');
+});
+
+test('visits: just after midnight the pickup of the evening before leads', async ({ page, baseURL, site }) => {
+    const documents = resultDocuments({ 'Trasa 90.xlsx': [['', '23:50', 'Nocna 4', 'Punkt Rho']] });
+    await open(page, { baseURL, site }, { now: at(15, '00:05'), documents });
+    await search(page, 'Nocna 4');
+    await expect(lead(page)).toHaveText(['Według planu odbiór miał być 15 min temu', 'Następny odbiór za 23 godz. 45 min']);
+    await expect(cards(page).first().locator('.visit-day')).toHaveText('Odbiór: wczoraj, poniedziałek');
+    await expect(habits(page)).toHaveText(['Stałe dni odbioru od poniedziałku do piątku']);
+});
