@@ -1,0 +1,13 @@
+diff --git a/v2/js/core/lab-rules.js b/v2/js/core/lab-rules.js
+index 2540aa5..889dfae 100644
+--- a/v2/js/core/lab-rules.js
++++ b/v2/js/core/lab-rules.js
+@@ -76,6 +76,8 @@ function findLabRule(text, compiledTokenSets) {
+     const tokens = normalized.split(/\s+/g).filter(Boolean);
+     if (tokens.length === 0) return null;
+     const tokenSet = new Set(tokens);
++    // „Wołomin Szpital”: the sheets call the laboratory in Wołomin by its hospital. With an address or a ward it is a pickup.
++    if (tokenSet.size === 2 && tokenSet.has('wolomin') && tokenSet.has('szpital')) return ['wolomin'];
+     for (let i = 0; i < tokens.length - 1; i++) {
+         if (tokens[i].length === 1 && tokens[i + 1].length === 1) tokenSet.add(tokens[i] + tokens[i + 1]);
+     }
