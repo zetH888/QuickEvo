@@ -410,20 +410,7 @@ test('visits: labs, open windows and reversed hours keep their plain form', asyn
     await expect(first.locator('.trip-facilities .highlight')).toHaveText(['Punkt', 'Gamma']);
 });
 
-// Beta patches similar-streets and pickup-window.
-test('visits: two streets that differ by one letter are two places, each with its own directions', async ({ page, baseURL, site }) => {
-    const documents = resultDocuments({ 'Trasa 90.xlsx': [['', '09:00', 'Zielona 9', 'Punkt Rho'], ['', '10:00', 'Zielna 9', 'Punkt Tau']] });
-    await open(page, { baseURL, site }, { now: at(14, '08:00'), documents });
-    for (const [query, other, hour] of [['Zielona 9', 'Zielna', '09:00'], ['Zielna 9', 'Zielona', '10:00']]) {
-        await search(page, query);
-        await expect(hours(page).first()).toHaveText(hour);
-        await expect(page.locator('#results-list')).not.toContainText(other);
-        const href = decodeURIComponent(await cards(page).first().locator('a.visit-place').getAttribute('href')).replaceAll('+', ' ');
-        expect(href).toContain(query);
-        expect(href).not.toContain(other);
-    }
-});
-
+// Beta patch pickup-window.
 test('visits: a range is shown whole and lasts until its end', async ({ page, baseURL, site }) => {
     const documents = resultDocuments({ 'Trasa 90.xlsx': [['', '14:00–16:00', 'Przedziałowa 4', 'Punkt Rho'], ['', 'do 17:00', 'Końcowa 8', 'Punkt Tau']] });
     await open(page, { baseURL, site }, { now: at(14, '13:20'), documents, width: 320 });

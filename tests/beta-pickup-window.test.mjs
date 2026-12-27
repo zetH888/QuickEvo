@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { betaPatches } from '../scripts/build-beta.mjs';
 
-// Beta patches similar-streets and pickup-window, on a copy of v2/. Synthetic data only.
+// Beta patch pickup-window, on a copy of v2/. Synthetic data only.
 const dir = await mkdtemp(join(tmpdir(), 'qe-pickup-window-'));
 test.after(() => rm(dir, { recursive: true, force: true }));
 for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' }).trim().split('\n')) {
@@ -16,7 +16,7 @@ for (const path of execFileSync('git', ['ls-files', 'v2'], { encoding: 'utf8' })
 }
 execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: dir });
 const load = path => import(pathToFileURL(join(dir, 'v2/js', path)).href);
-const { addressKey, buildAddressIndex, sameStreet } = await load('core/search-engine.js');
+const { addressKey, buildAddressIndex } = await load('core/search-engine.js');
 const { createResultCards, parseTimeEnd } = await load('features/search/search-results-sort.js');
 const { searchVisit } = await load('core/formatters/visit-address.js');
 
@@ -28,15 +28,6 @@ const row = (time, address, rowIndex = 0) => {
 const model = (rows, now, query = 'Testowa 1', category = 'STANDARD') =>
     createResultCards([{ fileName: 'Trasa 2.xlsx', categories: [category], items: rows }], { query, now, index: buildAddressIndex(rows) });
 const visits = (...args) => model(...args).visits('').map(({ isoDate, offset, pickup }) => [isoDate, offset, pickup.running]);
-
-test('streets that differ by one letter stay apart, a doubled or moved letter still joins', () => {
-    for (const [a, b] of [['Zielona', 'Zielna'], ['Kwiatowa', 'Kwiatkowa'], ['Wiśniowska', 'Wiśniewska'], ['Borowicka', 'Borowiecka']]) {
-        const rows = [row('10:00', a + ' 9'), row('11:00', b + ' 9', 1)], index = buildAddressIndex(rows);
-        assert.deepEqual(rows.map(item => index.get(item).label), [a + ' 9', b + ' 9']);
-        assert.deepEqual(rows.map(item => index.itemsAt(index.get(item).key).length), [1, 1]);
-    }
-    for (const [a, b] of [['gandhi', 'ghandi'], ['zielona', 'zielonna'], ['jagiellonska', 'jagielonska']]) assert.equal(sameStreet([a], [b]), true, a + ' ' + b);
-});
 
 test('the end of a pickup is read from a range and from „do”, and never guessed', () => {
     const cases = { '14:00–16:00': [960, false], '14.00 - 16.00': [960, false], 'od 14:00 do 16:00': [960, false], 'do 17:00': [1020, true], 'Do 9:30': [570, true],

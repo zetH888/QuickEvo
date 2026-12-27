@@ -1,4 +1,4 @@
-import { test, expect, groupedListOnly } from '../fixtures/channel.mjs';
+import { test, expect, groupedListOnly, unfold } from '../fixtures/channel.mjs';
 import { contactsDocument, manyRoutes, openResults, resultDocuments, spellings } from '../fixtures/results-list.mjs';
 
 // The results list: one card per address, one row per route in it. Synthetic data only, Monday 07:00.
@@ -90,6 +90,21 @@ test('results: other numbers and towns stay apart, a shelf is a number and notes
     await page.locator('#search-input').fill('Notatkowej');
     await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
     await expect(cards(page)).toHaveCount(0);
+});
+
+test('results: two streets that differ by one letter are two places, each with its own directions', async ({ page, baseURL, site }) => {
+    const documents = resultDocuments({ 'Trasa 90.xlsx': [['', '09:00', 'Zielona 9', 'Punkt Rho'], ['', '10:00', 'Zielna 9', 'Punkt Tau']] });
+    await open(page, { baseURL, site }, { documents });
+    for (const [query, other] of [['Zielona 9', 'Zielna'], ['Zielna 9', 'Zielona']]) {
+        await search(page, query);
+        await expect(page.locator('#results-list .trip-address').first()).toHaveText(query);
+        await expect(page.locator('#results-list')).not.toContainText(other);
+        await unfold(cards(page).first(), site);
+        const href = await page.locator('#results-list .trip-navigate').first().getAttribute('href');
+        const target = decodeURIComponent(href).replaceAll('+', ' ');
+        expect(target).toContain(query);
+        expect(target).not.toContain(other);
+    }
 });
 
 test('results: the plate is current, marked as older, or left out', async ({ page, baseURL, site }) => {
