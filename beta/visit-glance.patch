@@ -1,0 +1,234 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index f45c588..d08c317 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -836,14 +836,12 @@ button.result-driver-badge {
+ .trip-calls { display: flex; flex-wrap: wrap; gap: 8px; }
+ .trip-calls .trip-call { flex: 1 1 auto; padding: 4px 12px; border: 1px solid var(--primary-color); border-radius: 12px; }
+ /* Several numbers of one driver stay together, on a phone below the name and the plate. */
+-.trip-numbers { display: flex; flex-wrap: wrap; gap: 0 16px; }
+ /* On a phone the icon alone and the short name of the last button keep all four in one row. A screen reader still gets the full name. */
+ .trip-actions .trip-call { flex: none; width: 44px; padding: 0; }
+ .trip-actions .trip-call span { display: none; }
+ @media (max-width: 699px) {
+     .trip-calls { gap: 6px; }
+     .trip-calls .trip-call { gap: 6px; padding-inline: 6px; }
+-    .trip-numbers { order: 1; flex-basis: 100%; }
+     /* The row may use the space below the arrow. Fonts of phones differ in width, so four buttons need some to spare. */
+     .trip-foot:has(.trip-actions .trip-call) { margin-right: -10px; }
+     .trip-actions:has(.trip-call) { gap: 6px; }
+@@ -858,21 +856,25 @@ button.result-driver-badge {
+     .trip-calls .trip-call { flex: none; }
+ }
+ /* One card per pickup: the route and the hour lead, then the day, the driver and the place. The nearest one also says how soon. */
+-.visit-card { display: grid; gap: 6px 12px; padding: 12px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--card-bg); color: var(--text-color); font-size: 1rem; line-height: 1.35; }
++.visit-card { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--card-bg); color: var(--text-color); font-size: 1rem; line-height: 1.35; }
+ .trip-list:has(.visit-card) { gap: 10px; }
+ .visit-card.has-role { border: 2px solid var(--primary-color); }
+ .visit-card.is-past { border-color: var(--border-color); }
+ .visit-card p, .visit-card h3 { margin: 0; }
+ .visit-lead { display: grid; color: var(--secondary-text); font-size: .9375rem; font-weight: 600; }
+-.visit-lead strong { color: var(--trip-time); font-size: 2rem; line-height: 1.15; font-weight: 750; font-variant-numeric: tabular-nums; }
++.visit-lead strong { color: var(--trip-time); font-size: 1.875rem; line-height: 1.15; font-weight: 750; font-variant-numeric: tabular-nums; }
+ .visit-note { padding-left: 8px; border-left: 2px solid var(--trip-time); font-size: .9375rem; }
+-.visit-head, .visit-day, .visit-driver { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-width: 0; }
++.visit-head, .visit-driver { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-width: 0; }
++.visit-title { display: flex; flex: 1 1 8rem; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; }
+ .visit-head h3 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+ .visit-head .trip-route { width: auto; min-width: 44px; min-height: 44px; margin: -6px 0; padding: 0; border: 0; background: none; font: 750 1.5rem/1.2 system-ui; text-align: left; text-decoration: underline 1.5px color-mix(in srgb, var(--primary-color) 45%, transparent); text-underline-offset: 5px; cursor: pointer; }
+ .visit-head .trip-when { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 2px; font-size: 1.5rem; line-height: 1.2; font-weight: 750; }
+ .visit-head .trip-phone { font-size: 1rem; }
+-.visit-day > span:first-child { color: var(--secondary-text); }
+-.visit-driver .trip-driver-link { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; margin: -4px 0; padding: 0; border: 0; background: none; color: var(--text-color); font: 600 1rem/1.25 system-ui; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
++.visit-date { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; font-weight: 600; }
++.visit-date strong { padding: 3px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text-color) 14%, transparent); font-size: 1.0625rem; font-weight: 750; }
++.visit-date.is-today strong { background: color-mix(in srgb, var(--trip-time) 18%, transparent); color: var(--trip-time); }
++.visit-date.is-over { color: var(--secondary-text); }
++.visit-driver .trip-driver-link { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-color); font: 600 1rem/1.25 system-ui; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+ .visit-driver .trip-driver-link::before, .visit-driver .trip-driver-link::after { content: ""; flex: none; width: 16px; height: 16px; background: var(--secondary-text); -webkit-mask: var(--driver-mark) center/contain no-repeat; mask: var(--driver-mark) center/contain no-repeat; }
+ .visit-driver.is-unknown { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; color: var(--secondary-text); }
+ /* No driver on a day that the schedule covers: the one thing on the card that somebody has to act on now. */
+@@ -880,18 +882,24 @@ button.result-driver-badge {
+ .visit-alert .trip-person-icon { width: 1.5em; height: 1.5em; color: var(--state-error); }
+ .visit-driver .trip-plate-number { font-size: 1rem; }
+ .visit-card .trip-person-icon { width: 1.15em; height: 1.15em; }
+-.visit-place { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; margin-bottom: -6px; border-top: 1px solid var(--border-color); padding-top: 4px; color: var(--text-color); text-decoration: none; }
+-a.visit-place .trip-person-icon { color: var(--primary-color); }
+-.visit-place > span:last-child { min-width: 0; }
++.visit-place { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; color: var(--text-color); text-decoration: none; }
++.visit-where { flex: 1 1 auto; min-width: 0; }
+ .visit-place .trip-address { font-size: 1rem; }
+-.visit-habits { display: grid; gap: 4px; margin: 0; padding: 2px 12px; font-size: 1rem; line-height: 1.35; }
+-.visit-habits > div { display: flex; flex-wrap: wrap; gap: 0 8px; }
+-.visit-habits dt { color: var(--secondary-text); }
+-.visit-habits dt::after { content: ":"; }
+-.visit-habits dd { margin: 0; font-weight: 600; }
+-.visit-previous, .visit-previous > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+-.visit-previous button { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--primary-color); font: 600 1rem/1.25 system-ui; text-align: left; text-decoration: underline 1px color-mix(in srgb, var(--primary-color) 45%, transparent); text-underline-offset: 4px; overflow-wrap: anywhere; cursor: pointer; }
+-.visit-previous .trip-driver-link { color: var(--text-color); }
++.visit-driver { flex-wrap: nowrap; }
++.visit-driver:has(.visit-no-phone) { flex-wrap: wrap; }
++.visit-who { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-width: 0; }
++.visit-calls { display: flex; flex: none; gap: 8px; }
++.visit-calls .trip-call, .visit-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--primary-color) 16%, transparent); color: var(--primary-color); }
++.visit-habits { display: grid; gap: 10px; }
++.visit-habits p { margin: 0; color: var(--secondary-text); font-size: .9375rem; font-weight: 600; }
++.visit-previous { display: grid; gap: 4px; padding: 8px 12px; border: 1px dashed var(--border-color); border-radius: 14px; }
++.visit-previous .trip-when { flex-flow: row wrap; align-items: center; justify-content: flex-end; gap: 2px 8px; color: var(--text-color); font-size: 1.25rem; font-weight: 750; }
++.visit-previous .trip-when small { color: var(--secondary-text); font-size: .875rem; font-weight: 500; }
++.visit-previous .trip-open { justify-self: start; min-width: 44px; min-height: 44px; margin: -6px 0; padding: 0; border: 0; background: none; color: var(--primary-color); font: 700 1.125rem/1.25 system-ui; text-align: left; text-decoration: underline 1px color-mix(in srgb, var(--primary-color) 45%, transparent); text-underline-offset: 4px; overflow-wrap: anywhere; cursor: pointer; }
++.visit-week, .visit-holidays { display: grid; gap: 6px; padding-inline: 2px; }
++.visit-week > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.4375rem, 1fr)); gap: 3px; }
++.visit-week span:not(.qe-spoken) { padding: 5px 0; border-radius: 8px; color: var(--secondary-text); font-size: .875rem; text-align: center; }
++.visit-week .is-on:not(.qe-spoken) { background: color-mix(in srgb, var(--state-success) 20%, transparent); color: var(--text-color); font-weight: 750; }
+ .visit-no-phone, .visit-drivers { color: var(--secondary-text); font-weight: 400; }
+ .visit-driver .trip-plate { display: flex; flex-direction: column; align-items: flex-end; }
+ @media (min-width: 700px) {
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index a49a3e4..d9c63a9 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -196,12 +196,8 @@ export function createResultsRenderer(cfg) {
+     const phonesOf = drivers => drivers.flatMap(({ name }) => [...new Map((cfg.getPhones?.(name) ?? []).filter(({ phoneHref }) => phoneHref).map(phone => [phone.phoneHref, phone])).values()]
+         .map(({ phoneHref, phoneDisplay }) => ({ name, href: phoneHref, number: phoneDisplay })));
+     const callLink = ({ name, href, number }, label) => '<a class="trip-call" href="' + escapeHtml(href) + '" title="' + escapeHtml(number) + '" aria-label="Zadzwoń do kierowcy ' + escapeHtml(fullName(name) + ': ' + number) + '">' + callIcon + label + '</a>';
+-    /** Słuchawka przy nazwisku. Numer jest widoczny tylko wtedy, gdy trzeba wybrać jeden z kilku. */
+-    function callLinks(driver) {
+-        const phones = phonesOf([driver]);
+-        const links = phones.map(phone => callLink(phone, phones.length > 1 ? '<span>' + escapeHtml(phone.number) + '</span>' : '')).join(' ');
+-        return phones.length > 1 ? '<span class="trip-numbers">' + links + '</span>' : links;
+-    }
++    /** Kafelek ze słuchawką, który otwiera aplikację telefonu. Numer jest w podpowiedzi i dla czytnika. Kilka numerów ma kolejne cyfry. */
++    const callLinks = driver => phonesOf([driver]).map((phone, i, all) => callLink(phone, all.length > 1 ? '<span>' + (i + 1) + '</span>' : '')).join(' ');
+     const dayNamesFull = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+     const inDays = ['w poniedziałek', 'we wtorek', 'w środę', 'w czwartek', 'w piątek', 'w sobotę', 'w niedzielę'];
+     const onDays = ['w poniedziałki', 'we wtorki', 'w środy', 'w czwartki', 'w piątki', 'w soboty', 'w niedziele'];
+@@ -213,8 +209,6 @@ export function createResultsRenderer(cfg) {
+     const nearDay = ahead => ({ '-1': 'wczoraj', 0: 'dziś', 1: 'jutro' })[ahead];
+     /** „10 grudnia”. */
+     const longDate = isoDate => Number(isoDate.slice(8)) + '\u00a0' + monthNames[Number(isoDate.slice(5, 7)) - 1];
+-    /** „dziś”, „jutro, wtorek”, „środa, 16 grudnia”: bez skrótów, bo czyta to też osoba nieprzeszkolona. */
+-    const fullDay = ({ ahead, isoDate }) => ahead === 0 ? 'dziś' : [nearDay(ahead), dayNamesFull[weekdayOf(isoDate)], nearDay(ahead) ? '' : longDate(isoDate)].filter(Boolean).join(', ');
+     const duration = minutes => [minutes >= 60 && Math.floor(minutes / 60) + '\u00a0godz.', (minutes % 60 || !minutes) && minutes % 60 + '\u00a0min'].filter(Boolean).join(' ');
+     /** Najkrótsza odpowiedź dla klienta: „za 50 min”, „32 min temu”, „dziś do 16:00”, „jutro o 08:15”, „jutro 14:00–16:00”, „we wtorek na telefon”. */
+     function leadText({ ahead, isoDate, offset, pickup }) {
+@@ -226,31 +220,43 @@ export function createResultsRenderer(cfg) {
+         const day = nearDay(ahead) ?? inDays[weekdayOf(isoDate)] + (ahead > 6 ? ', ' + longDate(isoDate) : '');
+         return day + (pickup.kind === 'time' ? (pickup.until ? ' ' : ' o\u00a0') + pickupTime(pickup).text : pickup.kind === 'phone' ? ' na\u00a0telefon' : '');
+     }
+-    /** Dzień odbioru, a dziś także czas od teraz: „Odbiór: dziś, za 40 min”, „Według planu: dziś, 2 godz. temu”. */
+-    function dayText(visit) {
+-        const timed = visit.pickup.kind === 'time' && (visit.ahead === 0 || visit.offset < 0 || visit.pickup.running);
+-        return (timed && visit.offset < 0 ? 'Według planu: ' : 'Odbiór: ') + fullDay(visit) + (timed ? ', ' + leadText(visit).replace(/^dziś /, '') : '');
++    const capital = text => text[0].toUpperCase() + text.slice(1);
++    /** Dzień jako wyraźny kafelek, a obok reszta: „Dziś” za 40 min, „Jutro” poniedziałek, „Środa” 16 grudnia. */
++    function dateHtml({ ahead, isoDate }, detail = '', tone = '') {
++        const near = nearDay(ahead), weekday = dayNamesFull[weekdayOf(isoDate)];
++        const rest = [ahead === 0 ? '' : near ? weekday : longDate(isoDate), detail].filter(Boolean).join(', ');
++        return '<span class="visit-date' + tone + '"><strong>' + capital(near ?? weekday) + '</strong>' + (rest ? ' <span>' + escapeHtml(rest) + '</span>' : '') + '</span>';
++    }
++    /** Dzień odbioru, a dziś także czas od teraz. Miniona godzina jest opisana jako plan. */
++    function dayHtml(visit, role) {
++        // The answer above already says that it is today.
++        if (role && visit.ahead === 0) return '';
++        const timed = !role && visit.pickup.kind === 'time' && (visit.ahead === 0 || visit.offset < 0 || visit.pickup.running), past = visit.offset < 0;
++        return dateHtml(visit, timed ? leadText(visit).replace(/^dziś /, '') + (past ? ' według\u00a0planu' : '') : '', past ? ' is-over' : visit.ahead === 0 ? ' is-today' : '');
+     }
+     const ROLE_LABELS = { nearest: 'Najbliższy odbiór', next: 'Następny odbiór', past: 'Według planu odbiór miał być' };
+     const pinIcon = '<svg class="trip-person-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
++    const navigateIcon = '<svg class="trip-call-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5 3.5 10.6l7 2.9 2.9 7z"/></svg>';
+     const alertIcon = '<svg class="trip-person-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.5 20h19L12 4Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>';
+ 
+     /** Kierowca z rejestracją i numerem, a przy zastępstwie każdy osobno. Odbiór odbywa się zawsze, więc brak kierowcy w wypełnionym grafiku to pilna sprawa. */
+     function crewHtml({ status, drivers }, isoDate) {
+-        if (drivers.length) return (drivers.length > 1 ? '<div class="visit-drivers">W grafiku ' + ({ 2: 'dwóch', 3: 'trzech' }[drivers.length] ?? drivers.length) + ' kierowców:</div> ' : '') + drivers.map(driver => '<div class="visit-driver">' + driverLink(driver.name, '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + ' ' + plate(driver) + '</div>' + callsHtml(driver)).join(' ');
++        if (drivers.length) return (drivers.length > 1 ? '<div class="visit-drivers">W grafiku ' + ({ 2: 'dwóch', 3: 'trzech' }[drivers.length] ?? drivers.length) + ' kierowców:</div> ' : '') + drivers.map(driver => driverRow(driver, plate(driver))).join(' ');
+         if (status !== 'missing') return '<div class="visit-driver is-unknown"><span>' +
+             (status === 'not-loaded' ? notLoaded(isoDate) : 'Nie ma jeszcze grafiku tej trasy na ten dzień') + '</span></div>';
+         return '<div class="visit-alert">' + alertIcon + '<strong>Brak kierowcy, wymaga reakcji</strong></div>';
+     }
+ 
+-    /** Numery do dzwonienia. Brak numeru jest nazwany, żeby nikt nie szukał przycisku. */
+-    function callsHtml(driver) {
+-        const phones = phonesOf([driver]);
+-        return ' <div class="trip-calls">' + (phones.map(phone => callLink(phone, '<span>' + escapeHtml(phone.number) + '</span>')).join(' ') || '<span class="visit-no-phone">Brak numeru telefonu</span>') + '</div>';
++    /** Kierowca i kafelek ze słuchawką po prawej. Brak numeru jest nazwany, żeby nikt nie szukał kafelka. */
++    function driverRow(driver, more = '') {
++        const calls = callLinks(driver);
++        return '<div class="visit-driver"><div class="visit-who">' + driverLink(driver.name, '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + ' ' + more + '</div>' +
++            (calls ? ' <div class="visit-calls">' + calls + '</div>' : ' <span class="visit-no-phone">Brak numeru telefonu</span>') + '</div>';
+     }
+ 
+     /**
+-     * Karta jednego odbioru: trasa i godzina, dzień, kierowca z rejestracją, telefon i miejsce. Nic nie trzeba rozwijać.
++     * Karta jednego odbioru w trzech wierszach: trasa, dzień i godzina, potem kierowca z rejestracją, potem miejsce z półką.
++     * Dzwonienie i nawigacja stoją przy prawej krawędzi, pod kciukiem. Nic nie trzeba rozwijać.
+      * role: miejsce w odpowiedzi „za ile będzie kurier?”, zob. ROLE_LABELS. Bez niej karta podaje sam dzień i godzinę.
+      * named: odpowiedź z adresem, gdy wyniki mają kilka miejsc.
+      */
+@@ -261,36 +267,38 @@ export function createResultsRenderer(cfg) {
+         element.dataset.cardKey = visit.key;
+         const { tag, html } = pickupTime(pickup);
+         const names = facilities.filter(name => normalize(name) !== normalize(place.label));
+-        const where = pinIcon + '<span><strong class="trip-address">' + highlightText(place.label + townText(place.city), query) + '</strong>' +
+-            (names.length ? ' <span class="trip-facilities">' + facilityText(names, query, 2) + '</span>' : '') + '</span>';
++        const where = pinIcon + '<span class="visit-where"><strong class="trip-address">' + highlightText(place.label + townText(place.city), query) + '</strong>' +
++            (names.length ? ' <span class="trip-facilities">' + facilityText(names, query, 2) + '</span>' : '') + '</span>' +
++            (shelves.length ? ' <span class="trip-shelf">' + shelfLabel([...shelves].sort((a, b) => a - b)) + '</span>' : '');
+         const data = cfg.getRouteData(visit.sources.map(({ fileName }) => fileName));
+         setElementHtml(element,
+             (role ? '<p class="visit-lead"><span>' + ROLE_LABELS[role] + (named ? ', ' + escapeHtml(place.label + townText(place.city)) : '') + '</span> <strong>' + escapeHtml(leadText(visit)) + '</strong></p>' : '') +
+             (role === 'past' ? '<p class="visit-note">Kurier może być jeszcze w drodze.</p>' : '') +
+-            '<div class="visit-head"><h3><button type="button" class="trip-open trip-route" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(visit.sources, visit.isoDate) + '>' + escapeHtml(route.title) + '</button>' +
+-            dataDot(data) + '</h3> <span class="trip-when">' + tag + html + '</span></div> ' +
+-            '<div class="visit-day"><span>' + escapeHtml(role ? 'Odbiór: ' + fullDay(visit) : dayText(visit)) + '</span>' + (shelves.length ? ' <span class="trip-shelf">' + shelfLabel([...shelves].sort((a, b) => a - b)) + '</span>' : '') + '</div> ' +
++            '<div class="visit-head"><div class="visit-title"><h3><button type="button" class="trip-open trip-route" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(visit.sources, visit.isoDate) + '>' + escapeHtml(route.title) + '</button>' +
++            dataDot(data) + '</h3> ' + dayHtml(visit, role) + '</div> <span class="trip-when">' + tag + html + '</span></div> ' +
+             crewHtml(crew, visit.isoDate) +
+-            ' ' + (mapUrl ? '<a class="visit-place trip-navigate" href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener noreferrer" title="Nawiguj">' + spoken('Nawiguj: ') + where + '</a>' : '<div class="visit-place">' + where + '</div>') + dataNote(data));
++            ' ' + (mapUrl ? '<a class="visit-place trip-navigate" href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener noreferrer" title="Nawiguj">' + spoken('Nawiguj: ') + where + ' <span class="visit-tile">' + navigateIcon + '</span></a>' : '<div class="visit-place">' + where + '</div>') + dataNote(data));
+         return element;
+     }
+ 
+-    /** Trasa i kierowca poprzedniego odbioru: do kogo zadzwonić, gdy klient mówi, że kuriera nie było. */
+-    const previousCrew = ({ route, crew, sources, isoDate }) => '<div class="visit-previous"><button type="button" class="trip-open" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(sources, isoDate) + '>' + escapeHtml(route.title) + '</button> ' +
+-        (crew.drivers.length ? crew.drivers.map(driver => '<div>' + driverLink(driver.name, '<span>' + escapeHtml(fullName(driver.name)) + '</span>') + callsHtml(driver) + '</div>').join(' ') : crew.status === 'missing' ? '<span>w grafiku nie było kierowcy</span>' : '') + '</div>';
++    /** Poprzedni odbiór w układzie karty: trasa, dzień i godzina, a pod nimi kierowca, do którego dzwonić, gdy klient mówi, że kuriera nie było. */
++    function previousHtml({ route, crew, sources, isoDate, ahead, pickup }) {
++        const { tag, html } = pickupTime(pickup);
++        return '<div class="visit-previous"><div class="visit-title"><p>Poprzedni odbiór</p> ' + dateHtml({ ahead, isoDate }) + '</div> <div class="visit-head"><button type="button" class="trip-open" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(sources, isoDate) + '>' + escapeHtml(route.title) + '</button> <span class="trip-when"><small>według planu</small> ' + tag + html + '</span></div> ' +
++            (crew.drivers.length ? crew.drivers.map(driver => driverRow(driver)).join(' ') : crew.status === 'missing' ? '<span>W grafiku nie było kierowcy</span>' : '') + '</div>';
++    }
+ 
+-    /** Pod odpowiedzią: poprzedni odbiór, stałe dni i święta bez odbioru, dla klienta, który myli dzień. */
++    // The same short forms as in the header of the schedule.
++    const weekLabels = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.'];
++    /** Pod odpowiedzią: poprzedni odbiór, tydzień z zaznaczonymi stałymi dniami i święta bez odbioru, dla klienta, który myli dzień. */
+     function createHabits({ weekdays, previous, holidays }) {
+-        const element = document.createElement('dl');
++        const element = document.createElement('div');
+         element.className = 'visit-habits';
+         const listOf = parts => parts.length > 1 ? parts.slice(0, -1).join(', ') + ' i ' + parts.at(-1) : parts[0];
+-        const usual = weekdays.length === 7 ? 'codziennie' : weekdays.join() === '0,1,2,3,4' ? 'od poniedziałku do piątku' : listOf(weekdays.map(day => onDays[day]));
+-        const rows = [
+-            previous && ['Poprzedni odbiór', fullDay(previous) + ', ' + pickupTime(previous.pickup).text + ' (według\u00a0planu)', previousCrew(previous)],
+-            ['Stałe dni odbioru', usual],
+-            holidays.length && ['Święta bez odbioru', listOf(holidays.map(isoDate => dayNamesFull[weekdayOf(isoDate)] + ', ' + longDate(isoDate)))]
+-        ].filter(Boolean);
+-        setElementHtml(element, rows.map(([name, value, more = '']) => '<div><dt>' + name + '</dt> <dd>' + escapeHtml(value) + more + '</dd></div>').join(' '));
++        setElementHtml(element, (previous ? previousHtml(previous) + ' ' : '') +
++            '<div class="visit-week"><p>Stałe dni odbioru' + spoken(': ' + listOf(weekdays.map(day => onDays[day]))) + '</p> <div aria-hidden="true">' +
++            weekLabels.map((label, day) => '<span' + (weekdays.includes(day) ? ' class="is-on"' : '') + '>' + label + '</span>').join(' ') + '</div></div>' +
++            (holidays.length ? ' <div class="visit-holidays"><p>Święta bez odbioru</p> ' + holidays.map(isoDate => dateHtml({ ahead: NaN, isoDate })).join(' ') + '</div>' : ''));
+         return element;
+     }
+ 
+@@ -312,7 +320,7 @@ export function createResultsRenderer(cfg) {
+     function dayButton(isoDate) {
+         if (!isoDate) return 'Najbliższe';
+         const ahead = daysAhead(isoDate), day = nearDay(ahead) ?? dayNamesFull[weekdayOf(isoDate)] + (ahead > 6 ? ', ' + longDate(isoDate) : '');
+-        return day[0].toUpperCase() + day.slice(1);
++        return capital(day);
+     }
+     /** Filtr dni nad listą. */
+     function createDayFilter(days, selected) {

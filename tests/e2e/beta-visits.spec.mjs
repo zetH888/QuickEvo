@@ -7,6 +7,9 @@ const titles = page => cards(page).locator('.trip-route');
 const hours = page => cards(page).locator('.trip-when');
 const lead = page => cards(page).locator('.visit-lead');
 const habits = page => page.locator('#results-list .visit-habits > div');
+/** Stałe dni zaznaczone na pasku tygodnia. */
+const usualDays = page => page.locator('#results-list .visit-week .is-on');
+const workdays = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.'];
 const alerts = page => cards(page).locator('.visit-alert');
 const overflow = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 const at = (date, time) => new Date('2026-12-' + date + 'T' + time + ':00');
@@ -30,7 +33,9 @@ test('visits: the nearest pickup answers first, and the next ones follow by the 
     await expect(titles(page)).toHaveText(['Trasa 5', 'Trasa 2', 'Trasa S-3', 'Trasa 2']);
     await expect(hours(page)).toHaveText(['08:15', '09:10', '10:45', '12:30']);
     const first = cards(page).first();
-    await expect(first.locator('.visit-day')).toHaveText('Odbiór: dziś Półka 3');
+    // The answer already says that it is today, so the header has no chip with the day.
+    await expect(first.locator('.visit-date')).toHaveCount(0);
+    await expect(first.locator('.trip-shelf')).toHaveText('Półka 3');
     await expect(first.locator('.visit-driver')).toHaveText('Wzorowicz Jan rejestracja XX 00002');
     await expect(first.locator('.trip-call')).toHaveAttribute('href', 'tel:500100200');
     await expect(first.locator('.trip-call')).toHaveAccessibleName('Zadzwoń do kierowcy Wzorowicz Jan: 500 100 200');
@@ -40,7 +45,7 @@ test('visits: the nearest pickup answers first, and the next ones follow by the 
     // One address goes on with the following days.
     await page.locator('.trip-show-more', { hasText: 'Pokaż kolejne odbiory' }).click();
     await expect(cards(page)).toHaveCount(8);
-    await expect(cards(page).nth(4).locator('.visit-day')).toContainText('Odbiór: jutro, wtorek');
+    await expect(cards(page).nth(4).locator('.visit-date')).toContainText('Jutro wtorek');
     // The route in the header opens the sheet on the row of this pickup.
     await cards(page).nth(1).locator('.trip-route').click();
     await expect(page).toHaveURL(/#preview\//);
@@ -57,11 +62,14 @@ test('visits: a client who mixes up the days gets the previous pickup, the usual
     await open(page, { baseURL, site }, { now: at(16, '09:00'), documents: resultDocuments(extra) });
     await search(page, 'Wtorkowa 1');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór we wtorek o 10:00']);
-    await expect(habits(page)).toHaveText(['Poprzedni odbiór wczoraj, wtorek, 10:00 (według planu)Trasa 90 w grafiku nie było kierowcy', 'Stałe dni odbioru we wtorki']);
-    await expect(cards(page).first().locator('.visit-day')).toHaveText('Odbiór: wtorek, 22 grudnia');
+    await expect(habits(page).first()).toHaveText('Poprzedni odbiór Wczoraj wtorek Trasa 90 według planu 10:00 W grafiku nie było kierowcy');
+    await expect(usualDays(page)).toHaveText(['wt.']);
+    // A screen reader gets the days as words.
+    await expect(habits(page).last().locator('p')).toHaveText('Stałe dni odbioru: we wtorki');
+    await expect(cards(page).first().locator('.visit-date')).toHaveText('Wtorek 22 grudnia');
     await search(page, 'Dwudniowa 1');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór w piątek o 10:00']);
-    await expect(habits(page).last()).toHaveText('Stałe dni odbioru we wtorki i w piątki');
+    await expect(usualDays(page)).toHaveText(['wt.', 'pt.']);
 });
 
 test('visits: a planned pickup stays on top for an hour, then it is the previous one', async ({ page, baseURL, site }) => {
@@ -70,7 +78,8 @@ test('visits: a planned pickup stays on top for an hour, then it is the previous
     await search(page, 'Miniona 4');
     const expectPast = async text => {
         await expect(lead(page)).toHaveText(['Według planu odbiór miał być ' + text, 'Następny odbiór jutro o 09:00']);
-        await expect(habits(page)).toHaveText(['Stałe dni odbioru od poniedziałku do piątku']);
+        await expect(habits(page)).toHaveCount(1);
+        await expect(usualDays(page)).toHaveText(workdays);
     };
     await expectPast('32 min temu');
     await expect(cards(page).first().locator('.visit-note')).toHaveText('Kurier może być jeszcze w drodze.');
@@ -83,7 +92,7 @@ test('visits: a planned pickup stays on top for an hour, then it is the previous
     await expectPast('1 godz. temu');
     await comeBack('10:01');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór jutro o 09:00']);
-    await expect(habits(page).first()).toHaveText('Poprzedni odbiór dziś, 09:00 (według planu)Trasa 90 w grafiku nie było kierowcy');
+    await expect(habits(page).first()).toHaveText('Poprzedni odbiór Dziś Trasa 90 według planu 09:00 W grafiku nie było kierowcy');
 });
 
 // Beta patch pickup-answers: the questions of a client on the phone.
@@ -94,7 +103,7 @@ test('visits: the previous pickup names its route and driver with a number to ca
     await search(page, 'Klonowa 12');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór za 2 godz. 8 min']);
     const previous = habits(page).first();
-    await expect(previous).toContainText('dziś, 08:20 (według planu)');
+    await expect(previous).toContainText('Dziś Trasa 5 według planu 08:20');
     await expect(previous.locator('.trip-driver-link')).toHaveText('Wzorowicz Jan');
     await expect(previous.locator('.trip-call')).toHaveAttribute('href', 'tel:500100200');
     await previous.locator('.trip-open').click();
@@ -107,7 +116,7 @@ test('visits: the chosen day is whole, with the passed pickups last', async ({ p
     await search(page, 'Klonowa 12');
     const days = page.locator('.day-filter button');
     await days.filter({ hasText: 'Dziś' }).click();
-    await expect(cards(page).locator('.visit-day')).toHaveText(['Odbiór: dziś, za 2 godz. 8 min', 'Według planu: dziś, 2 godz. 12 min temu']);
+    await expect(cards(page).locator('.visit-date')).toHaveText(['Dziś za 2 godz. 8 min', 'Dziś 2 godz. 12 min temu według planu']);
     await expect(titles(page)).toHaveText(['Trasa 2', 'Trasa 5']);
     // Today can still be chosen after its last pickup.
     await page.clock.setFixedTime(at(14, '20:00'));
@@ -128,19 +137,25 @@ test('visits: each of a few addresses has its own answer, many addresses only a 
     await open(page, { baseURL, site }, { now: at(14, '10:32'), documents: resultDocuments(extra) });
     await search(page, 'Lipowa');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór, Lipowa 3 za 1 godz. 8 min', 'Najbliższy odbiór, Lipowa 7 za 6 godz. 8 min']);
-    await expect(cards(page).nth(2).locator('.visit-day')).toHaveText('Odbiór: dziś, za 6 godz. 28 min');
+    await expect(cards(page).nth(2).locator('.visit-date')).toHaveText('Dziś za 6 godz. 28 min');
     await search(page, 'Listowa');
     await expect(cards(page).nth(3)).toBeVisible();
     await expect(lead(page)).toHaveCount(0);
     // A passed pickup never looks like one to come.
-    await expect(cards(page).first().locator('.visit-day')).toContainText('Według planu: dziś, 57 min temu');
+    await expect(cards(page).first().locator('.visit-date')).toContainText('Dziś 57 min temu według planu');
 });
 
 test('visits: a driver without a number says so', async ({ page, baseURL, site }) => {
     await open(page, { baseURL, site }, { documents: [...resultDocuments(), contactsDocument([['', 'PRACOWNIK', 'NR TELEFONU'], ['', 'Testowska Anna', '500 100 201']])] });
     await search(page, 'Wzorcowa 3');
-    await expect(cards(page).first().locator('.trip-calls')).toHaveText('Brak numeru telefonu');
-    await expect(cards(page).nth(1).locator('.trip-calls')).toHaveText('500 100 201');
+    await expect(cards(page).first().locator('.visit-no-phone')).toHaveText('Brak numeru telefonu');
+    // One number is a small tile that opens the phone app. The number itself is only its hint.
+    const call = cards(page).nth(1).locator('.trip-call');
+    await expect(call).toHaveText('');
+    await expect(call).toHaveAttribute('href', 'tel:500100201');
+    await expect(call).toHaveAttribute('title', '500 100 201');
+    const { width, height } = await call.boundingBox();
+    expect([Math.round(width), Math.round(height)]).toEqual([44, 44]);
 });
 
 test('visits: two drivers of one route are named as two, and time off after a route is not a day off', async ({ page, baseURL, site }) => {
@@ -151,11 +166,12 @@ test('visits: two drivers of one route are named as two, and time off after a ro
     const card = cards(page).first();
     await expect(card.locator('.visit-drivers')).toHaveText('W grafiku dwóch kierowców:');
     await expect(card.locator('.visit-driver')).toHaveCount(2);
-    await expect(card.locator('.trip-calls')).toHaveText(['Brak numeru telefonu', '500 100 206 600 300 401']);
-    // A number never breaks into two lines.
-    expect(await card.locator('.trip-call span').evaluateAll(numbers => numbers.map(number => number.getClientRects().length))).toEqual([1, 1]);
+    await expect(card.locator('.visit-no-phone')).toHaveCount(1);
+    // Two numbers are two numbered tiles.
+    await expect(card.locator('.trip-call')).toHaveText(['1', '2']);
+    await expect(card.locator('.trip-call').last()).toHaveAccessibleName(/600 300 401$/);
     // The previous pickup keeps each number with its driver.
-    await expect(habits(page).first().locator('.visit-previous > div')).toHaveText([/^Poranny Olaf\s*Brak numeru telefonu$/, /^Zastępczy-Długonazwiskowy Bartłomiej\s*500 100 206 600 300 401$/]);
+    await expect(habits(page).first().locator('.visit-driver')).toHaveText([/^Poranny Olaf\s*Brak numeru telefonu$/, /^Zastępczy-Długonazwiskowy Bartłomiej\s*1 2$/]);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     await search(page, 'Poranny');
     await expect(page.locator('#results-list .driver-today')).toHaveText('dziśTrasa 91potem wolne');
@@ -176,7 +192,7 @@ test('visits: holidays without a pickup are named', async ({ page, baseURL, site
     await open(page, { baseURL, site }, { now: at(24, '12:00'), documents: resultDocuments({ 'Trasa 90.xlsx': [['', '09:00', 'Świąteczna 4', 'Punkt Sigma']] }) });
     await search(page, 'Świąteczna 4');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór w poniedziałek o 09:00']);
-    await expect(habits(page).last()).toHaveText('Święta bez odbioru czwartek, 24 grudnia i piątek, 25 grudnia');
+    await expect(habits(page).last()).toHaveText('Święta bez odbioru Czwartek 24 grudnia Piątek 25 grudnia');
 });
 
 test('visits: a pickup on call stays for today until its window closes', async ({ page, baseURL, site }) => {
@@ -202,7 +218,7 @@ test('visits: the previous pickup is found behind two holidays in a row', async 
     await open(page, { baseURL, site }, { now: new Date('2027-01-02T09:00:00'), documents: resultDocuments(extra) });
     await search(page, 'Piątkowa 1');
     await expect(lead(page)).toHaveText(['Najbliższy odbiór w piątek o 10:00']);
-    await expect(habits(page).first()).toHaveText('Poprzedni odbiór piątek, 18 grudnia, 10:00 (według planu)Trasa 90 w grafiku nie było kierowcy');
+    await expect(habits(page).first()).toHaveText('Poprzedni odbiór Piątek 18 grudnia Trasa 90 według planu 10:00 W grafiku nie było kierowcy');
 });
 
 test('visits: a route without a driver asks for a reaction, a missing schedule does not', async ({ page, baseURL, site }) => {
@@ -257,7 +273,8 @@ test('visits: spellings, variants and shelves of one pickup make one card', asyn
     await expect(hours(page)).toHaveText(['09:00', '10:00', '11:00', '12:00']);
     await search(page, 'Wariantowa');
     await expect(titles(page).first()).toHaveText('Trasa 38');
-    await expect(cards(page).locator('.visit-day')).toHaveText(['Odbiór: dziś Półka 7', 'Odbiór: jutro, wtorek Półka 7', 'Odbiór: środa, 16 grudnia Półka 7', 'Odbiór: czwartek, 17 grudnia Półka 7']);
+    await expect(cards(page).locator('.visit-date')).toHaveText(['Jutro wtorek', 'Środa 16 grudnia', 'Czwartek 17 grudnia']);
+    await expect(cards(page).locator('.trip-shelf')).toHaveText(Array(4).fill('Półka 7'));
     // Notes make no card, and other numbers and towns stay apart.
     await page.locator('#search-input').fill('Notatkowej');
     await expect(page.locator('#results-info')).toHaveText('Brak wyników.');
@@ -436,6 +453,7 @@ test('visits: just after midnight the pickup of the evening before leads', async
     await open(page, { baseURL, site }, { now: at(15, '00:05'), documents });
     await search(page, 'Nocna 4');
     await expect(lead(page)).toHaveText(['Według planu odbiór miał być 15 min temu', 'Następny odbiór za 23 godz. 45 min']);
-    await expect(cards(page).first().locator('.visit-day')).toHaveText('Odbiór: wczoraj, poniedziałek');
-    await expect(habits(page)).toHaveText(['Stałe dni odbioru od poniedziałku do piątku']);
+    await expect(cards(page).first().locator('.visit-date')).toHaveText('Wczoraj poniedziałek');
+    await expect(habits(page)).toHaveCount(1);
+    await expect(usualDays(page)).toHaveText(workdays);
 });
