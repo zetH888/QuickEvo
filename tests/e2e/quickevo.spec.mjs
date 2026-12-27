@@ -1790,13 +1790,16 @@ for (const [label, fixed] of [['v2'], ['the test panel', 'tests/maps.html?live']
             });
             try {
                 await new Promise(resolve => requestAnimationFrame(resolve));
-                return {sent, labels:[...panel.querySelectorAll('.qe-map-list button span')].map(e=>e.textContent),
+                return {sent, labAddress:panel.querySelector('.qe-map-list > div:last-child .is-lab small')?.textContent, labels:[...panel.querySelectorAll('.qe-map-list button span')].map(e=>e.textContent),
                     flasks:panel.querySelectorAll('.qe-map-pin.lab .qe-flask').length,
                     pins:[...panel.querySelectorAll('.qe-map-number')].map(e=>e.textContent).sort()};
             } finally { map.destroy(); host.remove(); }
         });
         expect(result.sent).toEqual(['warszawa, dzika 4','adres 1','adres 3','warszawa, dzika 4']);
-        expect(result.labels).toEqual(['LAB DZIKA','1 – Adres 1','2 – Adres 3','LAB DZIKA – Warszawa, ul. Dzika 4']);
+        // Beta keeps the address of a laboratory on its own line.
+        const beta = !fixed && hasVisitCards(site);
+        expect(result.labels).toEqual(['LAB DZIKA','1 – Adres 1','2 – Adres 3', beta ? 'LAB DZIKA' : 'LAB DZIKA – Warszawa, ul. Dzika 4']);
+        if (beta) expect(result.labAddress).toBe('Warszawa, ul. Dzika 4');
         expect(result.flasks).toBe(1);
         expect(result.pins).toEqual(['','1','2']);
     });
