@@ -470,3 +470,13 @@ W Becie i Stable od 2.41.0 (dawna łatka `early-search` i `buildV2` w `scripts/v
 - Nagłówek telefonu przy dużej czcionce: najpierw zmniejsza się logo, potem skraca się napis „Synchronizuj”. „BETA” nie nachodzi na żadne z nich.
 
 Testy: `tests/e2e/early-search.spec.mjs` i `tests/v2-release.test.mjs`. Przerwy w sieci i bazie są w nich wywołane sztucznie. Wycofanie: osobny commit w `v2/` i `scripts/v2-release.mjs` z nowym `stableBuild`.
+
+## Bardzo szerokie okno (Beta)
+
+Łatka `beta/wide-screen.patch`. Od 2200 px szerokości (i 700 px wysokości) okna cała aplikacja jest powiększona 1,25 raza, a od 3000 px (i 900 px wysokości) 1,45 raza. Kolumna ma wtedy 1360 px zamiast 1160 px. Decyduje szerokość okna, więc po jego zwężeniu wraca zwykły układ. Telefon i komputer do 2199 px nie zmieniają się.
+
+- Powiększenie to CSS `zoom` na `html` ze zmienną `--qe-zoom`. Jednostki `vh`, `dvh` i `vw` rosną razem z nim, więc nowa reguła z taką jednostką dla dużego okna musi ją dzielić: `calc(80dvh/var(--qe-zoom,1))`.
+- `getBoundingClientRect` daje piksele ekranu, a `style.left` i `scrollTop` elementu piksele strony. Skrypt, który przenosi jedno na drugie, dzieli przez `getComputedStyle(document.documentElement).zoom`.
+- Drugi panel (trasa i mapa obok wyników) nie istnieje; po bokach zostaje na niego miejsce.
+
+Test: `tests/e2e/wide-screen.spec.mjs`, dane syntetyczne. Nie sprawdzono prawdziwego monitora, Safari, Firefoksa ani mapy z logowaniem przy powiększeniu. Wycofanie: usuń łatkę z `betaPatches`.

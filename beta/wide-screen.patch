@@ -1,0 +1,314 @@
+diff --git a/v2/css/styles/base.css b/v2/css/styles/base.css
+index 31545c0..05c2f36 100644
+--- a/v2/css/styles/base.css
++++ b/v2/css/styles/base.css
+@@ -26,8 +26,8 @@ body {
+     color: var(--text-color);
+     margin: 0;
+     padding: 0;
+-    min-height: 100vh;
+-    min-height: 100dvh;
++    min-height: calc(100vh/var(--qe-zoom,1));
++    min-height: calc(100dvh/var(--qe-zoom,1));
+     max-width: 100vw;
+     display: flex;
+     justify-content: center;
+diff --git a/v2/css/styles/diff.css b/v2/css/styles/diff.css
+index 687bb02..a4c02fa 100644
+--- a/v2/css/styles/diff.css
++++ b/v2/css/styles/diff.css
+@@ -67,7 +67,7 @@
+     align-items: center;
+     justify-content: center;
+     gap: 14px;
+-    min-height: min(48vh, 420px);
++    min-height: min(calc(48vh/var(--qe-zoom,1)), 420px);
+     text-align: center;
+ }
+ 
+@@ -326,7 +326,7 @@
+ 
+ .qe-xlsx-diff-table-wrap--list {
+     --qe-xlsx-diff-list-head-height: calc((0.78rem * 1.2) + 22px + 1px);
+-    max-height: min(56vh, 620px);
++    max-height: min(calc(56vh/var(--qe-zoom,1)), 620px);
+ }
+ 
+ .qe-xlsx-diff-table {
+diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
+index 04c0949..9803d1c 100644
+--- a/v2/css/styles/directory.css
++++ b/v2/css/styles/directory.css
+@@ -691,3 +691,11 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+     #schedule-view #schedule-filters .schedule-filter-input { padding-inline:8px }
+ }
+ #settings #route-data-about { margin:-4px 0 10px }
++
++/* A very wide window, such as an ultrawide monitor: the whole application is larger and the column wider.
++   The width of the window decides, not the monitor. Phones and ordinary computers stay as they are. */
++@media(min-width:2200px) and (min-height:700px) {
++    :root { --qe-zoom:1.25; zoom:var(--qe-zoom) }
++    #app-shell { max-width:1360px }
++}
++@media(min-width:3000px) and (min-height:900px) { :root { --qe-zoom:1.45 } }
+diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
+index 40cecd3..c582f85 100644
+--- a/v2/css/styles/header.css
++++ b/v2/css/styles/header.css
+@@ -41,7 +41,7 @@ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-
+ #import-google-drive-button[data-synced] path { color:var(--state-success); stroke-width:2.6; stroke-dasharray:24; animation:qe-sync-done .26s ease-out }
+ @keyframes qe-sync-done { from { stroke-dashoffset:24 } }
+ .icon { width:18px; height:18px; fill:currentColor }
+-.v2-dialog { color:var(--text-color); background:var(--bg-color); border:1px solid var(--border-color); border-radius:18px; padding:18px; width:min(430px,90vw); max-height:80dvh; box-sizing:border-box; overscroll-behavior:contain }
++.v2-dialog { color:var(--text-color); background:var(--bg-color); border:1px solid var(--border-color); border-radius:18px; padding:18px; width:min(430px,90vw); max-height:calc(80dvh/var(--qe-zoom,1)); box-sizing:border-box; overscroll-behavior:contain }
+ .v2-dialog::backdrop { background:#0a0b0cac }
+ .dialog-heading { justify-content:space-between; margin-bottom:12px }
+ .dialog-heading h2 { font-size:1.12rem; margin:0 }
+diff --git a/v2/css/styles/maps.css b/v2/css/styles/maps.css
+index 9c66e2c..9220ebd 100644
+--- a/v2/css/styles/maps.css
++++ b/v2/css/styles/maps.css
+@@ -8,11 +8,11 @@
+ .qe-map-panel button:hover { color:var(--primary-color); border-color:currentColor; background:var(--highlight-color) }
+ .qe-map-panel { min-width:0; overflow-wrap:anywhere; position:relative }
+ [data-map-mode=table] .qe-map-panel, [data-map-mode=map] > .table-container { display:none }
+-.qe-map-canvas { height:clamp(300px,62dvh,800px); border-radius:12px; isolation:isolate; background:var(--bg-color) }
++.qe-map-canvas { height:clamp(300px,calc(62dvh/var(--qe-zoom,1)),800px); border-radius:12px; isolation:isolate; background:var(--bg-color) }
+ .qe-map-panel .leaflet-popup-content-wrapper, .qe-map-panel .leaflet-popup-tip {
+     background:var(--bg-color); color:var(--text-color); font-family:inherit
+ }
+-.qe-map-panel .leaflet-popup-content { max-height:35dvh; overflow:auto; white-space:pre-line }
++.qe-map-panel .leaflet-popup-content { max-height:calc(35dvh/var(--qe-zoom,1)); overflow:auto; white-space:pre-line }
+ .qe-map-panel .leaflet-popup-content a { color:var(--primary-color); display:block; line-height:44px }
+ .qe-map-canvas .qe-map-pin {
+     display:flex; align-items:center; justify-content:center; text-align:center;
+@@ -61,7 +61,7 @@
+ .qe-map-filter-fields select { font:inherit; color:var(--text-color); background:var(--bg-color); min-height:40px }
+ #preview-table tr.map-active td { background:var(--highlight-color); box-shadow:inset 0 -2px var(--primary-color) }
+ [data-map-mode=split] tbody tr[tabindex="0"] { cursor:pointer }
+-.qe-map-list { max-height:32dvh; overflow:auto; overscroll-behavior:contain }
++.qe-map-list { max-height:calc(32dvh/var(--qe-zoom,1)); overflow:auto; overscroll-behavior:contain }
+ .qe-map-list > div { display:grid; gap:4px; margin:4px 0 }
+ .qe-map-list button { text-align:left; display:grid; gap:2px }
+ .qe-map-list small { color:var(--secondary-text) }
+@@ -82,7 +82,7 @@
+ @media (min-width:901px) {
+     #preview-container[data-map-mode=split] { display:grid; grid-template-columns:minmax(0,45fr) minmax(0,55fr); column-gap:14px }
+     [data-map-mode=split] > :is(h2,#preview-meta,.qe-map-tabs) { grid-column:1/-1 }
+-    [data-map-mode=split] > .table-container { margin-top:0; max-height:72dvh; overflow:auto }
++    [data-map-mode=split] > .table-container { margin-top:0; max-height:calc(72dvh/var(--qe-zoom,1)); overflow:auto }
+ }
+ @media (max-width:900px) {
+     [data-map-mode=split] > .table-container { display:none }
+diff --git a/v2/css/styles/mobile.css b/v2/css/styles/mobile.css
+index 2090b19..9ad693e 100644
+--- a/v2/css/styles/mobile.css
++++ b/v2/css/styles/mobile.css
+@@ -22,7 +22,7 @@ body.light-theme #preview-table th { color:white }
+ .full-map {
+     --bar:calc(54px + var(--safe-top));
+     position:fixed; inset:0; margin:0; padding:0; max-width:none; max-height:none;
+-    width:100%; height:100vh; height:100dvh; box-sizing:border-box;
++    width:100%; height:calc(100vh/var(--qe-zoom,1)); height:calc(100dvh/var(--qe-zoom,1)); box-sizing:border-box;
+     background:var(--bg-color); color:var(--text-color); border:0; overflow:hidden
+ }
+ .full-bar {
+@@ -64,8 +64,8 @@ body.light-theme #preview-table th { color:white }
+ .qe-map-panel .leaflet-control-attribution { font-size:10px; line-height:1.6 }
+ .qe-map-panel .leaflet-control-attribution a { color:#045580 }
+ .qe-map-panel .qe-map-list button { min-width:var(--qe-touch) }
+-#file-preview-view [data-map-mode=split]>.table-container { display:block; height:60dvh; overflow:auto }
+-[data-map-mode=split] .qe-map-panel .qe-map-canvas { height:60dvh }
++#file-preview-view [data-map-mode=split]>.table-container { display:block; height:calc(60dvh/var(--qe-zoom,1)); overflow:auto }
++[data-map-mode=split] .qe-map-panel .qe-map-canvas { height:calc(60dvh/var(--qe-zoom,1)) }
+ @media(max-width:980px) {
+     .qe-map-tabs { top:57px }
+     #preview-filename { font-size:.94rem }
+diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
+index 08e596e..c875a12 100644
+--- a/v2/css/styles/modals.css
++++ b/v2/css/styles/modals.css
+@@ -120,10 +120,10 @@
+ }
+ 
+ .qe-secondary-modal-card {
+-    width: min(80vw, 1200px);
+-    height: min(80vh, 860px);
+-    max-width: calc(100vw - 32px);
+-    max-height: calc(100vh - 32px);
++    width: min(calc(80vw/var(--qe-zoom,1)), 1200px);
++    height: min(calc(80vh/var(--qe-zoom,1)), 860px);
++    max-width: calc(calc(100vw/var(--qe-zoom,1)) - 32px);
++    max-height: calc(calc(100vh/var(--qe-zoom,1)) - 32px);
+     background: linear-gradient(180deg, rgba(35, 39, 42, 0.96) 0%, rgba(26, 29, 32, 0.98) 100%);
+     border: 1px solid rgba(255, 255, 255, 0.10);
+     border-radius: 20px;
+@@ -269,12 +269,12 @@
+ 
+ .modal-overlay--drive .modal-card {
+     width: min(560px, 92vw);
+-    max-height: min(78vh, 760px);
++    max-height: min(calc(78vh/var(--qe-zoom,1)), 760px);
+ }
+ 
+ .modal-overlay--drive .modal-content {
+-    height: min(64vh, 560px);
+-    max-height: min(64vh, 560px);
++    height: min(calc(64vh/var(--qe-zoom,1)), 560px);
++    max-height: min(calc(64vh/var(--qe-zoom,1)), 560px);
+     overflow: hidden;
+     margin-bottom: 18px;
+     display: flex;
+@@ -426,7 +426,7 @@ body.light-theme .sync-values del, body.light-theme .sync-values.is-codes del .s
+ .sync-values.is-codes.is-long { flex-direction: row; justify-content: flex-end; }
+ .modal-card { box-sizing: border-box; width: min(548px, calc(100vw - 24px)); }
+ .modal-btn--primary { color: var(--qe-on-primary, var(--bg-color)); }
+-.modal-overlay--drive .modal-card { position: relative; width: min(600px, calc(100vw - 24px)); max-height: min(86dvh, 820px); padding: 0; overflow: hidden; }
++.modal-overlay--drive .modal-card { position: relative; width: min(600px, calc(100vw - 24px)); max-height: min(calc(86dvh/var(--qe-zoom,1)), 820px); padding: 0; overflow: hidden; }
+ .modal-overlay--drive .modal-title { margin: 0; padding: 16px 60px 0 18px; font-size: 1.3rem; line-height: 1.25; color: var(--text-color); }
+ .modal-overlay--drive .modal-content { display: block; height: auto; max-height: none; margin: 0; padding: 0 14px 12px; overflow: hidden auto; overscroll-behavior: contain; line-height: 1.35; }
+ .modal-overlay--drive .modal-actions { padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-color); }
+@@ -530,7 +530,7 @@ body.light-theme .sync-values del, body.light-theme .sync-values.is-codes del .s
+ .sync-card .qe-import-section:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+ 
+ /* Result of a synchronisation: a mark beside the title, short sentences and large buttons. */
+-.modal-overlay:has(.sync-result) .modal-card { position: relative; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 22px 20px 18px; }
++.modal-overlay:has(.sync-result) .modal-card { position: relative; width: min(440px, calc(100vw - 24px)); max-height: calc(calc(100dvh/var(--qe-zoom,1)) - 24px); padding: 22px 20px 18px; }
+ .modal-overlay:has(.sync-result) .modal-title { min-height: 44px; margin: 0; padding: 0 0 0 58px; display: flex; align-items: center; color: var(--text-color); line-height: 1.25; }
+ .modal-overlay:has(.sync-result) .modal-content { max-height: none; margin: 0 0 20px; color: var(--text-color); line-height: 1.45; overflow-wrap: anywhere; }
+ .modal-overlay:has(.sync-result) .modal-btn { flex: 1 1 auto; padding-inline: 12px; white-space: nowrap; min-height: 48px; border-radius: 13px; font: inherit; font-weight: 700; }
+diff --git a/v2/css/styles/schedule.css b/v2/css/styles/schedule.css
+index 7eb4987..7aebc5a 100644
+--- a/v2/css/styles/schedule.css
++++ b/v2/css/styles/schedule.css
+@@ -11,8 +11,8 @@
+     gap: 12px;
+     width: 100%;
+     max-width: 100%;
+-    height: calc(100dvh - 170px);
+-    max-height: calc(100dvh - 170px);
++    height: calc(calc(100dvh/var(--qe-zoom,1)) - 170px);
++    max-height: calc(calc(100dvh/var(--qe-zoom,1)) - 170px);
+     box-sizing: border-box;
+     margin-inline: auto;
+     --schedule-table-gutter: 30px;
+@@ -658,10 +658,10 @@
+     position: relative;
+     overflow: auto;
+     isolation: isolate;
+-    width: calc(100vw - (var(--schedule-table-gutter) * 2));
++    width: calc(calc(100vw/var(--qe-zoom,1)) - (var(--schedule-table-gutter) * 2));
+     max-width: none;
+     align-self: stretch;
+-    margin-left: calc(50% - 50vw + var(--schedule-table-gutter));
++    margin-left: calc(50% - calc(50vw/var(--qe-zoom,1)) + var(--schedule-table-gutter));
+     margin-right: 0;
+     flex: 1 1 auto;
+     min-height: 0;
+@@ -680,10 +680,10 @@
+ /* W trybie pełnego ekranu cały widok grafiku staje się własnym viewportem. */
+ #schedule-view:fullscreen,
+ #schedule-view:-webkit-full-screen {
+-    width: 100vw;
+-    max-width: 100vw;
+-    height: 100vh;
+-    max-height: 100vh;
++    width: calc(100vw/var(--qe-zoom,1));
++    max-width: calc(100vw/var(--qe-zoom,1));
++    height: calc(100vh/var(--qe-zoom,1));
++    max-height: calc(100vh/var(--qe-zoom,1));
+     padding: 18px;
+     box-sizing: border-box;
+     background:
+diff --git a/v2/js/app/navigation.js b/v2/js/app/navigation.js
+index 157ef12..72b4d22 100644
+--- a/v2/js/app/navigation.js
++++ b/v2/js/app/navigation.js
+@@ -255,7 +255,7 @@ export function createNavigationBindings(deps) {
+         const start = from.getBoundingClientRect(), end = to.getBoundingClientRect();
+         if (!start.width || !end.width || prefersReducedMotion()) return;
+         to.animate([
+-            { transform: `translateX(${start.left - end.left}px) scaleX(${start.width / end.width})` },
++            { transform: `translateX(${(start.left - end.left) / (+getComputedStyle(document.documentElement).zoom || 1)}px) scaleX(${start.width / end.width})` },
+             { transform: 'none' }
+         ], { pseudoElement: '::before', duration: 220, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+     }
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index b77ac5f..d10f87a 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -486,7 +486,7 @@ export function createResultsBindings(deps) {
+         appendMoreButton(list, entries.length - end);
+         const bar = view.day ? dom.resultsList.querySelector('.day-filter') : null, chosen = bar?.querySelector('[aria-pressed="true"]');
+         // A later day would sit outside a narrow screen, because the bar is drawn anew. Without a chosen day, measuring would only slow the list down.
+-        if (chosen) bar.scrollLeft += chosen.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.clientWidth - chosen.offsetWidth) / 2;
++        if (chosen) bar.scrollLeft += (chosen.getBoundingClientRect().left - bar.getBoundingClientRect().left) / (+getComputedStyle(document.documentElement).zoom || 1) - (bar.clientWidth - chosen.offsetWidth) / 2;
+         const habits = view.day ? null : view.model.habits();
+         // Right below the answer: a client who mixes up the days asks about it next.
+         if (habits) [...list.querySelectorAll('.visit-card.has-role')].at(-1)?.after(ensureResultsRenderer().createHabits({ ...habits, previous: habits.previous && { ...habits.previous, crew: view.model.crewOn(habits.previous.route, habits.previous.isoDate) } }));
+@@ -593,10 +593,10 @@ export function createResultsBindings(deps) {
+     const showDataHint = dot => {
+         dataHint.textContent = dot.dataset.hint;
+         dataHint.hidden = false;
+-        const at = dot.getBoundingClientRect(), box = dataHint.getBoundingClientRect();
++        const at = dot.getBoundingClientRect(), box = dataHint.getBoundingClientRect(), zoom = (+getComputedStyle(document.documentElement).zoom || 1);
+         const below = at.bottom + 8, above = below + box.height > innerHeight - 8;
+-        dataHint.style.left = Math.max(8, Math.min(at.left - 12, innerWidth - box.width - 8)) + 'px';
+-        dataHint.style.top = (above ? at.top - box.height - 8 : below) + 'px';
++        dataHint.style.left = Math.max(8, Math.min(at.left - 12, innerWidth - box.width - 8)) / zoom + 'px';
++        dataHint.style.top = (above ? at.top - box.height - 8 : below) / zoom + 'px';
+         dataHint.style.setProperty('--hint-from', above ? '6px' : '-6px');
+     };
+     dom.resultsList.addEventListener('pointerover', event => {
+diff --git a/v2/js/features/maps/map-controller.js b/v2/js/features/maps/map-controller.js
+index 14c0b4c..8851e5c 100644
+--- a/v2/js/features/maps/map-controller.js
++++ b/v2/js/features/maps/map-controller.js
+@@ -243,7 +243,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+         }
+         if (expanded) sheet.scrollTop = drawer.offsetTop - handle.offsetHeight;
+         if (entry && expanded) entry.scrollIntoView({ block: 'nearest' });
+-        else if (entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
++        else if (entry) items.scrollTop += (entry.getBoundingClientRect().top - items.getBoundingClientRect().top) / (+getComputedStyle(document.documentElement).zoom || 1);
+     }
+     const items = node(drawer, 'div', '', 'qe-map-list');
+     const excluded = node(sheet, 'details', '', 'qe-map-omitted');
+@@ -350,10 +350,10 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+         const row = rows.get(v.row);
+         const table = row?.closest('.table-container');
+         if (row?.offsetWidth && table && panel.parentElement.dataset.mapMode === 'split') {
+-            table.scrollTop += row.getBoundingClientRect().top - table.getBoundingClientRect().top - 12;
++            table.scrollTop += (row.getBoundingClientRect().top - table.getBoundingClientRect().top) / (+getComputedStyle(document.documentElement).zoom || 1) - 12;
+         }
+         const entry = buttons.get(v);
+-        if (drawer.open && entry) items.scrollTop += entry.getBoundingClientRect().top - items.getBoundingClientRect().top;
++        if (drawer.open && entry) items.scrollTop += (entry.getBoundingClientRect().top - items.getBoundingClientRect().top) / (+getComputedStyle(document.documentElement).zoom || 1);
+         if (!v.point) openList(v);
+         if (v.point && expanded) setSheet(false);
+         const content = document.createElement('div');
+diff --git a/v2/js/features/maps/map-renderer.js b/v2/js/features/maps/map-renderer.js
+index f69af17..bf4920a 100644
+--- a/v2/js/features/maps/map-renderer.js
++++ b/v2/js/features/maps/map-renderer.js
+@@ -53,7 +53,7 @@ export function renderMap(canvas, select, warn, onTileLoading) {
+         const top = frame.height > 420 ? 76 : 8;
+         const x = rect.left + rect.width / 2 - frame.left - frame.width / 2;
+         const y = rect.top - frame.top - Math.max(top, (frame.height - rect.height - 82) / 2);
+-        if (Math.abs(x) > 1 || Math.abs(y) > 1) map.panBy([x,y], { animate:false });
++        if (Math.abs(x) > 1 || Math.abs(y) > 1) map.panBy([x / (+getComputedStyle(document.documentElement).zoom || 1), y / (+getComputedStyle(document.documentElement).zoom || 1)], { animate:false });
+     }
+     const resize = () => {
+         if (!canvas.clientWidth || !canvas.clientHeight) return;
+diff --git a/v2/js/ui/preview/route-views.js b/v2/js/ui/preview/route-views.js
+index 651e0ee..c8d9f68 100644
+--- a/v2/js/ui/preview/route-views.js
++++ b/v2/js/ui/preview/route-views.js
+@@ -289,7 +289,7 @@ export function attachViews(view, body, model, selected, { trackHistory = true,
+         if ((selectionChanged || !positions.has(mode)) && selected != null) {
+             const target = rows.get(selected);
+             if (target) {
+-                if (mode === 'split') table.scrollTop += target.getBoundingClientRect().top - table.getBoundingClientRect().top - 12;
++                if (mode === 'split') table.scrollTop += (target.getBoundingClientRect().top - table.getBoundingClientRect().top) / (+getComputedStyle(document.documentElement).zoom || 1) - 12;
+                 else window.scrollBy({ top:target.getBoundingClientRect().top - innerHeight / 2, behavior:'instant' });
+             }
+         }
