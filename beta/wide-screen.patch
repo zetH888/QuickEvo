@@ -36,10 +36,10 @@ index 687bb02..a4c02fa 100644
  
  .qe-xlsx-diff-table {
 diff --git a/v2/css/styles/directory.css b/v2/css/styles/directory.css
-index 04c0949..9803d1c 100644
+index 04c0949..bbf59ba 100644
 --- a/v2/css/styles/directory.css
 +++ b/v2/css/styles/directory.css
-@@ -691,3 +691,11 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
+@@ -691,3 +691,19 @@ body.light-theme .qe-map-list .is-lab :is(span,.qe-flask) { color:#087448 }
      #schedule-view #schedule-filters .schedule-filter-input { padding-inline:8px }
  }
  #settings #route-data-about { margin:-4px 0 10px }
@@ -51,6 +51,14 @@ index 04c0949..9803d1c 100644
 +    #app-shell { max-width:1360px }
 +}
 +@media(min-width:3000px) and (min-height:900px) { :root { --qe-zoom:1.45 } }
++
++/* Two panels: the search and its results on the left, the open route on the right. */
++@media(min-width:2200px) and (min-height:700px) {
++    #app-shell[data-view=preview] { max-width:2200px }
++    #app-shell[data-view=preview] main { display:grid; grid-template-columns:minmax(0,720px) minmax(0,1fr); gap:24px; align-items:start }
++    #app-shell[data-view=preview] #file-preview-view { position:sticky; top:90px; max-height:calc(100dvh/var(--qe-zoom,1) - 100px); overflow:auto; overscroll-behavior:contain }
++    #app-shell[data-view=preview] #file-preview-view .qe-map-tabs { top:0 }
++}
 diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
 index 40cecd3..c582f85 100644
 --- a/v2/css/styles/header.css
@@ -233,6 +241,72 @@ index 157ef12..72b4d22 100644
              { transform: 'none' }
          ], { pseudoElement: '::before', duration: 220, easing: 'cubic-bezier(.2, .7, .3, 1)' });
      }
+diff --git a/v2/js/app/preview-application.js b/v2/js/app/preview-application.js
+index 1e0589e..bc570fe 100644
+--- a/v2/js/app/preview-application.js
++++ b/v2/js/app/preview-application.js
+@@ -9,6 +9,7 @@
+  * - pozostawić szczegóły DOM i renderowania w adapterach UI (`ui-components`),
+  * - umożliwić dalszą dekompozycję `app.js` w kierunku cienkiego koordynatora.
+  */
++import { isSplitView } from '../core/utils.js';
+ 
+ /**
+  * Tworzy serwis aplikacyjny odpowiedzialny za otwieranie i zamykanie podglądu pliku.
+@@ -28,6 +29,18 @@ export function createPreviewApplication(cfg) {
+     let pendingScroll = null;
+ 
+     function scrollToResult(row) {
++        if (isSplitView()) {
++            // Only the panel of the route moves: its list of stops, or the whole panel.
++            const zoom = +getComputedStyle(document.documentElement).zoom || 1;
++            for (const box of [row.closest('.table-container'), row.closest('#file-preview-view')]) {
++                if (!box || box.scrollHeight <= box.clientHeight + 1) continue;
++                const at = row.getBoundingClientRect(), frame = box.getBoundingClientRect();
++                box.scrollTop += (at.top - frame.top) / zoom - (box.clientHeight - at.height / zoom) / 2;
++                break;
++            }
++            row.classList.add('highlighted-row');
++            return;
++        }
+         const viewport = document.scrollingElement;
+         if (!viewport) {
+             row.classList.add('highlighted-row');
+diff --git a/v2/js/app/preview.js b/v2/js/app/preview.js
+index 096a686..86a7621 100644
+--- a/v2/js/app/preview.js
++++ b/v2/js/app/preview.js
+@@ -4,7 +4,7 @@ import { normalizeRouteCodeForLookup } from '../core/data-store.js';
+ import { createPreviewApplication } from './preview-application.js';
+ import { createImportSummaryRenderer, createModalController, createPreviewController, createScheduleController, highlightLabsInPreviewTableDom } from '../ui/ui-components.js';
+ import * as qeConstants from '../config/constants.js';
+-import { escapeHtml } from '../core/utils.js';
++import { escapeHtml, isSplitView } from '../core/utils.js';
+ import { routeVariant } from '../core/formatters/route-variant.js';
+ import { setElementHtml, clearElement } from './display.js';
+ import { buildDriverRegistrationDisplayModel, buildTodayIsoDate } from './driver-model.js';
+@@ -64,7 +64,11 @@ export function createPreviewBindings(deps) {
+         const contextIsoDate = opts.contextIsoDate ?? null;
+         const scrollToTop = opts.scrollToTop === true;
+ 
++        const split = isSplitView();
++        // Coming from a list or the schedule, the search on the left starts at its top.
++        if (split && !['home', 'preview'].includes(session.currentVisibleView)) window.scrollTo({ top: 0, behavior: 'instant' });
+         deps.navigation.trackVisibleView('preview');
++        if (split) dom.filePreviewView.scrollTop = 0;
+         deps.navigation.rememberRoute(fileName);
+         if (dom.scheduleView) dom.scheduleView.classList.add('view-hidden');
+         if (dom.routesView) dom.routesView.classList.add('view-hidden');
+@@ -79,7 +83,8 @@ export function createPreviewBindings(deps) {
+         });
+ 
+         // Jeśli zażądano przewinięcia, wykonaj scroll strony na samą górę.
+-        if (!opts.back && (scrollToTop || !Number.isInteger(highlightRowIndex))) deps.results.scrollDocumentToTop();
++        // Beside the results the list on the left must not move.
++        if (!split && !opts.back && (scrollToTop || !Number.isInteger(highlightRowIndex))) deps.results.scrollDocumentToTop();
+         if (opts.map) {
+             // A map opened from the navigation bar is one step: Back returns to the previous screen.
+             if (!skipPush && history.state?.view === 'preview') history.replaceState({ ...history.state, fullMap: true }, '');
 diff --git a/v2/js/app/results.js b/v2/js/app/results.js
 index b77ac5f..d10f87a 100644
 --- a/v2/js/app/results.js
@@ -260,6 +334,18 @@ index b77ac5f..d10f87a 100644
          dataHint.style.setProperty('--hint-from', above ? '6px' : '-6px');
      };
      dom.resultsList.addEventListener('pointerover', event => {
+diff --git a/v2/js/core/utils.js b/v2/js/core/utils.js
+index 1b2e1b3..b984ae4 100644
+--- a/v2/js/core/utils.js
++++ b/v2/js/core/utils.js
+@@ -278,3 +278,7 @@ export function debounce(fn, delayMs) {
+     };
+     return debounced;
+ }
++
++/** Od tej wielkości okna wyniki stoją po lewej, a otwarta trasa po prawej. To samo zapytanie stoi w CSS. */
++export const SPLIT_VIEW_QUERY = '(min-width:2200px) and (min-height:700px)';
++export const isSplitView = () => Boolean(globalThis.matchMedia?.(SPLIT_VIEW_QUERY)?.matches);
 diff --git a/v2/js/features/maps/map-controller.js b/v2/js/features/maps/map-controller.js
 index 14c0b4c..8851e5c 100644
 --- a/v2/js/features/maps/map-controller.js
@@ -299,6 +385,100 @@ index f69af17..bf4920a 100644
      }
      const resize = () => {
          if (!canvas.clientWidth || !canvas.clientHeight) return;
+diff --git a/v2/js/services/navigation-service.js b/v2/js/services/navigation-service.js
+index c0e28d4..d29e9db 100644
+--- a/v2/js/services/navigation-service.js
++++ b/v2/js/services/navigation-service.js
+@@ -1,4 +1,5 @@
+ import { isSearchQuery } from '../core/search-engine.js';
++import { isSplitView } from '../core/utils.js';
+ function safeCall(fn, ...args) {
+     try { return fn?.(...args); } catch { return undefined; }
+ }
+@@ -82,6 +83,11 @@ export function createNavigationService(cfg = {}) {
+         const isActive = Boolean(active);
+         const q = String(query ?? '');
+         const currentHistoryState = historyRef.state || {};
++        // Typing beside an open route keeps the route. Its entry remembers what stands on the left.
++        if (currentHistoryState.view === 'preview' && isSplitView()) {
++            safeReplaceState(historyRef, { ...currentHistoryState, query: isActive ? q : '' }, undefined, () => { });
++            return;
++        }
+         if (isActive) {
+             if (!currentHistoryState.search) { saveScroll(); safePushState(historyRef, keyed({ view: 'home', search: true, query: q }, nextKey()), '#search', (e) => onLog('navigation', { error: 'pushState search failed', msg: e?.message }, 'WARN')); }
+             else safeReplaceState(historyRef, keyed({ view: 'home', search: true, query: q }), '#search', () => { });
+@@ -102,9 +108,15 @@ export function createNavigationService(cfg = {}) {
+         const idx = Number.isInteger(rowIndex) ? rowIndex : null;
+         const iso = String(contextIsoDate ?? '').trim() || null;
+         const url = `#preview/${safeEncodeHashSegment(safeFileName)}`;
+-        return safePushState(
++        // Beside the results another route only replaces the panel, so one Back closes it.
++        const current = historyRef.state || {};
++        const swap = current.view === 'preview' && isSplitView();
++        const state = { view: 'preview', fileName: safeFileName, rowIndex: idx, contextIsoDate: iso };
++        if (swap && current.direct) state.direct = true;
++        if (swap && typeof current.query === 'string') state.query = current.query;
++        return (swap ? safeReplaceState : safePushState)(
+             historyRef,
+-            keyed({ view: 'preview', fileName: safeFileName, rowIndex: idx, contextIsoDate: iso }, nextKey()),
++            keyed(state, nextKey()),
+             url,
+             (e) => onLog('navigation', { error: 'pushState preview failed', msg: e?.message }, 'WARN')
+         );
+@@ -181,6 +193,12 @@ export function createNavigationService(cfg = {}) {
+ 
+     function handleBackToSearchClick() {
+         const st = historyRef.state || {};
++        // Something else was typed beside the route: closing the panel keeps it.
++        if (st.view === 'preview' && typeof st.query === 'string' && isSplitView()) {
++            replaceHome({ search: isSearchQuery(st.query), query: st.query });
++            onShowSearchView({ source: 'split' });
++            return;
++        }
+         if (st.direct) { replaceHome(); onShowSearchView({ source:'direct' }); return; }
+         if (st?.view === 'preview' || st?.view === 'schedule') { try { historyRef.back(); } catch { onShowSearchView({ source: 'back_button_fallback' }); } }
+         else onShowSearchView({ source: 'back_button' });
+diff --git a/v2/js/ui/preview/preview-controller.js b/v2/js/ui/preview/preview-controller.js
+index 026495c..3a85262 100644
+--- a/v2/js/ui/preview/preview-controller.js
++++ b/v2/js/ui/preview/preview-controller.js
+@@ -1,7 +1,7 @@
+ import { nextServiceIsoDate, routeDays, spokenDate } from '../../core/route-days.js';
+ import { attachViews } from './route-views.js';
+ import { getGroupWeekdays } from '../../features/search/search-results-sort.js';
+-import { fuzzyNormalizeText } from '../../core/utils.js';
++import { fuzzyNormalizeText, isSplitView, SPLIT_VIEW_QUERY } from '../../core/utils.js';
+ import { createCategoryBadge } from '../results/results-dom.js';
+ 
+ export function createPreviewController(cfg) {
+@@ -304,7 +304,8 @@ export function createPreviewController(cfg) {
+      * @returns {Element|null}
+      */
+     function showPreview({ fileName, tableModel, highlightRowIndex, contextIsoDate, routeDay, routeTab }) {
+-        if (searchView) searchView.classList.add('view-hidden');
++        // On a very wide window the search stays on the left and the route stands beside it.
++        if (searchView) searchView.classList.toggle('view-hidden', !isSplitView());
+         if (filePreviewView) filePreviewView.classList.remove('view-hidden');
+ 
+         const week = routeDays(tableModel, highlightRowIndex, coerceIsoDate(contextIsoDate));
+@@ -343,11 +344,16 @@ export function createPreviewController(cfg) {
+             return active;
+         }
+         // Back returns to the day and the view in which the person left the route.
+-        return renderDay(week?.days.find(item => item.day === routeDay) ?? week?.selected, routeTab);
++        return renderDay(week?.days.find(item => item.day === routeDay) ?? week?.selected, routeTab ?? (isSplitView() ? 'split' : undefined));
+     }
+ 
+     previewFileName?.addEventListener?.('click', handlePreviewFileNameClick);
+ 
++    // The window can be narrowed or widened while a route is open.
++    globalThis.matchMedia?.(SPLIT_VIEW_QUERY)?.addEventListener?.('change', event => {
++        if (filePreviewView && !filePreviewView.classList.contains('view-hidden')) searchView?.classList.toggle('view-hidden', !event.matches);
++    });
++
+     return { showSearch, showPreview, updateMeta, renderFileName };
+ }
+ 
 diff --git a/v2/js/ui/preview/route-views.js b/v2/js/ui/preview/route-views.js
 index 651e0ee..c8d9f68 100644
 --- a/v2/js/ui/preview/route-views.js

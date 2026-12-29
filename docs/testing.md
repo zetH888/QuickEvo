@@ -477,6 +477,6 @@ Testy: `tests/e2e/early-search.spec.mjs` i `tests/v2-release.test.mjs`. Przerwy 
 
 - Powiększenie to CSS `zoom` na `html` ze zmienną `--qe-zoom`. Jednostki `vh`, `dvh` i `vw` rosną razem z nim, więc nowa reguła z taką jednostką dla dużego okna musi ją dzielić: `calc(80dvh/var(--qe-zoom,1))`.
 - `getBoundingClientRect` daje piksele ekranu, a `style.left` i `scrollTop` elementu piksele strony. Skrypt, który przenosi jedno na drugie, dzieli przez `getComputedStyle(document.documentElement).zoom`.
-- Drugi panel (trasa i mapa obok wyników) nie istnieje; po bokach zostaje na niego miejsce.
+- Od tej samej wielkości okna są dwa panele: szukanie i wyniki po lewej, otwarta trasa po prawej, od razu w układzie „Trasa i mapa”. Kolejna trasa podmienia prawy panel bez nowego wpisu historii, więc jedno Wstecz go zamyka. Pisanie w polu obok otwartej trasy zmienia tylko lewą stronę; „←” zostawia nowe wyszukiwanie, a Wstecz przeglądarki wraca do poprzedniego. Ta sama szerokość stoi w CSS i w `SPLIT_VIEW_QUERY` (`js/core/utils.js`).
 
-Test: `tests/e2e/wide-screen.spec.mjs`, dane syntetyczne. Nie sprawdzono prawdziwego monitora, Safari, Firefoksa ani mapy z logowaniem przy powiększeniu. Wycofanie: usuń łatkę z `betaPatches`.
+Testy: `tests/e2e/wide-screen.spec.mjs` i `tests/e2e/two-panels.spec.mjs`, dane syntetyczne. Nie sprawdzono prawdziwego monitora, Safari, Firefoksa ani mapy z logowaniem przy powiększeniu. Wycofanie: usuń łatkę z `betaPatches`.
