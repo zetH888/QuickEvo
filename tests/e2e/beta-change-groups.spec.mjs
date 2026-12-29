@@ -37,7 +37,7 @@ test('the preview of changes lists a route or a person once, with three changes 
     await expect(modal.locator('.sync-item .sync-name')).toHaveText(['Jan Test2 zmiany', 'Trasa A5 zmian']);
     // Morning, evening and unknown marks differ by colour alone.
     const codes = modal.locator('.sync-item').first().locator('ins .sync-code');
-    await expect(codes).toHaveText(['9', '+24']);
+    await expect(codes).toHaveText(['9', '24']);
     const colours = await codes.evaluateAll(items => items.map(item => getComputedStyle(item).backgroundColor));
     expect(new Set(colours).size).toBe(2);
     await expect(modal.locator('.sync-name b[data-category="STANDARD"]')).toHaveText('Trasa A');
@@ -87,27 +87,31 @@ test('the preview shows only what changed in the day and in the evening place of
     });
     const modal = page.locator('#modal-overlay');
     const item = name => modal.locator('.sync-item').filter({ has: page.locator('.sync-name b', { hasText: name }) });
-    const shown = async (name, struck, rest) => {
+    const shown = async (name, struck, added) => {
         await expect(item(name).locator('.sync-values del .sync-code')).toHaveText(struck);
-        await expect(item(name).locator('.sync-values ins .sync-code')).toHaveText(rest);
+        await expect(item(name).locator('.sync-values ins .sync-code')).toHaveText(added);
     };
-    await shown('Osoba 1', [], ['+22']);
-    await shown('Osoba 2', [], ['−E']);
-    await shown('Osoba 3', [], ['+16']);
+    await shown('Osoba 1', [], ['22']);
+    await shown('Osoba 2', ['E'], []);
+    await shown('Osoba 3', [], ['16']);
     await shown('Osoba 4', ['35'], ['12']);
     await shown('Osoba 5', ['9'], ['12']);
     await shown('Osoba 6', ['4', 'A'], ['5', 'B']);
     await shown('Osoba 7', ['12'], ['urlop']);
-    await shown('Osoba 8', [], ['−16']);
-    // A removed note is not struck through: that means a change into something else.
-    await expect(item('Trasa A').locator('del')).toHaveCount(0);
-    await expect(item('Trasa A').locator('ins')).toHaveText('−odbiór od podwórza');
+    await shown('Osoba 8', ['16'], []);
+    // No signs: the strike-through says removed, and a screen reader hears the word.
+    await expect(item('Trasa A').locator('del')).toHaveText('odbiór od podwórza');
+    await expect(item('Trasa A').locator('ins')).toHaveCount(0);
+    await expect(item('Osoba 4').locator('.sync-values')).toHaveText('usunięto 35dodano 12');
     expect(await modal.locator('.modal-content').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     if (process.env.QE_SHOTS) {
         for (const [name, width, height] of [['telefon', 360, 800], ['komputer', 1280, 900]]) {
             await page.setViewportSize({ width, height });
             await page.waitForTimeout(600);
             await page.screenshot({ path: process.env.QE_SHOTS + name + '.png', animations: 'disabled' });
+            await page.evaluate(() => document.body.classList.replace('dark-theme', 'light-theme') || document.body.classList.add('light-theme'));
+            await page.screenshot({ path: process.env.QE_SHOTS + name + '-jasny.png', animations: 'disabled' });
+            await page.evaluate(() => document.body.classList.remove('light-theme'));
         }
     }
 });
