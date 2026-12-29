@@ -1,0 +1,364 @@
+diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
+index 8c6b174..43a5dfa 100644
+--- a/v2/css/styles/modals.css
++++ b/v2/css/styles/modals.css
+@@ -403,6 +403,23 @@ body[class] :is(.modal-card, .sync-card) {
+ body.light-theme :is(.modal-card, .sync-card) {
+     --sync-row: #f7f6f3; --sync-add: #d9f5e8; --sync-add-ink: #05603f; --sync-gone: #fde4e7; --sync-gone-ink: #9b1c31; --sync-away: #fdf0cf; --sync-away-ink: #7a4b00;
+ }
++/* Mornings, evenings, Saturdays and Sundays, told apart by colour alone. */
++.sync-code[data-category] { background: var(--sync-category); color: var(--sync-category-ink); }
++.sync-code[data-category=STANDARD] { --sync-category: #4a3d14; --sync-category-ink: #ffd666; }
++.sync-code[data-category=WIECZOREK] { --sync-category: #1d3557; --sync-category-ink: #9ccaff; }
++.sync-code[data-category=SOBOTA] { --sync-category: #3c2a5c; --sync-category-ink: #d8bcff; }
++.sync-code[data-category=NIEDZIELA] { --sync-category: #123f3a; --sync-category-ink: #6ee7b7; }
++body.light-theme .sync-code[data-category=STANDARD] { --sync-category: #fdefc0; --sync-category-ink: #6e4a00; }
++body.light-theme .sync-code[data-category=WIECZOREK] { --sync-category: #dbe9fc; --sync-category-ink: #114a94; }
++body.light-theme .sync-code[data-category=SOBOTA] { --sync-category: #eee3fd; --sync-category-ink: #572b95; }
++body.light-theme .sync-code[data-category=NIEDZIELA] { --sync-category: #d9f5e8; --sync-category-ink: #05603f; }
++.sync-code { display: inline-block; padding: 2px 8px; border-radius: 7px; font-weight: 700; }
++.sync-code:not([data-category]) { border: 1px solid var(--border-color); color: var(--text-color); }
++.sync-code.is-gone { border: 0; background: var(--sync-gone); color: var(--sync-gone-ink); }
++.sync-name b.sync-code { font-weight: 600; }
++.sync-values.is-codes :is(del, ins) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0; background: none; text-decoration: none; }
++.sync-values.is-codes del .sync-code { text-decoration: line-through; opacity: .75; }
++.sync-values.is-codes.is-long { flex-direction: row; justify-content: flex-end; }
+ .modal-card { box-sizing: border-box; width: min(548px, calc(100vw - 24px)); }
+ .modal-btn--primary { color: var(--qe-on-primary, var(--bg-color)); }
+ .modal-overlay--drive .modal-card { position: relative; width: min(600px, calc(100vw - 24px)); max-height: min(86dvh, 820px); padding: 0; overflow: hidden; }
+@@ -422,14 +439,19 @@ body.light-theme :is(.modal-card, .sync-card) {
+ .sync-filter[hidden] { display: none; }
+ .sync-filter button { flex: none; min-height: 44px; padding: 0 11px; border: 1px solid var(--border-color); border-radius: 12px; background: none; color: var(--text-color); font: 600 .9rem system-ui, "Segoe UI", sans-serif; cursor: pointer; }
+ .sync-filter [aria-pressed=true] { border-color: var(--primary-color); background: var(--highlight-color); color: var(--primary-color); }
+-.sync-day h3 { margin: 12px 4px 6px; font-size: 1rem; }
+-.sync-day h3::first-letter { text-transform: uppercase; }
+-.sync-day h3 small { color: var(--secondary-text); font-weight: 400; }
+ .sync-group { margin: 0; padding: 0 13px; list-style: none; border: 1px solid var(--border-color); border-radius: 14px; background: var(--sync-row, transparent); }
+ .sync-group > * + * { border-top: 1px solid var(--border-color); }
+ .sync-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; min-height: 48px; padding: 6px 0; box-sizing: border-box; }
+ .sync-what { flex: 1 1 0; min-width: 9rem; overflow-wrap: anywhere; }
+ .sync-what b { display: block; font-weight: 600; }
++.sync-item { padding: 8px 0 4px; }
++.sync-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; margin: 0; overflow-wrap: anywhere; }
++.sync-name small { color: var(--secondary-text); font-size: .85rem; }
++.sync-lines { margin: 0; padding: 0; list-style: none; }
++.sync-lines .sync-entry { min-height: 36px; padding: 3px 0; }
++.sync-lines .sync-what { font-size: .9rem; }
++.sync-item .sync-more > summary { padding: 0; font-size: .9rem; }
++.sync-more[open] > summary .sync-closed, .sync-more:not([open]) > summary .sync-opened { display: none; }
+ .sync-what small { display: block; color: var(--secondary-text); font-size: .85rem; }
+ .sync-values { display: flex; align-items: center; gap: 8px; max-width: 100%; font-variant-numeric: tabular-nums; }
+ .sync-values del { color: var(--secondary-text); }
+diff --git a/v2/js/core/schedule-changes.js b/v2/js/core/schedule-changes.js
+index 7672cb4..e59e4bf 100644
+--- a/v2/js/core/schedule-changes.js
++++ b/v2/js/core/schedule-changes.js
+@@ -9,6 +9,22 @@ function driverIndex(schedule) {
+     return index;
+ }
+ 
++// Mornings first, then evenings, Saturdays and Sundays.
++const CATEGORIES = ['STANDARD', 'WIECZOREK', 'SOBOTA', 'NIEDZIELA'];
++
++/**
++ * Wartość komórki grafiku jako osobne oznaczenia. Znane kategorie stoją w stałej kolejności.
++ * Oznaczenie bez kategorii zostaje tam, gdzie je wpisano: samo w miejscu trasy dziennej,
++ * a dopisane po „/” w miejscu wieczornej.
++ */
++function codes(tokens = []) {
++    return tokens.map(({ code, kind, category, guessed }, index) => {
++        const text = code === 'Z' ? 'urlop' : code === 'L' ? 'zwolnienie' : code;
++        const known = kind !== 'marker' && !guessed && CATEGORIES.includes(category);
++        return { slot: known ? CATEGORIES.indexOf(category) : Math.min(index, 1), value: known ? { text, category } : { text } };
++    }).sort((a, b) => a.slot - b.slot).map(item => item.value);
++}
++
+ function assignment(tokens = []) {
+     return tokens.map(({ code, kind }) => {
+         if (code === 'Z') return 'urlop';
+@@ -47,7 +63,7 @@ export function compareSchedules(before, after) {
+         for (const date of common) {
+             const from = assignment(oldRow.byIsoDate.get(date));
+             const to = assignment(newRow.byIsoDate.get(date));
+-            if (from !== to) changes.push({ date, name, from, to });
++            if (from !== to) changes.push({ date, name, from, to, fromCodes: codes(oldRow.byIsoDate.get(date)), toCodes: codes(newRow.byIsoDate.get(date)) });
+         }
+     }
+     return result;
+@@ -76,7 +92,7 @@ const dayAfter = iso => new Date(Date.parse(iso) + 86400000).toISOString().slice
+ export function scheduleEntries({ changes }, today) {
+     const entries = [], open = new Map();
+     const short = value => value.replace(/(^|, )trasa /g, '$1');
+-    for (const { date, name, from, to } of [...changes].sort((a, b) => a.date.localeCompare(b.date))) {
++    for (const { date, name, from, to, fromCodes, toCodes } of [...changes].sort((a, b) => a.date.localeCompare(b.date))) {
+         const key = JSON.stringify([name, from, to]);
+         const last = open.get(key);
+         if (last && dayAfter(last.until) === date && (last.date < today) === (date < today)) {
+@@ -84,7 +100,7 @@ export function scheduleEntries({ changes }, today) {
+             last.count++;
+             continue;
+         }
+-        const entry = { kind: 'schedule', title: name, from: short(from), to: short(to), date, until: date, count: 1 };
++        const entry = { kind: 'schedule', title: name, from: short(from), to: short(to), fromCodes, toCodes, date, until: date, count: 1 };
+         open.set(key, entry);
+         entries.push(entry);
+     }
+@@ -140,11 +156,11 @@ export function routeEntries(before, after, title, dateOf) {
+     const full = visit => [visit.day, visit.time, visit.address, visit.facility].filter(Boolean).join(', ');
+     for (const [from, to] of pairs) {
+         for (const [key, label] of VISIT_FIELDS) {
+-            if (from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, from: from[key], to: to[key] });
++            if (from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, place: place(to), field: label, at: to.time, from: from[key], to: to[key] });
+         }
+     }
+-    for (const visit of next) add(visit, after, { sub: 'nowy odbiór: ' + full(visit), to: 'dodano' });
+-    for (const visit of old) add(visit, before, { sub: full(visit), to: '' });
++    for (const visit of next) add(visit, after, { sub: 'nowy odbiór: ' + full(visit), at: visit.time, to: 'dodano' });
++    for (const visit of old) add(visit, before, { sub: full(visit), at: visit.time, to: '' });
+     return entries;
+ }
+ 
+diff --git a/v2/js/services/schedule-service.js b/v2/js/services/schedule-service.js
+index 534ced9..7d1f61a 100644
+--- a/v2/js/services/schedule-service.js
++++ b/v2/js/services/schedule-service.js
+@@ -246,11 +246,11 @@ export function createScheduleService(cfg = {}) {
+             return { kind: 'route', code: routeMeta.code, category: routeMeta.category };
+         }
+ 
+-        return {
+-            kind: 'route',
+-            code: value,
+-            category: inferFallbackRouteCategory(value, sets)
+-        };
++        const code = normalizeScheduleRouteCodeForLookup(value);
++        const category = inferFallbackRouteCategory(value, sets);
++        // Neither a route file nor the list of codes knows it: the category above is a guess.
++        const guessed = !sets.fallbackRouteCategories?.has(code) && !/^[SN]-\d+$/.test(code);
++        return { kind: 'route', code: value, category, ...guessed && { guessed } };
+     }
+ 
+     function extractScheduleCellCandidates(cellValue, routeCatalog = new Map()) {
+diff --git a/v2/js/ui/drive/drive-changes-modal.js b/v2/js/ui/drive/drive-changes-modal.js
+index 653cc7a..8c5555a 100644
+--- a/v2/js/ui/drive/drive-changes-modal.js
++++ b/v2/js/ui/drive/drive-changes-modal.js
+@@ -1,3 +1,4 @@
++import { getRouteCategoriesFromFileName } from '../../core/formatters/route-categories.js';
+ import { countPl, warsawDay } from '../../core/schedule-changes.js';
+ import { escapeHtml } from '../../core/utils.js';
+ 
+@@ -18,36 +19,100 @@ function formatTimestamp(value) {
+ }
+ 
+ /** Stara i nowa wartość. Krótkie stoją po prawej, długie pod opisem w pełnej szerokości. */
+-function renderValues({ from = '', to = '' }) {
++const CATEGORY_NAMES = { STANDARD: 'poranek', WIECZOREK: 'wieczorek', SOBOTA: 'sobota', NIEDZIELA: 'niedziela' };
++const categoryAttributes = category => CATEGORY_NAMES[category] ? ` data-category="${category}" title="${CATEGORY_NAMES[category]}"` : '';
++const renderCodes = codes => codes.map(({ text, category }) => `<span class="sync-code"${categoryAttributes(category)}>${escapeHtml(text)}</span>`).join('');
++
++function renderValues({ from = '', to = '', fromCodes, toCodes }) {
++    // Grafik: every route number has the colour of its category, the old value struck through.
++    if (fromCodes?.length || toCodes?.length) {
++        return `<span class="sync-values is-codes">${fromCodes?.length ? `<del>${renderCodes(fromCodes)}</del>` : ''}<ins>${
++            toCodes?.length ? renderCodes(toCodes) : '<span class="sync-code is-gone">usunięto</span>'}</ins></span>`;
++    }
+     if (!from && !to) return '<span class="sync-values"><ins class="is-gone">usunięto</ins></span>';
+     const long = Math.max(from.length, to.length) > LONG_VALUE;
+     const tone = !to ? ' class="is-gone"' : /^(urlop|zwolnienie)/.test(to) ? ' class="is-away"' : '';
+     return `<span class="sync-values${long ? ' is-long' : ''}">${from ? `<del>${escapeHtml(from)}</del>` : ''}<ins${tone}>${escapeHtml(to || 'usunięto')}</ins></span>`;
+ }
+ 
+-function renderEntry(entry, { showDate = false } = {}) {
++const SHOWN_LINES = 3;
++const fold = (key, title, body, open = false, extra = '') => `<details class="sync-fold${extra}" data-key="${key}"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
++
++/** „dziś”, „jutro” albo dzień tygodnia z datą. */
++function dayName(date, today) {
++    if (!date) return '';
++    const ahead = Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
++    return ahead === 0 ? 'dziś' : ahead === 1 ? 'jutro' : weekday(date, 'short') + ' ' + shortDate(date);
++}
++
++/** Jedna zmiana w obrębie trasy lub osoby. Adres powtórzony pod rząd nie stoi drugi raz. */
++function renderLine(entry, previous, today) {
++    const sameDay = previous && previous.date === entry.date;
++    const samePlace = sameDay && entry.place && previous.place === entry.place;
+     const range = entry.until && entry.until !== entry.date
+         ? `do ${weekday(entry.until, 'short')} ${shortDate(entry.until)}, ${entry.count} dni` : '';
+-    const sub = [showDate && entry.date ? shortDate(entry.date) : '', entry.sub, range].filter(Boolean).join(' · ');
+-    return `<li class="sync-entry"><span class="sync-what"><b>${escapeHtml(entry.title)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>${renderValues(entry)}</li>`;
++    // A person's item mixes the schedule with contacts and registrations, so each line says which it is.
++    const what = samePlace ? entry.field : entry.sub ?? (entry.kind === 'schedule' ? 'grafik' : '');
++    const text = [dayName(entry.date, today), what, range].filter(Boolean).join(' · ');
++    return `<li class="sync-entry"><span class="sync-what">${escapeHtml(text)}</span>${renderValues(entry)}</li>`;
+ }
+ 
+-const list = (entries, options) => `<ul class="sync-group">${entries.map(entry => renderEntry(entry, options)).join('')}</ul>`;
+-const fold = (key, title, body, open = false) => `<details class="sync-fold" data-key="${key}"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
++/** Od najstarszej: dzień, potem godzina odbioru. Zmiany jednego adresu stoją razem. */
++function oldestFirst(entries) {
++    const at = entry => String(entry.at || '');
++    const earlier = (a, b) => a.localeCompare(b, 'pl', { numeric: true });
++    const day = entry => entry.date || '9999';
++    const places = new Map();
++    for (const entry of entries) {
++        const key = day(entry) + (entry.place || '');
++        if (entry.place && (!places.has(key) || earlier(at(entry), places.get(key)) < 0)) places.set(key, at(entry));
++    }
++    const slot = entry => entry.place ? places.get(day(entry) + entry.place) : at(entry);
++    return [...entries].sort((a, b) => day(a).localeCompare(day(b)) || earlier(slot(a), slot(b))
++        || (a.place || '').localeCompare(b.place || '', 'pl') || earlier(at(a), at(b)));
++}
+ 
+-function renderDay(date, entries, today) {
+-    const ahead = Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
+-    const name = ahead === 0 ? 'Dziś' : ahead === 1 ? 'Jutro' : weekday(date);
+-    const plates = entries.filter(entry => entry.plate);
+-    // Registrations come every day for everyone, so many of them must not cover the other changes.
+-    const folded = plates.length > FEW_PLATES;
+-    const shown = folded ? entries.filter(entry => !entry.plate) : entries;
+-    return `<section class="sync-day" data-date="${date}"><h3>${name} <small>${ahead < 2 ? weekday(date, 'short') + ' ' : ''}${shortDate(date)}</small></h3>
+-        ${shown.length ? list(shown) : ''}${folded ? fold('plates-' + date, `Rejestracje (${plates.length})`, list(plates)) : ''}</section>`;
++const groupKind = entry => entry.file ? 'file' : entry.kind === 'route' ? 'route' : 'person';
++
++/** Jedna trasa albo jedna osoba to jedna pozycja. Najpierw te, których zmiana jest najbliżej. */
++function groupEntries(entries) {
++    const groups = new Map();
++    for (const entry of entries) {
++        // „Trasa 6” in the morning and in the evening are two routes.
++        const key = JSON.stringify([groupKind(entry), entry.title.toLocaleLowerCase('pl'), entry.category ?? '']);
++        if (!groups.has(key)) groups.set(key, { key, title: entry.title, category: entry.category, entries: [] });
++        groups.get(key).entries.push(entry);
++    }
++    const order = entry => KINDS.findIndex(([key]) => key === entry.kind);
++    return [...groups.values()].map(group => ({ ...group, entries: oldestFirst(group.entries) }))
++        .sort((a, b) => (a.entries[0].date || '9999').localeCompare(b.entries[0].date || '9999')
++            || Math.min(...a.entries.map(order)) - Math.min(...b.entries.map(order))
++            || a.title.localeCompare(b.title, 'pl', { numeric: true }));
++}
++
++/** „3 trasy, 9 osób”. */
++function describeGroups(entries) {
++    const found = { route: new Set(), person: new Set(), file: new Set() };
++    for (const entry of entries) found[groupKind(entry)].add(entry.title.toLocaleLowerCase('pl') + (entry.category ?? ''));
++    return [found.route.size && countPl(found.route.size, 'trasa', 'trasy', 'tras'),
++        found.person.size && countPl(found.person.size, 'osoba', 'osoby', 'osób'),
++        found.file.size && files(found.file.size)].filter(Boolean).join(', ');
+ }
+ 
++function renderGroup({ key, title, category, entries }, scope, today) {
++    const lines = entries.map((entry, index) => renderLine(entry, entries[index - 1], today));
++    const rest = lines.slice(SHOWN_LINES);
++    const name = `<p class="sync-name"><b${category ? ' class="sync-code"' : ''}${categoryAttributes(category)}>${escapeHtml(title)}</b>${lines.length > 1 ? `<small>${countPl(lines.length, 'zmiana', 'zmiany', 'zmian')}</small>` : ''}</p>`;
++    const more = rest.length ? fold(escapeHtml(scope + key),
++        `<span class="sync-closed">Pokaż jeszcze ${countPl(rest.length, 'zmianę', 'zmiany', 'zmian')}</span><span class="sync-opened">Zwiń</span>`,
++        `<ul class="sync-lines">${rest.join('')}</ul>`, false, ' sync-more') : '';
++    return `<li class="sync-item">${name}<ul class="sync-lines">${lines.slice(0, SHOWN_LINES).join('')}</ul>${more}</li>`;
++}
++
++const list = (groups, scope, today) => `<ul class="sync-group">${groups.map(group => renderGroup(group, scope, today)).join('')}</ul>`;
++
+ /**
+- * Podgląd zmian z Dysku przed zapisem: najpierw dzisiaj, potem kolejne dni, na końcu pliki.
++ * Podgląd zmian z Dysku przed zapisem: po jednej pozycji na trasę i osobę, najbliższe najpierw, na końcu pliki.
+  *
+  * @param {{
+  *   modalOverlay?: HTMLElement|null, modalContent?: HTMLElement|null,
+@@ -102,21 +167,19 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+         for (const file of updated) {
+             // A new name or folder is a change also when the sheet stays the same.
+             if (/^Zmieniono (nazwę|folder)/.test(file.changeReason)) entries.push({
+-                kind: file.qeKind === 'schedule' ? 'schedule' : file.qeKind === 'route' ? 'route' : 'person', title: nameOf(file), date: null, count: 1,
++                file: true, kind: file.qeKind === 'schedule' ? 'schedule' : file.qeKind === 'route' ? 'route' : 'person', title: nameOf(file), date: null, count: 1,
+                 sub: file.previous.name !== file.name ? 'wcześniej: ' + nameOf(file.previous) : 'folder na Dysku', to: file.previous.name !== file.name ? 'nowa nazwa' : 'zmieniono'
+             });
+         }
+ 
+-        const total = of => of.reduce((sum, entry) => sum + entry.count, 0);
+-
+         function renderHead() {
+-            const ready = done === updated.length, changes = total(entries), now = entries.filter(entry => entry.date === today).length;
++            const ready = done === updated.length, changes = describeGroups(entries), now = describeGroups(entries.filter(entry => entry.date === today));
+             const names = [updated.length && (changes || !ready ? '' : files(updated.length) + ' bez zmian w treści'),
+                 added.length && countPl(added.length, 'nowy plik', 'nowe pliki', 'nowych plików'), removed.length && files(removed.length) + ' do usunięcia'].filter(Boolean);
+-            const headline = !ready ? 'Zmiany na Dysku' : changes ? countPl(changes, 'zmiana', 'zmiany', 'zmian') + ' na Dysku' : names.shift();
++            const headline = !ready ? 'Zmiany na Dysku' : changes ? 'Zmiany: ' + changes : names.shift();
+             title.textContent = headline;
+             const progress = ready ? '' : `Porównuję pliki, ${done} z ${updated.length}`;
+-            const text = [progress, now && countPl(now, 'dotyczy', 'dotyczą', 'dotyczy') + ' dzisiaj', ...names].filter(Boolean).join(' · ') || 'Google Drive';
++            const text = [progress, now && 'dzisiaj: ' + now, ...names].filter(Boolean).join(' · ') || 'Google Drive';
+             if (status.textContent !== text) status.textContent = text;
+         }
+ 
+@@ -134,24 +197,25 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+             if (filter.hidden) return;
+             const active = filter.contains(document.activeElement) ? document.activeElement.dataset.kind : null;
+             setElementHtml(filter, [['', 'Wszystko'], ...present].map(([key, label]) =>
+-                `<button type="button" data-kind="${key}" aria-pressed="${key === kind}">${label}${key ? ' ' + total(entries.filter(entry => entry.kind === key)) : ''}</button>`).join(''));
++                `<button type="button" data-kind="${key}" aria-pressed="${key === kind}">${label}${key ? ' ' + groupEntries(entries.filter(entry => entry.kind === key)).length : ''}</button>`).join(''));
+             if (active != null) filter.querySelector(`[data-kind="${active}"]`)?.focus({ preventScroll: true });
+         }
+ 
+-        /** Dni i zmiany bez daty, bez list plików. */
++        /** Trasy i osoby, bez list plików. */
+         function renderChanges(shown) {
+-            const days = new Map(), past = [], undated = [];
+-            for (const entry of shown) {
+-                if (!entry.date) undated.push(entry);
+-                else if (entry.date < today) past.push(entry);
+-                else if (days.has(entry.date)) days.get(entry.date).push(entry);
+-                else days.set(entry.date, [entry]);
++            const ahead = shown.filter(entry => !entry.date || entry.date >= today);
++            const past = shown.filter(entry => entry.date && entry.date < today);
++            const groups = groupEntries(ahead);
++            // Registrations come every day for everyone, so many of them must not cover the other changes.
++            const plates = groups.filter(group => group.entries.every(entry => entry.plate));
++            const folded = plates.length > FEW_PLATES;
++            const main = folded ? groups.filter(group => !plates.includes(group)) : groups;
++            const parts = main.length ? [list(main, 'more-', today)] : [];
++            if (folded) parts.push(fold('plates', `Rejestracje (${plates.length})`, list(plates, 'plates-', today)));
++            if (past.length) {
++                const groups = groupEntries(past);
++                parts.push(fold('past', `Minione dni (${groups.length})`, list(groups, 'past-', today), !parts.length));
+             }
+-            const order = entry => KINDS.findIndex(([key]) => key === entry.kind);
+-            const sorted = group => group.sort((a, b) => order(a) - order(b));
+-            const parts = [...days.keys()].sort().map(date => renderDay(date, sorted(days.get(date)), today));
+-            if (undated.length) parts.push(`<section class="sync-day"><h3>Bez daty</h3>${list(sorted(undated))}</section>`);
+-            if (past.length) parts.push(fold('past', `Minione dni (${total(past)})`, list(past.sort((a, b) => b.date.localeCompare(a.date)), { showDate: true }), !parts.length));
+             return parts;
+         }
+ 
+@@ -185,7 +249,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+             renderFilter();
+             renderBody();
+             // The card shown after the import repeats this list only when it is complete.
+-            lastChanges = entries.length && done === updated.length && !failed.length ? { count: total(entries), html: renderChanges(entries).join('') } : null;
++            lastChanges = entries.length && done === updated.length && !failed.length ? { label: describeGroups(entries), html: renderChanges(entries).join('') } : null;
+         }
+ 
+         checkbox?.addEventListener('change', () => {
+@@ -218,7 +282,8 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+             if (signal.aborted) return;
+             try {
+                 const found = await describe(file, signal);
+-                entries.push(...found.entries);
++                const [category] = file.qeKind === 'route' ? getRouteCategoriesFromFileName(file.name) : [];
++                entries.push(...found.entries.map(entry => category && entry.kind === 'route' ? { ...entry, category } : entry));
+                 notes.push(...found.notes);
+             } catch {
+                 failed.push(file);
+diff --git a/v2/js/ui/import/import-summary-renderer.js b/v2/js/ui/import/import-summary-renderer.js
+index 113bf70..d8f06ec 100644
+--- a/v2/js/ui/import/import-summary-renderer.js
++++ b/v2/js/ui/import/import-summary-renderer.js
+@@ -112,7 +112,7 @@ export function createImportSummaryRenderer(cfg) {
+             const { changes } = safe;
+             const parts = [newCount && 'Pobrano ' + countPl(newCount, 'nowy plik', 'nowe pliki', 'nowych plików'),
+                 removedCount && 'Usunięto ' + countPl(removedCount, 'plik', 'pliki', 'plików')].filter(Boolean);
+-            if (changes) parts.unshift('Zapisano ' + countPl(changes.count, 'zmianę', 'zmiany', 'zmian'));
++            if (changes) parts.unshift('Zapisano zmiany: ' + changes.label);
+             else if (updatedCount) parts.unshift('Zaktualizowano ' + countPl(updatedCount, 'plik', 'pliki', 'plików'));
+             const time = new Date(now()).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+             const [title, ...rest] = parts;

@@ -1145,13 +1145,23 @@ test('v2 shows two changed routes and 44 assignments by day before the import', 
     drive.scheduleUpdate = true;
     await sync.click();
     // Eleven people, the same change from Monday to Thursday: one row each, but every day counts.
-    await expect(modal.locator('#modal-title')).toHaveText('46 zmian na Dysku', { timeout: 15000 });
-    const rows = modal.locator('[data-date="2026-12-14"] .sync-entry');
-    await expect(rows.filter({ hasText: 'Test Osoba' })).toHaveCount(11);
-    await expect(rows.first()).toHaveText('Test Osobaado czw. 17.12, 4 dni117');
-    await expect(modal.locator('.sync-status')).toHaveText('13 dotyczy dzisiaj');
-    await verifyPalette(page, ['.sync-values del', '.sync-values ins', '.sync-what small', '.modal-btn--primary']);
-    await modal.getByRole('button', { name: 'Trasy 2' }).click();
+    // Beta shows one item per route and person, Stable one row per change under its day.
+    // The two route files share a name, so in Beta they are one route.
+    const stable = site === 'v2/';
+    await expect(modal.locator('#modal-title')).toHaveText(stable ? '46 zmian na Dysku' : 'Zmiany: 1 trasa, 11 osób', { timeout: 15000 });
+    if (stable) {
+        const rows = modal.locator('[data-date="2026-12-14"] .sync-entry');
+        await expect(rows.filter({ hasText: 'Test Osoba' })).toHaveCount(11);
+        await expect(rows.first()).toHaveText('Test Osobaado czw. 17.12, 4 dni117');
+    } else {
+        const people = modal.locator('.sync-item').filter({ hasText: 'Test Osoba' });
+        await expect(people).toHaveCount(11);
+        await expect(people.first().locator('.sync-name b')).toHaveText('Test Osobaa');
+        await expect(people.first().locator('.sync-entry')).toHaveText('dziś · grafik · do czw. 17.12, 4 dni117');
+    }
+    await expect(modal.locator('.sync-status')).toHaveText(stable ? '13 dotyczy dzisiaj' : /^dzisiaj: /);
+    await verifyPalette(page, ['.sync-values del', '.sync-values ins', stable ? '.sync-what small' : '.sync-what', '.modal-btn--primary']);
+    await modal.getByRole('button', { name: stable ? 'Trasy 2' : 'Trasy 1' }).click();
     await expect(modal.locator('.sync-entry')).toHaveCount(2);
     await modal.getByRole('button', { name: 'Wszystko' }).click();
     for (const [width, height] of [[360,800], [390,844], [500,862], [844,390]]) {
@@ -1172,7 +1182,7 @@ test('v2 shows two changed routes and 44 assignments by day before the import', 
     await expect(sync).toBeEnabled({ timeout: 20000 });
     await expect(modal).toBeHidden();
     const card = page.locator('.sync-card');
-    await expect(card.locator('strong')).toHaveText('Zapisano 46 zmian');
+    await expect(card.locator('strong')).toHaveText(stable ? 'Zapisano 46 zmian' : 'Zapisano zmiany: 1 trasa, 11 osób');
     await expect(card.locator('.sync-card-head small')).toContainText('wszystkie pliki aktualne');
     await card.locator('summary', { hasText: 'Pokaż zmiany' }).click();
     await expect(card.locator('.sync-entry:visible')).toHaveCount(13);

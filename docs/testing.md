@@ -276,6 +276,18 @@ Każda łatka stoi na końcu stosu i ma testy w `tests/audit.test.mjs` albo `tes
 
 Testy: `tests/sync-preview.test.mjs` oraz „shows two changed routes and 44 assignments by day…” i „removes a file deleted from the Drive in the same window…” w `tests/e2e/quickevo.spec.mjs`.
 
+### Jedna pozycja na trasę i osobę
+
+Łatka `change-groups` (tylko Beta), prośba Vicky z 29.12.2026. Zastępuje w Becie układ według dni z łatki `sync-preview`.
+
+- Trasa albo osoba stoi raz, z liczbą zmian. Zmiany z grafiku, kontaktów i rejestracji jednej osoby są razem, a każdy wiersz mówi, czego dotyczy. Trasy są rozpoznawane po nazwie, więc dwa pliki o tej samej nazwie dają jedną pozycję.
+- W pozycji widać do 3 wierszy, resztę odsłania „Pokaż jeszcze N zmian”. Kolejność: od najwcześniejszego dnia, potem od najwcześniejszej godziny odbioru. Arkusz nie zapisuje czasu wpisania zmiany. Zmiany jednego adresu stoją razem, a adres jest napisany raz.
+- Najpierw pozycje ze zmianą na dziś, potem kolejne dni i bez daty. „dziś”, „jutro” i data stoją w wierszu. Minione dni są zwinięte osobno.
+- Numery tras z grafiku mają kolor kategorii: poranek żółty, wieczorek niebieski, sobota fioletowy, niedziela zielony. Nazwa zmienionej trasy ma kolor według nazwy pliku, a „Trasa 6” poranna i wieczorna to dwie pozycje. Kolejność: poranek, wieczorek, sobota, niedziela. Oznaczenie bez kategorii jest neutralne i zostaje w miejscu wpisania: pierwsze w komórce jak poranek, dalsze jak wieczorek. Kolory są tylko w tym oknie i na karcie po zapisie; Grafik i kafle tras mają nadal własne.
+- Tytuł, zakładki i karta po zapisie liczą trasy i osoby, nie komórki. „Zapisz zmiany” zapisuje to samo co dotąd.
+
+Testy: `tests/beta-change-groups.test.mjs`, `tests/e2e/beta-change-groups.spec.mjs` i „shows two changed routes and 44 assignments by day…”. Wycofanie: usuń `change-groups` z `betaPatches`, plik łatki, te testy i przywróć oczekiwania Bety w `tests/e2e/quickevo.spec.mjs`.
+
 ### Kroki synchronizacji i karta „Gotowe”
 
 Łatka `sync-steps`, druga część wariantu B. Okno pokazuje cztery kroki (połączenie, szukanie, podgląd, zapis), a przy bieżącym liczbę znalezionych plików tras albo „3 z 7 plików”. Po udanym zapisie na stronie głównej stoi karta „Zapisano N zmian” z listą zmian i plików do rozwinięcia oraz przyciskiem zamknięcia. Gdy podgląd nie zdążył porównać wszystkich plików, karta liczy pliki. Zapis częściowy lub z błędem pokazuje wszystkie szczegóły jak wcześniej. Testy: „names the step of a synchronisation…” i „shows two changed routes…” w `tests/e2e/quickevo.spec.mjs`.

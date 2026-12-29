@@ -1,0 +1,56 @@
+import { expect, test } from '../fixtures/channel.mjs';
+
+test('the preview of changes lists a route or a person once, with three changes in view', async ({ page, site }) => {
+    await page.addInitScript(() => {
+        window.qeModuleURL = path => new URL(path, document.querySelector('script[src$="/entry/app.js"]').src).href;
+    });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.clock.setFixedTime(new Date('2026-12-14T09:00:00+01:00'));
+    await page.goto(site);
+    await expect(page.locator('#search-input')).toBeVisible();
+    // Synthetic entries go straight to the window, so the test does not depend on a Drive mock.
+    await page.evaluate(async () => {
+        const { createDriveChangesModalController } = await import(window.qeModuleURL('../ui/drive/drive-changes-modal.js'));
+        const overlay = document.getElementById('modal-overlay'), content = overlay.querySelector('.modal-content');
+        const setElementHtml = (element, html) => { element.innerHTML = html; };
+        const controller = createDriveChangesModalController({ modalOverlay: overlay, modalContent: content, setElementHtml,
+            runWithConcurrency: async (items, limit, work) => { for (const item of items) await work(item); }, formatFileName: name => name });
+        const files = [{ name: 'Trasa A', qeKind: 'route', changeReason: 'Nowsza wersja' }];
+        const route = (at, place, from, to) => ({ kind: 'route', title: 'Trasa A', date: null, count: 1, sub: place + ': godzina', place, field: 'godzina', at, from, to });
+        const entries = [
+            route('12:00', 'Testowa 4', '16:30', '12:00'), route('11:00', 'Próbna 1', '11:25', '11:00'), route('09:00', 'Testowa 4', '12:30', '09:00'),
+            { kind: 'route', title: 'Trasa A', date: null, count: 1, sub: 'nowy odbiór: 13:00, Zmyślona 7', at: '13:00', to: 'dodano' },
+            { kind: 'route', title: 'Trasa A', date: null, count: 1, sub: '14:00, Zmyślona 9', at: '14:00', to: '' },
+            { kind: 'schedule', title: 'Jan Test', date: '2026-12-15', until: '2026-12-15', count: 1, from: '2', to: '9, 24', fromCodes: [{ text: '2', category: 'STANDARD' }],
+                toCodes: [{ text: '9', category: 'STANDARD' }, { text: '24', category: 'WIECZOREK' }, { text: '*P' }] },
+            { kind: 'person', plate: true, title: 'Jan Test', sub: 'rejestracja', date: '2026-12-14', count: 1, from: 'XX 1', to: 'XX 2' }
+        ];
+        overlay.classList.remove('hidden');
+        content.innerHTML = controller.buildChangesModalHtml(files);
+        // The window normally comes with this button.
+        const approve = overlay.querySelector('.modal-btn--primary') ?? overlay.querySelector('.modal-card').appendChild(document.createElement('button'));
+        approve.className = 'modal-btn modal-btn--primary';
+        await controller.init({ files, describe: async () => ({ entries, notes: [] }), renderCells: async () => '' });
+    });
+    const modal = page.locator('#modal-overlay');
+    await expect(modal.locator('#modal-title')).toHaveText('Zmiany: 1 trasa, 1 osoba');
+    await expect(modal.locator('.sync-item .sync-name')).toHaveText(['Jan Test2 zmiany', 'Trasa A5 zmian']);
+    // Morning, evening and unknown marks differ by colour alone.
+    const codes = modal.locator('.sync-item').first().locator('ins .sync-code');
+    await expect(codes).toHaveText(['9', '24', '*P']);
+    const colours = await codes.evaluateAll(items => items.map(item => getComputedStyle(item).backgroundColor));
+    expect(new Set(colours).size).toBe(3);
+    await expect(modal.locator('.sync-name b[data-category="STANDARD"]')).toHaveText('Trasa A');
+    // The oldest change first: the day for a person, the pickup hour in a route.
+    const person = modal.locator('.sync-item').first(), route = modal.locator('.sync-item').last();
+    await expect(person.locator('.sync-entry .sync-what')).toHaveText(['dziś · rejestracja', 'jutro · grafik']);
+    const lines = route.locator('.sync-entry:visible');
+    await expect(lines.locator('.sync-what')).toHaveText(['Testowa 4: godzina', 'godzina', 'Próbna 1: godzina']);
+    await route.locator('summary', { hasText: 'Pokaż jeszcze 2 zmiany' }).click();
+    await expect(lines).toHaveCount(5);
+    await route.locator('summary', { hasText: 'Zwiń' }).click();
+    await expect(lines).toHaveCount(3);
+    await expect(modal.locator('.sync-filter button')).toHaveText(['Wszystko', 'Grafik 1', 'Trasy 1', 'Ludzie 1']);
+    expect(await modal.locator('.modal-content').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (process.env.QE_SHOT) await page.screenshot({ path: process.env.QE_SHOT });
+});
