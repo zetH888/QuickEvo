@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
-index 8c6b174..8b2dff4 100644
+index 8c6b174..08e596e 100644
 --- a/v2/css/styles/modals.css
 +++ b/v2/css/styles/modals.css
-@@ -403,6 +403,26 @@ body[class] :is(.modal-card, .sync-card) {
+@@ -403,6 +403,27 @@ body[class] :is(.modal-card, .sync-card) {
  body.light-theme :is(.modal-card, .sync-card) {
      --sync-row: #f7f6f3; --sync-add: #d9f5e8; --sync-add-ink: #05603f; --sync-gone: #fde4e7; --sync-gone-ink: #9b1c31; --sync-away: #fdf0cf; --sync-away-ink: #7a4b00;
  }
@@ -22,14 +22,15 @@ index 8c6b174..8b2dff4 100644
 +.sync-values.is-codes { flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
 +.sync-change { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 +.sync-values.is-codes :is(del, ins) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0; background: none; text-decoration: none; }
-+.sync-values del { text-decoration-thickness: 2px; }
-+.sync-values.is-codes del .sync-code { text-decoration: line-through 2px; opacity: .72; }
++/* A removed value: a thick red line, also over the coloured tiles. */
++.sync-values del, .sync-values.is-codes del .sync-code { text-decoration: line-through 2.5px #ff4d55; }
++body.light-theme .sync-values del, body.light-theme .sync-values.is-codes del .sync-code { text-decoration-color: #d1001f; }
 +.sync-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 +.sync-values.is-codes.is-long { flex-direction: row; justify-content: flex-end; }
  .modal-card { box-sizing: border-box; width: min(548px, calc(100vw - 24px)); }
  .modal-btn--primary { color: var(--qe-on-primary, var(--bg-color)); }
  .modal-overlay--drive .modal-card { position: relative; width: min(600px, calc(100vw - 24px)); max-height: min(86dvh, 820px); padding: 0; overflow: hidden; }
-@@ -422,14 +442,19 @@ body.light-theme :is(.modal-card, .sync-card) {
+@@ -422,14 +443,19 @@ body.light-theme :is(.modal-card, .sync-card) {
  .sync-filter[hidden] { display: none; }
  .sync-filter button { flex: none; min-height: 44px; padding: 0 11px; border: 1px solid var(--border-color); border-radius: 12px; background: none; color: var(--text-color); font: 600 .9rem system-ui, "Segoe UI", sans-serif; cursor: pointer; }
  .sync-filter [aria-pressed=true] { border-color: var(--primary-color); background: var(--highlight-color); color: var(--primary-color); }
