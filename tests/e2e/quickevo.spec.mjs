@@ -1157,7 +1157,7 @@ test('v2 shows two changed routes and 44 assignments by day before the import', 
         const people = modal.locator('.sync-item').filter({ hasText: 'Test Osoba' });
         await expect(people).toHaveCount(11);
         await expect(people.first().locator('.sync-name b')).toHaveText('Test Osobaa');
-        await expect(people.first().locator('.sync-entry')).toHaveText('dziś · grafik · do czw. 17.12, 4 dni117');
+        await expect(people.first().locator('.sync-entry')).toHaveText('dziś · grafik · do czw. 17.12, 4 dniusunięto 1dodano 17');
     }
     await expect(modal.locator('.sync-status')).toHaveText(stable ? '13 dotyczy dzisiaj' : /^dzisiaj: /);
     await verifyPalette(page, ['.sync-values del', '.sync-values ins', stable ? '.sync-what small' : '.sync-what', '.modal-btn--primary']);

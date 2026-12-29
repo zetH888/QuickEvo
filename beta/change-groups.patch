@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
-index 8c6b174..11b7e8f 100644
+index 8c6b174..8b2dff4 100644
 --- a/v2/css/styles/modals.css
 +++ b/v2/css/styles/modals.css
-@@ -403,6 +403,24 @@ body[class] :is(.modal-card, .sync-card) {
+@@ -403,6 +403,26 @@ body[class] :is(.modal-card, .sync-card) {
  body.light-theme :is(.modal-card, .sync-card) {
      --sync-row: #f7f6f3; --sync-add: #d9f5e8; --sync-add-ink: #05603f; --sync-gone: #fde4e7; --sync-gone-ink: #9b1c31; --sync-away: #fdf0cf; --sync-away-ink: #7a4b00;
  }
@@ -22,12 +22,14 @@ index 8c6b174..11b7e8f 100644
 +.sync-values.is-codes { flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
 +.sync-change { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 +.sync-values.is-codes :is(del, ins) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0; background: none; text-decoration: none; }
-+.sync-values.is-codes del .sync-code { text-decoration: line-through; opacity: .75; }
++.sync-values del { text-decoration-thickness: 2px; }
++.sync-values.is-codes del .sync-code { text-decoration: line-through 2px; opacity: .72; }
++.sync-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 +.sync-values.is-codes.is-long { flex-direction: row; justify-content: flex-end; }
  .modal-card { box-sizing: border-box; width: min(548px, calc(100vw - 24px)); }
  .modal-btn--primary { color: var(--qe-on-primary, var(--bg-color)); }
  .modal-overlay--drive .modal-card { position: relative; width: min(600px, calc(100vw - 24px)); max-height: min(86dvh, 820px); padding: 0; overflow: hidden; }
-@@ -422,14 +440,19 @@ body.light-theme :is(.modal-card, .sync-card) {
+@@ -422,14 +442,19 @@ body.light-theme :is(.modal-card, .sync-card) {
  .sync-filter[hidden] { display: none; }
  .sync-filter button { flex: none; min-height: 44px; padding: 0 11px; border: 1px solid var(--border-color); border-radius: 12px; background: none; color: var(--text-color); font: 600 .9rem system-ui, "Segoe UI", sans-serif; cursor: pointer; }
  .sync-filter [aria-pressed=true] { border-color: var(--primary-color); background: var(--highlight-color); color: var(--primary-color); }
@@ -142,7 +144,7 @@ index 534ced9..7d1f61a 100644
  
      function extractScheduleCellCandidates(cellValue, routeCatalog = new Map()) {
 diff --git a/v2/js/ui/drive/drive-changes-modal.js b/v2/js/ui/drive/drive-changes-modal.js
-index 653cc7a..2db1252 100644
+index 653cc7a..f07bc13 100644
 --- a/v2/js/ui/drive/drive-changes-modal.js
 +++ b/v2/js/ui/drive/drive-changes-modal.js
 @@ -1,3 +1,4 @@
@@ -150,17 +152,20 @@ index 653cc7a..2db1252 100644
  import { countPl, warsawDay } from '../../core/schedule-changes.js';
  import { escapeHtml } from '../../core/utils.js';
  
-@@ -18,36 +19,114 @@ function formatTimestamp(value) {
+@@ -18,36 +19,115 @@ function formatTimestamp(value) {
  }
  
  /** Stara i nowa wartość. Krótkie stoją po prawej, długie pod opisem w pełnej szerokości. */
 -function renderValues({ from = '', to = '' }) {
 +const CATEGORY_NAMES = { STANDARD: 'poranek', WIECZOREK: 'wieczorek', SOBOTA: 'sobota', NIEDZIELA: 'niedziela' };
 +const categoryAttributes = category => CATEGORY_NAMES[category] ? ` data-category="${category}" title="${CATEGORY_NAMES[category]}"` : '';
-+const renderCodes = (codes, sign = '') => codes.map(({ text, category }) => `<span class="sync-code"${categoryAttributes(category)}>${sign}${escapeHtml(text)}</span>`).join('');
++const renderCodes = codes => codes.map(({ text, category }) => `<span class="sync-code"${categoryAttributes(category)}>${escapeHtml(text)}</span>`).join('');
++// Only the strike-through tells a removed value from a new one, so a screen reader gets the word.
++const gone = html => `<span class="sync-sr">usunięto </span><del>${html}</del>`;
++const came = html => `<span class="sync-sr">dodano </span><ins>${html}</ins>`;
 +const isAbsence = codes => codes.length === 1 && /^(urlop|zwolnienie)$/.test(codes[0].text);
 +
-+/** Tylko to, co się zmieniło, osobno w miejscu dziennym i wieczornym: „+22”, „−E” albo stare i nowe. */
++/** Tylko to, co się zmieniło, osobno w miejscu dziennym i wieczornym: nowe zwykłe, usunięte przekreślone. */
 +function renderCodeChanges(before, after) {
 +    const removed = before.filter(code => !after.some(other => other.text === code.text));
 +    const added = after.filter(code => !before.some(other => other.text === code.text));
@@ -169,9 +174,7 @@ index 653cc7a..2db1252 100644
 +    const slots = [...new Set([...removed, ...added].map(slotOf))].sort((a, b) => a - b);
 +    return slots.map(slot => {
 +        const old = removed.filter(code => slotOf(code) === slot), now = added.filter(code => slotOf(code) === slot);
-+        const html = old.length && now.length ? `<del>${renderCodes(old)}</del><ins>${renderCodes(now)}</ins>`
-+            : `<ins>${now.length ? renderCodes(now, '+') : renderCodes(old, '−')}</ins>`;
-+        return `<span class="sync-change">${html}</span>`;
++        return `<span class="sync-change">${old.length ? gone(renderCodes(old)) : ''}${now.length ? came(renderCodes(now)) : ''}</span>`;
 +    }).join('') || `<ins>${renderCodes(after)}</ins>`;
 +}
 +
@@ -182,7 +185,7 @@ index 653cc7a..2db1252 100644
      const long = Math.max(from.length, to.length) > LONG_VALUE;
 -    const tone = !to ? ' class="is-gone"' : /^(urlop|zwolnienie)/.test(to) ? ' class="is-away"' : '';
 -    return `<span class="sync-values${long ? ' is-long' : ''}">${from ? `<del>${escapeHtml(from)}</del>` : ''}<ins${tone}>${escapeHtml(to || 'usunięto')}</ins></span>`;
-+    if (from && !to) return `<span class="sync-values${long ? ' is-long' : ''}"><ins class="is-gone">−${escapeHtml(from)}</ins></span>`;
++    if (from && !to) return `<span class="sync-values${long ? ' is-long' : ''}">${gone(escapeHtml(from))}</span>`;
 +    const tone = /^(urlop|zwolnienie)/.test(to) ? ' class="is-away"' : '';
 +    return `<span class="sync-values${long ? ' is-long' : ''}">${from ? `<del>${escapeHtml(from)}</del>` : ''}<ins${tone}>${escapeHtml(to)}</ins></span>`;
  }
@@ -283,7 +286,7 @@ index 653cc7a..2db1252 100644
   *
   * @param {{
   *   modalOverlay?: HTMLElement|null, modalContent?: HTMLElement|null,
-@@ -102,21 +181,19 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+@@ -102,21 +182,19 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
          for (const file of updated) {
              // A new name or folder is a change also when the sheet stays the same.
              if (/^Zmieniono (nazwę|folder)/.test(file.changeReason)) entries.push({
@@ -309,7 +312,7 @@ index 653cc7a..2db1252 100644
              if (status.textContent !== text) status.textContent = text;
          }
  
-@@ -134,24 +211,25 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+@@ -134,24 +212,25 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
              if (filter.hidden) return;
              const active = filter.contains(document.activeElement) ? document.activeElement.dataset.kind : null;
              setElementHtml(filter, [['', 'Wszystko'], ...present].map(([key, label]) =>
@@ -348,7 +351,7 @@ index 653cc7a..2db1252 100644
              return parts;
          }
  
-@@ -185,7 +263,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+@@ -185,7 +264,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
              renderFilter();
              renderBody();
              // The card shown after the import repeats this list only when it is complete.
@@ -357,7 +360,7 @@ index 653cc7a..2db1252 100644
          }
  
          checkbox?.addEventListener('change', () => {
-@@ -218,7 +296,8 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+@@ -218,7 +297,8 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
              if (signal.aborted) return;
              try {
                  const found = await describe(file, signal);
