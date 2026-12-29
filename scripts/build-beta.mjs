@@ -5,11 +5,11 @@ import { dirname, join, resolve } from 'node:path';
 import { buildV2, release, writeServiceWorker } from './v2-release.mjs';
 
 // A promotion requires a reviewed change of the pinned Stable build.
-export const stableBuild = '160f26b8cae037d9afbf';
+export const stableBuild = '0f375afff15dce84944f';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
-// Everything accepted by 27.12.2026 is in v2/ itself; Beta adds the location catalog, still in preparation, and newer changes.
-export const betaPatches = ['location-catalog', 'change-groups'];
+// Everything accepted by 29.12.2026 is in v2/ itself; Beta adds only the location catalog, still in preparation.
+export const betaPatches = ['location-catalog'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));

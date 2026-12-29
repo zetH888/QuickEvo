@@ -403,6 +403,27 @@ body[class] :is(.modal-card, .sync-card) {
 body.light-theme :is(.modal-card, .sync-card) {
     --sync-row: #f7f6f3; --sync-add: #d9f5e8; --sync-add-ink: #05603f; --sync-gone: #fde4e7; --sync-gone-ink: #9b1c31; --sync-away: #fdf0cf; --sync-away-ink: #7a4b00;
 }
+/* Mornings, evenings, Saturdays and Sundays, told apart by colour alone. */
+.sync-code[data-category] { background: var(--sync-category); color: var(--sync-category-ink); }
+.sync-code[data-category=STANDARD] { --sync-category: #4a3d14; --sync-category-ink: #ffd666; }
+.sync-code[data-category=WIECZOREK] { --sync-category: #1d3557; --sync-category-ink: #9ccaff; }
+.sync-code[data-category=SOBOTA] { --sync-category: #3c2a5c; --sync-category-ink: #d8bcff; }
+.sync-code[data-category=NIEDZIELA] { --sync-category: #123f3a; --sync-category-ink: #6ee7b7; }
+body.light-theme .sync-code[data-category=STANDARD] { --sync-category: #fdefc0; --sync-category-ink: #6e4a00; }
+body.light-theme .sync-code[data-category=WIECZOREK] { --sync-category: #dbe9fc; --sync-category-ink: #114a94; }
+body.light-theme .sync-code[data-category=SOBOTA] { --sync-category: #eee3fd; --sync-category-ink: #572b95; }
+body.light-theme .sync-code[data-category=NIEDZIELA] { --sync-category: #d9f5e8; --sync-category-ink: #05603f; }
+.sync-code { display: inline-block; padding: 2px 8px; border-radius: 7px; font-weight: 700; }
+.sync-code:not([data-category]) { border: 1px solid var(--border-color); color: var(--text-color); }
+.sync-name b.sync-code { font-weight: 600; }
+.sync-values.is-codes { flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
+.sync-change { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.sync-values.is-codes :is(del, ins) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0; background: none; text-decoration: none; }
+/* A removed value: a thick red line, also over the coloured tiles. */
+.sync-values del, .sync-values.is-codes del .sync-code { text-decoration: line-through 2.5px #ff4d55; }
+body.light-theme .sync-values del, body.light-theme .sync-values.is-codes del .sync-code { text-decoration-color: #d1001f; }
+.sync-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sync-values.is-codes.is-long { flex-direction: row; justify-content: flex-end; }
 .modal-card { box-sizing: border-box; width: min(548px, calc(100vw - 24px)); }
 .modal-btn--primary { color: var(--qe-on-primary, var(--bg-color)); }
 .modal-overlay--drive .modal-card { position: relative; width: min(600px, calc(100vw - 24px)); max-height: min(86dvh, 820px); padding: 0; overflow: hidden; }
@@ -422,14 +443,19 @@ body.light-theme :is(.modal-card, .sync-card) {
 .sync-filter[hidden] { display: none; }
 .sync-filter button { flex: none; min-height: 44px; padding: 0 11px; border: 1px solid var(--border-color); border-radius: 12px; background: none; color: var(--text-color); font: 600 .9rem system-ui, "Segoe UI", sans-serif; cursor: pointer; }
 .sync-filter [aria-pressed=true] { border-color: var(--primary-color); background: var(--highlight-color); color: var(--primary-color); }
-.sync-day h3 { margin: 12px 4px 6px; font-size: 1rem; }
-.sync-day h3::first-letter { text-transform: uppercase; }
-.sync-day h3 small { color: var(--secondary-text); font-weight: 400; }
 .sync-group { margin: 0; padding: 0 13px; list-style: none; border: 1px solid var(--border-color); border-radius: 14px; background: var(--sync-row, transparent); }
 .sync-group > * + * { border-top: 1px solid var(--border-color); }
 .sync-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; min-height: 48px; padding: 6px 0; box-sizing: border-box; }
 .sync-what { flex: 1 1 0; min-width: 9rem; overflow-wrap: anywhere; }
 .sync-what b { display: block; font-weight: 600; }
+.sync-item { padding: 8px 0 4px; }
+.sync-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; margin: 0; overflow-wrap: anywhere; }
+.sync-name small { color: var(--secondary-text); font-size: .85rem; }
+.sync-lines { margin: 0; padding: 0; list-style: none; }
+.sync-lines .sync-entry { min-height: 36px; padding: 3px 0; }
+.sync-lines .sync-what { font-size: .9rem; }
+.sync-item .sync-more > summary { padding: 0; font-size: .9rem; }
+.sync-more[open] > summary .sync-closed, .sync-more:not([open]) > summary .sync-opened { display: none; }
 .sync-what small { display: block; color: var(--secondary-text); font-size: .85rem; }
 .sync-values { display: flex; align-items: center; gap: 8px; max-width: 100%; font-variant-numeric: tabular-nums; }
 .sync-values del { color: var(--secondary-text); }

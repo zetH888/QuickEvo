@@ -9,6 +9,23 @@ function driverIndex(schedule) {
     return index;
 }
 
+// Mornings first, then evenings, Saturdays and Sundays.
+const CATEGORIES = ['STANDARD', 'WIECZOREK', 'SOBOTA', 'NIEDZIELA'];
+
+/**
+ * Wartość komórki grafiku jako osobne oznaczenia. Znane kategorie stoją w stałej kolejności.
+ * Oznaczenie bez kategorii zostaje tam, gdzie je wpisano: samo w miejscu trasy dziennej,
+ * a dopisane po „/” w miejscu wieczornej.
+ */
+function codes(tokens = []) {
+    return tokens.map(({ code, kind, category, guessed }, index) => {
+        const text = code === 'Z' ? 'urlop' : code === 'L' ? 'zwolnienie' : code;
+        const known = kind !== 'marker' && !guessed && CATEGORIES.includes(category);
+        const slot = known ? CATEGORIES.indexOf(category) : Math.min(index, 1);
+        return known ? { text, category, slot } : { text, slot };
+    }).sort((a, b) => a.slot - b.slot);
+}
+
 function assignment(tokens = []) {
     return tokens.map(({ code, kind }) => {
         if (code === 'Z') return 'urlop';
@@ -47,7 +64,7 @@ export function compareSchedules(before, after) {
         for (const date of common) {
             const from = assignment(oldRow.byIsoDate.get(date));
             const to = assignment(newRow.byIsoDate.get(date));
-            if (from !== to) changes.push({ date, name, from, to });
+            if (from !== to) changes.push({ date, name, from, to, fromCodes: codes(oldRow.byIsoDate.get(date)), toCodes: codes(newRow.byIsoDate.get(date)) });
         }
     }
     return result;
@@ -76,7 +93,7 @@ const dayAfter = iso => new Date(Date.parse(iso) + 86400000).toISOString().slice
 export function scheduleEntries({ changes }, today) {
     const entries = [], open = new Map();
     const short = value => value.replace(/(^|, )trasa /g, '$1');
-    for (const { date, name, from, to } of [...changes].sort((a, b) => a.date.localeCompare(b.date))) {
+    for (const { date, name, from, to, fromCodes, toCodes } of [...changes].sort((a, b) => a.date.localeCompare(b.date))) {
         const key = JSON.stringify([name, from, to]);
         const last = open.get(key);
         if (last && dayAfter(last.until) === date && (last.date < today) === (date < today)) {
@@ -84,7 +101,7 @@ export function scheduleEntries({ changes }, today) {
             last.count++;
             continue;
         }
-        const entry = { kind: 'schedule', title: name, from: short(from), to: short(to), date, until: date, count: 1 };
+        const entry = { kind: 'schedule', title: name, from: short(from), to: short(to), fromCodes, toCodes, date, until: date, count: 1 };
         open.set(key, entry);
         entries.push(entry);
     }
@@ -140,11 +157,11 @@ export function routeEntries(before, after, title, dateOf) {
     const full = visit => [visit.day, visit.time, visit.address, visit.facility].filter(Boolean).join(', ');
     for (const [from, to] of pairs) {
         for (const [key, label] of VISIT_FIELDS) {
-            if (from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, from: from[key], to: to[key] });
+            if (from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, place: place(to), field: label, at: to.time, from: from[key], to: to[key] });
         }
     }
-    for (const visit of next) add(visit, after, { sub: 'nowy odbiór: ' + full(visit), to: 'dodano' });
-    for (const visit of old) add(visit, before, { sub: full(visit), to: '' });
+    for (const visit of next) add(visit, after, { sub: 'nowy odbiór: ' + full(visit), at: visit.time, to: 'dodano' });
+    for (const visit of old) add(visit, before, { sub: full(visit), at: visit.time, to: '' });
     return entries;
 }
 

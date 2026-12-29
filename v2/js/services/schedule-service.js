@@ -246,11 +246,11 @@ export function createScheduleService(cfg = {}) {
             return { kind: 'route', code: routeMeta.code, category: routeMeta.category };
         }
 
-        return {
-            kind: 'route',
-            code: value,
-            category: inferFallbackRouteCategory(value, sets)
-        };
+        const code = normalizeScheduleRouteCodeForLookup(value);
+        const category = inferFallbackRouteCategory(value, sets);
+        // Neither a route file nor the list of codes knows it: the category above is a guess.
+        const guessed = !sets.fallbackRouteCategories?.has(code) && !/^[SN]-\d+$/.test(code);
+        return { kind: 'route', code: value, category, ...guessed && { guessed } };
     }
 
     function extractScheduleCellCandidates(cellValue, routeCatalog = new Map()) {

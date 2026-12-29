@@ -1,5 +1,19 @@
 # Historia zmian
 
+## 2.42.0 · Stable · 29 grudnia 2026
+
+Stable dostaje nowe okno zmian z Dysku, sprawdzone wcześniej w Becie.
+
+### Dla dyspozytora
+
+- Każda trasa i każda osoba stoi w oknie raz. Widać do 3 zmian, resztę odsłania „Pokaż jeszcze N zmian”. Tytuł i zakładki liczą trasy i osoby.
+- Numery tras z grafiku mają kolor kategorii: poranek żółty, wieczorek niebieski, sobota fioletowy, niedziela zielony.
+- Widać tylko to, co się zmieniło. Nowa trasa to kolorowy kafelek, usunięta jest przekreślona czerwoną kreską, przy zamianie stoją obie.
+
+### Dane i zgodność
+
+- Bazy, profile, ustawienia i zapisywane dane zostają bez zmian. [Powrót do 2.41.0](docs/deployment.md).
+
 ## 2.41.0 · Stable · 27 grudnia 2026
 
 Stable dostaje wszystko, co było w Becie od wydania 2.40.0, poza bazą lokalizacji.

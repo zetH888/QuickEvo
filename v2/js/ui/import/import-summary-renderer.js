@@ -112,7 +112,7 @@ export function createImportSummaryRenderer(cfg) {
             const { changes } = safe;
             const parts = [newCount && 'Pobrano ' + countPl(newCount, 'nowy plik', 'nowe pliki', 'nowych plików'),
                 removedCount && 'Usunięto ' + countPl(removedCount, 'plik', 'pliki', 'plików')].filter(Boolean);
-            if (changes) parts.unshift('Zapisano ' + countPl(changes.count, 'zmianę', 'zmiany', 'zmian'));
+            if (changes) parts.unshift('Zapisano zmiany: ' + changes.label);
             else if (updatedCount) parts.unshift('Zaktualizowano ' + countPl(updatedCount, 'plik', 'pliki', 'plików'));
             const time = new Date(now()).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
             const [title, ...rest] = parts;
