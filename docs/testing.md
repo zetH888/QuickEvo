@@ -278,7 +278,7 @@ Testy: `tests/sync-preview.test.mjs` oraz „shows two changed routes and 44 ass
 
 ### Jedna pozycja na trasę i osobę
 
-Łatka `change-groups` (tylko Beta), prośba Vicky z 29.12.2026. Zastępuje w Becie układ według dni z łatki `sync-preview`.
+W Becie i Stable od 2.42.0 (dawna łatka `change-groups`), prośba Vicky z 29.12.2026. Zastąpiła układ według dni z łatki `sync-preview`.
 
 - Trasa albo osoba stoi raz, z liczbą zmian. Zmiany z grafiku, kontaktów i rejestracji jednej osoby są razem, a każdy wiersz mówi, czego dotyczy. Trasy są rozpoznawane po nazwie, więc dwa pliki o tej samej nazwie dają jedną pozycję.
 - W pozycji widać do 3 wierszy, resztę odsłania „Pokaż jeszcze N zmian”. Kolejność: od najwcześniejszego dnia, potem od najwcześniejszej godziny odbioru. Arkusz nie zapisuje czasu wpisania zmiany. Zmiany jednego adresu stoją razem, a adres jest napisany raz.
@@ -287,7 +287,7 @@ Testy: `tests/sync-preview.test.mjs` oraz „shows two changed routes and 44 ass
 - Widać tylko to, co się zmieniło, osobno dla miejsca dziennego i wieczornego, bez znaków „+” i „−”: nowa wartość to zwykły kafelek, usunięta jest przekreślona grubą czerwoną kreską, a przy zamianie stoją obie. Tak samo usunięte uwagi i role. Czytnik ekranu słyszy „dodano” i „usunięto”. Urlop zastępuje cały dzień.
 - Tytuł, zakładki i karta po zapisie liczą trasy i osoby, nie komórki. „Zapisz zmiany” zapisuje to samo co dotąd.
 
-Testy: `tests/beta-change-groups.test.mjs`, `tests/e2e/beta-change-groups.spec.mjs` i „shows two changed routes and 44 assignments by day…”. Wycofanie: usuń `change-groups` z `betaPatches`, plik łatki, te testy i przywróć oczekiwania Bety w `tests/e2e/quickevo.spec.mjs`.
+Testy: `tests/change-groups.test.mjs`, `tests/e2e/change-groups.spec.mjs` i „shows two changed routes and 44 assignments by day…”. Wycofanie: patrz „Powrót z 2.42.0 do 2.41.0” w docs/deployment.md.
 
 ### Kroki synchronizacji i karta „Gotowe”
 
