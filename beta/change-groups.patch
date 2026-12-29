@@ -1,8 +1,8 @@
 diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
-index 8c6b174..43a5dfa 100644
+index 8c6b174..11b7e8f 100644
 --- a/v2/css/styles/modals.css
 +++ b/v2/css/styles/modals.css
-@@ -403,6 +403,23 @@ body[class] :is(.modal-card, .sync-card) {
+@@ -403,6 +403,24 @@ body[class] :is(.modal-card, .sync-card) {
  body.light-theme :is(.modal-card, .sync-card) {
      --sync-row: #f7f6f3; --sync-add: #d9f5e8; --sync-add-ink: #05603f; --sync-gone: #fde4e7; --sync-gone-ink: #9b1c31; --sync-away: #fdf0cf; --sync-away-ink: #7a4b00;
  }
@@ -18,15 +18,16 @@ index 8c6b174..43a5dfa 100644
 +body.light-theme .sync-code[data-category=NIEDZIELA] { --sync-category: #d9f5e8; --sync-category-ink: #05603f; }
 +.sync-code { display: inline-block; padding: 2px 8px; border-radius: 7px; font-weight: 700; }
 +.sync-code:not([data-category]) { border: 1px solid var(--border-color); color: var(--text-color); }
-+.sync-code.is-gone { border: 0; background: var(--sync-gone); color: var(--sync-gone-ink); }
 +.sync-name b.sync-code { font-weight: 600; }
++.sync-values.is-codes { flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
++.sync-change { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 +.sync-values.is-codes :is(del, ins) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0; background: none; text-decoration: none; }
 +.sync-values.is-codes del .sync-code { text-decoration: line-through; opacity: .75; }
 +.sync-values.is-codes.is-long { flex-direction: row; justify-content: flex-end; }
  .modal-card { box-sizing: border-box; width: min(548px, calc(100vw - 24px)); }
  .modal-btn--primary { color: var(--qe-on-primary, var(--bg-color)); }
  .modal-overlay--drive .modal-card { position: relative; width: min(600px, calc(100vw - 24px)); max-height: min(86dvh, 820px); padding: 0; overflow: hidden; }
-@@ -422,14 +439,19 @@ body.light-theme :is(.modal-card, .sync-card) {
+@@ -422,14 +440,19 @@ body.light-theme :is(.modal-card, .sync-card) {
  .sync-filter[hidden] { display: none; }
  .sync-filter button { flex: none; min-height: 44px; padding: 0 11px; border: 1px solid var(--border-color); border-radius: 12px; background: none; color: var(--text-color); font: 600 .9rem system-ui, "Segoe UI", sans-serif; cursor: pointer; }
  .sync-filter [aria-pressed=true] { border-color: var(--primary-color); background: var(--highlight-color); color: var(--primary-color); }
@@ -50,10 +51,10 @@ index 8c6b174..43a5dfa 100644
  .sync-values { display: flex; align-items: center; gap: 8px; max-width: 100%; font-variant-numeric: tabular-nums; }
  .sync-values del { color: var(--secondary-text); }
 diff --git a/v2/js/core/schedule-changes.js b/v2/js/core/schedule-changes.js
-index 7672cb4..e59e4bf 100644
+index 7672cb4..de55366 100644
 --- a/v2/js/core/schedule-changes.js
 +++ b/v2/js/core/schedule-changes.js
-@@ -9,6 +9,22 @@ function driverIndex(schedule) {
+@@ -9,6 +9,23 @@ function driverIndex(schedule) {
      return index;
  }
  
@@ -69,14 +70,15 @@ index 7672cb4..e59e4bf 100644
 +    return tokens.map(({ code, kind, category, guessed }, index) => {
 +        const text = code === 'Z' ? 'urlop' : code === 'L' ? 'zwolnienie' : code;
 +        const known = kind !== 'marker' && !guessed && CATEGORIES.includes(category);
-+        return { slot: known ? CATEGORIES.indexOf(category) : Math.min(index, 1), value: known ? { text, category } : { text } };
-+    }).sort((a, b) => a.slot - b.slot).map(item => item.value);
++        const slot = known ? CATEGORIES.indexOf(category) : Math.min(index, 1);
++        return known ? { text, category, slot } : { text, slot };
++    }).sort((a, b) => a.slot - b.slot);
 +}
 +
  function assignment(tokens = []) {
      return tokens.map(({ code, kind }) => {
          if (code === 'Z') return 'urlop';
-@@ -47,7 +63,7 @@ export function compareSchedules(before, after) {
+@@ -47,7 +64,7 @@ export function compareSchedules(before, after) {
          for (const date of common) {
              const from = assignment(oldRow.byIsoDate.get(date));
              const to = assignment(newRow.byIsoDate.get(date));
@@ -85,7 +87,7 @@ index 7672cb4..e59e4bf 100644
          }
      }
      return result;
-@@ -76,7 +92,7 @@ const dayAfter = iso => new Date(Date.parse(iso) + 86400000).toISOString().slice
+@@ -76,7 +93,7 @@ const dayAfter = iso => new Date(Date.parse(iso) + 86400000).toISOString().slice
  export function scheduleEntries({ changes }, today) {
      const entries = [], open = new Map();
      const short = value => value.replace(/(^|, )trasa /g, '$1');
@@ -94,7 +96,7 @@ index 7672cb4..e59e4bf 100644
          const key = JSON.stringify([name, from, to]);
          const last = open.get(key);
          if (last && dayAfter(last.until) === date && (last.date < today) === (date < today)) {
-@@ -84,7 +100,7 @@ export function scheduleEntries({ changes }, today) {
+@@ -84,7 +101,7 @@ export function scheduleEntries({ changes }, today) {
              last.count++;
              continue;
          }
@@ -103,7 +105,7 @@ index 7672cb4..e59e4bf 100644
          open.set(key, entry);
          entries.push(entry);
      }
-@@ -140,11 +156,11 @@ export function routeEntries(before, after, title, dateOf) {
+@@ -140,11 +157,11 @@ export function routeEntries(before, after, title, dateOf) {
      const full = visit => [visit.day, visit.time, visit.address, visit.facility].filter(Boolean).join(', ');
      for (const [from, to] of pairs) {
          for (const [key, label] of VISIT_FIELDS) {
@@ -140,7 +142,7 @@ index 534ced9..7d1f61a 100644
  
      function extractScheduleCellCandidates(cellValue, routeCatalog = new Map()) {
 diff --git a/v2/js/ui/drive/drive-changes-modal.js b/v2/js/ui/drive/drive-changes-modal.js
-index 653cc7a..8c5555a 100644
+index 653cc7a..2db1252 100644
 --- a/v2/js/ui/drive/drive-changes-modal.js
 +++ b/v2/js/ui/drive/drive-changes-modal.js
 @@ -1,3 +1,4 @@
@@ -148,25 +150,41 @@ index 653cc7a..8c5555a 100644
  import { countPl, warsawDay } from '../../core/schedule-changes.js';
  import { escapeHtml } from '../../core/utils.js';
  
-@@ -18,36 +19,100 @@ function formatTimestamp(value) {
+@@ -18,36 +19,114 @@ function formatTimestamp(value) {
  }
  
  /** Stara i nowa wartość. Krótkie stoją po prawej, długie pod opisem w pełnej szerokości. */
 -function renderValues({ from = '', to = '' }) {
 +const CATEGORY_NAMES = { STANDARD: 'poranek', WIECZOREK: 'wieczorek', SOBOTA: 'sobota', NIEDZIELA: 'niedziela' };
 +const categoryAttributes = category => CATEGORY_NAMES[category] ? ` data-category="${category}" title="${CATEGORY_NAMES[category]}"` : '';
-+const renderCodes = codes => codes.map(({ text, category }) => `<span class="sync-code"${categoryAttributes(category)}>${escapeHtml(text)}</span>`).join('');
++const renderCodes = (codes, sign = '') => codes.map(({ text, category }) => `<span class="sync-code"${categoryAttributes(category)}>${sign}${escapeHtml(text)}</span>`).join('');
++const isAbsence = codes => codes.length === 1 && /^(urlop|zwolnienie)$/.test(codes[0].text);
++
++/** Tylko to, co się zmieniło, osobno w miejscu dziennym i wieczornym: „+22”, „−E” albo stare i nowe. */
++function renderCodeChanges(before, after) {
++    const removed = before.filter(code => !after.some(other => other.text === code.text));
++    const added = after.filter(code => !before.some(other => other.text === code.text));
++    // A day off replaces the whole day, not only the place where it is written.
++    const slotOf = isAbsence(before) || isAbsence(after) ? () => 0 : code => code.slot;
++    const slots = [...new Set([...removed, ...added].map(slotOf))].sort((a, b) => a - b);
++    return slots.map(slot => {
++        const old = removed.filter(code => slotOf(code) === slot), now = added.filter(code => slotOf(code) === slot);
++        const html = old.length && now.length ? `<del>${renderCodes(old)}</del><ins>${renderCodes(now)}</ins>`
++            : `<ins>${now.length ? renderCodes(now, '+') : renderCodes(old, '−')}</ins>`;
++        return `<span class="sync-change">${html}</span>`;
++    }).join('') || `<ins>${renderCodes(after)}</ins>`;
++}
 +
 +function renderValues({ from = '', to = '', fromCodes, toCodes }) {
-+    // Grafik: every route number has the colour of its category, the old value struck through.
-+    if (fromCodes?.length || toCodes?.length) {
-+        return `<span class="sync-values is-codes">${fromCodes?.length ? `<del>${renderCodes(fromCodes)}</del>` : ''}<ins>${
-+            toCodes?.length ? renderCodes(toCodes) : '<span class="sync-code is-gone">usunięto</span>'}</ins></span>`;
-+    }
++    // Grafik: every route number has the colour of its category.
++    if (fromCodes?.length || toCodes?.length) return `<span class="sync-values is-codes">${renderCodeChanges(fromCodes ?? [], toCodes ?? [])}</span>`;
      if (!from && !to) return '<span class="sync-values"><ins class="is-gone">usunięto</ins></span>';
      const long = Math.max(from.length, to.length) > LONG_VALUE;
-     const tone = !to ? ' class="is-gone"' : /^(urlop|zwolnienie)/.test(to) ? ' class="is-away"' : '';
-     return `<span class="sync-values${long ? ' is-long' : ''}">${from ? `<del>${escapeHtml(from)}</del>` : ''}<ins${tone}>${escapeHtml(to || 'usunięto')}</ins></span>`;
+-    const tone = !to ? ' class="is-gone"' : /^(urlop|zwolnienie)/.test(to) ? ' class="is-away"' : '';
+-    return `<span class="sync-values${long ? ' is-long' : ''}">${from ? `<del>${escapeHtml(from)}</del>` : ''}<ins${tone}>${escapeHtml(to || 'usunięto')}</ins></span>`;
++    if (from && !to) return `<span class="sync-values${long ? ' is-long' : ''}"><ins class="is-gone">−${escapeHtml(from)}</ins></span>`;
++    const tone = /^(urlop|zwolnienie)/.test(to) ? ' class="is-away"' : '';
++    return `<span class="sync-values${long ? ' is-long' : ''}">${from ? `<del>${escapeHtml(from)}</del>` : ''}<ins${tone}>${escapeHtml(to)}</ins></span>`;
  }
  
 -function renderEntry(entry, { showDate = false } = {}) {
@@ -192,10 +210,8 @@ index 653cc7a..8c5555a 100644
 +    const what = samePlace ? entry.field : entry.sub ?? (entry.kind === 'schedule' ? 'grafik' : '');
 +    const text = [dayName(entry.date, today), what, range].filter(Boolean).join(' · ');
 +    return `<li class="sync-entry"><span class="sync-what">${escapeHtml(text)}</span>${renderValues(entry)}</li>`;
- }
- 
--const list = (entries, options) => `<ul class="sync-group">${entries.map(entry => renderEntry(entry, options)).join('')}</ul>`;
--const fold = (key, title, body, open = false) => `<details class="sync-fold" data-key="${key}"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
++}
++
 +/** Od najstarszej: dzień, potem godzina odbioru. Zmiany jednego adresu stoją razem. */
 +function oldestFirst(entries) {
 +    const at = entry => String(entry.at || '');
@@ -209,7 +225,11 @@ index 653cc7a..8c5555a 100644
 +    const slot = entry => entry.place ? places.get(day(entry) + entry.place) : at(entry);
 +    return [...entries].sort((a, b) => day(a).localeCompare(day(b)) || earlier(slot(a), slot(b))
 +        || (a.place || '').localeCompare(b.place || '', 'pl') || earlier(at(a), at(b)));
-+}
+ }
+ 
+-const list = (entries, options) => `<ul class="sync-group">${entries.map(entry => renderEntry(entry, options)).join('')}</ul>`;
+-const fold = (key, title, body, open = false) => `<details class="sync-fold" data-key="${key}"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
++const groupKind = entry => entry.file ? 'file' : entry.kind === 'route' ? 'route' : 'person';
  
 -function renderDay(date, entries, today) {
 -    const ahead = Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
@@ -220,8 +240,6 @@ index 653cc7a..8c5555a 100644
 -    const shown = folded ? entries.filter(entry => !entry.plate) : entries;
 -    return `<section class="sync-day" data-date="${date}"><h3>${name} <small>${ahead < 2 ? weekday(date, 'short') + ' ' : ''}${shortDate(date)}</small></h3>
 -        ${shown.length ? list(shown) : ''}${folded ? fold('plates-' + date, `Rejestracje (${plates.length})`, list(plates)) : ''}</section>`;
-+const groupKind = entry => entry.file ? 'file' : entry.kind === 'route' ? 'route' : 'person';
-+
 +/** Jedna trasa albo jedna osoba to jedna pozycja. Najpierw te, których zmiana jest najbliżej. */
 +function groupEntries(entries) {
 +    const groups = new Map();
@@ -265,7 +283,7 @@ index 653cc7a..8c5555a 100644
   *
   * @param {{
   *   modalOverlay?: HTMLElement|null, modalContent?: HTMLElement|null,
-@@ -102,21 +167,19 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+@@ -102,21 +181,19 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
          for (const file of updated) {
              // A new name or folder is a change also when the sheet stays the same.
              if (/^Zmieniono (nazwę|folder)/.test(file.changeReason)) entries.push({
@@ -291,7 +309,7 @@ index 653cc7a..8c5555a 100644
              if (status.textContent !== text) status.textContent = text;
          }
  
-@@ -134,24 +197,25 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+@@ -134,24 +211,25 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
              if (filter.hidden) return;
              const active = filter.contains(document.activeElement) ? document.activeElement.dataset.kind : null;
              setElementHtml(filter, [['', 'Wszystko'], ...present].map(([key, label]) =>
@@ -330,7 +348,7 @@ index 653cc7a..8c5555a 100644
              return parts;
          }
  
-@@ -185,7 +249,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+@@ -185,7 +263,7 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
              renderFilter();
              renderBody();
              // The card shown after the import repeats this list only when it is complete.
@@ -339,7 +357,7 @@ index 653cc7a..8c5555a 100644
          }
  
          checkbox?.addEventListener('change', () => {
-@@ -218,7 +282,8 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
+@@ -218,7 +296,8 @@ export function createDriveChangesModalController({ modalOverlay, modalContent,
              if (signal.aborted) return;
              try {
                  const found = await describe(file, signal);
