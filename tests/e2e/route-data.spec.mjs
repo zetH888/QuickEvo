@@ -41,6 +41,8 @@ for (const theme of ['dark', 'light']) {
         await expect(hint).toBeHidden();
         for (const [title, text] of [['Trasa 81', 'Dane trasy kompletne'], ['Trasa 85', 'Do kompletu brakuje:\n• układ arkusza zgodny z wzorcem'],
             ['Trasa 84', 'Do kompletu brakuje:\n• adres: 9 z 10 odbiorów\n• poprawna godzina: 9 z 10 odbiorów']]) {
+            // Scroll first and let the scroll event pass, because scrolling closes the hint.
+            await dot(page, title).evaluate(el => new Promise(done => { el.scrollIntoView({ block: 'center' }); requestAnimationFrame(() => requestAnimationFrame(done)); }));
             await dot(page, title).hover();
             await expect(hint).toBeVisible();
             expect(await hint.textContent()).toBe(text);

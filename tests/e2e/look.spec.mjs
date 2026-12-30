@@ -94,10 +94,12 @@ test('look: views share one column and use a wide window', async ({ page, baseUR
     await expect(page.locator('.trip-card').first()).toBeVisible();
     const list = await box(page.locator('#results-list'));
     expect([Math.round(list.left), Math.round(list.right)]).toEqual([Math.round(header.left), Math.round(header.right)]);
-    // Visit cards stand in two columns.
-    const tops = await page.locator('.visit-card').evaluateAll(all => all.slice(0, 2).map(card => card.getBoundingClientRect().toJSON()));
-    expect(tops[0].top).toBe(tops[1].top);
-    expect(tops[1].left).toBeGreaterThan(tops[0].right);
+    // Visit cards stand in two columns. In Beta the answer takes the full width and the later ones follow in columns.
+    const tops = await page.locator(site === 'v2/' ? '.visit-card' : '.visit-card:not(.has-role)').evaluateAll(all => all.map(card => card.getBoundingClientRect().toJSON()));
+    if (site === 'v2/') {
+        expect(tops[0].top).toBe(tops[1].top);
+        expect(tops[1].left).toBeGreaterThan(tops[0].right);
+    } else if (tops.length > 1) expect(new Set(tops.map(({ top }) => top)).size).toBeLessThan(tops.length);
 
     await page.locator('#search-input').blur();
     await page.locator('#nav-drivers-button').click();

@@ -1,0 +1,336 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index 5743ebc..e842d6a 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -680,7 +680,11 @@ button.result-driver-badge {
+     font: 600 .9rem system-ui;
+     cursor: pointer;
+ }
+-.day-filter button[aria-pressed="true"] { background: var(--highlight-color); border-color: var(--primary-color); color: var(--primary-color); }
++.day-filter button[aria-pressed="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--qe-on-primary, var(--bg-color)); font-weight: 800; }
++.day-filter.is-narrowed button[aria-pressed="true"] { background: var(--state-warning); border-color: var(--state-warning); color: var(--bg-color); }
++.day-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 4px 6px 4px 12px; border: 1.5px solid var(--state-warning); border-radius: 12px; background: color-mix(in srgb, var(--state-warning) 14%, transparent); color: var(--text-color); }
++.day-notice p { margin: 0; }
++.day-notice button { min-height: 44px; padding: 0 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--card-bg); color: var(--text-color); font: 700 .9rem system-ui; cursor: pointer; }
+ 
+ .address-card, .driver-card {
+     min-width: 0;
+@@ -889,23 +893,28 @@ button.result-driver-badge {
+ .visit-place .trip-address { font-size: 1rem; }
+ .visit-driver { flex-wrap: nowrap; }
+ .visit-driver:has(.visit-no-phone) { flex-wrap: wrap; }
+-.visit-who { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-width: 0; }
++.visit-who { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 2px 12px; min-width: 0; }
+ .visit-calls { display: flex; flex: none; gap: 8px; }
+ .visit-calls .trip-call, .visit-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--primary-color) 16%, transparent); color: var(--primary-color); }
+ .visit-habits { display: grid; gap: 10px; }
+ .visit-habits p { margin: 0; color: var(--secondary-text); font-size: .9375rem; font-weight: 600; }
+ .visit-previous { display: grid; gap: 4px; padding: 8px 12px; border: 1px dashed var(--border-color); border-radius: 14px; }
++.visit-previous-data { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; min-width: 0; }
++.visit-previous .trip-address { font-size: 1rem; }
+ .visit-previous .trip-when { flex-flow: row wrap; align-items: center; justify-content: flex-end; gap: 2px 8px; color: var(--text-color); font-size: 1.25rem; font-weight: 750; }
+ .visit-previous .trip-when small { color: var(--secondary-text); font-size: .875rem; font-weight: 500; }
+ .visit-previous .trip-open { justify-self: start; min-width: 44px; min-height: 44px; margin: -6px 0; padding: 0; border: 0; background: none; color: var(--primary-color); font: 700 1.125rem/1.25 system-ui; text-align: left; text-decoration: underline 1px color-mix(in srgb, var(--primary-color) 45%, transparent); text-underline-offset: 4px; overflow-wrap: anywhere; cursor: pointer; }
+ .visit-week, .visit-holidays { display: grid; gap: 6px; padding-inline: 2px; }
+-.visit-week > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.4375rem, 1fr)); gap: 3px; }
+-.visit-week span:not(.qe-spoken) { padding: 5px 0; border-radius: 8px; color: var(--secondary-text); font-size: .875rem; text-align: center; }
+-.visit-week .is-on:not(.qe-spoken) { background: color-mix(in srgb, var(--state-success) 20%, transparent); color: var(--text-color); font-weight: 750; }
++.visit-week strong { color: var(--text-color); }
+ .visit-no-phone, .visit-drivers { color: var(--secondary-text); font-weight: 400; }
+ .visit-driver .trip-plate { display: flex; flex-direction: column; align-items: flex-end; }
+ @media (min-width: 700px) {
+     .visit-card .trip-calls { justify-content: flex-start; }
++    /* A wide card does not push the telephone, the shelf and the hour away to the far edge. */
++    .visit-head { justify-content: flex-start; column-gap: 20px; }
++    .visit-head .visit-title { flex: 0 1 auto; }
++    .visit-head .trip-when { align-items: flex-start; }
++    .visit-previous .trip-when { justify-content: flex-start; }
+     .trip-list:has(.visit-card) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+     .visit-card.has-role:not(.is-named), .trip-list > :not(.visit-card) { grid-column: 1 / -1; }
+ }
+@@ -1009,3 +1018,67 @@ body.light-theme { --route-data-0: #c81e1e; --route-data-1: #d9590b; --route-dat
+     #results-list .route-data { width: 6px; height: 6px; margin-left: 5px; opacity: .85; }
+     body.route-data-mobile #results-list .route-data-note { display: block; }
+ }
++
++/* The days form one switch. The date under the name is decoration, so it stays out of the name of the button. */
++.day-filter { gap: 4px; padding: 4px; border-radius: 16px; background: var(--card-bg); }
++.day-filter button { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; border: 0; border-radius: 12px; background: none; line-height: 1.25; }
++.day-filter button::after { content: attr(data-sub); font-size: .75rem; font-weight: 500; opacity: .75; }
++
++/* One look for each kind of thing on the pickup cards: badge, link, icon and button. */
++.visit-card, .visit-previous { border-radius: 16px; cursor: pointer; }
++.visit-previous { border-style: solid; }
++.visit-card.has-role, .visit-card.is-hero { border: 2px solid var(--primary-color); }
++.visit-card.is-past { border: 1px solid var(--border-color); }
++:is(.visit-card, .visit-previous) :is(.trip-plate-number, .trip-shelf) { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--text-color) 14%, transparent); font-size: 1rem; font-weight: 700; }
++:is(.visit-card, .visit-previous) .trip-plate-number::before { content: "REJ."; color: var(--secondary-text); font-size: .6875rem; font-weight: 600; letter-spacing: .06em; }
++:is(.visit-card, .visit-previous) .trip-shelf small { font-size: .6875rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
++:is(.visit-card .visit-head .trip-route, .visit-previous .trip-open) { display: inline-flex; align-items: center; gap: 6px; color: var(--primary-color); font-size: 1.125rem; font-weight: 750; text-decoration: none; }
++:is(.visit-card .visit-head .trip-route, .visit-previous .trip-open)::after { content: ""; flex: none; width: 7px; height: 7px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
++.visit-head { justify-content: flex-start; column-gap: 20px; }
++.visit-head .visit-title { flex: 0 1 auto; }
++.visit-head .trip-when { align-items: flex-start; }
++
++/* Courier and place are two groups. A compact card keeps them one under the other. */
++.visit-cols, .visit-previous-data { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
++.visit-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
++.visit-col .visit-who, .visit-col .visit-where { flex: 1 1 auto; }
++:is(.visit-card, .visit-previous) .trip-plate { margin-left: 0; }
++.visit-next-title { margin: 4px 0 0; padding-inline: 12px; color: var(--secondary-text); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
++
++/* The large card: the answer on top, then two headed groups with a wide button each. */
++.visit-card:is(.has-role, .is-hero) { padding: 14px 16px 16px; gap: 6px; }
++.visit-card:is(.has-role, .is-hero) .visit-lead strong { font-size: 2.5rem; }
++.visit-card:is(.has-role, .is-hero) .visit-cols { margin-top: 6px; border-top: 1px solid var(--border-color); gap: 0; }
++.visit-card:is(.has-role, .is-hero) .visit-col { padding-top: 12px; }
++.visit-card:is(.has-role, .is-hero) .visit-col + .visit-col { margin-top: 12px; border-top: 1px solid var(--border-color); }
++.visit-card:is(.has-role, .is-hero) .visit-col::before { display: block; color: var(--secondary-text); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
++.visit-card:is(.has-role, .is-hero) .is-courier::before { content: "Kurier"; }
++.visit-card:is(.has-role, .is-hero) .is-place::before { content: "Miejsce"; }
++.visit-card:is(.has-role, .is-hero) .trip-driver-link::before, .visit-card:is(.has-role, .is-hero) .trip-driver-link::after, .visit-card:is(.has-role, .is-hero) .visit-place > .trip-person-icon { display: none; }
++.visit-card:is(.has-role, .is-hero) :is(.trip-driver-link, .trip-address) { font-size: 1.25rem; font-weight: 700; }
++.visit-card:is(.has-role, .is-hero) .trip-facilities { display: block; }
++.visit-card:is(.has-role, .is-hero) .visit-driver { flex: 1 0 auto; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 8px; }
++.visit-card:is(.has-role, .is-hero) .visit-who { flex: 0 0 auto; }
++.visit-card:is(.has-role, .is-hero) .visit-place { flex: 1 0 auto; flex-flow: row wrap; align-content: space-between; align-items: center; gap: 8px 12px; }
++.visit-card:is(.has-role, .is-hero) .visit-where { flex: 0 1 auto; }
++.visit-card:is(.has-role, .is-hero) :is(.visit-calls .trip-call, .visit-tile) { flex: 1 1 0; width: auto; height: 48px; gap: 8px; font-weight: 700; }
++.visit-card:is(.has-role, .is-hero) .visit-tile { flex: 0 0 100%; }
++.visit-card:is(.has-role, .is-hero) .visit-calls .trip-call::after { content: "Zadzwoń"; }
++.visit-card:is(.has-role, .is-hero) .visit-calls .trip-call span { order: 1; }
++.visit-card:is(.has-role, .is-hero) .visit-tile::after { content: "Nawiguj"; }
++
++@media (min-width: 700px) {
++    .visit-card:is(.has-role, .is-hero) .visit-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
++    .visit-card:is(.has-role, .is-hero) .visit-col + .visit-col { margin-top: 0; padding-left: 16px; border-top: 0; border-left: 1px solid var(--border-color); }
++    .visit-card:is(.has-role, .is-hero) .visit-col:first-child { padding-right: 16px; }
++    .visit-previous-data { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
++    .trip-list > .visit-card:is(.has-role, .is-hero) { grid-column: 1 / -1; }
++}
++@media (min-width: 900px) {
++    .trip-list:has(.visit-card) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
++}
++.visit-card:is(.has-role, .is-hero) .visit-place .visit-tile { flex: 0 0 100%; }
++.visit-previous .trip-when { display: inline-flex; flex-flow: row nowrap; align-items: baseline; gap: 8px; }
++/* A narrow screen with large text: nothing may widen the card. */
++.visit-card:is(.has-role, .is-hero) { grid-template-columns: minmax(0, 1fr); }
++.visit-card:is(.has-role, .is-hero) .visit-lead strong { font-size: min(2.5rem, 11vw); }
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index d10f87a..e8d50fb 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -369,6 +369,8 @@ export function createResultsBindings(deps) {
+      * @type {{ query: string, highlight: string, day: string, limit: number, model: any, drivers: any[] }|null}
+      */
+     let view = null;
++    // The chosen day stays for the next searches, until another one is chosen or the day passes. A reload forgets it.
++    let chosenDay = '';
+ 
+     const cardOptions = () => ({
+         index: getAddressIndex(),
+@@ -404,7 +406,7 @@ export function createResultsBindings(deps) {
+     function listEntries() {
+         const { model, day, drivers } = view;
+         const visits = model.visits(day);
+-        const named = day ? [] : currentResults.flatMap((group, index) => group.routeOnly ? [{ kind: 'route', group, index }] : []);
++        const named = currentResults.flatMap((group, index) => group.routeOnly ? [{ kind: 'route', group, index }] : []);
+         const ranks = [[], [], [], [], [], []];
+         for (const driver of drivers) ranks[driver.surname || !visits.length ? 0 : 5].push({ kind: 'driver', driver });
+         for (const entry of named) ranks[entry.group.rank < 2 ? 1 : 3].push(entry);
+@@ -442,7 +444,12 @@ export function createResultsBindings(deps) {
+             return holder;
+         }
+         const { visit } = entry, { model } = view;
+-        return renderer.createVisitCard({ ...visit, crew: model.crewOn(visit.route, visit.isoDate) }, view.highlight, { role: view.day ? '' : model.roleOf(visit), named: !model.single, mapUrl: mapUrlOf(visit.place) });
++        const role = view.day ? '' : model.roleOf(visit);
++        // With one address, a later pickup repeats the place only when it differs from the answer above.
++        const lead = model.single && !view.day && !role ? model.visits('')[0] : null;
++        const kind = item => [item.place.key, ...item.facilities, ...item.shelves].join('\n');
++        return renderer.createVisitCard({ ...visit, crew: model.crewOn(visit.route, visit.isoDate) }, view.highlight,
++            { role, named: !model.single, mapUrl: mapUrlOf(visit.place), hero: visit.key === view.heroKey, samePlace: Boolean(lead) && kind(lead) === kind(visit) });
+     }
+ 
+     /** Jeden adres zaczyna od kilku odbiorów, bo jego lista ciągnie się tygodniami. */
+@@ -458,14 +465,15 @@ export function createResultsBindings(deps) {
+     function renderResultCards(query, { highlight = query, refresh = false } = {}) {
+         const sameQuery = view?.query === query;
+         const model = createResultCards(currentResults, { ...cardOptions(), query: refresh ? view.highlight : highlight, now: new Date() });
++        if (chosenDay && chosenDay < buildTodayIsoDate()) chosenDay = '';
++        // Results without any pickup, such as a driver or a route alone, have no days to choose from.
++        const day = model.days.length ? chosenDay : '';
+         view = {
+-            query, highlight: refresh ? view.highlight : highlight, day: '', limit: firstLimit(model, ''),
+-            ...(sameQuery ? { day: view.day, limit: view.limit } : {}),
++            query, highlight: refresh ? view.highlight : highlight, day, limit: sameQuery && view.day === day ? view.limit : firstLimit(model, day),
+             model, drivers: searchDrivers(query, currentResults.length > 0)
+         };
+         // A suggestion belongs to the query it was made for.
+         if (!refresh) dom.resultsList.querySelector('.search-suggestion')?.remove();
+-        if (view.day && !model.days.some(({ isoDate }) => isoDate === view.day)) view.day = '';
+         drawResultCards();
+         return dom.resultsList.childElementCount > 0;
+     }
+@@ -478,18 +486,23 @@ export function createResultsBindings(deps) {
+         const list = document.createElement('div');
+         list.className = 'trip-list';
+         const end = pageEnd(entries);
++        // On a chosen day the first pickup still to come is the large card, as the nearest one is otherwise.
++        view.heroKey = view.day ? (visitsOf(entries).find(visit => visit.offset >= 0) ?? visitsOf(entries)[0])?.key : undefined;
+         list.append(...entries.slice(0, end).map(createEntryElement));
+         const { days } = view.model;
+         // Typing further letters redraws the list; it stays still then.
+         const fresh = !dom.resultsList.querySelector('.trip-list');
+-        dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day) : null, entries.length ? list : null].filter(Boolean));
++        dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day) : null,
++            view.day ? ensureResultsRenderer().createDayNotice(view.day, !visitsOf(entries).length) : null, entries.length ? list : null].filter(Boolean));
+         appendMoreButton(list, entries.length - end);
+         const bar = view.day ? dom.resultsList.querySelector('.day-filter') : null, chosen = bar?.querySelector('[aria-pressed="true"]');
+         // A later day would sit outside a narrow screen, because the bar is drawn anew. Without a chosen day, measuring would only slow the list down.
+         if (chosen) bar.scrollLeft += (chosen.getBoundingClientRect().left - bar.getBoundingClientRect().left) / (+getComputedStyle(document.documentElement).zoom || 1) - (bar.clientWidth - chosen.offsetWidth) / 2;
+         const habits = view.day ? null : view.model.habits();
+         // Right below the answer: a client who mixes up the days asks about it next.
+-        if (habits) [...list.querySelectorAll('.visit-card.has-role')].at(-1)?.after(ensureResultsRenderer().createHabits({ ...habits, previous: habits.previous && { ...habits.previous, crew: view.model.crewOn(habits.previous.route, habits.previous.isoDate) } }));
++        if (habits) [...list.querySelectorAll('.visit-card.has-role')].at(-1)?.after(ensureResultsRenderer().createHabits({ ...habits, previous: habits.previous && { ...habits.previous, crew: view.model.crewOn(habits.previous.route, habits.previous.isoDate), mapUrl: mapUrlOf(habits.previous.place) } }));
++        const later = view.model.single && !view.day ? list.querySelector('.visit-card:not(.has-role)') : null;
++        if (later) later.before(nextTitle());
+         dom.resultsInfo.setAttribute('role', 'status');
+         dom.resultsInfo.textContent = describeCount(entries);
+         if (fresh) riseIn(list.children);
+@@ -497,6 +510,13 @@ export function createResultsBindings(deps) {
+         else if (focusedDay != null) dom.resultsList.querySelector('.day-filter [aria-pressed="true"]')?.focus({ preventScroll: true });
+     }
+ 
++    function nextTitle() {
++        const title = document.createElement('p');
++        title.className = 'visit-next-title';
++        title.textContent = 'Kolejne odbiory';
++        return title;
++    }
++
+     const pageEnd = entries => Math.min(entries.length, view.limit);
+ 
+     function appendMoreButton(list, left) {
+@@ -635,10 +655,16 @@ export function createResultsBindings(deps) {
+             openPickup(button);
+             return;
+         }
++        // The background of a card opens its route, as the name of the route does.
++        const card = !button && !e.target.closest('a, [data-hint]') && e.target.closest('.visit-card, .visit-previous');
++        if (card && !String(window.getSelection?.() ?? '')) {
++            card.querySelector('.trip-open')?.click();
++            return;
++        }
+         if (view && button) {
+             if (button.classList.contains('trip-show-more')) return showMoreCards();
+             if (button.dataset.day != null) {
+-                view.day = button.dataset.day;
++                view.day = chosenDay = button.dataset.day;
+                 view.limit = firstLimit(view.model, view.day);
+                 drawResultCards();
+                 return;
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index ce3dce6..7b699b0 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -263,10 +263,10 @@ export function createResultsRenderer(cfg) {
+      * role: miejsce w odpowiedzi „za ile będzie kurier?”, zob. ROLE_LABELS. Bez niej karta podaje sam dzień i godzinę.
+      * named: odpowiedź z adresem, gdy wyniki mają kilka miejsc.
+      */
+-    function createVisitCard(visit, query, { role = '', named = false, mapUrl = '' } = {}) {
++    function createVisitCard(visit, query, { role = '', named = false, mapUrl = '', hero = false, samePlace = false } = {}) {
+         const { route, place, pickup, crew, facilities, shelves } = visit;
+         const element = document.createElement('article');
+-        element.className = 'trip-card visit-card' + (role ? ' has-role is-' + role + (named ? ' is-named' : '') : '');
++        element.className = 'trip-card visit-card' + (hero ? ' is-hero' : '') + (role ? ' has-role is-' + role + (named ? ' is-named' : '') : '');
+         element.dataset.cardKey = visit.key;
+         const { tag, html } = pickupTime(pickup);
+         const names = facilities.filter(name => normalize(name) !== normalize(place.label));
+@@ -279,28 +279,42 @@ export function createResultsRenderer(cfg) {
+             (role === 'past' ? '<p class="visit-note">Kurier może być jeszcze w drodze.</p>' : '') +
+             '<div class="visit-head"><div class="visit-title"><h3><button type="button" class="trip-open trip-route" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(visit.sources, visit.isoDate) + '>' + escapeHtml(route.title) + '</button>' +
+             dataDot(data) + '</h3> ' + dayHtml(visit, role) + '</div> <span class="trip-when">' + tag + html + '</span></div> ' +
+-            crewHtml(crew, visit.isoDate) +
+-            ' ' + (mapUrl ? '<a class="visit-place trip-navigate" href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener noreferrer" title="Nawiguj">' + spoken('Nawiguj: ') + where + ' <span class="visit-tile">' + navigateIcon + '</span></a>' : '<div class="visit-place">' + where + '</div>') + dataNote(data));
++            '<div class="visit-cols"><div class="visit-col is-courier">' + crewHtml(crew, visit.isoDate) + '</div>' +
++            (samePlace ? '' : ' <div class="visit-col is-place">' + (mapUrl ? '<a class="visit-place trip-navigate" href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener noreferrer" title="Nawiguj">' + spoken('Nawiguj: ') + where + ' <span class="visit-tile">' + navigateIcon + '</span></a>' : '<div class="visit-place">' + where + '</div>') + '</div>') + '</div>' + dataNote(data));
+         return element;
+     }
+ 
+-    /** Poprzedni odbiór w układzie karty: trasa, dzień i godzina, a pod nimi kierowca, do którego dzwonić, gdy klient mówi, że kuriera nie było. */
+-    function previousHtml({ route, crew, sources, isoDate, ahead, pickup }) {
++    /** Poprzedni odbiór w dwóch zwartych wierszach: kiedy i którą trasą, potem kierowca z numerem i rejestracją oraz miejsce z półką. */
++    function previousHtml({ route, crew, sources, isoDate, ahead, pickup, place, facilities, shelves, mapUrl }) {
+         const { tag, html } = pickupTime(pickup);
+-        return '<div class="visit-previous"><div class="visit-title"><p>Poprzedni odbiór</p> ' + dateHtml({ ahead, isoDate }) + '</div> <div class="visit-head"><button type="button" class="trip-open" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(sources, isoDate) + '>' + escapeHtml(route.title) + '</button> <span class="trip-when"><small>według planu</small> ' + tag + html + '</span></div> ' +
+-            (crew.drivers.length ? crew.drivers.map(driver => driverRow(driver)).join(' ') : crew.status === 'missing' ? '<span>W grafiku nie było kierowcy</span>' : '') + '</div>';
++        const names = facilities.filter(name => normalize(name) !== normalize(place.label));
++        const drivers = crew.drivers.length ? crew.drivers.map(driver => driverRow(driver, plate(driver))).join(' ') : crew.status === 'missing' ? '<span>W grafiku nie było kierowcy</span>' : '';
++        const where = pinIcon + '<span class="visit-where"><strong class="trip-address">' + escapeHtml(place.label + townText(place.city)) + '</strong>' +
++            (names.length ? ' <span class="trip-facilities">' + facilityText(names, '', 2) + '</span>' : '') + '</span>' +
++            (shelves.length ? ' <span class="trip-shelf">' + shelfLabel([...shelves].sort((a, b) => a - b)) + '</span>' : '');
++        return '<div class="visit-previous"><div class="visit-title"><p>Poprzedni odbiór</p> ' + dateHtml({ ahead, isoDate }) + ' <button type="button" class="trip-open" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(sources, isoDate) + '>' + escapeHtml(route.title) + '</button> <span class="trip-when"><small>według planu</small> ' + tag + html + '</span></div> ' +
++            '<div class="visit-previous-data"><div class="visit-col">' + drivers + '</div> <div class="visit-col">' +
++            (mapUrl ? '<a class="visit-place trip-navigate" href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener noreferrer" title="Nawiguj">' + spoken('Nawiguj: ') + where + ' <span class="visit-tile">' + navigateIcon + '</span></a>' : '<div class="visit-place">' + where + '</div>') + '</div></div></div>';
+     }
+ 
+-    // The same short forms as in the header of the schedule.
+-    const weekLabels = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.'];
+-    /** Pod odpowiedzią: poprzedni odbiór, tydzień z zaznaczonymi stałymi dniami i święta bez odbioru, dla klienta, który myli dzień. */
++    const fromDays = ['poniedziałku', 'wtorku', 'środy', 'czwartku', 'piątku', 'soboty', 'niedzieli'];
++    const listOf = parts => parts.length > 1 ? parts.slice(0, -1).join(', ') + ' i ' + parts.at(-1) : parts[0];
++    /** „od poniedziałku do soboty”, „we wtorki i w piątki”. Od trzech dni z rzędu podaje zakres. */
++    function usualDaysText(weekdays) {
++        if (weekdays.length === 7) return 'codziennie';
++        const runs = [];
++        for (const day of weekdays) {
++            if (runs.at(-1)?.at(-1) === day - 1) runs.at(-1).push(day);
++            else runs.push([day]);
++        }
++        return listOf(runs.flatMap(run => run.length > 2 ? ['od ' + fromDays[run[0]] + ' do ' + fromDays[run.at(-1)]] : run.map(day => onDays[day])));
++    }
++    /** Pod odpowiedzią: poprzedni odbiór, stałe dni i święta bez odbioru, dla klienta, który myli dzień. */
+     function createHabits({ weekdays, previous, holidays }) {
+         const element = document.createElement('div');
+         element.className = 'visit-habits';
+-        const listOf = parts => parts.length > 1 ? parts.slice(0, -1).join(', ') + ' i ' + parts.at(-1) : parts[0];
+         setElementHtml(element, (previous ? previousHtml(previous) + ' ' : '') +
+-            '<div class="visit-week"><p>Stałe dni odbioru' + spoken(': ' + listOf(weekdays.map(day => onDays[day]))) + '</p> <div aria-hidden="true">' +
+-            weekLabels.map((label, day) => '<span' + (weekdays.includes(day) ? ' class="is-on"' : '') + '>' + label + '</span>').join(' ') + '</div></div>' +
++            '<div class="visit-week"><p>Stałe dni odbioru: <strong>' + usualDaysText(weekdays) + '</strong></p></div>' +
+             (holidays.length ? ' <div class="visit-holidays"><p>Święta bez odbioru</p> ' + holidays.map(isoDate => dateHtml({ ahead: NaN, isoDate })).join(' ') + '</div>' : ''));
+         return element;
+     }
+@@ -325,15 +339,28 @@ export function createResultsRenderer(cfg) {
+         const ahead = daysAhead(isoDate), day = nearDay(ahead) ?? dayNamesFull[weekdayOf(isoDate)] + (ahead > 6 ? ', ' + longDate(isoDate) : '');
+         return capital(day);
+     }
+-    /** Filtr dni nad listą. */
++    /** Data pod nazwą dnia. Dalszy dzień ma ją już w nazwie. */
++    const daySub = isoDate => !isoDate ? 'od teraz' : daysAhead(isoDate) > 6 ? '' : Number(isoDate.slice(8)) + '.' + isoDate.slice(5, 7);
++    /** Filtr dni nad listą. Wybrany dzień stoi na pasku także wtedy, gdy te wyniki nie mają w nim odbioru. */
+     function createDayFilter(days, selected) {
+         const element = document.createElement('div');
+-        element.className = 'day-filter';
++        element.className = 'day-filter' + (selected ? ' is-narrowed' : '');
+         element.setAttribute('role', 'group');
+         element.setAttribute('aria-label', 'Dzień odbioru');
+-        setElementHtml(element, [{ isoDate: '' }, ...days].map(({ isoDate }) => '<button type="button" data-day="' + isoDate + '" aria-pressed="' + (isoDate === selected) + '">' +
++        const dates = days.map(({ isoDate }) => isoDate);
++        if (selected && !dates.includes(selected)) dates.push(selected);
++        setElementHtml(element, ['', ...dates.sort()].map(isoDate => '<button type="button" data-day="' + isoDate + '" data-sub="' + daySub(isoDate) + '" aria-pressed="' + (isoDate === selected) + '">' +
+             escapeHtml(dayButton(isoDate)) + '</button>').join(''));
+         return element;
+     }
+-    return { appendGroup, createVisitCard, createHabits, createDriverCard, createDayFilter };
++    /** Mówi wprost, że lista pokazuje jeden dzień, a nie najbliższe odbiory. */
++    function createDayNotice(isoDate, empty) {
++        const element = document.createElement('div');
++        element.className = 'day-notice';
++        const near = nearDay(daysAhead(isoDate)), date = dayNamesFull[weekdayOf(isoDate)] + ' ' + longDate(isoDate);
++        const day = '<strong>' + escapeHtml(capital(near ? near + ', ' + date : date)) + '</strong>';
++        setElementHtml(element, '<p>' + (empty ? day + ': w tym dniu nie ma tu odbioru' : 'Widzisz tylko jeden dzień: ' + day) + '</p> <button type="button" data-day="">Pokaż najbliższe</button>');
++        return element;
++    }
++    return { appendGroup, createVisitCard, createHabits, createDriverCard, createDayFilter, createDayNotice };
+ }
