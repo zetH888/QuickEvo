@@ -1,0 +1,296 @@
+diff --git a/v2/css/styles/results.css b/v2/css/styles/results.css
+index e842d6a..6d14343 100644
+--- a/v2/css/styles/results.css
++++ b/v2/css/styles/results.css
+@@ -1082,3 +1082,20 @@ body.light-theme { --route-data-0: #c81e1e; --route-data-1: #d9590b; --route-dat
+ /* A narrow screen with large text: nothing may widen the card. */
+ .visit-card:is(.has-role, .is-hero) { grid-template-columns: minmax(0, 1fr); }
+ .visit-card:is(.has-role, .is-hero) .visit-lead strong { font-size: min(2.5rem, 11vw); }
++
++/* „Najbliższe” stands still and every day of the schedule scrolls beside it. */
++.day-bar { position: relative; min-width: 0; contain: inline-size; } /* a long strip must never widen the column */
++.day-filter { overflow: hidden; }
++.day-filter > button { flex: none; }
++.day-strip { position: relative; display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
++.day-strip::-webkit-scrollbar { display: none; }
++.day-strip button { flex: 1 0 auto; min-width: 72px; }
++.day-strip button.is-empty[aria-pressed="false"] { color: var(--secondary-text); font-weight: 500; }
++.day-strip button[data-today][aria-pressed="false"] { box-shadow: inset 0 0 0 1.5px var(--primary-color); }
++.day-today { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; min-width: 64px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--primary-color); color: var(--qe-on-primary, var(--bg-color)); box-shadow: 0 2px 12px rgb(0 0 0 / .45); font: 800 .9rem system-ui; cursor: pointer; }
++.day-today.is-right { right: 4px; }
++.day-today.is-left::before { content: "‹ "; }
++.day-today.is-right::after { content: " ›"; }
++.visit-date.is-said > * , .trip-when.is-said { display: none; }
++.visit-date.is-said::after { content: attr(data-full); }
++.visit-card:is(.has-role, .is-hero) .visit-head .trip-when { margin-left: 0; }
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index e8d50fb..f3027ac 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -370,7 +370,7 @@ export function createResultsBindings(deps) {
+      */
+     let view = null;
+     // The chosen day stays for the next searches, until another one is chosen or the day passes. A reload forgets it.
+-    let chosenDay = '';
++    let chosenDay = '', chosenOn = '';
+ 
+     const cardOptions = () => ({
+         index: getAddressIndex(),
+@@ -465,7 +465,8 @@ export function createResultsBindings(deps) {
+     function renderResultCards(query, { highlight = query, refresh = false } = {}) {
+         const sameQuery = view?.query === query;
+         const model = createResultCards(currentResults, { ...cardOptions(), query: refresh ? view.highlight : highlight, now: new Date() });
+-        if (chosenDay && chosenDay < buildTodayIsoDate()) chosenDay = '';
++        // A day that was still ahead when chosen is forgotten once it passes. A day chosen from the past stays.
++        if (chosenDay && chosenDay < buildTodayIsoDate() && chosenDay >= chosenOn) chosenDay = '';
+         // Results without any pickup, such as a driver or a route alone, have no days to choose from.
+         const day = model.days.length ? chosenDay : '';
+         view = {
+@@ -482,6 +483,8 @@ export function createResultsBindings(deps) {
+         const focused = dom.resultsList.contains(document.activeElement) ? document.activeElement : null;
+         const focusedCard = focused?.closest('.trip-card')?.dataset.cardKey, focusedDay = focused?.dataset.day;
+         const suggestion = dom.resultsList.querySelector('.search-suggestion');
++        const strip = dom.resultsList.querySelector('.day-strip');
++        const shown = strip && strip.dataset.query === view.query ? { left: strip.scrollLeft, day: strip.dataset.chosen } : null;
+         const entries = listEntries();
+         const list = document.createElement('div');
+         list.className = 'trip-list';
+@@ -492,12 +495,10 @@ export function createResultsBindings(deps) {
+         const { days } = view.model;
+         // Typing further letters redraws the list; it stays still then.
+         const fresh = !dom.resultsList.querySelector('.trip-list');
+-        dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day) : null,
++        dom.resultsList.replaceChildren(...[suggestion, days.length ? ensureResultsRenderer().createDayFilter(days, view.day, { range: scheduleRange(), runsOn: view.model.runsOn }) : null,
+             view.day ? ensureResultsRenderer().createDayNotice(view.day, !visitsOf(entries).length) : null, entries.length ? list : null].filter(Boolean));
+         appendMoreButton(list, entries.length - end);
+-        const bar = view.day ? dom.resultsList.querySelector('.day-filter') : null, chosen = bar?.querySelector('[aria-pressed="true"]');
+-        // A later day would sit outside a narrow screen, because the bar is drawn anew. Without a chosen day, measuring would only slow the list down.
+-        if (chosen) bar.scrollLeft += (chosen.getBoundingClientRect().left - bar.getBoundingClientRect().left) / (+getComputedStyle(document.documentElement).zoom || 1) - (bar.clientWidth - chosen.offsetWidth) / 2;
++        placeDayStrip(shown);
+         const habits = view.day ? null : view.model.habits();
+         // Right below the answer: a client who mixes up the days asks about it next.
+         if (habits) [...list.querySelectorAll('.visit-card.has-role')].at(-1)?.after(ensureResultsRenderer().createHabits({ ...habits, previous: habits.previous && { ...habits.previous, crew: view.model.crewOn(habits.previous.route, habits.previous.isoDate), mapUrl: mapUrlOf(habits.previous.place) } }));
+@@ -510,6 +511,56 @@ export function createResultsBindings(deps) {
+         else if (focusedDay != null) dom.resultsList.querySelector('.day-filter [aria-pressed="true"]')?.focus({ preventScroll: true });
+     }
+ 
++    function scheduleRange() {
++        // A broken schedule must not stop the list.
++        try { return deps.directory.ensureScheduleService().getScheduleRange(); } catch { return null; }
++    }
++
++    /**
++     * Pasek dni zostaje tam, gdzie go przewinięto. Nowe wyniki zaczynają od dziś albo od wybranego dnia, a wybrany
++     * dzień widać w całości. Pomiar czeka na klatkę, żeby nie spowalniać pisania.
++     */
++    function placeDayStrip(shown) {
++        const strip = dom.resultsList.querySelector('.day-strip');
++        if (!strip) return;
++        strip.dataset.query = view.query;
++        strip.dataset.chosen = view.day;
++        const place = () => {
++            const chosen = view.day ? strip.querySelector('[aria-pressed="true"]') : null, today = strip.querySelector('[data-today]');
++            if (shown) strip.scrollLeft = shown.left;
++            if (!shown) strip.scrollLeft = chosen ? chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2 : today.offsetLeft;
++            else if (shown.day !== view.day) {
++                const target = chosen ?? today;
++                if (target.offsetLeft < strip.scrollLeft) strip.scrollLeft = target.offsetLeft;
++                else if (target.offsetLeft + target.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = target.offsetLeft + target.offsetWidth - strip.clientWidth;
++            }
++            showTodayButton(strip);
++        };
++        requestAnimationFrame(place);
++        // A vertical wheel moves the days, as there is no finger on a computer.
++        strip.addEventListener('wheel', event => {
++            if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || strip.scrollWidth <= strip.clientWidth) return;
++            event.preventDefault();
++            strip.scrollLeft += event.deltaY;
++        }, { passive: false });
++        strip.addEventListener('scroll', () => showTodayButton(strip), { passive: true });
++    }
++
++    function showTodayButton(strip) {
++        const today = strip.querySelector('[data-today]'), back = strip.closest('.day-bar')?.querySelector('.day-today');
++        if (!today || !back) return;
++        const before = today.offsetLeft + today.offsetWidth / 2 < strip.scrollLeft, after = today.offsetLeft + today.offsetWidth / 2 > strip.scrollLeft + strip.clientWidth;
++        back.hidden = !before && !after;
++        back.className = 'day-today' + (before ? ' is-left' : ' is-right');
++        back.style.left = before ? strip.offsetLeft + 'px' : '';
++        back.setAttribute('aria-label', before ? 'Wróć do dziś, w lewo' : 'Wróć do dziś, w prawo');
++    }
++
++    function scrollToToday(button) {
++        const strip = button.closest('.day-bar').querySelector('.day-strip'), today = strip.querySelector('[data-today]');
++        strip.scrollTo({ left: today.offsetLeft, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
++    }
++
+     function nextTitle() {
+         const title = document.createElement('p');
+         title.className = 'visit-next-title';
+@@ -662,9 +713,11 @@ export function createResultsBindings(deps) {
+             return;
+         }
+         if (view && button) {
++            if (button.classList.contains('day-today')) return scrollToToday(button);
+             if (button.classList.contains('trip-show-more')) return showMoreCards();
+             if (button.dataset.day != null) {
+                 view.day = chosenDay = button.dataset.day;
++                chosenOn = buildTodayIsoDate();
+                 view.limit = firstLimit(view.model, view.day);
+                 drawResultCards();
+                 return;
+diff --git a/v2/js/features/search/search-results-sort.js b/v2/js/features/search/search-results-sort.js
+index 1ab2b4c..d17a53c 100644
+--- a/v2/js/features/search/search-results-sort.js
++++ b/v2/js/features/search/search-results-sort.js
+@@ -657,6 +657,12 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+         return { ahead: i - HOLIDAY_DAYS_AHEAD, isoDate: isoDay(date), weekday: (date.getDay() + 6) % 7, runs: timetableDay(date) };
+     });
+     const nowMinutes = now.getHours() * 60 + now.getMinutes();
++    /** Dzień spoza kalendarza czterech tygodni, na przykład z dawnego grafiku. */
++    function dateOf(isoDate) {
++        const [year, month, day] = isoDate.split('-').map(Number), date = new Date(year, month - 1, day);
++        const ahead = Math.round((date - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
++        return { ahead, isoDate, weekday: (date.getDay() + 6) % 7, runs: timetableDay(date) };
++    }
+     const routeOf = once(fileName => {
+         const name = String(opts.getRouteName?.(fileName) || fileName), code = extractRouteCodeFromFileName(name);
+         return { key: code ? 'code ' + code : 'file ' + fileName, code, title: code ? 'Trasa ' + code : name.replace(/\.(xlsx?|csv)$/i, '') };
+@@ -713,7 +719,7 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+      */
+     const visits = once(chosen => {
+         // Just after midnight a pickup of yesterday evening can still be the current one. isAhead drops the older ones.
+-        const dates = calendar.filter(({ ahead, isoDate }) => chosen ? isoDate === chosen : ahead >= -1);
++        const dates = chosen ? [calendar.find(({ isoDate }) => isoDate === chosen) ?? dateOf(chosen)] : calendar.filter(({ ahead }) => ahead >= -1);
+         const found = [];
+         for (const item of placed) {
+             const weekdays = weekdaysOfItem(item);
+@@ -774,6 +780,7 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+         };
+     });
+ 
++    let usualWeekdays;
+     const nearestByKey = once(() => new Map(nearest().map(card => [card.key, card])));
+     const sourceKeys = day => day.pickups.flatMap(({ sources }) => sources.map(({ fileName, rowIndex }) => fileName + '\n' + rowIndex));
+     const forDay = once(isoDate => {
+@@ -800,6 +807,11 @@ export function createResultCards(groups, { query, now = new Date(), getCategori
+     return {
+         get nearest() { return nearest(); },
+         days, forDay, single, visits, habits,
++        /** Czy w tym dniu jest jakikolwiek odbiór z wyników. */
++        runsOn(isoDate) {
++            usualWeekdays ??= new Set(placed.flatMap(weekdaysOfItem));
++            return usualWeekdays.has(dateOf(isoDate).runs);
++        },
+         roleOf: visit => roles().get(visit) ?? '',
+         /** Kierowcy z rejestracją na dzień odbioru, a bez nich powód. */
+         crewOn(route, isoDate) {
+diff --git a/v2/js/services/schedule-service.js b/v2/js/services/schedule-service.js
+index 7d1f61a..0d34274 100644
+--- a/v2/js/services/schedule-service.js
++++ b/v2/js/services/schedule-service.js
+@@ -660,6 +660,14 @@ export function createScheduleService(cfg = {}) {
+         });
+     }
+ 
++    /** Pierwszy i ostatni dzień wczytanych miesięcy grafiku, albo null. */
++    function getScheduleRange() {
++        const keys = [...scheduleByMonth.keys()].sort();
++        if (!keys.length) return null;
++        const [year, month] = keys.at(-1).split('-').map(Number);
++        return { from: keys[0] + '-01', to: keys.at(-1) + '-' + String(daysInMonth(year, month)).padStart(2, '0') };
++    }
++
+     function clearCache() {
+         schedulesByDocument.clear();
+         scheduleByMonth.clear();
+@@ -688,6 +696,7 @@ export function createScheduleService(cfg = {}) {
+         getRouteCrewOnIsoDate,
+         getDriverSurname,
+         getMonthScheduleTable,
++        getScheduleRange,
+         clearCache
+     });
+ }
+diff --git a/v2/js/ui/results/results-renderer.js b/v2/js/ui/results/results-renderer.js
+index 7b699b0..0c65e7a 100644
+--- a/v2/js/ui/results/results-renderer.js
++++ b/v2/js/ui/results/results-renderer.js
+@@ -230,12 +230,17 @@ export function createResultsRenderer(cfg) {
+         const rest = [ahead === 0 ? '' : near ? weekday : longDate(isoDate), detail].filter(Boolean).join(', ');
+         return '<span class="visit-date' + tone + '"><strong>' + capital(near ?? weekday) + '</strong>' + (rest ? ' <span>' + escapeHtml(rest) + '</span>' : '') + '</span>';
+     }
++    /** „Jutro o 11:45” w odpowiedzi mówi już dzień i godzinę. */
++    const saidAbove = ({ ahead, offset, pickup }, role) => Boolean(role) && ahead > 0 && offset >= 0 && pickup.kind === 'time';
+     /** Dzień odbioru, a dziś także czas od teraz. Miniona godzina jest opisana jako plan. */
+     function dayHtml(visit, role) {
+         // The answer above already says that it is today.
+         if (role && visit.ahead === 0) return '';
+-        const timed = !role && visit.pickup.kind === 'time' && (visit.ahead === 0 || visit.offset < 0 || visit.pickup.running), past = visit.offset < 0;
+-        return dateHtml(visit, timed ? leadText(visit).replace(/^dziś /, '') + (past ? ' według\u00a0planu' : '') : '', past ? ' is-over' : visit.ahead === 0 ? ' is-today' : '');
++        const past = visit.offset < 0;
++        // For an older day „48 godz. temu” says less than the date itself.
++        const timed = !role && visit.pickup.kind === 'time' && visit.ahead >= -1 && (visit.ahead === 0 || past || visit.pickup.running);
++        const html = dateHtml(visit, timed ? leadText(visit).replace(/^dziś /, '') + (past ? ' według\u00a0planu' : '') : '', past ? ' is-over' : visit.ahead === 0 ? ' is-today' : '');
++        return saidAbove(visit, role) ? html.replace('<span class="visit-date', '<span data-full="' + dayNamesFull[weekdayOf(visit.isoDate)] + ' ' + longDate(visit.isoDate) + '" class="visit-date is-said') : html;
+     }
+     const ROLE_LABELS = { nearest: 'Najbliższy odbiór', next: 'Następny odbiór', past: 'Według planu odbiór miał być' };
+     const pinIcon = '<svg class="trip-person-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+@@ -278,7 +283,7 @@ export function createResultsRenderer(cfg) {
+             (role ? '<p class="visit-lead"><span>' + ROLE_LABELS[role] + (named ? ', ' + escapeHtml(place.label + townText(place.city)) : '') + '</span> <strong>' + escapeHtml(leadText(visit)) + '</strong></p>' : '') +
+             (role === 'past' ? '<p class="visit-note">Kurier może być jeszcze w drodze.</p>' : '') +
+             '<div class="visit-head"><div class="visit-title"><h3><button type="button" class="trip-open trip-route" aria-label="Otwórz trasę: ' + escapeHtml(route.title) + '" ' + pickupTarget(visit.sources, visit.isoDate) + '>' + escapeHtml(route.title) + '</button>' +
+-            dataDot(data) + '</h3> ' + dayHtml(visit, role) + '</div> <span class="trip-when">' + tag + html + '</span></div> ' +
++            dataDot(data) + '</h3> ' + dayHtml(visit, role) + '</div> <span class="trip-when' + (saidAbove(visit, role) ? ' is-said' : '') + '">' + tag + html + '</span></div> ' +
+             '<div class="visit-cols"><div class="visit-col is-courier">' + crewHtml(crew, visit.isoDate) + '</div>' +
+             (samePlace ? '' : ' <div class="visit-col is-place">' + (mapUrl ? '<a class="visit-place trip-navigate" href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener noreferrer" title="Nawiguj">' + spoken('Nawiguj: ') + where + ' <span class="visit-tile">' + navigateIcon + '</span></a>' : '<div class="visit-place">' + where + '</div>') + '</div>') + '</div>' + dataNote(data));
+         return element;
+@@ -333,24 +338,32 @@ export function createResultsRenderer(cfg) {
+         return element;
+     }
+ 
+-    /** „Dziś”, „Jutro”, „Środa”, a od tygodnia naprzód z datą. */
+-    function dayButton(isoDate) {
+-        if (!isoDate) return 'Najbliższe';
+-        const ahead = daysAhead(isoDate), day = nearDay(ahead) ?? dayNamesFull[weekdayOf(isoDate)] + (ahead > 6 ? ', ' + longDate(isoDate) : '');
+-        return capital(day);
++    const isoOf = date => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
++    /** Kolejne dni od początku do końca grafiku, najwyżej rok w każdą stronę. */
++    function stripDates(days, selected, range) {
++        const today = new Date();
++        const shift = count => isoOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + count));
++        const known = [shift(0), selected, ...days.map(({ isoDate }) => isoDate), range?.from, range?.to].filter(Boolean).sort();
++        const first = known[0] < shift(-366) ? shift(-366) : known[0], last = known.at(-1) > shift(366) ? shift(366) : known.at(-1);
++        const [year, month, day] = first.split('-').map(Number), dates = [];
++        for (let i = 0; !dates.length || dates.at(-1) < last; i++) dates.push(isoOf(new Date(year, month - 1, day + i)));
++        return dates;
+     }
+-    /** Data pod nazwą dnia. Dalszy dzień ma ją już w nazwie. */
+-    const daySub = isoDate => !isoDate ? 'od teraz' : daysAhead(isoDate) > 6 ? '' : Number(isoDate.slice(8)) + '.' + isoDate.slice(5, 7);
+-    /** Filtr dni nad listą. Wybrany dzień stoi na pasku także wtedy, gdy te wyniki nie mają w nim odbioru. */
+-    function createDayFilter(days, selected) {
++    /**
++     * „Najbliższe” stoi w miejscu, a obok przewija się pasek wszystkich dni. Dzień bez odbioru jest wyszarzony.
++     * Przycisk „Dziś” przy krawędzi pokazuje się, gdy dzisiejszy dzień wyjechał poza pasek.
++     */
++    function createDayFilter(days, selected, { range = null, runsOn = () => true } = {}) {
+         const element = document.createElement('div');
+-        element.className = 'day-filter' + (selected ? ' is-narrowed' : '');
+-        element.setAttribute('role', 'group');
+-        element.setAttribute('aria-label', 'Dzień odbioru');
+-        const dates = days.map(({ isoDate }) => isoDate);
+-        if (selected && !dates.includes(selected)) dates.push(selected);
+-        setElementHtml(element, ['', ...dates.sort()].map(isoDate => '<button type="button" data-day="' + isoDate + '" data-sub="' + daySub(isoDate) + '" aria-pressed="' + (isoDate === selected) + '">' +
+-            escapeHtml(dayButton(isoDate)) + '</button>').join(''));
++        element.className = 'day-bar';
++        const button = (isoDate, name, sub, extra = '') => '<button type="button" data-day="' + isoDate + '" data-sub="' + sub + '" aria-pressed="' + (isoDate === selected) + '"' + extra + '>' + escapeHtml(name) + '</button>';
++        const day = isoDate => {
++            const ahead = daysAhead(isoDate), empty = !runsOn(isoDate);
++            return button(isoDate, capital(nearDay(ahead) ?? dayNamesFull[weekdayOf(isoDate)]), Number(isoDate.slice(8)) + '.' + isoDate.slice(5, 7),
++                (ahead === 0 ? ' data-today' : '') + (empty ? ' class="is-empty" title="W tym dniu nie ma tu odbioru"' : ''));
++        };
++        setElementHtml(element, '<div class="day-filter' + (selected ? ' is-narrowed' : '') + '" role="group" aria-label="Dzień odbioru">' + button('', 'Najbliższe', 'od teraz') +
++            '<div class="day-strip">' + stripDates(days, selected, range).map(day).join('') + '</div></div><button type="button" class="day-today" hidden>Dziś</button>');
+         return element;
+     }
+     /** Mówi wprost, że lista pokazuje jeden dzień, a nie najbliższe odbiory. */
