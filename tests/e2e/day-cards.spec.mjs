@@ -24,7 +24,8 @@ test('day cards: the chosen day stays for the next search and says so', { tag: '
     // An address without a pickup on that day keeps the choice and says that there is none.
     await search(page, 'Klonowa 12');
     await page.locator('.day-filter button[data-day="2026-12-16"]').click();
-    await search(page, 'Wtorkowa 1');
+    // A day without this pickup leaves the count empty, so the notice below is what says the search has run.
+    await page.locator('#search-input').fill('Wtorkowa 1');
     await expect(page.locator('.day-filter button[data-day="2026-12-16"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(notice).toContainText('Środa 16 grudnia: w tym dniu nie ma tu odbioru');
     await expect(cards).toHaveCount(0);
