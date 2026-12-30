@@ -480,3 +480,15 @@ Testy: `tests/e2e/early-search.spec.mjs` i `tests/v2-release.test.mjs`. Przerwy 
 - Od tej samej wielkości okna są dwa panele: szukanie i wyniki po lewej, otwarta trasa po prawej, od razu w układzie „Trasa i mapa”. Kolejna trasa podmienia prawy panel bez nowego wpisu historii, więc jedno Wstecz go zamyka. Pisanie w polu obok otwartej trasy zmienia tylko lewą stronę; „←” zostawia nowe wyszukiwanie, a Wstecz przeglądarki wraca do poprzedniego. Ta sama szerokość stoi w CSS i w `SPLIT_VIEW_QUERY` (`js/core/utils.js`).
 
 Testy: `tests/e2e/wide-screen.spec.mjs` i `tests/e2e/two-panels.spec.mjs`, dane syntetyczne. Nie sprawdzono prawdziwego monitora, Safari, Firefoksa ani mapy z logowaniem przy powiększeniu. Wycofanie: usuń łatkę z `betaPatches`.
+
+## Odświeżony ekran wyników (Beta, 30.12.2026)
+
+Poprawka `beta/day-cards.patch` (po `wide-screen`). Stable bez zmian.
+
+- Wybrany dzień zostaje przy kolejnych wyszukiwaniach i po wyczyszczeniu pola. Znika po odświeżeniu strony albo gdy data minie. Przełącznik jest wtedy żółty, a pod nim stoi „Widzisz tylko jeden dzień” z przyciskiem „Pokaż najbliższe”. Wyniki bez odbioru w tym dniu mówią to wprost.
+- Główna karta (najbliższy, następny, miniony przed chwilą albo pierwszy w wybranym dniu) ma dwie grupy „Kurier” i „Miejsce” z przyciskami „Zadzwoń” i „Nawiguj”. Od 700 px grupy stoją obok siebie.
+- „Poprzedni odbiór” podaje też miejsce, półkę i nawigację. Stałe dni to zdanie.
+- Przy jednym adresie dalsze odbiory to mniejsze karty pod nagłówkiem „Kolejne odbiory”. Miejsce powtarza się na nich tylko wtedy, gdy różni się placówką albo półką.
+- Kliknięcie w tło karty otwiera trasę, tak jak jej nazwa. Przyciski i odnośniki działają jak dotąd.
+
+Testy: `tests/e2e/day-cards.spec.mjs` i `tests/e2e/visits.spec.mjs`. Niesprawdzone: prawdziwe dane, Safari, iPhone. Wycofanie: usunąć `day-cards` z listy poprawek w `scripts/build-beta.mjs`.
