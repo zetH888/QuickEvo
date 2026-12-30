@@ -9,8 +9,8 @@ export const stableBuild = '0f375afff15dce84944f';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
 // Everything accepted by 29.12.2026 is in v2/ itself. Beta adds the location catalog, still in preparation,
-// the larger layout with two panels for very wide windows, the sticky day with compact pickup cards, a header as wide as the screen, and a strip of all the days.
-export const betaPatches = ['location-catalog', 'wide-screen', 'day-cards', 'solid-header', 'day-strip'];
+// the larger layout with two panels for very wide windows, the sticky day with compact pickup cards, a header as wide as the screen, a strip of all the days, and a preview of changes made of cards.
+export const betaPatches = ['location-catalog', 'wide-screen', 'day-cards', 'solid-header', 'day-strip', 'change-cards'];
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
