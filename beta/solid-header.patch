@@ -1,0 +1,22 @@
+diff --git a/v2/css/styles/header.css b/v2/css/styles/header.css
+index c582f85..d16eec9 100644
+--- a/v2/css/styles/header.css
++++ b/v2/css/styles/header.css
+@@ -12,6 +12,8 @@ body.dark-theme { --card-bg:#141b26; --border-color:#293445; --bg-color:#0b111c;
+ body.light-theme { --primary-color:#125bcc; --border-color:#d6e0ed; --secondary-text:#465d78 }
+ #app-shell { padding:var(--safe-top) max(20px,var(--safe-right)) var(--nav-height) max(20px,var(--safe-left)); max-width:1160px; min-width:0 }
+ header { position:sticky; top:0; z-index:20; background:var(--bg-color); border-bottom:1px solid var(--border-color); margin-bottom:22px }
++/* The header reaches over the side padding of the shell, so nothing scrolled under it shows in the margins. */
++header { margin-inline:calc(-1 * max(20px,var(--safe-left))) calc(-1 * max(20px,var(--safe-right))); padding-inline:max(20px,var(--safe-left)) max(20px,var(--safe-right)) }
+ .header-top,.toolbar,.logo,.route-heading,.home-link,.primary-nav,.primary-nav-button,.v2-icon,.dialog-heading,.theme-btn {
+     display:flex; align-items:center; gap:8px
+ }
+@@ -71,7 +73,7 @@ html:has(dialog[open]) { overflow:hidden }
+ @media(max-width:980px) {
+     :root { --nav-height:calc(64px + var(--safe-bottom)) }
+     #app-shell { padding-inline:max(12px,var(--safe-left)) max(12px,var(--safe-right)) }
+-    header { margin-bottom:14px }
++    header { margin-bottom:14px; margin-inline:calc(-1 * max(12px,var(--safe-left))) calc(-1 * max(12px,var(--safe-right))); padding-inline:max(12px,var(--safe-left)) max(12px,var(--safe-right)) }
+     .header-top { height:56px; gap:3px }
+     .header-top .v2-icon { padding:0 }
+     .app-header-logo svg { width:clamp(92px,30vw,124px) }

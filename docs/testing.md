@@ -492,3 +492,7 @@ Poprawka `beta/day-cards.patch` (po `wide-screen`). Stable bez zmian.
 - Kliknięcie w tło karty otwiera trasę, tak jak jej nazwa. Przyciski i odnośniki działają jak dotąd.
 
 Testy: `tests/e2e/day-cards.spec.mjs` i `tests/e2e/visits.spec.mjs`. Niesprawdzone: prawdziwe dane, Safari, iPhone. Wycofanie: usunąć `day-cards` z listy poprawek w `scripts/build-beta.mjs`.
+
+## Górna belka na całą szerokość (Beta, 30.12.2026)
+
+Poprawka `beta/solid-header.patch`. Belka sięga do krawędzi kolumny razem z bocznymi odstępami, więc zasłania przewijaną treść także tam, gdzie wystawała obwódka pola szukania. Stable bez zmian. Test: `tests/e2e/solid-header.spec.mjs`. Niesprawdzone: prawdziwy telefon, Safari. Wycofanie: usunąć `solid-header` z listy w `scripts/build-beta.mjs`.
