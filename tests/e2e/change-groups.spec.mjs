@@ -43,7 +43,8 @@ test('the preview of changes lists a route or a person once, with three changes 
     await expect(modal.locator('.sync-name b[data-category="STANDARD"]')).toHaveText('Trasa A');
     // The oldest change first: the day for a person, the pickup hour in a route.
     const person = modal.locator('.sync-item').first(), route = modal.locator('.sync-item').last();
-    await expect(person.locator('.sync-entry .sync-what')).toHaveText(['dziś · rejestracja', 'jutro · grafik']);
+    // In Beta today stands once, in the heading above the card.
+    await expect(person.locator('.sync-entry .sync-what')).toHaveText([site === 'v2/' ? 'dziś · rejestracja' : 'rejestracja', 'jutro · grafik']);
     const lines = route.locator('.sync-entry:visible');
     await expect(lines.locator('.sync-what')).toHaveText(['Testowa 4: godzina', 'godzina', 'Próbna 1: godzina']);
     await route.locator('summary', { hasText: 'Pokaż jeszcze 2 zmiany' }).click();

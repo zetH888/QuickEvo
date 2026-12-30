@@ -506,3 +506,13 @@ Poprawka `beta/day-strip.patch` (po `solid-header`). Stable bez zmian.
 - Gdy odpowiedź mówi „jutro o 11:45”, nagłówek karty podaje już tylko dzień tygodnia z datą.
 
 Testy: `tests/e2e/day-cards.spec.mjs`. Niesprawdzone: prawdziwy telefon, Safari. Wycofanie: usunąć `day-strip` z listy w `scripts/build-beta.mjs`.
+
+## Podgląd zmian jako karty (Beta, 30.12.2026)
+
+Poprawka `beta/change-cards.patch` (po `day-strip`). Stable bez zmian.
+
+- Każda trasa i osoba to osobna karta. Dzień stoi raz, w nagłówku nad kartami („Dziś · środa 30.12”, „Jutro · …”, „Pozostałe”). Wiersz nazywa dzień tylko wtedy, gdy w karcie dzień się zmienia.
+- Kolory: czerwona kreska to usunięte, zielony to nowe, bursztynowy to urlop, zwolnienie i uwagi o wstrzymaniu lub zamknięciu, a zmieniona wartość jest neutralna.
+- Ten sam odbiór zapisany inaczej to jeden wiersz „ten sam odbiór, inny zapis” ze starym i nowym zapisem. Warunki: ta sama godzina i dzień, wszystkie słowa krótszego zapisu są w dłuższym, ten sam numer domu i dokładnie jeden kandydat po każdej stronie. Inaczej zostają „dodano” i „usunięto”.
+
+Testy: `tests/e2e/change-cards.spec.mjs`, `tests/e2e/change-groups.spec.mjs`. Niesprawdzone: prawdziwe arkusze, prawdziwy telefon, Safari. Wycofanie: usunąć `change-cards` z listy w `scripts/build-beta.mjs`.

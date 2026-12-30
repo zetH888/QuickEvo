@@ -1,0 +1,150 @@
+diff --git a/v2/css/styles/modals.css b/v2/css/styles/modals.css
+index c875a12..8564d03 100644
+--- a/v2/css/styles/modals.css
++++ b/v2/css/styles/modals.css
+@@ -553,3 +553,17 @@ body.light-theme .sync-values del, body.light-theme .sync-values.is-codes del .s
+ @media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
+     .modal-overlay:has(.sync-result) .modal-card { animation: sync-rise .24s ease-out; }
+ }
++
++/* Every route and person is a card of its own, with the badges and buttons of the search results. */
++.sync-group.sync-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0; border: 0; background: none; }
++.sync-cards > * + * { border-top: 0; }
++.sync-cards > .sync-item { padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 16px; background: var(--sync-row, transparent); }
++.sync-cards > .sync-item + .sync-item { border-top: 1px solid var(--border-color); }
++.sync-cards > .sync-day { margin-top: 6px; padding-inline: 4px; color: var(--secondary-text); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
++.sync-cards > .sync-day:first-child { margin-top: 0; }
++.sync-cards .sync-name b { font-size: 1.125rem; font-weight: 750; }
++.sync-values ins:not(.is-new, .is-away, .is-gone) { background: #41474c; color: var(--text-color); }
++body.light-theme .sync-values ins:not(.is-new, .is-away, .is-gone) { background: #e4e2dd; }
++.sync-cards .sync-item .sync-more > summary { justify-content: center; gap: 10px; min-height: 44px; margin-top: 6px; padding: 0 12px; border-radius: 12px; background: color-mix(in srgb, var(--primary-color) 16%, transparent); color: var(--primary-color); font-weight: 700; }
++.sync-cards .sync-item .sync-more > summary::after { margin-left: 0; border-color: currentColor; }
++.sync-filter { scrollbar-width: none; }
+diff --git a/v2/js/core/schedule-changes.js b/v2/js/core/schedule-changes.js
+index de55366..100ea0d 100644
+--- a/v2/js/core/schedule-changes.js
++++ b/v2/js/core/schedule-changes.js
+@@ -121,6 +121,22 @@ function visitList({ rows, headerMap }) {
+     });
+ }
+ 
++// „Nowa Puławska” and „Puławska” are two streets, however much else the two entries share.
++const OTHER_PLACE = new Set(['nowa', 'nowy', 'nowe', 'stara', 'stary', 'stare', 'mala', 'maly', 'male', 'wielka', 'wielki', 'duza', 'duzy', 'dolna', 'gorna', 'boczna']);
++const words = visit => new Set((visit.address + ' ' + visit.facility).toLocaleLowerCase('pl').normalize('NFD')
++    .replace(/\p{M}/gu, '').replace(/ł/g, 'l').split(/[^a-z0-9]+/).filter(Boolean));
++
++/** Ten sam dzień, godzina i numer domu, a słowa jednego zapisu w całości mieszczą się w drugim. */
++function writtenDifferently(a, b) {
++    if (!a.time || a.time !== b.time || a.day !== b.day) return false;
++    const [few, many] = [words(a), words(b)].sort((x, y) => x.size - y.size);
++    if (![...few].every(word => many.has(word))) return false;
++    const extra = [...many].filter(word => !few.has(word));
++    // A number or a single letter („49 a”, „lok. 3”) always points somewhere else.
++    return [...few].some(word => /\d/.test(word)) && [...few].some(word => /^[a-z]{3,}$/.test(word))
++        && !extra.some(word => word.length === 1 || /\d/.test(word) || OTHER_PLACE.has(word));
++}
++
+ /**
+  * Zmiany trasy opisane odbiorami, a nie komórkami, więc dopisany wiersz to jeden nowy odbiór.
+  *
+@@ -151,6 +167,14 @@ export function routeEntries(before, after, title, dateOf) {
+             return false;
+         });
+     }
++    // Only a pair with no other candidate on either side; anything doubtful stays added and removed.
++    const rewritten = [];
++    for (const visit of next) {
++        const found = old.filter(item => writtenDifferently(item, visit));
++        if (found.length === 1 && next.filter(item => writtenDifferently(found[0], item)).length === 1) rewritten.push([found[0], visit]);
++    }
++    old = old.filter(visit => !rewritten.some(([from]) => from === visit));
++    next = next.filter(visit => !rewritten.some(([, to]) => to === visit));
+     const entries = [];
+     const add = (visit, model, rest) => entries.push({ kind: 'route', title, date: dateOf(visit.row, model), count: 1, ...rest });
+     const place = visit => visit.address || visit.facility || visit.time;
+@@ -160,6 +184,13 @@ export function routeEntries(before, after, title, dateOf) {
+             if (from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, place: place(to), field: label, at: to.time, from: from[key], to: to[key] });
+         }
+     }
++    for (const [from, to] of rewritten) {
++        const written = visit => [visit.facility, visit.address].filter(Boolean).join(', ');
++        add(to, after, { sub: to.time + ' · ten sam odbiór, inny zapis', place: place(to), field: 'zapis', at: to.time, from: written(from), to: written(to) });
++        for (const [key, label] of VISIT_FIELDS) {
++            if (key !== 'address' && key !== 'facility' && from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, place: place(to), field: label, at: to.time, from: from[key], to: to[key] });
++        }
++    }
+     for (const visit of next) add(visit, after, { sub: 'nowy odbiór: ' + full(visit), at: visit.time, to: 'dodano' });
+     for (const visit of old) add(visit, before, { sub: full(visit), at: visit.time, to: '' });
+     return entries;
+diff --git a/v2/js/ui/drive/drive-changes-modal.js b/v2/js/ui/drive/drive-changes-modal.js
+index f07bc13..1f8e41a 100644
+--- a/v2/js/ui/drive/drive-changes-modal.js
++++ b/v2/js/ui/drive/drive-changes-modal.js
+@@ -46,7 +46,9 @@ function renderValues({ from = '', to = '', fromCodes, toCodes }) {
+     if (!from && !to) return '<span class="sync-values"><ins class="is-gone">usunięto</ins></span>';
+     const long = Math.max(from.length, to.length) > LONG_VALUE;
+     if (from && !to) return `<span class="sync-values${long ? ' is-long' : ''}">${gone(escapeHtml(from))}</span>`;
+-    const tone = /^(urlop|zwolnienie)/.test(to) ? ' class="is-away"' : '';
++    // Amber asks for a reaction, green is only something new; a changed value has no colour of its own.
++    const tone = /^(urlop|zwolnienie)|wstrzym|zawiesz|odwoł|nieczynn|zamkni|brak odbior/i.test(to) ? ' class="is-away"'
++        : from ? '' : ' class="is-new"';
+     return `<span class="sync-values${long ? ' is-long' : ''}">${from ? `<del>${escapeHtml(from)}</del>` : ''}<ins${tone}>${escapeHtml(to)}</ins></span>`;
+ }
+ 
+@@ -60,15 +62,27 @@ function dayName(date, today) {
+     return ahead === 0 ? 'dziś' : ahead === 1 ? 'jutro' : weekday(date, 'short') + ' ' + shortDate(date);
+ }
+ 
++/** Nagłówek nad kartami z jednego dnia. */
++function dayTitle(date, today) {
++    if (!date) return 'Pozostałe';
++    const ahead = Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
++    const day = weekday(date) + ' ' + shortDate(date);
++    const text = ahead === 0 ? 'dziś · ' + day : ahead === 1 ? 'jutro · ' + day : day;
++    return text[0].toLocaleUpperCase('pl') + text.slice(1);
++}
++
+ /** Jedna zmiana w obrębie trasy lub osoby. Adres powtórzony pod rząd nie stoi drugi raz. */
+-function renderLine(entry, previous, today) {
++function renderLine(entry, previous, today, heading) {
+     const sameDay = previous && previous.date === entry.date;
+     const samePlace = sameDay && entry.place && previous.place === entry.place;
+     const range = entry.until && entry.until !== entry.date
+         ? `do ${weekday(entry.until, 'short')} ${shortDate(entry.until)}, ${entry.count} dni` : '';
+     // A person's item mixes the schedule with contacts and registrations, so each line says which it is.
+     const what = samePlace ? entry.field : entry.sub ?? (entry.kind === 'schedule' ? 'grafik' : '');
+-    const text = [dayName(entry.date, today), what, range].filter(Boolean).join(' · ');
++    // The heading above the card already says the day, so a line names one only where it changes.
++    const before = previous ? previous.date : heading;
++    const day = entry.date === before ? '' : entry.date ? dayName(entry.date, today) : 'bez daty';
++    const text = [day, what, range].filter(Boolean).join(' · ');
+     return `<li class="sync-entry"><span class="sync-what">${escapeHtml(text)}</span>${renderValues(entry)}</li>`;
+ }
+ 
+@@ -115,7 +129,7 @@ function describeGroups(entries) {
+ }
+ 
+ function renderGroup({ key, title, category, entries }, scope, today) {
+-    const lines = entries.map((entry, index) => renderLine(entry, entries[index - 1], today));
++    const lines = entries.map((entry, index) => renderLine(entry, entries[index - 1], today, entries[0].date));
+     const rest = lines.slice(SHOWN_LINES);
+     const name = `<p class="sync-name"><b${category ? ' class="sync-code"' : ''}${categoryAttributes(category)}>${escapeHtml(title)}</b>${lines.length > 1 ? `<small>${countPl(lines.length, 'zmiana', 'zmiany', 'zmian')}</small>` : ''}</p>`;
+     const more = rest.length ? fold(escapeHtml(scope + key),
+@@ -124,7 +138,16 @@ function renderGroup({ key, title, category, entries }, scope, today) {
+     return `<li class="sync-item">${name}<ul class="sync-lines">${lines.slice(0, SHOWN_LINES).join('')}</ul>${more}</li>`;
+ }
+ 
+-const list = (groups, scope, today) => `<ul class="sync-group">${groups.map(group => renderGroup(group, scope, today)).join('')}</ul>`;
++/** Karty w kolejności dni; dzień stoi raz, nad pierwszą z nich. */
++function list(groups, scope, today) {
++    const day = group => group.entries[0].date || '';
++    const single = groups.every(group => !day(group));
++    return `<ul class="sync-group sync-cards">${groups.map((group, index) => {
++        const heading = !single && (!index || day(group) !== day(groups[index - 1]))
++            ? `<li class="sync-day">${escapeHtml(dayTitle(day(group), today))}</li>` : '';
++        return heading + renderGroup(group, scope, today);
++    }).join('')}</ul>`;
++}
+ 
+ /**
+  * Podgląd zmian z Dysku przed zapisem: po jednej pozycji na trasę i osobę, najbliższe najpierw, na końcu pliki.
