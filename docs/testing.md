@@ -114,7 +114,7 @@ Poprawka `beta/search-results-list.patch` (po `search-clean-data`) rysuje nową 
 - **Kierowca.** Nazwisko z grafiku bieżącego miesiąca pokazuje kierowcę i dzisiejszą trasę (`findDrivers`), najwyżej pięć osób.
 - **Rejestracja.** Wiek wpisu liczy `buildDriverRegistrationDisplayModel`, tak jak w Ludziach.
 
-`tests/e2e/results-list.spec.mjs` sprawdza kryteria odbioru na danych z `tests/fixtures/results-list.mjs` przy 320, 375 i 430 px oraz z czcionką powiększoną do 150%. Pomiar 1800 odbiorów przy 4× wolniejszym procesorze ma cel 100 ms, a próg testu to 250 ms, bo serwer CI bywa obciążony. Na telefonie sprawdź długie nazwy, powiększoną czcionkę, czytnik ekranu i powrót z trasy.
+`tests/e2e/results-list.spec.mjs` sprawdza kryteria odbioru na danych z `tests/fixtures/results-list.mjs` przy 320, 375 i 430 px oraz z czcionką powiększoną do 150%. Pomiar 1800 odbiorów przy 4× wolniejszym procesorze ma cel 100 ms, a próg testu to 250 ms. Testy szybkości mają tag `@speed`: `scripts/e2e.mjs` (czyli `npm run test:e2e`) uruchamia je po pozostałych, pojedynczo i bez nagrywania śladu, bo przy 4 równoległych przeglądarkach ten sam kod dawał od 250 do 440 ms. Zmierzone czasy widać w logu testów. Mierzony jest najdłuższy długi blok pracy, nie cały czas do obrazu: animacja kart (PR 103) przesunęła układ strony do tego bloku (ok. 0 → 75 ms na komputerze deweloperskim) bez zauważalnej zmiany całego czasu. Na telefonie sprawdź długie nazwy, powiększoną czcionkę, czytnik ekranu i powrót z trasy.
 
 Poprawka `beta/search-address-list.patch` (po `search-results-list`) łączy trasy pod jednym adresem w jedną kartę.
 

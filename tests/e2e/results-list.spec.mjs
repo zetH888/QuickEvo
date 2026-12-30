@@ -27,7 +27,7 @@ test('results: two streets that differ by one letter are two places, each with i
     }
 });
 
-test('results: 1800 pickups in one town show the first twenty cards quickly', { tag: '@native-clock' }, async ({ page, baseURL, site }) => {
+test('results: 1800 pickups in one town show the first twenty cards quickly', { tag: ['@native-clock', '@speed'] }, async ({ page, baseURL, site }) => {
     test.setTimeout(90_000);
     await open(page, { baseURL, site }, { documents: resultDocuments(manyRoutes), now: null });
     const session = await page.context().newCDPSession(page);
@@ -49,6 +49,7 @@ test('results: 1800 pickups in one town show the first twenty cards quickly', { 
     });
     const times = [await longest(), await longest(), await longest()];
     test.info().annotations.push({ type: 'list ms at 4x slowdown', description: times.join(', ') });
+    console.log(`list ms at 4x slowdown: ${times.join(', ')}`);
     await expect(cards(page)).toHaveCount(20);
     expect(Math.min(...times)).toBeLessThan(250);
 });
