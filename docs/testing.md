@@ -496,3 +496,13 @@ Testy: `tests/e2e/day-cards.spec.mjs` i `tests/e2e/visits.spec.mjs`. Niesprawdzo
 ## Górna belka na całą szerokość (Beta, 30.12.2026)
 
 Poprawka `beta/solid-header.patch`. Belka sięga do krawędzi kolumny razem z bocznymi odstępami, więc zasłania przewijaną treść także tam, gdzie wystawała obwódka pola szukania. Stable bez zmian. Test: `tests/e2e/solid-header.spec.mjs`. Niesprawdzone: prawdziwy telefon, Safari. Wycofanie: usunąć `solid-header` z listy w `scripts/build-beta.mjs`.
+
+## Pasek dni i karta bez powtórek (Beta, 30.12.2026)
+
+Poprawka `beta/day-strip.patch` (po `solid-header`). Stable bez zmian.
+
+- „Najbliższe” stoi w miejscu, a obok przewija się pasek wszystkich dni od początku do końca wczytanego grafiku (najwyżej rok w każdą stronę). Dzień bez odbioru jest wyszarzony. Dawny dzień też można wybrać.
+- Gdy dziś wyjedzie poza pasek, przy krawędzi stoi przycisk „Dziś” ze strzałką. Przewija płynnie, a przy wyłączonych animacjach od razu.
+- Gdy odpowiedź mówi „jutro o 11:45”, nagłówek karty podaje już tylko dzień tygodnia z datą.
+
+Testy: `tests/e2e/day-cards.spec.mjs`. Niesprawdzone: prawdziwy telefon, Safari. Wycofanie: usunąć `day-strip` z listy w `scripts/build-beta.mjs`.

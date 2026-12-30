@@ -130,7 +130,7 @@ test('visits: the chosen day is whole, with the passed pickups last', async ({ p
     await days.filter({ hasText: 'Dziś' }).click();
     await expect(hours(page)).toHaveText(['08:20', '12:40']);
     // A later day stays in sight on a phone.
-    const friday = days.filter({ hasText: 'Piątek' });
+    const friday = page.locator('.day-filter button[data-day="2026-12-18"]');
     await friday.click();
     await expect(friday).toHaveAttribute('aria-pressed', 'true');
     await expect(friday).toBeInViewport({ ratio: 1 });
@@ -308,12 +308,15 @@ test('visits: the day filter uses whole names and shows that day', async ({ page
     await open(page, { baseURL, site });
     await search(page, 'Dniowa');
     const days = page.locator('.day-filter button');
-    await expect(days).toHaveText(['Najbliższe', 'Dziś', 'Środa']);
+    // Stable lists only the days with a pickup. Beta has a strip of all the days and greys out the empty ones.
+    if (site === 'v2/') await expect(days).toHaveText(['Najbliższe', 'Dziś', 'Środa']);
+    else await expect(page.locator('.day-strip button:not(.is-empty)[data-day$="-16"]')).toHaveText('Środa');
+    const wednesday = site === 'v2/' ? days.nth(2) : page.locator('.day-filter button[data-day="2026-12-16"]');
     await expect(hours(page)).toHaveText(['10:00', '11:00', '12:00']);
-    await days.nth(2).click();
-    await expect(days.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    await wednesday.click();
+    await expect(wednesday).toHaveAttribute('aria-pressed', 'true');
     await expect(hours(page)).toHaveText(['11:00', '12:00']);
-    await days.nth(1).click();
+    await days.filter({ hasText: 'Dziś' }).click();
     await expect(hours(page)).toHaveText(['10:00']);
     // Stable starts a new query from the nearest pickups. Beta keeps the chosen day, see day-cards.spec.mjs.
     await search(page, 'Wzorcowa 3');
@@ -362,7 +365,7 @@ for (const [width, size] of [[320, 100], [375, 100], [430, 100], [1110, 100], [3
                 return [...card.querySelectorAll('*')].filter(part => !part.closest('svg, .qe-spoken, .route-data') && [...part.getClientRects()].some(rect => rect.left < outer.left - 1 || rect.right > outer.right + 1 || rect.bottom > outer.bottom + 1))
                     .map(part => 'outside: ' + part.className + ' ' + part.textContent);
             });
-            const small = [...list.querySelectorAll('button, a')].filter(el => { const { width, height } = el.getBoundingClientRect(); return width < 43.5 || height < 43.5; }).map(el => 'small: ' + el.textContent);
+            const small = [...list.querySelectorAll('button, a')].filter(el => { const { width, height } = el.getBoundingClientRect(); return !el.hidden && (width < 43.5 || height < 43.5); }).map(el => 'small: ' + el.textContent);
             return [...parts, ...small];
         });
         expect(bad, query).toEqual([]);
