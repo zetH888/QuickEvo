@@ -9,21 +9,26 @@ export const stableBuild = '0f375afff15dce84944f';
 
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
 // Everything accepted by 29.12.2026 is in v2/ itself. Beta adds the location catalog, still in preparation,
-// the larger layout with two panels for very wide windows, the sticky day with compact pickup cards, a header as wide as the screen, a strip of all the days, and a preview of changes made of cards.
-export const betaPatches = ['location-catalog', 'wide-screen', 'day-cards', 'solid-header', 'day-strip', 'change-cards'];
+// the larger layout with two panels for very wide windows, the sticky day with compact pickup cards, a header as wide as the screen, a strip of all the days, a preview of changes made of cards,
+// and a search index kept until the data change.
+export const betaPatches = ['location-catalog', 'wide-screen', 'day-cards', 'solid-header', 'day-strip', 'change-cards', 'search-index'];
+
+/** Copies the sources of v2/ to an empty directory and applies the Beta patches there. */
+export async function writeBetaSource(directory, inputs) {
+    for (const path of inputs) {
+        const target = join(directory, path);
+        await mkdir(dirname(target), { recursive: true });
+        await copyFile(path, target);
+    }
+    if (betaPatches.length) execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: directory });
+}
 
 export async function buildBeta(output, files, sha, dirty) {
     const source = await mkdtemp(join(tmpdir(), 'quickevo-beta-'));
     const destination = join(output, 'v2/beta');
     const inputs = files.filter(path => path.startsWith('v2/'));
     try {
-        for (const path of inputs) {
-            const target = join(source, path);
-            await mkdir(dirname(target), { recursive: true });
-            await copyFile(path, target);
-        }
-        // Only apply the selected changes to a temporary source tree.
-        if (betaPatches.length) execFileSync('git', ['apply', '--whitespace=nowarn', ...betaPatches.map(name => resolve('beta/' + name + '.patch'))], { cwd: source });
+        await writeBetaSource(source, inputs);
         for (const path of inputs.filter(path => path.startsWith('v2/js/') || path === 'v2/index.html')) {
             const file = join(source, path);
             const content = await readFile(file, 'utf8');

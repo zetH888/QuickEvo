@@ -1,0 +1,325 @@
+diff --git a/v2/js/app/results.js b/v2/js/app/results.js
+index f3027ac..3e657e4 100644
+--- a/v2/js/app/results.js
++++ b/v2/js/app/results.js
+@@ -342,7 +342,7 @@ export function createResultsBindings(deps) {
+         const allData = dataStore.getAllData();
+         const getRouteCategoriesFromFileName = fileName => deps.routes.getRouteCategoriesForFile(fileName);
+         const query = 'warszawa';
+-        await executeSearch({ query, allData, getRouteCategoriesFromFileName, getRouteName: routeName });
++        await executeSearch({ query, allData, index: deps.search.getSearchIndex(), getRouteCategoriesFromFileName, getRouteName: routeName });
+         await pause();
+         if (signal.aborted) return;
+         const model = createResultCards(groupSearchResults(allData, { getRouteCategoriesFromFileName }), { ...cardOptions(), query });
+diff --git a/v2/js/app/routes.js b/v2/js/app/routes.js
+index 7390b54..521bac9 100644
+--- a/v2/js/app/routes.js
++++ b/v2/js/app/routes.js
+@@ -8,6 +8,7 @@ import { fuzzyNormalizeText } from '../core/utils.js';
+ 
+ /**
+  * @param {object} deps
++ * @param {any} deps.dataStore
+  * @param {any} deps.fullFileData
+  * @param {any} deps.routeMetaByKey
+  * @param {any} deps.routeName
+@@ -18,7 +19,7 @@ import { fuzzyNormalizeText } from '../core/utils.js';
+  * @param {ReturnType<typeof createDirectoryBindings>} deps.directory
+  */
+ export function createRoutesBindings(deps) {
+-    const { fullFileData, routeMetaByKey, routeName, extractRouteCodeFromFileName, formatRouteNameForResults, session, dom } = deps;
++    const { dataStore, fullFileData, routeMetaByKey, routeName, extractRouteCodeFromFileName, formatRouteNameForResults, session, dom } = deps;
+ 
+     const DRIVER_CONTACTS_SOURCE_KIND = 'driver_contacts';
+ 
+@@ -98,6 +99,7 @@ export function createRoutesBindings(deps) {
+      * @param {Array<{ name?: string, routeCategory?: string, topLevelFolderName?: string }>} routeRecords
+      */
+     function refreshRouteMetaIndex(routeRecords) {
++        const before = new Map(routeMetaByKey);
+         routeMetaByKey.clear();
+         const list = Array.isArray(routeRecords) ? routeRecords : [];
+         for (const record of list) {
+@@ -110,6 +112,10 @@ export function createRoutesBindings(deps) {
+                 topLevelFolderName: String(record?.topLevelFolderName ?? '').trim()
+             });
+         }
++        // Results hold the names and categories of routes, so a renamed or moved file makes them outdated too.
++        const changed = before.size !== routeMetaByKey.size || [...routeMetaByKey].some(([key, { name, category }]) =>
++            before.get(key)?.name !== name || before.get(key)?.category !== category);
++        if (changed) dataStore.bumpRevision();
+     }
+ 
+     /**
+diff --git a/v2/js/app/search.js b/v2/js/app/search.js
+index 83e206b..09ec925 100644
+--- a/v2/js/app/search.js
++++ b/v2/js/app/search.js
+@@ -233,6 +233,11 @@ export function createSearchBindings(deps) {
+         await ensureSearchApplication().search(trimmed);
+     }
+ 
++    /** Indeks wyszukiwania dla bieżących danych. Powstaje raz po ich zmianie, a nie przy każdym zapytaniu. */
++    function getSearchIndex() {
++        return dataStore.getDerived('searchIndex', rows => searchEngine.buildSearchIndex(rows, routeName));
++    }
++
+     let indexLifetime = new AbortController();
+     function ensureSearchApplication() {
+         if (session.searchApplication) return session.searchApplication;
+@@ -244,6 +249,8 @@ export function createSearchBindings(deps) {
+                 session.searchOrchestrator = createSearchOrchestrator({
+                     signal,
+                     getAllData: () => allData,
++                    getRevision: dataStore.getRevision,
++                    getSearchIndex,
+                     searchEngine: searchEngine,
+                     searchCache: session.searchCache,
+                     predictiveSuggestionsCache: session.predictiveSuggestionsCache,
+@@ -505,5 +512,5 @@ export function createSearchBindings(deps) {
+         deps.results.prepareResults().catch(err => logAction('search', { phase: 'prepare_results', message: err?.message }, 'WARN'));
+     }
+ 
+-    return { searchTypedEarly, prepareResults, ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
++    return { getSearchIndex, searchTypedEarly, prepareResults, ensurePredictiveGhostController, setupSearchResultsSortToggle, setupSearchListeners, addTableRows, performSearch, ensureSearchApplication, rowMatchesKeyLab, compileKeyLabTokenSets, removeFileData, resetAppData, setSearchEnabled, clearResults };
+ }
+diff --git a/v2/js/core/data-store.js b/v2/js/core/data-store.js
+index 0ffdcba..b91b5d5 100644
+--- a/v2/js/core/data-store.js
++++ b/v2/js/core/data-store.js
+@@ -47,6 +47,7 @@
+  *   rebuildRouteFileIndex: (routeRecords: Array<{ name?: string }>) => Map<string, string>,
+  *   removeDataForFile: (fileName: string) => boolean,
+  *   resetDataRuntimeState: () => number,
++ *   getDerived: (name: string, build: (rows: Array<Object>) => any) => any,
+  *   getRevision: () => number,
+  *   bumpRevision: () => number
+  * }>}
+@@ -81,6 +82,9 @@ export function createDataStore(cfg = {}) {
+     /** @type {number} */
+     let revision = 0;
+ 
++    /** @type {Map<string, any>} Dane policzone z wierszy dla bieżącej rewizji. */
++    const derived = new Map();
++
+     /**
+      * Zastępuje zawartość wskazanej tablicy nową listą elementów.
+      *
+@@ -279,12 +283,24 @@ export function createDataStore(cfg = {}) {
+         return getRevision();
+     }
+ 
++    /**
++     * Zwraca dane policzone z wierszy, np. indeks wyszukiwania. Liczy je raz i trzyma do następnej zmiany danych.
++     *
++     * @param {string} name
++     * @param {(rows: Array<Object>) => any} build
++     */
++    function getDerived(name, build) {
++        if (!derived.has(name)) derived.set(name, build(allData));
++        return derived.get(name);
++    }
++
+     function getRevision() {
+         return revision;
+     }
+ 
+     function bumpRevision() {
+         revision += 1;
++        derived.clear();
+         return revision;
+     }
+ 
+@@ -319,6 +335,7 @@ export function createDataStore(cfg = {}) {
+         rebuildRouteFileIndex,
+         removeDataForFile,
+         resetDataRuntimeState,
++        getDerived,
+         getRevision,
+         bumpRevision
+     });
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index 2f3671f..846327e 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -100,20 +100,22 @@ export function updateSearchCache(searchCache, query, results) {
+  * @param {{
+  *   query: string,
+  *   allData: Array<any>,
++ *   index?: ReturnType<typeof buildSearchIndex>, gotowy indeks tych samych danych; bez niego powstaje na czas zapytania
+  *   searchCache: { has: (key: string) => boolean, get: (key: string) => any, set: (key: string, value: any) => void },
+  *   getRouteCategoriesFromFileName: (fileName: string) => any
+  * }} args
+  * @returns {Promise<any>}
+  */
+ export async function executeSearch(args) {
+-    const query = String(args?.query ?? '').trim();
++    // One key for every spacing and Unicode form. The letter case stays: „missing” repeats the query as typed.
++    const query = String(args?.query ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+     const allData = Array.isArray(args?.allData) ? args.allData : [];
+     const searchCache = args?.searchCache;
+     const getRouteCategoriesFromFileName = args?.getRouteCategoriesFromFileName;
+     const getCategories = typeof getRouteCategoriesFromFileName === 'function' ? getRouteCategoriesFromFileName : () => [];
+  
+     if (searchCache?.has?.(query)) return searchCache.get(query);
+-    const routes = buildRouteIndex(allData, args?.getRouteName);
++    const { routes, visitRows, rowText, texts, words: known } = args?.index ?? buildSearchIndex(allData, args?.getRouteName);
+     // A hit only in the route name or code is a compact card: no stops are listed.
+     const routeGroup = (route, rank) => ({
+         fileName: route.fileName, isComplete: Boolean(route.rows[0]?.isComplete), items: [],
+@@ -136,17 +138,14 @@ export async function executeSearch(args) {
+     const numbers = terms.filter(term => houseNumberTerm.test(term));
+     const words = numbers.length < terms.length ? terms.filter(term => !numbers.includes(term)) : terms;
+     const inside = words.some(word => insideWord.test(word));
+-    // Notes and instructions are no places, so they are neither matched nor offered as a correction.
+-    const visitRows = allData.filter(isVisitRow);
+-    const rowText = visitRows.map(rowSearchText);
+-    const matcher = createTermMatcher(words, [...rowText, ...routes.map(route => route.text)]);
++    const matcher = createTermMatcher(words, texts, known);
+     const levels = new Map();
+     let filtered = visitRows.filter((item, idx) => {
+         const level = matcher.match(rowText[idx]);
+         if (level) levels.set(item, level);
+         return level > 0;
+     });
+-    let suggestion = matcher.suggest([...rowText, ...routes.map(route => route.text)]);
++    let suggestion = matcher.suggest(texts);
+     let missing = null;
+     if (words !== terms) {
+         const withNumbers = pattern => filtered.filter(item => numbers.every(number => pattern(number).test(placeSearchText(item, inside))));
+@@ -162,7 +161,7 @@ export async function executeSearch(args) {
+     for (const group of grouped) group.rank = group.items.some(item => levels.get(item) === 1) ? 2 : 3;
+     // The route name, its variant and the file name are searchable too.
+     if (nameTerms.join(' ').length >= 3) {
+-        const nameMatcher = createTermMatcher(nameTerms, [...rowText, ...routes.map(route => route.text)]);
++        const nameMatcher = createTermMatcher(nameTerms, texts, known);
+         const found = new Set(grouped.map(group => group.fileName));
+         for (const route of routes) {
+             const level = found.has(route.fileName) ? 0 : nameMatcher.match(route.text);
+@@ -252,6 +251,30 @@ export function buildRouteIndex(allData, getRouteName) {
+     return Array.from(byFile.values());
+ }
+ 
++/** Liczba wystąpień każdego słowa w tekstach. */
++function countWords(texts) {
++    const words = new Map();
++    for (const text of texts) {
++        for (const [word] of text.matchAll(wordPattern)) words.set(word, (words.get(word) || 0) + 1);
++    }
++    return words;
++}
++
++/**
++ * Wszystko, co wyszukiwanie czyta z danych niezależnie od zapytania. Ważny do zmiany wierszy lub nazw tras.
++ *
++ * @param {Array<any>} allData
++ * @param {(fileName: string) => string} [getRouteName]
++ */
++export function buildSearchIndex(allData, getRouteName) {
++    const routes = buildRouteIndex(allData, getRouteName);
++    // Notes and instructions are no places, so they are neither matched nor offered as a correction.
++    const visitRows = allData.filter(isVisitRow);
++    const rowText = visitRows.map(rowSearchText);
++    const texts = [...rowText, ...routes.map(route => route.text)];
++    return { routes, visitRows, rowText, texts, words: countWords(texts) };
++}
++
+ /**
+  * Trasy pasujące do kodu: najpierw dokładne (rank 0), potem zaczynające się od kodu (rank 1).
+  *
+@@ -379,6 +402,7 @@ export function withinOneEdit(a, b) {
+ }
+ 
+ const wordPattern = /[\p{L}\p{N}]+(?:[-:.][\p{L}\p{N}]+)*/gu;
++const plainWord = new RegExp('^' + wordPattern.source + '$', 'u');
+ const letterCount = term => (term.match(/\p{L}/gu) || []).length;
+ 
+ // Titles in street names: the abbreviation, then the full forms without Polish letters.
+@@ -429,22 +453,26 @@ export function termTest(term) {
+  *
+  * @param {string[]} terms
+  * @param {string[]} texts wszystkie przeszukiwane teksty (wiersze i nazwy tras)
++ * @param {Map<string, number>} [words] słowa z tych tekstów, jeśli są już policzone
+  * @returns {{ match: (text: string) => 0|1|2, suggest: (rows: string[]) => string }} 0 brak, 1 dokładne, 2 rozmyte; suggest: poprawione zapytanie z podanych wierszy
+  */
+-export function createTermMatcher(terms, texts) {
++export function createTermMatcher(terms, texts, words = countWords(texts)) {
+     const fuzzy = new Map();
+     const tests = new Map(terms.map(term => [term, termTest(term)]));
++    // A plain word always lies inside one word of the data. Anything else, like „a+b”, needs the whole texts.
++    const occurs = term => {
++        const test = tests.get(term);
++        if (!plainWord.test(term)) return texts.some(test);
++        for (const word of words.keys()) if (test(word)) return true;
++        return false;
++    };
+     for (const term of terms) {
+-        if (letterCount(term) < 5 || texts.some(tests.get(term))) continue;
++        if (letterCount(term) < 5 || occurs(term)) continue;
+         fuzzy.set(term, new Map());
+     }
+     if (fuzzy.size > 0) {
+-        const seen = new Map();
+-        for (const text of texts) {
+-            for (const [word] of text.matchAll(wordPattern)) seen.set(word, (seen.get(word) || 0) + 1);
+-        }
+         for (const [term, close] of fuzzy) {
+-            for (const [word, count] of seen) {
++            for (const [word, count] of words) {
+                 if (word.length < term.length - 1) continue;
+                 // A whole word with one typo, or the start of a longer word that is still being typed.
+                 const hit = withinOneEdit(term, word) ? word
+diff --git a/v2/js/entry/app.js b/v2/js/entry/app.js
+index d0029f1..50f16bc 100644
+--- a/v2/js/entry/app.js
++++ b/v2/js/entry/app.js
+@@ -256,6 +256,7 @@ const sync = createSyncBindings({
+ });
+ 
+ const routes = createRoutesBindings({
++    dataStore,
+     fullFileData,
+     routeMetaByKey,
+     routeName,
+diff --git a/v2/js/features/search/search-orchestrator.js b/v2/js/features/search/search-orchestrator.js
+index 6c0f05c..cbf0c60 100644
+--- a/v2/js/features/search/search-orchestrator.js
++++ b/v2/js/features/search/search-orchestrator.js
+@@ -82,6 +82,18 @@ export function createSearchOrchestrator(cfg = {}) {
+      */
+     const predictiveIndexMode = cfg?.predictiveIndexMode === PREDICT_INDEX_MODE.trie ? PREDICT_INDEX_MODE.trie : PREDICT_INDEX_MODE.buckets;
+ 
++    const getRevision = typeof cfg?.getRevision === 'function' ? cfg.getRevision : (() => 0);
++    let cachedRevision = getRevision();
++
++    /** Wyniki i podpowiedzi policzone dla innych danych znikają, zanim ktoś po nie sięgnie. */
++    function dropOutdatedCaches() {
++        const revision = getRevision();
++        if (revision === cachedRevision) return;
++        cachedRevision = revision;
++        safeClearCache(searchCache);
++        safeClearCache(predictiveSuggestionsCache);
++    }
++
+     let predictiveIndex = null;
+     let predictiveIndexBuildTimer = null;
+ 
+@@ -658,6 +670,7 @@ export function createSearchOrchestrator(cfg = {}) {
+             return { options: [], hasIndex: false };
+         }
+ 
++        dropOutdatedCaches();
+         const cached = predictiveSuggestionsCache?.get?.(norm);
+         const options = cached || computePredictiveSuggestions(norm, PREDICT_MAX_OPTIONS);
+         if (!cached) predictiveSuggestionsCache?.set?.(norm, options);
+@@ -669,8 +682,10 @@ export function createSearchOrchestrator(cfg = {}) {
+ 
+     async function executeSearch(query) {
+         if (!searchEngine?.executeSearch) throw new Error('Brak searchEngine.executeSearch');
++        dropOutdatedCaches();
+         return await searchEngine.executeSearch({
+             query,
++            index: cfg.getSearchIndex?.(),
+             allData: Array.isArray(getAllData()) ? getAllData() : [],
+             searchCache,
+             getRouteCategoriesFromFileName,
