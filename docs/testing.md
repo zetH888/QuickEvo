@@ -545,3 +545,27 @@ Poprawka `beta/card-review.patch` (na końcu listy). Wygląd kart i Stable bez z
 Pomiar rysowania, 1800 odbiorów, cały rok grafiku (ok. 370 dni na pasku), procesor 4× wolniejszy, najdłuższy blok pracy: lista 77–148 ms (Stable do 84 ms), wybór dnia 53–59 ms, pisanie przy wybranym dniu 81–93 ms, kolejna strona kart ok. 30 ms niezależnie od długości listy. Kod rysowania nie wymagał zmian.
 
 Testy: `tests/card-review.test.mjs`, `tests/e2e/beta-cards.spec.mjs` (z testem `@speed` wyboru dnia), `tests/e2e/beta-catalog.spec.mjs`. Niesprawdzone: prawdziwe arkusze, prawdziwe logowanie do bazy, telefon, Safari. Wycofanie: usunąć `card-review` z listy w `scripts/build-beta.mjs` razem z tymi testami.
+
+## Duże arkusze (Beta, 2.01.2027)
+
+Poprawka `beta/large-sheets.patch` (na końcu listy). Wartości limitów, zapisane dane i Stable bez zmian.
+
+- Szukanie nagłówków czyta każdą komórkę raz. Wcześniej każda komórka była porównywana od nowa z każdą znaną nazwą nagłówka. Dotyczy odczytu trasy i porównania komórek w oknie zmian.
+- Puste wiersze na końcu zakresu (formatowanie przeciągnięte w dół) nie trafiają do macierzy. Limity nadal liczą cały zakres, a numery wierszy się nie zmieniają.
+- „Anuluj” i zamknięcie podglądu działają także wtedy, gdy stuknięcie przypadło na długi odczyt. SheetJS czyta bez przerwy, więc stuknięcie czekało, a plik i tak się zapisywał. Teraz po kroku dłuższym niż 50 ms aplikacja oddaje chwilę przeglądarce i dopiero potem zapisuje. W trakcie samego odczytu przerwać się nie da.
+
+Pomiar w Node 22 i SheetJS 0.18.5, arkusz syntetyczny, przed → po:
+
+| Arkusz | Model trasy | Porównanie komórek |
+| --- | --- | --- |
+| 24 000 × 40 bez nagłówków | 5,3 → 1,3 s | 18,4 → 5,4 s |
+| 5000 × 10 bez nagłówków | 0,30 → 0,07 s | 1,0 → 0,25 s |
+| 40 wierszy w zakresie A1:AN25000 | 0,28 s i 45 MB → 0,003 s i poniżej 1 MB | bez zmian, 0,5 s |
+| 24 000 × 40 z nagłówkami | bez zmian, ok. 0,5 s | 17,8 → 5,7 s |
+| zwykła trasa, 40 wierszy | bez zmian, 2 ms | 12 → 8 ms |
+
+Sam odczyt SheetJS przy arkuszu blisko limitu trwa ok. 2 s i zajmuje ok. 160 MB. Tego poprawka nie zmienia. Zwykła trasa to ok. 20 ms. `sheetRows` przyspieszyłoby odrzucenie za długiego pliku, ale w pliku bez zapisanego zakresu mogłoby po cichu uciąć dalekie wiersze, więc nie jest używane.
+
+Katalog lokalizacji nie wczytuje arkuszy: pobiera tylko małą odpowiedź o dostępie, z limitem 15 s, przerwaniem przy zmianie konta i sprawdzeniem treści. Limity arkuszy go nie dotyczą i zmiana nie była potrzebna.
+
+Testy: `tests/large-sheets.test.mjs`. Dodatkowo 500 losowych skoroszytów dało ten sam wynik przed poprawką i po niej. Niesprawdzone: prawdziwe arkusze, telefon, Safari. Wycofanie: usunąć `large-sheets` z listy w `scripts/build-beta.mjs` razem z tym testem.

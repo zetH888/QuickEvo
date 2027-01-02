@@ -1,0 +1,169 @@
+diff --git a/v2/js/app/drive-unified-sync-application.js b/v2/js/app/drive-unified-sync-application.js
+index ed912c2..a6b35ac 100644
+--- a/v2/js/app/drive-unified-sync-application.js
++++ b/v2/js/app/drive-unified-sync-application.js
+@@ -1,5 +1,6 @@
+ import { driveDocumentKey } from '../storage/docs-db.js';
+ import { countPl } from '../core/schedule-changes.js';
++import { allowCancel } from '../core/utils.js';
+ 
+ export function createDriveUnifiedSyncApplication(cfg) {
+     if (!cfg || typeof cfg.getApi !== 'function') throw new Error('drive-unified-sync-application: brak getApi');
+@@ -542,9 +543,10 @@ export function createDriveUnifiedSyncApplication(cfg) {
+                         const kind = file.qeKind || (cfg.isScheduleFileName(name) ? 'schedule' : 'route');
+                         const blob = new Blob([buffer], { type: String(file.mimeType || '') });
+                         signal.throwIfAborted();
++                        const started = performance.now();
+                         const prepared = await cfg.prepareFile(file, blob, kind, signal);
+                         const publish = prepared.publish ?? prepared;
+-                        signal.throwIfAborted();
++                        await allowCancel(signal, started);
+                         await cfg.putDbBlob(name, blob, {
+                             driveModifiedAt: file?.driveModifiedAt ?? null,
+                             driveFileId: id,
+diff --git a/v2/js/core/excel-processor.js b/v2/js/core/excel-processor.js
+index ac0147c..27da55b 100644
+--- a/v2/js/core/excel-processor.js
++++ b/v2/js/core/excel-processor.js
+@@ -22,7 +22,7 @@
+  * - normalizeMatrix — wyrównanie macierzy do prostokąta.
+  */
+ 
+-import { fuzzyNormalizeText, formatCellValue, parseTimeString } from './utils.js';
++import { allowCancel, fuzzyNormalizeText, formatCellValue, parseTimeString } from './utils.js';
+ import { checkXlsxArchive } from './workbook-limits.js';
+ import * as XLSX from 'https://esm.sh/xlsx@0.18.5';
+ 
+@@ -65,7 +65,10 @@ export async function readDriveWorkbook(source, fileName, { signal, registration
+     signal?.throwIfAborted();
+     if (xlsx || (xls && zip)) await checkXlsxArchive(buffer, signal);
+     signal?.throwIfAborted();
++    const started = performance.now();
+     const workbook = await readWorkbook(csv ? new Blob([buffer]) : buffer, fileName);
++    // SheetJS reads in one go, so a cancellation made meanwhile is still waiting.
++    if (signal) await allowCancel(signal, started);
+     if (!workbook.SheetNames.length || workbook.SheetNames.length > 120) {
+         throw new Error('Nieprawidłowa liczba arkuszy');
+     }
+@@ -212,7 +215,21 @@ export function buildImportRouteModel(workbook) {
+ }
+ 
+ export function sheetToMatrix(worksheet) {
+-    return worksheet ? XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: true, defval: '' }) : [];
++    return worksheet ? XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: true, defval: '', range: filledRange(worksheet) }) : [];
++}
++
++/** Formatting pulled far down leaves thousands of empty rows at the end of the range. They are not built. */
++function filledRange(worksheet) {
++    if (!worksheet['!ref']) return undefined;
++    const range = XLSX.utils.decode_range(worksheet['!ref']);
++    const { s, e } = range;
++    for (let c = s.c; c <= e.c; c++) if (worksheet[XLSX.utils.encode_cell({ r: e.r, c })]) return range;
++    let lastRow = s.r;
++    for (const address in worksheet) {
++        if (!address.startsWith('!')) lastRow = Math.max(lastRow, XLSX.utils.decode_cell(address).r);
++    }
++    e.r = Math.min(e.r, lastRow);
++    return range;
+ }
+ 
+ /**
+@@ -388,6 +405,15 @@ function cellToHeaderText(cell) {
+     return parseTimeString(String(cell)) || String(cell).trim();
+ }
+ 
++const normalizeHeader = value => value ? fuzzyNormalizeText(value) : '';
++const REQUIRED_HEADERS = Object.entries({
++    NR_POL: ['NR PÓŁ.', 'NR. PÓŁ', 'NR PÓŁ', 'NR. POL', 'NR POL', 'PÓŁKA', 'POLKA', 'NR'],
++    GODZ: ['GODZ', 'GODZINA', 'GODZ.'],
++    ADRES: ['ADRES', 'ULICA', 'LOKALIZACJA'],
++    NAZWA_PLACOWKI: ['NAZWA PLACÓWKI', 'PLACÓWKA', 'PLACOWKA', 'NAZWA'],
++    UWAGI: ['UWAGI']
++}).map(([key, aliases]) => [key, new Set(aliases.map(normalizeHeader))]);
++
+ /**
+  * Mapuje wymagane nagłówki na ich indeksy w tabeli.
+  *
+@@ -395,25 +421,16 @@ function cellToHeaderText(cell) {
+  * @returns {Record<string, number>}
+  */
+ function mapRequiredHeaders(rawHeaders, { exactOnly = false } = {}) {
+-    const requiredHeaders = {
+-        'NR_POL': ['NR PÓŁ.', 'NR. PÓŁ', 'NR PÓŁ', 'NR. POL', 'NR POL', 'NR PÓŁ', 'PÓŁKA', 'POLKA', 'NR'],
+-        'GODZ': ['GODZ', 'GODZINA', 'GODZ.'],
+-        'ADRES': ['ADRES', 'ULICA', 'LOKALIZACJA'],
+-        'NAZWA_PLACOWKI': ['NAZWA PLACÓWKI', 'PLACÓWKA', 'PLACOWKA', 'NAZWA'],
+-        'UWAGI': ['UWAGI']
+-    };
++    const normalized = rawHeaders.map(normalizeHeader);
+     const headerMap = {};
+-    Object.entries(requiredHeaders).forEach(([key, aliases]) => {
+-        const index = rawHeaders.findIndex(h => {
+-            const normH = fuzzyNormalizeText(h).toUpperCase();
+-            return aliases.some(alias => fuzzyNormalizeText(alias).toUpperCase() === normH);
+-        });
++    for (const [key, aliases] of REQUIRED_HEADERS) {
++        const index = normalized.findIndex(name => aliases.has(name));
+         if (index >= 0) headerMap[key] = index;
+-    });
++    }
+     if (exactOnly) return headerMap;
+     // A longer header, such as „Godzina odbioru”, only where no column has the plain one.
+     const used = new Set(Object.values(headerMap));
+-    const names = rawHeaders.map(header => fuzzyNormalizeText(header).replace(/\s+/g, ' '));
++    const names = normalized.map(name => name.replace(/\s+/g, ' '));
+     for (const [key, pattern] of Object.entries(LONGER_HEADERS)) {
+         if (headerMap[key] != null) continue;
+         const index = names.findIndex((name, at) => !used.has(at) && pattern.test(name));
+diff --git a/v2/js/core/simple-xlsx-diff.js b/v2/js/core/simple-xlsx-diff.js
+index 647ac16..013f781 100644
+--- a/v2/js/core/simple-xlsx-diff.js
++++ b/v2/js/core/simple-xlsx-diff.js
+@@ -49,6 +49,9 @@ const DIFF_HEADER_ALIASES = {
+     ]
+ };
+ 
++const diffHeaderKeys = new Map(Object.entries(DIFF_HEADER_ALIASES)
++    .flatMap(([key, aliases]) => aliases.map(alias => [normalizeDiffHeaderToken(alias), key])));
++
+ const DIFF_HEADER_LABELS = {
+     NR_POL: 'NR PÓŁ',
+     GODZ: 'GODZINA',
+@@ -238,9 +241,7 @@ function normalizeHeaderCell(cell, colIndex) {
+     if (!raw) return '';
+ 
+     const normalized = normalizeDiffHeaderToken(raw);
+-    const matchedKey = Object.entries(DIFF_HEADER_ALIASES)
+-        .find(([, aliases]) => aliases.some((alias) => normalizeDiffHeaderToken(alias) === normalized))
+-        ?. [0] || '';
++    const matchedKey = diffHeaderKeys.get(normalized);
+ 
+     if (matchedKey) return DIFF_HEADER_LABELS[matchedKey] || raw;
+     if (colIndex === 0) return '';
+diff --git a/v2/js/core/utils.js b/v2/js/core/utils.js
+index b984ae4..b4ff7a1 100644
+--- a/v2/js/core/utils.js
++++ b/v2/js/core/utils.js
+@@ -206,6 +206,22 @@ export function formatTimeFromDayFraction(fraction) {
+     return `${pad2(Math.floor(normalized / 60))}:${pad2(normalized % 60)}`;
+ }
+  
++/**
++ * After a long step without a pause lets the browser handle a waiting tap, such as „Anuluj”, and then stops if it cancelled.
++ * A message, not a timer: a timer waits up to a second in a background tab.
++ *
++ * @param {AbortSignal} signal
++ * @param {number} started `performance.now()` from before the step
++ */
++export async function allowCancel(signal, started) {
++    if (performance.now() - started > 50) await new Promise(resolve => {
++        const { port1, port2 } = new MessageChannel();
++        port1.onmessage = () => { port1.close(); resolve(); };
++        port2.postMessage(0);
++    });
++    signal.throwIfAborted();
++}
++
+ /**
+  * Formatuje wartość komórki (obsługa typowych reprezentacji czasu z Excela).
+  *
