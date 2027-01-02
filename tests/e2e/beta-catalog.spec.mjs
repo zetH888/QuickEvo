@@ -3,6 +3,7 @@ import { openResults } from '../fixtures/results-list.mjs';
 
 // Settings → Baza lokalizacji: what the person sees when the service refuses, fails or stays silent. Synthetic account.
 const service = 'https://quickevo-locations-beta.zrth888.workers.dev/v1/me', email = 'beta@example.test';
+const profileModule = '../storage/profile.js';
 const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' };
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const token = address => encode({ alg: 'none' }) + '.' + encode({ email: address, sub: '1', iat: 1000, exp: 4600 }) + '.x';
@@ -17,10 +18,10 @@ async function openCatalog(page, { baseURL, site, signIn = email, drive = email,
     await page.route('https://www.googleapis.com/drive/v3/about*', route => route.fulfill({ headers, json: { user: { permissionId: 'synthetic', emailAddress: drive } } }));
     await page.route(service, route => { sent.push(route.request().headers()); return answer(route, sent.length); });
     // The same two calls as at the start of a synchronization, without the synchronization itself.
-    if (drive) await page.evaluate(async () => {
-        const { activateProfile, driveProfile } = await import(new URL('../storage/profile.js', document.querySelector('script[src$="/entry/app.js"]').src).href);
+    if (drive) await page.evaluate(async module => {
+        const { activateProfile, driveProfile } = await import(new URL(module, document.querySelector('script[src$="/entry/app.js"]').src).href);
         activateProfile(await driveProfile('drive-token'));
-    });
+    }, profileModule);
     await page.locator('#settings-open').click();
     await page.getByText('Baza lokalizacji · Beta').click();
     const section = page.locator('#settings-more > details').filter({ hasText: 'Baza lokalizacji' });
@@ -75,10 +76,10 @@ test('catalog: another Drive account closes the section and forgets the access',
     const { status, signIn } = await openCatalog(page, { baseURL, site, answer: reply(200, { email, role: 'admin' }) });
     await signIn.click();
     await expect(status).toHaveText('Administrator bazy lokalizacji');
-    await page.evaluate(async () => {
-        const { activateProfile } = await import(new URL('../storage/profile.js', document.querySelector('script[src$="/entry/app.js"]').src).href);
+    await page.evaluate(async module => {
+        const { activateProfile } = await import(new URL(module, document.querySelector('script[src$="/entry/app.js"]').src).href);
         activateProfile('a'.repeat(64));
-    });
+    }, profileModule);
     await expect(status).toHaveText('');
     await page.getByText('Baza lokalizacji · Beta').click();
     await expect(status).toHaveText('Najpierw zsynchronizuj Dysk Google w tej karcie.');
