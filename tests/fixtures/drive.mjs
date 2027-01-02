@@ -22,7 +22,7 @@ export async function openDrive(page, { baseURL, site }) {
     const schedule = (driver, time) => file('GRAFIK GRUDZIEŃ 2026.xlsx', time, workbook('Grafik', [['IMIĘ I NAZWISKO', ...days],
         ['Testowska Anna', ...days.map(() => driver === 'Anna' ? '2' : 'Z')], ['Wzorowicz Jan', ...days.map(() => driver === 'Jan' ? '2' : 'Z')]]));
     const drive = {
-        refusal: null, route, schedule,
+        refusal: null, account: 'test-account', route, schedule,
         files: {
             route: route('10:00', '08:00'), schedule: schedule('Anna', '08:00'),
             contacts: file('Kontakty.xlsx', '08:00', workbook('Kontakty', [['LP', 'PRACOWNIK', 'NR TELEFONU'], [1, 'Testowska Anna', '500 000 001'], [2, 'Wzorowicz Jan', '500 000 002']])),
@@ -41,7 +41,7 @@ export async function openDrive(page, { baseURL, site }) {
         if (url.hostname !== 'www.googleapis.com') return handler.abort();
         const answer = json => handler.fulfill({ headers, json });
         const describe = id => ({ id, name: drive.files[id].name, modifiedTime: drive.files[id].modifiedTime, sha256Checksum: drive.files[id].sha256Checksum });
-        if (url.pathname.endsWith('/about')) return answer({ user: { permissionId: 'test-account' } });
+        if (url.pathname.endsWith('/about')) return answer({ user: { permissionId: drive.account } });
         if (url.pathname.endsWith('/files')) {
             const parent = url.searchParams.get('q').match(/^'([^']+)'/)[1];
             return answer({ files: { routes: [describe('route')], schedules: [describe('schedule')] }[parent] });

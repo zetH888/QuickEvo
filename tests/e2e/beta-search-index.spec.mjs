@@ -21,3 +21,15 @@ test('search: a route renamed in the database is found by its new number, althou
     await expect(results).toContainText('77');
     await expect(results.locator('> *')).toHaveCount(1);
 });
+
+test('search: swapped letters and „nr” lead to the street through one tap on the correction', async ({ page, baseURL, site }) => {
+    await openResults(page, { baseURL, site });
+    const input = page.locator('#search-input'), results = page.locator('#results-list');
+    await input.fill('ul.Wzrocowa nr 3');
+    await expect(results.locator('.search-suggestion')).toHaveText('Czy chodziło o: wzorcowa 3?');
+    await expect(results.locator('.trip-card').first()).toContainText('Wzorcowa 3');
+    await results.locator('.search-suggestion-button').click();
+    await expect(input).toHaveValue('wzorcowa 3');
+    await expect(results.locator('.search-suggestion')).toHaveCount(0);
+    await expect(results.locator('.trip-card').first()).toContainText('Wzorcowa 3');
+});
