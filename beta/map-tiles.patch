@@ -1,0 +1,198 @@
+diff --git a/v2/js/features/maps/map-controller.js b/v2/js/features/maps/map-controller.js
+index 8851e5c..1b8fff1 100644
+--- a/v2/js/features/maps/map-controller.js
++++ b/v2/js/features/maps/map-controller.js
+@@ -2,7 +2,7 @@ import { logAction } from '../../devtools/log-action.js';
+ import { profileSignal } from '../../storage/profile.js';
+ import { mapVisits, numberOnMap, visitCount, visits, navigation, filterVisits, routeStages, navigationParts } from './route-model.js';
+ import { compileKeyLabTokenSets, getLabLabel, KEY_LAB_TOKEN_SETS } from '../../core/search-engine.js';
+-import { confirmPoint, placeKey, resolveRoute, signedIn, signInButton, SignInRequired } from '../../services/maps-service.js';
++import { confirmPoint, MapLimit, placeKey, resolveRoute, signedIn, signInButton, SignInRequired } from '../../services/maps-service.js';
+ import { onIdentity } from '../../services/drive-service.js';
+ import { renderMap, flask } from './map-renderer.js';
+ 
+@@ -280,6 +280,11 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+     const map = renderMap(canvas, select, error => {
+         if (error instanceof SignInRequired) { askSignIn(); return; }
+         retry.hidden = false;
++        if (error instanceof MapLimit) {
++            notice.textContent = 'Limit map · podkład niepełny';
++            warning.textContent = error.message;
++            return;
++        }
+         notice.textContent = 'Błąd podkładu';
+         warning.textContent = 'Nie udało się pobrać części podkładu mapy.';
+     }, busy => {
+@@ -308,9 +313,9 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+         if (activeStage?.visits.includes(visit)) return activeStage;
+         return groups.find(({ stage, visits }) => stage.kind !== 'whole' && visits.includes(visit))?.stage;
+     }
+-    function drawRoute() {
++    function drawRoute(withTiles = true) {
+         const group = groups.find(({ stage }) => stage === activeStage);
+-        map.draw(group?.visits ?? list, group ? routeLines.filter(line => line.stage === activeStage) : routeLines, resolve === resolveRoute);
++        map.draw(group?.visits ?? list, group ? routeLines.filter(line => line.stage === activeStage) : routeLines, withTiles && resolve === resolveRoute);
+     }
+     function setStage(stage) {
+         if (activeStage === stage) return;
+@@ -512,13 +517,15 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+             status.textContent = 'Brak punktów spełniających filtry (' + countLabel() + ').';
+             return;
+         }
+-        let previewed = false;
++        let previewed = false, tilesWait;
+         const progress = message => {
+             if (signal.aborted) return;
+             // Show resolved pins while waiting for the road geometry.
+             if (!previewed && message.startsWith('Wyznaczanie') && list.some(v => v.point)) {
+                 previewed = true;
+-                drawRoute();
++                // The road usually changes the frame. Tiles of the first one would be charged and delay the road itself.
++                drawRoute(false);
++                if (resolve === resolveRoute) tilesWait = setTimeout(() => { if (!signal.aborted) map.showTiles(); }, 2500);
+                 showItems();
+             }
+             routeLoading = message;
+@@ -570,6 +577,7 @@ export function mount({ panel, body, model, sourceVisits, selected, onSelect, up
+             retry.hidden = false;
+             controls(false);
+         } finally {
++            clearTimeout(tilesWait);
+             if (signal.aborted) record('cancelled');
+             if (!signal.aborted) {
+                 routeLoading = '';
+diff --git a/v2/js/features/maps/map-renderer.js b/v2/js/features/maps/map-renderer.js
+index bf4920a..4a1868a 100644
+--- a/v2/js/features/maps/map-renderer.js
++++ b/v2/js/features/maps/map-renderer.js
+@@ -105,6 +105,17 @@ export function renderMap(canvas, select, warn, onTileLoading) {
+         });
+     }
+     map.on('moveend zoomend resize', arrange);
++    function showTiles() {
++        if (!endpoint || tiles) return;
++        tiles = new AccountTiles({
++            maxZoom: 19, updateWhenIdle: true, keepBuffer: 1
++        }).on({
++            loading: () => onTileLoading(true),
++            load: () => onTileLoading(false),
++            tileerror: ({ error }) => warn(error),
++            tileunload: ({ tile }) => tile.job.abort()
++        }).addTo(map);
++    }
+     function draw(list, lines, withTiles) {
+         map.closePopup();
+         overlay.clearLayers();
+@@ -124,16 +135,7 @@ export function renderMap(canvas, select, warn, onTileLoading) {
+             bounds.extend(v.point);
+         }
+         fit();
+-        if (withTiles && endpoint && !tiles && groups.size) {
+-            tiles = new AccountTiles({
+-                maxZoom: 19, updateWhenIdle: true, keepBuffer: 1
+-            }).on({
+-                loading: () => onTileLoading(true),
+-                load: () => onTileLoading(false),
+-                tileerror: ({ error }) => warn(error),
+-                tileunload: ({ tile }) => tile.job.abort()
+-            }).addTo(map);
+-        }
++        if (withTiles && groups.size) showTiles();
+         for (const group of groups.values()) {
+             const lab = group.some(v => v.lab);
+             const pickups = group.filter(v => !v.lab);
+@@ -174,5 +176,5 @@ export function renderMap(canvas, select, warn, onTileLoading) {
+         popup = L.popup({ offset:[0,-12], maxWidth:260, autoPan:false }).setLatLng(v.point).setContent(content).openOn(map);
+         positionPopup();
+     }
+-    return { resize, draw, focus, fit() { map.closePopup(); fit(); }, reloadTiles: () => tiles?.redraw(), destroy() { stylesheet?.removeEventListener("load", resize); observer.disconnect(); map.off('moveend zoomend resize', arrange); cancelAnimationFrame(pendingFrame); map.remove(); } };
++    return { resize, draw, showTiles, focus, fit() { map.closePopup(); fit(); }, reloadTiles: () => tiles?.redraw(), destroy() { stylesheet?.removeEventListener("load", resize); observer.disconnect(); map.off('moveend zoomend resize', arrange); cancelAnimationFrame(pendingFrame); map.remove(); } };
+ }
+diff --git a/v2/js/services/maps-service.js b/v2/js/services/maps-service.js
+index e91b915..c48ccd7 100644
+--- a/v2/js/services/maps-service.js
++++ b/v2/js/services/maps-service.js
+@@ -39,6 +39,16 @@ export class SignInRequired extends Error {
+     constructor() { super('Zaloguj się kontem Google, aby wczytać mapę.'); }
+ }
+ 
++// The Worker counts its daily limits in UTC, so they renew at 1:00 or 2:00 in Poland.
++export class MapLimit extends Error {
++    name = 'Error';
++    constructor(scope) {
++        const renewal = new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString('pl', { hour: 'numeric', minute: '2-digit' });
++        super(scope === 'account' ? 'Dzienny limit map tego konta jest wykorzystany. Odnowi się o ' + renewal + '.'
++            : 'Wspólny limit map jest zajęty albo wykorzystany. Spróbuj za minutę. Dzienny limit odnowi się o ' + renewal + '.');
++    }
++}
++
+ const accountKey = () => profileKey('mapsAccount');
+ function accountHint() {
+     try { return driveEmail() || localStorage.getItem(accountKey()) || ''; } catch { return driveEmail(); }
+@@ -71,8 +81,7 @@ async function request(path, options, signal) {
+     if (res.status === 401) throw new SignInRequired();
+     if (res.ok) return res;
+     const { stage, code, scope } = await res.json().catch(() => ({}));
+-    if (res.status === 429) throw Error(scope === 'account'
+-        ? 'Dzienny limit map tego konta jest wykorzystany. Spróbuj jutro.' : 'Limit zapytań mapy. Spróbuj później.');
++    if (res.status === 429) throw new MapLimit(scope);
+     const detail = ['quota', 'cache', 'geoapify', 'response'].includes(stage)
+         ? ' · ' + stage + (Number.isInteger(code) && code ? ' ' + code : '') : '';
+     throw Error('Usługa map jest niedostępna (HTTP ' + res.status + detail + ').');
+@@ -82,7 +91,55 @@ const post = async (path, data, signal) => (await request(path, {
+     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+ }, signal)).json();
+ 
+-export const fetchTile = async ({ z, x, y }, signal) => (await request(`/tile/${z}/${x}/${y}.png`, {}, signal)).blob();
++// The Worker releases one new tile every 220 ms and charges each request it has received, also an abandoned one.
++// Tiles wait here instead, so those the map no longer shows are never sent.
++const tileSlots = 12;
++const waitingTiles = [];
++let activeTiles = 0;
++
++function tileSlot(signal) {
++    if (activeTiles < tileSlots) { activeTiles++; return; }
++    return new Promise((resolve, reject) => {
++        waitingTiles.push(resolve);
++        signal.addEventListener('abort', () => {
++            const index = waitingTiles.indexOf(resolve);
++            if (index < 0) return;
++            waitingTiles.splice(index, 1);
++            reject(signal.reason);
++        }, { once: true });
++    });
++}
++
++function freeTileSlot() {
++    const next = waitingTiles.shift();
++    if (next) next();
++    else activeTiles--;
++}
++
++// The browser asks the Worker for permission (OPTIONS) even for a tile in its own cache. A tile kept here needs no request.
++// Memory only, for as long as the provider allows, and never for another profile.
++const keptTiles = new Map(), keptTilesLimit = 300;
++let keptTilesProfile;
++
++export async function fetchTile({ z, x, y }, signal) {
++    const profile = profileSignal(), path = `/tile/${z}/${x}/${y}.png`;
++    if (keptTilesProfile !== profile) { keptTiles.clear(); keptTilesProfile = profile; }
++    const kept = keptTiles.get(path);
++    if (kept?.until > Date.now()) return kept.blob;
++    await tileSlot(signal);
++    try {
++        const response = await request(path, {}, signal);
++        const blob = await response.blob();
++        const policy = response.headers.get('Cache-Control') ?? '';
++        const seconds = /no-store|no-cache/i.test(policy) ? 0 : Number(policy.match(/max-age=(\d+)/i)?.[1] ?? 0);
++        keptTiles.delete(path);
++        if (seconds && profile === profileSignal()) {
++            keptTiles.set(path, { blob, until: Date.now() + Math.min(seconds, 86400) * 1000 });
++            if (keptTiles.size > keptTilesLimit) keptTiles.delete(keptTiles.keys().next().value);
++        }
++        return blob;
++    } finally { freeTileSlot(); }
++}
+ 
+ /** Klucz ręcznego wyboru: adres, a bez niego nazwa placówki z miejscowością. */
+ export const placeKey = v => v.key || (v.place ? 'nazwa:' + v.place.name + ', ' + v.place.town : '');
