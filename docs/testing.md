@@ -514,7 +514,7 @@ Poprawka `beta/change-cards.patch` (po `day-strip`). Stable bez zmian.
 
 - Każda trasa i osoba to osobna karta. Dzień stoi raz, w nagłówku nad kartami („Dziś · środa 30.12”, „Jutro · …”, „Pozostałe”). Wiersz nazywa dzień tylko wtedy, gdy w karcie dzień się zmienia.
 - Kolory: czerwona kreska to usunięte, zielony to nowe, bursztynowy to urlop, zwolnienie i uwagi o wstrzymaniu lub zamknięciu, a zmieniona wartość jest neutralna.
-- Ten sam odbiór zapisany inaczej to jeden wiersz „ten sam odbiór, inny zapis” ze starym i nowym zapisem. Warunki: ta sama godzina i dzień, wszystkie słowa krótszego zapisu są w dłuższym, ten sam numer domu i dokładnie jeden kandydat po każdej stronie. Inaczej zostają „dodano” i „usunięto”.
+- Ten sam odbiór zapisany inaczej to jeden wiersz „ten sam odbiór, inny zapis” ze starym i nowym zapisem. Warunki: ta sama godzina i dzień, wszystkie słowa krótszego zapisu są w dłuższym, ten sam numer domu i dokładnie jeden kandydat po każdej stronie. Inaczej zostają „dodano” i „usunięto”. Reguły doprecyzowuje „Przegląd kart i bazy lokalizacji” na końcu tego pliku.
 
 Testy: `tests/e2e/change-cards.spec.mjs`, `tests/e2e/change-groups.spec.mjs`. Niesprawdzone: prawdziwe arkusze, prawdziwy telefon, Safari. Wycofanie: usunąć `change-cards` z listy w `scripts/build-beta.mjs`.
 
@@ -531,3 +531,17 @@ Poprawka `beta/search-index.patch` (po `change-cards`). Stable bez zmian. Zasady
 Pomiar: `node scripts/measure-search.mjs [liczba tras]` porównuje Stable z Betą bez przeglądarki. Dla 2496 odbiorów, mediana na komputerze deweloperskim: literówka w ulicy 10,1 → 0,9 ms, słowo spoza danych 9,6 → 0,4 ms, zwykła ulica 0,6 → 0,2 ms, literówka w mieście (pasuje prawie każdy wiersz) 18,8 → 8,8 ms. Budowa indeksu trwa ok. 5 ms po każdej zmianie danych.
 
 Testy: `tests/search-index.test.mjs`, `tests/e2e/beta-search-index.spec.mjs`. Niesprawdzone: prawdziwe arkusze, prawdziwy telefon, Safari. Wycofanie: usunąć `search-index` z listy w `scripts/build-beta.mjs` razem z tymi testami.
+
+## Przegląd kart i bazy lokalizacji (Beta, 2.01.2027)
+
+Poprawka `beta/card-review.patch` (na końcu listy). Wygląd kart i Stable bez zmian.
+
+- „Ten sam odbiór, inny zapis” rozpoznaje też „5 A” i „5a”, „ulica”, „ul.” i brak skrótu, „al.”, „os.” i „pl.” w pełnym brzmieniu, „49 m. 3” i „49/3” oraz godziny „8:00” i „08:00”.
+- Nie łączy już „5” z „5/5”, „2/3” z „3/2” ani ulicy z placem, osiedlem, „Nowo-”, „Dolnym”, „Północną” i podobnymi. Przy wątpliwości zostają „dodano” i „usunięto”.
+- Szuka takich par przed dopasowaniem po samej nazwie placówki. Wcześniej firma z wieloma adresami dostawała zmiany przypisane do przypadkowych odbiorów, na przykład 16:10 → 12:00. Dwa jednocześnie przeniesione odbiory tej samej firmy nadal są parowane w kolejności wierszy.
+- Zapisy czyta raz i porównuje tylko w obrębie dnia i godziny. 3000 zmienionych wierszy o jednej godzinie: 22,8 → 0,3 s w Node.
+- Baza lokalizacji w Ustawieniach mówi „Sprawdzam dostęp…”, po 15 s bez odpowiedzi podaje błąd, wygasłe logowanie nazywa wprost, a odpowiedź o innym koncie lub bez znanej roli traktuje jak błąd. CSP Bety różni się od Stable tylko adresem Workera bazy.
+
+Pomiar rysowania, 1800 odbiorów, cały rok grafiku (ok. 370 dni na pasku), procesor 4× wolniejszy, najdłuższy blok pracy: lista 77–148 ms (Stable do 84 ms), wybór dnia 53–59 ms, pisanie przy wybranym dniu 81–93 ms, kolejna strona kart ok. 30 ms niezależnie od długości listy. Kod rysowania nie wymagał zmian.
+
+Testy: `tests/card-review.test.mjs`, `tests/e2e/beta-cards.spec.mjs` (z testem `@speed` wyboru dnia), `tests/e2e/beta-catalog.spec.mjs`. Niesprawdzone: prawdziwe arkusze, prawdziwe logowanie do bazy, telefon, Safari. Wycofanie: usunąć `card-review` z listy w `scripts/build-beta.mjs` razem z tymi testami.
