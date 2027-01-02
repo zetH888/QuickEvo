@@ -8,6 +8,7 @@ W katalogu repozytorium wykonaj `npm ci` i `npx playwright install chromium`. Pe
 | `npm test` | Parsery, mapy, Worker, magazyny, błędy synchronizacji i spójność wydania |
 | `node --test tests/sync-storage.test.mjs` | Migracja, wycofanie, konflikt zapisu, brak miejsca i ponowna próba |
 | `npm run test:e2e` | Budowa Pages i testy Chromium na fikcyjnych danych |
+| `node scripts/measure-search.mjs` | Czas jednego wyszukiwania w Stable i Becie, bez przeglądarki |
 | `RUNS=20 node scripts/measure-v2.mjs` | Pomiar po osobnym `npm run build:pages`, 78 tras po 32 wizyty |
 
 Testy korzystają z `tests/fixtures/revitalization/` oraz skoroszytów generowanych w pamięci. Skrypt `generate.py` odtwarza zestaw plików testowych. Nie podmieniaj go na grafiki z eksploatacji. Testy przeglądarkowe przechwytują ruch zewnętrzny. W przypadku błędu sprawdź raport Playwright i ślad w `test-results/`.
@@ -516,3 +517,17 @@ Poprawka `beta/change-cards.patch` (po `day-strip`). Stable bez zmian.
 - Ten sam odbiór zapisany inaczej to jeden wiersz „ten sam odbiór, inny zapis” ze starym i nowym zapisem. Warunki: ta sama godzina i dzień, wszystkie słowa krótszego zapisu są w dłuższym, ten sam numer domu i dokładnie jeden kandydat po każdej stronie. Inaczej zostają „dodano” i „usunięto”.
 
 Testy: `tests/e2e/change-cards.spec.mjs`, `tests/e2e/change-groups.spec.mjs`. Niesprawdzone: prawdziwe arkusze, prawdziwy telefon, Safari. Wycofanie: usunąć `change-cards` z listy w `scripts/build-beta.mjs`.
+
+## Indeks wyszukiwania i świeże wyniki (Beta, 2.01.2027)
+
+Poprawka `beta/search-index.patch` (po `change-cards`). Stable bez zmian. Zasady dopasowania się nie zmieniają.
+
+- Trasy, teksty wierszy i słownik do literówek powstają raz po zmianie danych (`buildSearchIndex`, trzymany przez `getDerived` w `data-store.js`), a nie przy każdym zapytaniu.
+- Każda zmiana danych podnosi rewizję (`bumpRevision`), a ta usuwa indeks oraz zapamiętane wyniki i podpowiedzi. Nowe miejsce, które zmienia dane, nie musi już samo czyścić pamięci.
+- Zmiana nazwy lub kategorii trasy też podnosi rewizję. Wcześniej zapytanie zadane przed zmianą nazwy nadal dawało „Brak wyników” po jej wczytaniu. Ten błąd jest jeszcze w Stable.
+- Odstępy w zapytaniu nie tworzą osobnego wpisu w pamięci. Wielkość liter tworzy, bo komunikat o braku numeru powtarza pisownię użytkownika.
+- Podpowiedzi działają w trybie Trie i zmieniają się plik po pliku. Worker liczy tylko pełną przebudowę. Stary indeks działa do końca liczenia, a spóźniona odpowiedź nie nadpisuje nowszej zmiany.
+
+Pomiar: `node scripts/measure-search.mjs [liczba tras]` porównuje Stable z Betą bez przeglądarki. Dla 2496 odbiorów, mediana na komputerze deweloperskim: literówka w ulicy 10,1 → 0,9 ms, słowo spoza danych 9,6 → 0,4 ms, zwykła ulica 0,6 → 0,2 ms, literówka w mieście (pasuje prawie każdy wiersz) 18,8 → 8,8 ms. Budowa indeksu trwa ok. 5 ms po każdej zmianie danych.
+
+Testy: `tests/search-index.test.mjs`, `tests/e2e/beta-search-index.spec.mjs`. Niesprawdzone: prawdziwe arkusze, prawdziwy telefon, Safari. Wycofanie: usunąć `search-index` z listy w `scripts/build-beta.mjs` razem z tymi testami.
