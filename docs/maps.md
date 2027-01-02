@@ -113,6 +113,34 @@ Podkład osm-bright-smooth i usługi Geoapify. Zachowaj widoczne odnośniki
 [Geoapify](https://www.geoapify.com/) i [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 Leaflet 1.9.4 jest dołączony z licencją BSD-2-Clause w vendor/leaflet.
 
+## Mniej zapytań o podkład (Beta, 2.01.2027)
+
+Poprawka `beta/map-tiles.patch` (na końcu listy). Zmienia tylko pobieranie podkładu i komunikat o limicie. Worker i Stable bez zmian.
+
+- **Podkład czeka na przejazd.** Mapa rysowała najpierw same punkty i od razu zamawiała dla nich kafelki, a po wyznaczeniu przejazdu zmieniała kadr i zamawiała drugi zestaw. Pierwszy był opłacony na darmo, a Worker wypuszcza nowe kafelki co 220 ms, więc wydłużał też czekanie. Gdy przejazd liczy się dłużej niż 2,5 s, podkład pojawia się bez czekania.
+- **Najwyżej 12 kafelków naraz.** Reszta czeka w aplikacji. Kafelek, który zniknął z kadru przed wysłaniem, nie zużywa limitu.
+- **Obejrzane kafelki zostają w pamięci karty** (do 300, tak długo, jak pozwala dostawca w `Cache-Control`, najwyżej dobę). Znikają przy zmianie profilu i zamknięciu karty. Przeglądarka wysyłała OPTIONS także dla kafelków, które miała już u siebie.
+- **Wyczerpany limit jest nazwany**, także gdy zabraknie tylko podkładu, i podaje godzinę odnowienia (północ UTC, czyli 1:00 lub 2:00 w Polsce). Wcześniej był ogólny „Błąd podkładu”.
+
+Pomiar w Chromium na symulowanym Workerze (HTTP/2, 60 ms na zapytanie, kolejka 220 ms, pusty cache, 12 adresów), przed → po:
+
+| Ekran i otwarcie | OPTIONS | Kafelki | Jednostki limitu | Ostatnia odpowiedź |
+| --- | --- | --- | --- | --- |
+| 1900 × 1000, pierwsze | 78 → 38 | 76 → 36 | 212 → 172 | 19,7 → 10,9 s |
+| 1900 × 1000, ponowne | 76 → 0 | 0 → 0 | 0 → 0 | od razu |
+| 390 × 844, pierwsze | 22 → 10 | 20 → 8 | 156 → 144 | 7,4 → 4,8 s |
+| 390 × 844, ponowne | 12 → 0 | 0 → 0 | 0 → 0 | od razu |
+
+Sprawdzone, bez zmian w kodzie:
+
+- **Limit 20 punktów.** Koszt liczy się za odcinek, nie za zapytanie, a części dzielą punkt końcowy. 45 punktów to trzy zapytania i tyle samo jednostek co w jednym. Podział nie gubi odcinków.
+- **Pamięć adresów i przejazdów.** Każdy profil ma osobną bazę, więc klucz nie musi zawierać profilu. Zapis rozpoczęty przed zmianą profilu jest przerywany.
+- **R08 pozostaje otwarte.** Poprawka oszczędza limit, ale nie zamyka luki: anonimowe v1 nadal działa. Korzystają z niego wersja główna (v1), QuickEvo-Legacy i panel `tests/maps.html`.
+
+OPTIONS przy pierwszym pobraniu kafelka można usunąć tylko w Workerze, na przykład krótko ważną przepustką w adresie kafelka zamiast nagłówka. `Access-Control-Max-Age` nie pomoże kafelkom, bo przeglądarka pamięta zgodę osobno dla każdego adresu.
+
+Testy: `tests/map-tiles.test.mjs`, `tests/e2e/beta-maps.spec.mjs`. Niesprawdzone: prawdziwy Worker i jego `Cache-Control` dla kafelków (bez `max-age` pamięć kafelków nie działa, reszta tak), telefon, Safari. Wycofanie: usunąć `map-tiles` z listy w `scripts/build-beta.mjs` razem z tymi testami.
+
 ## Wybór trasy w panelu testowym
 
 Otwórz [panel](https://zeth888.github.io/QuickEvo/tests/maps.html?live) w tym samym profilu
