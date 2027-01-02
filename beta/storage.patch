@@ -1,0 +1,84 @@
+diff --git a/v2/js/app/drive-unified-sync-application.js b/v2/js/app/drive-unified-sync-application.js
+index fa9020c..ed912c2 100644
+--- a/v2/js/app/drive-unified-sync-application.js
++++ b/v2/js/app/drive-unified-sync-application.js
+@@ -161,11 +161,21 @@ export function createDriveUnifiedSyncApplication(cfg) {
+     }
+ 
+     function describeAbsent(absent) {
+-        if (!absent?.length) return '';
+         const escape = cfg.escapeHtml ?? (() => '');
+         const format = cfg.formatFileName ?? (name => name);
+-        return '<p>Tych plików nie ma już w folderze na Dysku, ale nadal są w aplikacji:</p><ul>' +
+-            absent.map(({ name }) => '<li>' + escape(format(name)) + '</li>').join('') + '</ul>';
++        const section = (title, files) => files.length ? `<p>${title}</p><ul>` +
++            files.map(({ name }) => '<li>' + escape(format(name)) + '</li>').join('') + '</ul>' : '';
++        const all = absent ?? [];
++        return section('Tych plików nie ma już w folderze na Dysku, ale nadal są w aplikacji:', all.filter(({ isLeftover }) => !isLeftover)) +
++            section('Te pliki zostały po starszej wersji aplikacji i Dysk już ich nie aktualizuje:', all.filter(({ isLeftover }) => isLeftover));
++    }
++
++    /** Czy zatwierdzona zmiana jest już w bazie, bo zapisała ją inna karta po pokazaniu podglądu. */
++    function isSavedElsewhere(file, record) {
++        if (isLocalDeleteChange(file)) return !record;
++        return Boolean(record && file.driveModifiedAt) && Number(record.updatedAt || 0) !== Number(file.previous?.updatedAt || 0) &&
++            Number(record.driveModifiedAt) === Number(file.driveModifiedAt) && record.name === file.name &&
++            String(record.topLevelFolderName || '') === String(file.topLevelFolderName || '');
+     }
+ 
+     /** Wynik synchronizacji: ikona (ok, warn, error) obok tytułu okna, pod nim zdania i mniejszy dopisek. */
+@@ -200,7 +210,7 @@ export function createDriveUnifiedSyncApplication(cfg) {
+         return [{
+             label: `Usuń z aplikacji (${absent.length})`,
+             onClick: () => applyFiles(absent, token, { ...context, absent: [],
+-                uncertain: Math.max(0, context.uncertain - absent.length),
++                uncertain: Math.max(0, context.uncertain - absent.filter(({ isLeftover }) => !isLeftover).length),
+                 skippedFiles: context.skippedFiles.filter(({ name }) => !keys.has(name)) })
+         }];
+     }
+@@ -370,6 +380,16 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             });
+         }
+ 
++        // Copies from before the migration have no Drive ID, so neither the comparison nor the check above sees them.
++        const adopted = new Set(changed.map(file => file.adoptedLegacy));
++        for (const record of legacyByName.values()) {
++            const kind = record.sourceKind || (cfg.isScheduleFileName?.(record.name) ? 'schedule' : 'route');
++            if (adopted.has(record) || !listed[kind]) continue;
++            // A file of this name that is not saved yet may still take the copy over.
++            if ([...idsByName.get(record.name) ?? []].some(id => !localById.has(id))) continue;
++            absent.push({ ...localDelete(record, 'Kopia ze starszej wersji aplikacji'), qeKind: kind, isLeftover: true });
++        }
++
+         changed.sort((a, b) => {
+             const aa = isLocalDeleteChange(a) ? 0 : 1;
+             const bb = isLocalDeleteChange(b) ? 0 : 1;
+@@ -445,10 +465,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
+             // Without a connection or a sign-in every next download would wait and fail the same way.
+             let lost = null;
+             let indexNeedsRebuild = false;
++            const savedElsewhere = new Set();
+ 
+             const importFiles = async () => {
+                 // Files saved by another tab since the preview must not stay old in this one.
+                 await cfg.loadChangesFromOtherTabs?.();
++                const records = new Map((await cfg.listDbFiles()).map(record => [record.key || driveDocumentKey(record.driveFileId), record]));
++                for (const file of list) if (isSavedElsewhere(file, records.get(file.key))) savedElsewhere.add(file);
+                 await importList();
+             };
+             const importList = () => cfg.runWithConcurrency(list, 4, async (file) => {
+@@ -470,7 +493,13 @@ export function createDriveUnifiedSyncApplication(cfg) {
+ 
+                 try {
+                     signal.throwIfAborted();
+-                    if (isLocalDeleteChange(file)) {
++                    if (savedElsewhere.has(file)) {
++                        // Another tab saved exactly this change, and this tab has just loaded it.
++                        summary.files.push(name);
++                        const entry = { name, prevUpdatedAt, nextUpdatedAt: Number(file.driveModifiedAt) || null };
++                        (isLocalDeleteChange(file) ? summary.removedFiles : file.isNewInDb ? summary.newFiles : summary.updatedFiles).push(entry);
++                        if (progressItem) safeCall(() => cfg.updateWelcomeItem(progressItem, 100, 'Gotowe', { defer: Boolean(cfg.shouldDeferWelcomeUpdates?.()) }), undefined);
++                    } else if (isLocalDeleteChange(file)) {
+                         cfg.setLoadingStatusText(`Usuwanie lokalne: ${displayName}...`);
+                         cfg.setUploadStatusText({ prefix: 'Usuwam lokalnie: ', content: `${displayName}...` });
+ 

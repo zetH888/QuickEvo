@@ -31,6 +31,15 @@ Data ostatniej próby i data ostatniej udanej synchronizacji mają różne znacz
 - Łatka `sync-tabs`. Karta pamięta wersje dokumentów, z których korzysta. Gdy inna karta tego samego profilu zakończy synchronizację, wczytuje zmienione pliki sama, bez odświeżania strony. Sprawdza to też po powrocie na ekran, przed oknem „Dane aktualne” i tuż przed zapisem. Wpisane wyszukiwanie zostaje. Otwarta mapa trasy odświeża się dopiero po ponownym otwarciu trasy.
 - Łatka `sync-rate-limit`. Dysk zgłasza przekroczony limit zapytań także kodem 403. Taka odpowiedź (`userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded`, `downloadQuotaExceeded`) jest ponawiana najwyżej dwa razy i liczona jak 429, więc kontakty i rejestracje zostają. Każde inne 403, 404, plik w koszu i brak prawa pobierania nadal je ukrywają.
 
+## Zmiany zapisane w innej karcie i stare kopie
+
+Łatka `storage`, na razie tylko w Becie.
+
+- **Ta sama zmiana w dwóch kartach.** Gdy obie karty pokazują podgląd, a druga zapisze zmianę pierwsza, zatwierdzenie w pierwszej nie kończy się już błędem „Dokument zmienił się…”. Plik z tą samą datą z Dysku, nazwą i folderem liczy się jako zapisany i nie jest pobierany ponownie. Tak samo usunięcie wykonane w innej karcie. Inna wersja zapisana w drugiej karcie nadal blokuje zapis.
+- **Kopie ze starszej wersji aplikacji.** Rekordy `legacy:<nazwa>` bez pary na Dysku (opis w [danych lokalnych](storage.md)) są wymienione w oknie „Dane aktualne”. Usuwa je tylko przycisk „Usuń z aplikacji”. Nie zmieniają wyniku synchronizacji. Przy pustej liście folderu nie są zgłaszane, bo może to oznaczać utratę dostępu.
+
+Wycofanie: usuń `storage` z `betaPatches` w `scripts/build-beta.mjs`. Wersja i układ bazy bez zmian. Testy: `tests/storage-beta.test.mjs` i `tests/e2e/beta-storage.spec.mjs`.
+
 ## Nazwy plików, zakładek i nagłówków
 
 Łatka `sheet-reading`.
