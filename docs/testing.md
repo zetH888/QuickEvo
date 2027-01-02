@@ -456,7 +456,7 @@ W Becie i Stable od 2.41.0 (dawna łatka `inflected-streets`). Wyszukiwarka rozu
 - „generała Andersa 8” znajduje „gen. Andersa 8”, a „świętego Wincentego 30” znajduje „św. Wincentego 30”. Lista tytułów (`titles`) działa w obie strony.
 - Przyimek na początku zapytania („na Cichej 7”) jest pomijany.
 - Inna forma musi być w arkuszu całym słowem, bez literówki. „Zielnej 9” nie pokaże „Zielona 9”, a „Nowej 2” nie pokaże „Klonowa 2”. Końcówka „-ego” nie jest zmieniana, bo „Wolskiego” to nie „Wolska”.
-- Nieobsługiwane: rzadsze odmiany rzeczowników („na Tamce”), „Krótka nr 5” i pełne imię zamiast inicjału („Jerzego Popiełuszki” przy „J. Popiełuszki”).
+- Nieobsługiwane: rzadsze odmiany rzeczowników („na Tamce”), „Krótka nr 5” (w Becie działa od 2.01.2027, zob. „Literówki, dni i pamięć” na końcu pliku) i pełne imię zamiast inicjału („Jerzego Popiełuszki” przy „J. Popiełuszki”).
 
 Testy: `tests/inflected-streets.test.mjs` i `tests/e2e/inflected-streets.spec.mjs`. Wycofanie: osobny commit w `v2/` z nowym `stableBuild`.
 
@@ -569,3 +569,19 @@ Sam odczyt SheetJS przy arkuszu blisko limitu trwa ok. 2 s i zajmuje ok. 160 MB.
 Katalog lokalizacji nie wczytuje arkuszy: pobiera tylko małą odpowiedź o dostępie, z limitem 15 s, przerwaniem przy zmianie konta i sprawdzeniem treści. Limity arkuszy go nie dotyczą i zmiana nie była potrzebna.
 
 Testy: `tests/large-sheets.test.mjs`. Dodatkowo 500 losowych skoroszytów dało ten sam wynik przed poprawką i po niej. Niesprawdzone: prawdziwe arkusze, telefon, Safari. Wycofanie: usunąć `large-sheets` z listy w `scripts/build-beta.mjs` razem z tym testem.
+
+## Literówki, dni i pamięć (Beta, 2.01.2027)
+
+Poprawka `beta/query-spellings.patch` (na końcu listy). Zmienia tylko czytanie zapytania. Stable bez zmian.
+
+- Dwie sąsiednie litery przestawione w słowie od 5 liter to jedna literówka: „Wilzca 45” daje „Czy chodziło o: wilcza 45?”. Wcześniej był „Brak wyników”. Nadal dotyczy to tylko słowa, którego nie ma nigdzie w danych, więc „Zielona” i „Zielna” zostają osobno.
+- Skrót bez odstępu działa jak z odstępem: „gen.Bema 21”, „św.Barbary 6”, „ks.J.Popiełuszki 17”.
+- „nr” i „numer” po nazwie ulicy znikają: „Krótka nr 5” to „Krótka 5”. W nazwie placówki („Przychodnia nr 5”) zostają.
+- Nieobsługiwane: „na Tamce”, „Curie-Skłodowskiej” przy zapisie „Skłodowskiej-Curie”, „3-go Maja” i pełne imię zamiast inicjału.
+
+Sprawdzone, bez zmian w kodzie:
+
+- **Dzień i wariant trasy.** Indeks słów nie zależy od dnia. Dzień wybiera dopiero lista odbiorów, a każda zmiana plików tworzy indeks od nowa. Testy porównują cały tydzień z oczekiwanym planem, zachowany indeks z nowym oraz usunięcie, dodanie i edycję wariantu. Dzień w samej nazwie pliku („Trasa 37 czwartek”) nadal nie ogranicza dni odbioru.
+- **Pamięć.** Po 40 otwarciach i zamknięciach mapy liczba elementów i nasłuchów stoi w miejscu, a zamknięte mapy znikają najpóźniej po 20 s (limit czasu zapytań). Po 28 zmianach konta pamięć się nie powiększa, także przy 3000 odbiorów na konto.
+
+Testy: `tests/search-edges.test.mjs`, `tests/e2e/beta-search-index.spec.mjs`, `tests/e2e/beta-memory.spec.mjs`. Testy pamięci padają, gdy celowo zostawi się po mapie jeden nasłuch albo po koncie jego wiersze. Niesprawdzone: prawdziwe arkusze, prawdziwe kafelki mapy, telefon, Safari. Wycofanie: usunąć `query-spellings` z listy w `scripts/build-beta.mjs` razem z `tests/search-edges.test.mjs` i testem „swapped letters”. Testy pamięci mogą zostać.

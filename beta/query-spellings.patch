@@ -1,0 +1,51 @@
+diff --git a/v2/js/core/search-engine.js b/v2/js/core/search-engine.js
+index 846327e..177396c 100644
+--- a/v2/js/core/search-engine.js
++++ b/v2/js/core/search-engine.js
+@@ -318,7 +318,8 @@ const startOfNumber = number => new RegExp('(?<![\\p{L}\\d])' + number, 'u');
+ 
+ /**
+  * Zapytanie bez słów, których arkusz może nie mieć: „ul.”, „aleja”, kod pocztowy i numer lokalu.
+- * Znika też przyimek na początku: „na ulicy Cichej 7” → „Cichej 7”.
++ * Znika też przyimek na początku: „na ulicy Cichej 7” → „Cichej 7”, i „nr” po nazwie ulicy: „Krótka nr 5” → „Krótka 5”.
++ * Skrót bez odstępu rozdziela się na słowa: „gen.Bema” → „gen. Bema”.
+  * „ul. Krótka 5/12, 00-001 Warszawa” → „Krótka 5, Warszawa”. Gdy nic by nie zostało, zwraca zapytanie bez zmian.
+  *
+  * @param {unknown} query
+@@ -330,6 +331,9 @@ export function cleanQuery(query) {
+     const text = joinHouseLetter(source
+         .replace(/(?<![\p{L}\d])(?:ulic[ayeęą]|ul|alejach|alej[aeęą]|alei|al|placu?|pl|osiedl[eua]|os)(?:\.\s*|\s+)(?=[\p{L}\d])/giu, ' ')
+         .replace(/^\s*(?:na|przy|do|od|we?|ze?)\s+/iu, '')
++        .replace(/(?<=\p{L})\.(?=\p{L})/gu, '. ')
++        // „Przychodnia nr 5” is a name, so „nr” stays there.
++        .replace(/(\p{L}{2,})\s+(?:nr|numer)\.?\s*(?=\d)/giu, (found, word) => isFacilityWord(word) ? found : word + ' ')
+         .replace(/(?<![\p{L}\d/-])\d{2}-\d{3}(?![\p{L}\d])/gu, ' ')
+         .replace(/(?<=\d\p{L}?)\s*[,/]?\s*(?<!\p{L})(?:lok(?:al)?|mieszkani[ea]|m)\.?\s*(?:nr\.?\s*)?(?:u[\s-]?)?\d+\p{L}?(?![\p{L}\d])/giu, '')
+         .replace(/(?<=\d\p{L}?)\s*\/\s*(?:u[\s-]?)?\d+\p{L}?(?![\p{L}\d])/giu, ''))
+@@ -401,6 +405,15 @@ export function withinOneEdit(a, b) {
+     return la > lb ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+ }
+ 
++/** Jedna literówka: litera zbędna, brakująca, zamieniona albo dwie sąsiednie przestawione („wilzca” i „wilcza”). */
++function withinOneTypo(a, b) {
++    if (withinOneEdit(a, b)) return true;
++    if (a.length !== b.length) return false;
++    let i = 0;
++    while (a[i] === b[i]) i++;
++    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
++}
++
+ const wordPattern = /[\p{L}\p{N}]+(?:[-:.][\p{L}\p{N}]+)*/gu;
+ const plainWord = new RegExp('^' + wordPattern.source + '$', 'u');
+ const letterCount = term => (term.match(/\p{L}/gu) || []).length;
+@@ -475,8 +488,8 @@ export function createTermMatcher(terms, texts, words = countWords(texts)) {
+             for (const [word, count] of words) {
+                 if (word.length < term.length - 1) continue;
+                 // A whole word with one typo, or the start of a longer word that is still being typed.
+-                const hit = withinOneEdit(term, word) ? word
+-                    : [term.length - 1, term.length, term.length + 1].map(n => word.slice(0, n)).find(start => start.length < word.length && withinOneEdit(term, start));
++                const hit = withinOneTypo(term, word) ? word
++                    : [term.length - 1, term.length, term.length + 1].map(n => word.slice(0, n)).find(start => start.length < word.length && withinOneTypo(term, start));
+                 if (hit) close.set(hit, (close.get(hit) || 0) + count);
+             }
+             if (close.size === 0) fuzzy.delete(term);

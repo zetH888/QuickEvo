@@ -10,8 +10,8 @@ export const stableBuild = '0f375afff15dce84944f';
 // Applied in this order to a copy of v2/. tests/beta-patches.test.mjs checks each one.
 // Everything accepted by 29.12.2026 is in v2/ itself. Beta adds the location catalog, still in preparation,
 // the larger layout with two panels for very wide windows, the sticky day with compact pickup cards, a header as wide as the screen, a strip of all the days, a preview of changes made of cards,
-// a search index kept until the data change, a synchronization that recognises changes saved by another tab and leftover copies, a surer recognition of a pickup written anew, and a quicker, cancellable reading of large sheets.
-export const betaPatches = ['location-catalog', 'wide-screen', 'day-cards', 'solid-header', 'day-strip', 'change-cards', 'search-index', 'storage', 'card-review', 'large-sheets'];
+// a search index kept until the data change, a synchronization that recognises changes saved by another tab and leftover copies, a surer recognition of a pickup written anew, a quicker, cancellable reading of large sheets, and a search that forgives swapped letters, „nr” and an abbreviation without a space.
+export const betaPatches = ['location-catalog', 'wide-screen', 'day-cards', 'solid-header', 'day-strip', 'change-cards', 'search-index', 'storage', 'card-review', 'large-sheets', 'query-spellings'];
 
 /** Copies the sources of v2/ to an empty directory and applies the Beta patches there. */
 export async function writeBetaSource(directory, inputs) {
