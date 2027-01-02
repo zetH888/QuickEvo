@@ -62,8 +62,8 @@ test('the Beta page may contact one service more than Stable: the location catal
     const policy = async path => Object.fromEntries((await readFile(path, 'utf8')).match(/Content-Security-Policy" content="([^"]+)"/)[1]
         .split(';').filter(Boolean).map(rule => rule.trim().split(/\s+/)).map(([name, ...sources]) => [name, sources]));
     const stable = await policy('v2/index.html'), beta = await policy(join(directory, 'v2/index.html'));
-    const catalog = 'https://quickevo-locations-beta.zrth888.workers.dev';
-    assert.ok(beta['connect-src'].includes(catalog) && !JSON.stringify(stable).includes(catalog));
-    beta['connect-src'] = beta['connect-src'].filter(source => source !== catalog);
+    const added = beta['connect-src'].filter(source => !stable['connect-src'].includes(source));
+    assert.deepEqual(added, ['https://quickevo-locations-beta.zrth888.workers.dev']);
+    beta['connect-src'] = beta['connect-src'].filter(source => source !== added[0]);
     assert.deepEqual(beta, stable);
 });
