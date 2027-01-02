@@ -6,7 +6,7 @@ Aplikacja odczytuje lokalne dane przy starcie. Zmiany arkuszy na serwerze wymaga
 2. Porównanie wykorzystuje identyfikator Drive oraz metadane zmiany. Dwa dokumenty o tej samej nazwie mogą istnieć równocześnie. Przy zmianie nazwy dokument zachowuje ID.
 3. Sprawdź propozycje zmian. Brak pliku na niepełnej liście nie stanowi podstawy do usunięcia. Lokalne usunięcie wymaga potwierdzenia. Przy niepewnym stanie pozostaw starszą kopię.
 4. Aplikacja pobiera i sprawdza zamiennik, przygotowuje model, a następnie zapisuje dokument. Błąd parsowania lub transakcji zachowuje poprzednią poprawną wersję. Tabela źródłowa może zachować ostatnią rozpoznaną mapę.
-5. Po zatwierdzeniu następuje aktualizacja danych i indeksów. Każdy dokument ma własną transakcję. Anulowanie nie wycofuje wcześniej zakończonych zapisów.
+5. Po zatwierdzeniu następuje aktualizacja danych i indeksów. Każdy dokument ma własną transakcję. Anulowanie nie wycofuje wcześniej zakończonych zapisów. W Becie plik, przy którego odczycie naciśnięto „Anuluj”, już się nie zapisuje.
 
 | Stan | Co zrobić |
 |---|---|
