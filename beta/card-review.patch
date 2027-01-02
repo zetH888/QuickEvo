@@ -1,0 +1,178 @@
+diff --git a/v2/js/core/schedule-changes.js b/v2/js/core/schedule-changes.js
+index 100ea0d..b1c75ad 100644
+--- a/v2/js/core/schedule-changes.js
++++ b/v2/js/core/schedule-changes.js
+@@ -122,19 +122,60 @@ function visitList({ rows, headerMap }) {
+ }
+ 
+ // „Nowa Puławska” and „Puławska” are two streets, however much else the two entries share.
+-const OTHER_PLACE = new Set(['nowa', 'nowy', 'nowe', 'stara', 'stary', 'stare', 'mala', 'maly', 'male', 'wielka', 'wielki', 'duza', 'duzy', 'dolna', 'gorna', 'boczna']);
+-const words = visit => new Set((visit.address + ' ' + visit.facility).toLocaleLowerCase('pl').normalize('NFD')
+-    .replace(/\p{M}/gu, '').replace(/ł/g, 'l').split(/[^a-z0-9]+/).filter(Boolean));
++const OTHER_PLACE = new Set(('nowa nowy nowe nowo stara stary stare staro mala maly male wielka wielki wielkie duza duzy duze dolna dolny dolne gorna gorny gorne boczna boczny '
++    + 'polnocna polnocny polnoc poludniowa poludniowy poludnie wschodnia wschodni wschod zachodnia zachodni zachod plac osiedle rondo skwer').split(' '));
++const SHORT_FORMS = { ulica: 'ul', al: 'aleja', aleje: 'aleja', pl: 'plac', os: 'osiedle' };
+ 
+-/** Ten sam dzień, godzina i numer domu, a słowa jednego zapisu w całości mieszczą się w drugim. */
++/** Słowa i numery zapisu. „5 A” to „5a”, „ulica” to „ul.”, a „49 m. 3” i „49 lok. 3” to „49/3”. */
++function readPlace(visit) {
++    const words = new Set(), numbers = new Set();
++    for (const text of [visit.address, visit.facility]) {
++        const plainText = text.toLocaleLowerCase('pl').normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l')
++            .replace(/\b(\d+) ([a-h])\b/g, '$1$2').replace(/\b(?:nr|lok|lokal|m)\b\.? ?(?=\d)/g, ' ');
++        // Numbers side by side are one number: „5/5” is not „5”, and „2/3” is not „3/2”.
++        let run = [];
++        for (const word of [...plainText.split(/[^a-z0-9]+/).filter(Boolean), '']) {
++            if (/\d/.test(word)) run.push(word);
++            else if (run.length) {
++                numbers.add(run.join('/'));
++                run = [];
++            }
++            if (word) words.add(SHORT_FORMS[word] ?? word);
++        }
++    }
++    return { visit, words, numbers, street: words.delete('ul') };
++}
++
++/** Ten sam numer domu, a słowa jednego zapisu w całości mieszczą się w drugim. Dzień i godzinę porównuje findRewritten. */
+ function writtenDifferently(a, b) {
+-    if (!a.time || a.time !== b.time || a.day !== b.day) return false;
+-    const [few, many] = [words(a), words(b)].sort((x, y) => x.size - y.size);
+-    if (![...few].every(word => many.has(word))) return false;
+-    const extra = [...many].filter(word => !few.has(word));
+-    // A number or a single letter („49 a”, „lok. 3”) always points somewhere else.
+-    return [...few].some(word => /\d/.test(word)) && [...few].some(word => /^[a-z]{3,}$/.test(word))
+-        && !extra.some(word => word.length === 1 || /\d/.test(word) || OTHER_PLACE.has(word));
++    if (!a.numbers.size || a.numbers.size !== b.numbers.size || [...a.numbers].some(number => !b.numbers.has(number))) return false;
++    const [few, many] = a.words.size <= b.words.size ? [a, b] : [b, a];
++    if (![...few.words].every(word => many.words.has(word)) || ![...few.words].some(word => /^[a-z]{3,}$/.test(word))) return false;
++    // A single letter always points somewhere else, and „ul.” is not „al.”.
++    return ![...many.words].some(word => !few.words.has(word) && (word.length === 1 || OTHER_PLACE.has(word) || (word === 'aleja' && few.street)));
++}
++
++/** Pary tego samego odbioru w innym zapisie. Tylko gdy żadna strona nie ma drugiego kandydata. */
++function findRewritten(old, next) {
++    const byTime = visits => {
++        const groups = new Map();
++        for (const visit of visits) {
++            if (!visit.time) continue;
++            const key = visit.day + '\n' + visit.time.replace(/^0(?=\d\D)/, '').replace('.', ':');
++            if (groups.has(key)) groups.get(key).push(readPlace(visit));
++            else groups.set(key, [readPlace(visit)]);
++        }
++        return groups;
++    };
++    const before = byTime(old), pairs = [];
++    for (const [key, added] of byTime(next)) {
++        const removed = before.get(key) ?? [];
++        for (const to of added) {
++            const found = removed.filter(from => writtenDifferently(from, to));
++            if (found.length === 1 && added.filter(other => writtenDifferently(found[0], other)).length === 1) pairs.push([found[0].visit, to.visit]);
++        }
++    }
++    return pairs;
+ }
+ 
+ /**
+@@ -152,7 +193,16 @@ export function routeEntries(before, after, title, dateOf) {
+     const pairs = [];
+     const keep = (...keys) => visit => keys.some(key => visit[key]) && JSON.stringify([visit.day, ...keys.map(key => visit[key])]);
+     // From the surest match to the weakest: the same visit, the same place, then only its address or only its name.
+-    for (const match of [keep('address', 'facility', 'time', 'shelf', 'notes'), keep('address', 'facility', 'time'), keep('address', 'facility'), keep('address'), keep('facility')]) {
++    let rewritten = [];
++    for (const match of [keep('address', 'facility', 'time', 'shelf', 'notes'), keep('address', 'facility', 'time'), keep('address', 'facility'), keep('address'), null, keep('facility')]) {
++        if (!match) {
++            // Before the name alone: one company has many addresses, and its rows would be paired at random.
++            rewritten = findRewritten(old, next);
++            const from = new Set(rewritten.map(pair => pair[0])), to = new Set(rewritten.map(pair => pair[1]));
++            old = old.filter(visit => !from.has(visit));
++            next = next.filter(visit => !to.has(visit));
++            continue;
++        }
+         const waiting = new Map();
+         for (const visit of old) {
+             const key = match(visit);
+@@ -167,14 +217,6 @@ export function routeEntries(before, after, title, dateOf) {
+             return false;
+         });
+     }
+-    // Only a pair with no other candidate on either side; anything doubtful stays added and removed.
+-    const rewritten = [];
+-    for (const visit of next) {
+-        const found = old.filter(item => writtenDifferently(item, visit));
+-        if (found.length === 1 && next.filter(item => writtenDifferently(found[0], item)).length === 1) rewritten.push([found[0], visit]);
+-    }
+-    old = old.filter(visit => !rewritten.some(([from]) => from === visit));
+-    next = next.filter(visit => !rewritten.some(([, to]) => to === visit));
+     const entries = [];
+     const add = (visit, model, rest) => entries.push({ kind: 'route', title, date: dateOf(visit.row, model), count: 1, ...rest });
+     const place = visit => visit.address || visit.facility || visit.time;
+@@ -188,7 +230,7 @@ export function routeEntries(before, after, title, dateOf) {
+         const written = visit => [visit.facility, visit.address].filter(Boolean).join(', ');
+         add(to, after, { sub: to.time + ' · ten sam odbiór, inny zapis', place: place(to), field: 'zapis', at: to.time, from: written(from), to: written(to) });
+         for (const [key, label] of VISIT_FIELDS) {
+-            if (key !== 'address' && key !== 'facility' && from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, place: place(to), field: label, at: to.time, from: from[key], to: to[key] });
++            if (!['address', 'facility', 'time'].includes(key) && from[key] !== to[key]) add(to, after, { sub: place(to) + ': ' + label, place: place(to), field: label, at: to.time, from: from[key], to: to[key] });
+         }
+     }
+     for (const visit of next) add(visit, after, { sub: 'nowy odbiór: ' + full(visit), at: visit.time, to: 'dodano' });
+diff --git a/v2/js/ui/route-dashboard.js b/v2/js/ui/route-dashboard.js
+index 0e5ae39..546645c 100644
+--- a/v2/js/ui/route-dashboard.js
++++ b/v2/js/ui/route-dashboard.js
+@@ -227,7 +227,7 @@ function setupCatalog(parent) {
+     const status = add(section,'p','', 'v2-caption');
+     status.setAttribute('role','status');
+     const button = add(section,'div');
+-    let session;
++    let session, watched;
+     function clear() {
+         session = undefined;
+         button.replaceChildren();
+@@ -242,18 +242,24 @@ function setupCatalog(parent) {
+             status.textContent = 'Wybierz to samo konto co na Dysku.';
+             return;
+         }
++        status.textContent = 'Sprawdzam dostęp…';
+         try {
+             const r = await fetch('https://quickevo-locations-beta.zrth888.workers.dev/v1/me',{
+-                headers:{Authorization:'Bearer '+account.token},signal,cache:'no-store',redirect:'error'
++                headers:{Authorization:'Bearer '+account.token},signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store',redirect:'error'
+             });
+             if (r.status === 403) {
+                 status.textContent = 'Konto nie ma dostępu do bazy Bety.';
+                 return;
+             }
+-            if (r.status === 401) forgetIdentity(account.token);
++            if (r.status === 401) {
++                forgetIdentity(account.token);
++                status.textContent = 'Logowanie Google wygasło. Zaloguj się ponownie.';
++                return;
++            }
+             if (!r.ok) throw Error();
+             const me = await r.json();
+-            if (signal.aborted || me.email !== driveEmail()) return;
++            if (signal.aborted) return;
++            if (me.email !== email || !['admin','reader'].includes(me.role)) throw Error();
+             session = {email,until:account.until};
+             status.textContent = me.role === 'admin' ? 'Administrator bazy lokalizacji' : 'Dostęp do odczytu';
+             button.replaceChildren();
+@@ -273,7 +279,8 @@ function setupCatalog(parent) {
+         }
+         if (session?.until > Date.now() && session.email === email) return;
+         const signal = profileSignal();
+-        signal.addEventListener('abort',clear,{once:true});
++        if (watched !== signal) signal.addEventListener('abort',clear,{once:true});
++        watched = signal;
+         button.replaceChildren();
+         // Signing in for maps already confirmed this account.
+         const known = currentIdentity();
+@@ -282,6 +289,8 @@ function setupCatalog(parent) {
+         if (!known || known.email !== email) status.textContent = 'Potwierdź konto Google użyte do synchronizacji Dysku.';
+         try {
+             await showIdentityButton(button, email, signal);
++            // Signing in elsewhere may have confirmed the account while the button was loading.
++            if (session) button.replaceChildren();
+         } catch {
+             if (!signal.aborted) status.textContent = 'Logowanie Google jest niedostępne.';
+         }
